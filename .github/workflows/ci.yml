@@ -52,10 +52,28 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y minisign
       - name: Test packaging and signed-manifest tooling
         working-directory: src-tauri
-        run: python3 ../scripts/test_release.py
+        run: |
+          python3 ../scripts/test_release.py
+          python3 ../scripts/test_dependabot_policy.py
+  required-ci:
+    name: Required CI
+    if: always()
+    needs: [rust, benchmark, packages, tooling]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every validation group to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          if not results or any(job['result'] != 'success' for job in results.values()):
+              raise SystemExit(str(results))
+          PY
   sign:
     name: Sign and verify (rehearsal on main, publish input on tags)
-    needs: [rust, benchmark, packages, tooling]
+    needs: required-ci
     if: github.repository == 'zydo/cc-switch-tui' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     steps:
@@ -97,12 +115,12 @@ jobs:
           if gh release view "$TAG" --json isDraft > existing-release.json 2>/dev/null; then
             test "$(jq -r .isDraft existing-release.json)" = true
           else
-            gh release create "$TAG" --verify-tag --draft --title "CC-Switch TUI $TAG" --notes-file "docs/releases/$TAG.md"
+            gh release create "$TAG" --verify-tag --draft --title "CC Switch TUI $TAG" --notes-file "docs/releases/$TAG.md"
           fi
           gh release upload "$TAG" release-assets/* --clobber
           if [[ "$TAG" == *-* ]]; then
-            gh release edit "$TAG" --draft=false --prerelease --latest=false
+            gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease --latest=false
           else
             promote="$(python3 scripts/release.py promote "$TAG")"
-            gh release edit "$TAG" --draft=false --prerelease=false --latest="$promote"
+            gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease=false --latest="$promote"
           fi

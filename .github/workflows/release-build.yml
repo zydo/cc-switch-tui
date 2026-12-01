@@ -10,7 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15, platform: darwin-arm64, target: aarch64-apple-darwin}
+          - {os: macos-26, platform: darwin-arm64, target: aarch64-apple-darwin}
           - {os: macos-15-intel, platform: darwin-x64, target: x86_64-apple-darwin}
           - {os: ubuntu-22.04, platform: linux-x64, target: x86_64-unknown-linux-gnu}
           - {os: ubuntu-22.04, platform: linux-x64-musl, target: x86_64-unknown-linux-musl}
@@ -37,8 +37,16 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
+          ready=false
+          for attempt in 1 2 3; do
+            echo "musl dependency installation attempt $attempt"
+            if sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y musl-tools; then
+              ready=true
+              break
+            fi
+            sleep 10
+          done
+          test "$ready" = true
           echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
           upper="$(printf '%s' "$TARGET" | tr '[:lower:]-' '[:upper:]_')"
           # Use the toolchain's matching self-contained musl runtime and CRT, not
@@ -77,7 +85,7 @@ jobs:
   universal:
     name: Assemble universal macOS binary
     needs: build
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -103,7 +111,7 @@ jobs:
     needs: universal
     strategy:
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-26, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -46,3 +46,5 @@ skills-lock.json
 !scripts/release.py
 !scripts/test_release.py
 !scripts/smoke_install.py
+
+!scripts/test_dependabot_policy.py

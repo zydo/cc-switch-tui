@@ -106,8 +106,17 @@ tag or publish 0.1.0. The fixed `upstream-base/v5.11.4` branch remains unchanged
 
 After publication, manually dispatch `Update cc-switch-tui formula` in the tap,
 selecting the published version. It generates from validated checksum data, tests
-Linux x64/ARM64 and both macOS architectures and commits only the tested formula.
+Linux x64/ARM64 and both macOS architectures and proposes only the tested formula
+in a PR requiring human approval. Its required CI is dispatched explicitly.
 If main changes while a candidate is being tested, the update fails rather than
 overwriting that newer work. No
-cross-repository write token is stored. Weekly grouped Dependabot updates currently
-cover GitHub Actions only; Cargo dependency upgrades remain deliberate.
+cross-repository write token is stored. Dependabot checks Actions and compatible Cargo.lock updates weekly in grouped PRs.
+Only genuine Dependabot PRs limited to immutable action pins (same positions,
+identities, structure and modes) or the app Cargo.lock can receive dependency-scope
+approval and be queued for native GitHub auto-merge. Scope approval may precede CI;
+it is not a CI-success attestation. GitHub's protected-branch rules are the sole
+merge-readiness authority, not a client-side reconstruction of CI timing. Both main
+branches require protected aggregate CI and a review; no automated workflow bypasses
+those checks. Cargo manifests, ordinary PRs and Grok Build changes are not eligible.
+The first Dependabot update check must run before intentionally releasing v0.1.0.
+Release display titles use `CC Switch TUI v<version>`, separate from the Git tag.
