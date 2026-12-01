@@ -4212,25 +4212,25 @@ fn add_form_template_row_shows_only_the_current_selection() {
         "non-selected templates must not be rendered inline, got: {row}"
     );
 
-    // With a sponsor selected the row must agree with the picker and drop the
+    // With a third_party selected the row must agree with the picker and drop the
     // chip marker rather than showing "* PackyCode".
     let mut form = crate::cli::tui::form::ProviderAddFormState::new(AppType::Claude);
-    let sponsor_idx = form
+    let third_party_idx = form
         .template_labels()
         .iter()
         .position(|label| *label == "PackyCode")
-        .expect("PackyCode sponsor template");
-    form.template_idx = sponsor_idx;
+        .expect("PackyCode third_party template");
+    form.template_idx = third_party_idx;
     app.form = Some(crate::cli::tui::form::FormState::ProviderAdd(form));
 
     let buf = render(&app, &data);
     let row = (0..buf.area.height)
         .map(|y| line_at(&buf, y))
         .find(|line| line.contains("PackyCode"))
-        .expect("template row should show the selected sponsor");
+        .expect("template row should show the selected third_party");
     assert!(
         !row.contains("* PackyCode"),
-        "the template row must strip the sponsor chip marker, got: {row}"
+        "the template row must strip the third_party chip marker, got: {row}"
     );
 }
 
@@ -4274,7 +4274,7 @@ fn edit_form_has_no_template_field_row() {
 }
 
 #[test]
-fn provider_template_picker_overlay_groups_builtins_and_sponsors() {
+fn provider_template_picker_overlay_groups_builtins_and_third_parties() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _lang = use_test_language(Language::English);
@@ -4295,12 +4295,12 @@ fn provider_template_picker_overlay_groups_builtins_and_sponsors() {
         .join("\n");
 
     assert!(screen.contains("Built-in"), "{screen}");
-    assert!(screen.contains("Sponsors"), "{screen}");
+    assert!(screen.contains("Third-party providers"), "{screen}");
     assert!(screen.contains("Claude Official"), "{screen}");
     assert!(screen.contains("PackyCode"), "{screen}");
     assert!(
         !screen.contains("* PackyCode"),
-        "sponsor rows drop the chip marker under the Sponsors header: {screen}"
+        "third_party rows drop the chip marker under the Third-party header: {screen}"
     );
 }
 
@@ -4333,7 +4333,7 @@ fn provider_template_picker_overlay_scrolls_selection_into_view() {
 
     assert!(
         screen.contains(&last_label),
-        "last sponsor ({last_label}) must scroll into view in a short terminal: {screen}"
+        "last third_party ({last_label}) must scroll into view in a short terminal: {screen}"
     );
     // Proof the viewport is actually constrained: the first row scrolled off.
     assert!(

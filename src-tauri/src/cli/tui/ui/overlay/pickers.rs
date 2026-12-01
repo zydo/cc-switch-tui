@@ -512,8 +512,8 @@ pub(super) fn render_provider_template_picker_overlay(
                     form::ProviderTemplateSection::BuiltIn => {
                         texts::tui_provider_template_section_builtin()
                     }
-                    form::ProviderTemplateSection::Sponsors => {
-                        texts::tui_provider_template_section_sponsors()
+                    form::ProviderTemplateSection::ThirdParty => {
+                        texts::tui_provider_template_section_third_parties()
                     }
                 };
                 ListItem::new(Line::styled(
@@ -522,19 +522,14 @@ pub(super) fn render_provider_template_picker_overlay(
                 ))
             }
             form::ProviderTemplateRow::Item {
-                flat_idx,
-                label,
-                section,
+                flat_idx, label, ..
             } => {
                 let marker = if *flat_idx == current {
                     texts::tui_marker_active()
                 } else {
                     texts::tui_marker_inactive()
                 };
-                let style = match section {
-                    form::ProviderTemplateSection::Sponsors => Style::default().fg(theme.warn),
-                    form::ProviderTemplateSection::BuiltIn => Style::default(),
-                };
+                let style = Style::default();
                 ListItem::new(Line::styled(format!("{marker}  {label}"), style))
             }
         })

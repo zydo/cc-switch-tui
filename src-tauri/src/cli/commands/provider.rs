@@ -1630,7 +1630,7 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
             || args.model.is_some()
             || args.has_claude_role_models();
         if template.supports_field_overrides() {
-            // Sponsor / third-party templates: fold the CLI field values into the
+            // Third-party templates: fold the CLI field values into the
             // template's prefilled settings_config (base_url is inherited when
             // --base-url is omitted).
             let current = provider.settings_config.clone();

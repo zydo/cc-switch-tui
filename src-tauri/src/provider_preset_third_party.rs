@@ -1,12 +1,10 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SponsorProviderPreset {
+pub(crate) struct ThirdPartyProviderPreset {
     pub(crate) id: &'static str,
     pub(crate) provider_name: &'static str,
     pub(crate) chip_label: &'static str,
     pub(crate) website_url: &'static str,
     pub(crate) register_url: &'static str,
-    pub(crate) promo_code: &'static str,
-    pub(crate) partner_promotion_key: &'static str,
     pub(crate) claude_api_key_field: ClaudeApiKeyField,
     pub(crate) claude_base_url: &'static str,
     pub(crate) codex_base_url: &'static str,
@@ -16,14 +14,12 @@ pub(crate) struct SponsorProviderPreset {
     pub(crate) hermes_base_url: &'static str,
 }
 
-pub(crate) const API88: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const API88: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "88api",
     provider_name: "88API",
-    chip_label: "* 88API",
+    chip_label: "88API",
     website_url: "https://88api.ai",
-    register_url: "https://88api.ai/sign-up?aff=TeNl",
-    promo_code: "",
-    partner_promotion_key: "88api",
+    register_url: "https://88api.ai",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.88api.ai",
     codex_base_url: "https://api.88api.ai/v1",
@@ -34,14 +30,12 @@ pub(crate) const API88: SponsorProviderPreset = SponsorProviderPreset {
 };
 
 // Protocol endpoints: https://docs.apimart.ai/cn
-pub(crate) const APIMART: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const APIMART: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "apimart",
     provider_name: "APIMart",
-    chip_label: "* APIMart",
+    chip_label: "APIMart",
     website_url: "https://apimart.ai",
-    register_url: "https://go.apimart.ai/gh-cc-switch-cli",
-    promo_code: "",
-    partner_promotion_key: "apimart",
+    register_url: "https://apimart.ai",
     claude_api_key_field: ClaudeApiKeyField::ApiKey,
     claude_base_url: "https://api.apimart.ai",
     codex_base_url: "https://api.apimart.ai/v1",
@@ -51,14 +45,12 @@ pub(crate) const APIMART: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.apimart.ai/v1",
 };
 
-pub(crate) const CLAUDE_API: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const CLAUDE_API: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "claudeapi",
     provider_name: "ClaudeAPI",
-    chip_label: "* ClaudeAPI",
+    chip_label: "ClaudeAPI",
     website_url: "https://www.apito.ai",
-    register_url: "https://console.apito.ai/agent/register/Bsi9NDlWGpkPoAii",
-    promo_code: "",
-    partner_promotion_key: "claudeapi",
+    register_url: "https://www.apito.ai",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://gw.apito.ai",
     codex_base_url: "",
@@ -68,14 +60,12 @@ pub(crate) const CLAUDE_API: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "",
 };
 
-pub(crate) const PACKY_CODE: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const PACKY_CODE: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "packycode",
     provider_name: "PackyCode",
-    chip_label: "* PackyCode",
+    chip_label: "PackyCode",
     website_url: "https://www.packyapi.com",
-    register_url: "https://www.packyapi.com/register?aff=cc-switch-cli",
-    promo_code: "cc-switch-cli",
-    partner_promotion_key: "packycode",
+    register_url: "https://www.packyapi.com",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://www.packyapi.ai",
     codex_base_url: "https://www.packyapi.ai/v1",
@@ -85,14 +75,12 @@ pub(crate) const PACKY_CODE: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://www.packyapi.ai",
 };
 
-pub(crate) const CUBENCE: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const CUBENCE: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "cubence",
     provider_name: "Cubence",
-    chip_label: "* Cubence",
+    chip_label: "Cubence",
     website_url: "https://cubence.com",
-    register_url: "https://cubence.com/signup?code=SC3M1CAH&source=ccscli",
-    promo_code: "CCSCLI",
-    partner_promotion_key: "cubence",
+    register_url: "https://cubence.com",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.cubence.com",
     codex_base_url: "https://api.cubence.com/v1",
@@ -102,14 +90,12 @@ pub(crate) const CUBENCE: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.cubence.com",
 };
 
-pub(crate) const OPENMODEL: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const OPENMODEL: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "openmodel",
     provider_name: "OpenModel",
-    chip_label: "* OpenModel",
-    website_url: "https://www.openmodel.ai/?ref=JGDNqZl8",
-    register_url: "https://www.openmodel.ai/?ref=JGDNqZl8",
-    promo_code: "",
-    partner_promotion_key: "openmodel",
+    chip_label: "OpenModel",
+    website_url: "https://www.openmodel.ai",
+    register_url: "https://www.openmodel.ai",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.openmodel.ai",
     codex_base_url: "https://api.openmodel.ai/v1",
@@ -119,14 +105,12 @@ pub(crate) const OPENMODEL: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.openmodel.ai",
 };
 
-pub(crate) const RUN_API: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const RUN_API: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "runapi",
     provider_name: "RunAPI",
-    chip_label: "* RunAPI",
+    chip_label: "RunAPI",
     website_url: "https://runapi.co",
-    register_url: "https://runapi.co/register?aff=kTlB",
-    promo_code: "",
-    partner_promotion_key: "runapi",
+    register_url: "https://runapi.co",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://runapi.co",
     codex_base_url: "https://runapi.co/v1",
@@ -136,14 +120,12 @@ pub(crate) const RUN_API: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://runapi.co",
 };
 
-pub(crate) const AI_CODE_MIRROR: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const AI_CODE_MIRROR: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "aicodemirror",
     provider_name: "AICodeMirror",
-    chip_label: "* AICodeMirror",
+    chip_label: "AICodeMirror",
     website_url: "https://www.aicodemirror.ai",
-    register_url: "https://www.aicodemirror.ai/register?invitecode=77V9EA",
-    promo_code: "",
-    partner_promotion_key: "aicodemirror",
+    register_url: "https://www.aicodemirror.ai",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.aicodemirror.ai/api/claudecode",
     codex_base_url: "https://api.aicodemirror.ai/api/codex/backend-api/codex",
@@ -153,14 +135,12 @@ pub(crate) const AI_CODE_MIRROR: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.aicodemirror.ai/api/claudecode",
 };
 
-pub(crate) const PATEWAY_AI: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const PATEWAY_AI: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "patewayai",
     provider_name: "PatewayAI",
-    chip_label: "* PatewayAI",
+    chip_label: "PatewayAI",
     website_url: "https://pateway.ai",
-    register_url: "https://pateway.ai/?ch=18fxbjo",
-    promo_code: "",
-    partner_promotion_key: "patewayai",
+    register_url: "https://pateway.ai",
     claude_api_key_field: ClaudeApiKeyField::ApiKey,
     claude_base_url: "https://api.pateway.ai",
     codex_base_url: "https://api.pateway.ai/v1",
@@ -170,14 +150,12 @@ pub(crate) const PATEWAY_AI: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "",
 };
 
-pub(crate) const DDS: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const DDS: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "dds",
     provider_name: "DDS",
-    chip_label: "* DDS",
+    chip_label: "DDS",
     website_url: "https://www.ddshub.cc",
-    register_url: "https://ddshub.short.gy/ccscli",
-    promo_code: "",
-    partner_promotion_key: "dds",
+    register_url: "https://www.ddshub.cc",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://www.ddshub.cc",
     codex_base_url: "https://www.ddshub.cc",
@@ -187,14 +165,12 @@ pub(crate) const DDS: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "",
 };
 
-pub(crate) const QINIU: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const QINIU: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "qiniu",
     provider_name: "Qiniu",
-    chip_label: "* Qiniu",
-    website_url: "https://s.qiniu.com/FVfiEb",
-    register_url: "https://s.qiniu.com/FVfiEb",
-    promo_code: "",
-    partner_promotion_key: "qiniu",
+    chip_label: "Qiniu",
+    website_url: "https://www.qiniu.com",
+    register_url: "https://www.qiniu.com",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.qnaigc.com",
     codex_base_url: "https://api.qnaigc.com/bypass/openai/v1",
@@ -204,15 +180,12 @@ pub(crate) const QINIU: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.qnaigc.com/v1",
 };
 
-pub(crate) const FENNO: SponsorProviderPreset = SponsorProviderPreset {
+pub(crate) const FENNO: ThirdPartyProviderPreset = ThirdPartyProviderPreset {
     id: "fenno",
     provider_name: "FennoAI",
-    chip_label: "* FennoAI",
+    chip_label: "FennoAI",
     website_url: "https://api.fenno.ai",
-    register_url:
-        "https://api.fenno.ai/register?redirect=/purchase?tab=subscription%26group=16&aff=Z6XB52KCVP6Y",
-    promo_code: "",
-    partner_promotion_key: "fenno",
+    register_url: "https://api.fenno.ai",
     claude_api_key_field: ClaudeApiKeyField::AuthToken,
     claude_base_url: "https://api.fenno.ai",
     codex_base_url: "https://api.fenno.ai",
@@ -222,7 +195,7 @@ pub(crate) const FENNO: SponsorProviderPreset = SponsorProviderPreset {
     hermes_base_url: "https://api.fenno.ai/v1",
 };
 
-pub(crate) const SPONSOR_PROVIDER_PRESETS: [SponsorProviderPreset; 12] = [
+pub(crate) const THIRD_PARTY_PROVIDER_PRESETS: [ThirdPartyProviderPreset; 12] = [
     API88,
     APIMART,
     CUBENCE,
@@ -237,7 +210,7 @@ pub(crate) const SPONSOR_PROVIDER_PRESETS: [SponsorProviderPreset; 12] = [
     FENNO,
 ];
 
-const CLAUDE_SPONSOR_PRESETS: [SponsorProviderPreset; 12] = [
+const CLAUDE_THIRD_PARTY_PRESETS: [ThirdPartyProviderPreset; 12] = [
     API88,
     APIMART,
     CUBENCE,
@@ -251,7 +224,7 @@ const CLAUDE_SPONSOR_PRESETS: [SponsorProviderPreset; 12] = [
     PATEWAY_AI,
     FENNO,
 ];
-const CODEX_SPONSOR_PRESETS: [SponsorProviderPreset; 11] = [
+const CODEX_THIRD_PARTY_PRESETS: [ThirdPartyProviderPreset; 11] = [
     API88,
     APIMART,
     CUBENCE,
@@ -264,7 +237,7 @@ const CODEX_SPONSOR_PRESETS: [SponsorProviderPreset; 11] = [
     PATEWAY_AI,
     FENNO,
 ];
-const GEMINI_SPONSOR_PRESETS: [SponsorProviderPreset; 7] = [
+const GEMINI_THIRD_PARTY_PRESETS: [ThirdPartyProviderPreset; 7] = [
     API88,
     APIMART,
     CUBENCE,
@@ -273,7 +246,7 @@ const GEMINI_SPONSOR_PRESETS: [SponsorProviderPreset; 7] = [
     AI_CODE_MIRROR,
     QINIU,
 ];
-const ADDITIVE_SPONSOR_PRESETS: [SponsorProviderPreset; 9] = [
+const ADDITIVE_THIRD_PARTY_PRESETS: [ThirdPartyProviderPreset; 9] = [
     API88,
     APIMART,
     CUBENCE,
@@ -285,21 +258,21 @@ const ADDITIVE_SPONSOR_PRESETS: [SponsorProviderPreset; 9] = [
     FENNO,
 ];
 
-pub(crate) fn sponsor_provider_preset(id: &str) -> Option<SponsorProviderPreset> {
-    SPONSOR_PROVIDER_PRESETS
+pub(crate) fn third_party_provider_preset(id: &str) -> Option<ThirdPartyProviderPreset> {
+    THIRD_PARTY_PROVIDER_PRESETS
         .iter()
         .copied()
         .find(|preset| preset.id == id)
 }
 
-pub(crate) fn sponsor_provider_presets_for_app(
+pub(crate) fn third_party_provider_presets_for_app(
     app_type: &AppType,
-) -> &'static [SponsorProviderPreset] {
+) -> &'static [ThirdPartyProviderPreset] {
     match app_type {
-        AppType::Claude => &CLAUDE_SPONSOR_PRESETS,
-        AppType::Codex => &CODEX_SPONSOR_PRESETS,
-        AppType::Gemini => &GEMINI_SPONSOR_PRESETS,
-        AppType::OpenCode | AppType::Hermes | AppType::OpenClaw => &ADDITIVE_SPONSOR_PRESETS,
+        AppType::Claude => &CLAUDE_THIRD_PARTY_PRESETS,
+        AppType::Codex => &CODEX_THIRD_PARTY_PRESETS,
+        AppType::Gemini => &GEMINI_THIRD_PARTY_PRESETS,
+        AppType::OpenCode | AppType::Hermes | AppType::OpenClaw => &ADDITIVE_THIRD_PARTY_PRESETS,
         AppType::Pi => &[],
     }
 }
@@ -309,12 +282,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn packycode_keeps_cli_promotion_url_but_uses_upstream_api_hosts() {
+    fn packycode_uses_neutral_website_and_original_api_hosts() {
         assert_eq!(PACKY_CODE.website_url, "https://www.packyapi.com");
-        assert_eq!(
-            PACKY_CODE.register_url,
-            "https://www.packyapi.com/register?aff=cc-switch-cli"
-        );
+        assert_eq!(PACKY_CODE.register_url, "https://www.packyapi.com");
         assert_eq!(PACKY_CODE.claude_base_url, "https://www.packyapi.ai");
         assert_eq!(PACKY_CODE.codex_base_url, "https://www.packyapi.ai/v1");
         assert_eq!(PACKY_CODE.gemini_base_url, "https://www.packyapi.ai");
@@ -324,12 +294,9 @@ mod tests {
     }
 
     #[test]
-    fn aicodemirror_uses_cli_affiliate_and_upstream_api_hosts() {
+    fn aicodemirror_uses_neutral_website_and_original_api_hosts() {
         assert_eq!(AI_CODE_MIRROR.website_url, "https://www.aicodemirror.ai");
-        assert_eq!(
-            AI_CODE_MIRROR.register_url,
-            "https://www.aicodemirror.ai/register?invitecode=77V9EA"
-        );
+        assert_eq!(AI_CODE_MIRROR.register_url, "https://www.aicodemirror.ai");
         assert_eq!(
             AI_CODE_MIRROR.claude_base_url,
             "https://api.aicodemirror.ai/api/claudecode"
@@ -357,11 +324,8 @@ mod tests {
     }
 
     #[test]
-    fn openmodel_uses_affiliate_url_and_protocol_specific_api_hosts() {
-        assert_eq!(
-            OPENMODEL.website_url,
-            "https://www.openmodel.ai/?ref=JGDNqZl8"
-        );
+    fn openmodel_uses_neutral_website_and_protocol_specific_api_hosts() {
+        assert_eq!(OPENMODEL.website_url, "https://www.openmodel.ai");
         assert_eq!(OPENMODEL.register_url, OPENMODEL.website_url);
         assert_eq!(OPENMODEL.claude_base_url, "https://api.openmodel.ai");
         assert_eq!(OPENMODEL.codex_base_url, "https://api.openmodel.ai/v1");
@@ -372,9 +336,9 @@ mod tests {
     }
 
     #[test]
-    fn patewayai_uses_cli_promotion_url_and_upstream_provider_settings() {
+    fn patewayai_uses_neutral_website_and_original_provider_settings() {
         assert_eq!(PATEWAY_AI.website_url, "https://pateway.ai");
-        assert_eq!(PATEWAY_AI.register_url, "https://pateway.ai/?ch=18fxbjo");
+        assert_eq!(PATEWAY_AI.register_url, "https://pateway.ai");
         assert_eq!(PATEWAY_AI.claude_api_key_field, ClaudeApiKeyField::ApiKey);
         assert_eq!(PATEWAY_AI.claude_base_url, "https://api.pateway.ai");
         assert_eq!(PATEWAY_AI.codex_base_url, "https://api.pateway.ai/v1");
@@ -385,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn additive_apps_share_one_sponsor_support_matrix() {
+    fn additive_apps_share_one_third_party_support_matrix() {
         let expected = [
             "88api",
             "apimart",
@@ -398,7 +362,7 @@ mod tests {
             "fenno",
         ];
         for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
-            let ids = sponsor_provider_presets_for_app(&app_type)
+            let ids = third_party_provider_presets_for_app(&app_type)
                 .iter()
                 .map(|preset| preset.id)
                 .collect::<Vec<_>>();
@@ -407,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn api88_is_the_first_sponsor_for_every_supported_app() {
+    fn api88_is_the_first_third_party_for_every_supported_app() {
         for app_type in [
             AppType::Claude,
             AppType::Codex,
@@ -417,11 +381,11 @@ mod tests {
             AppType::OpenClaw,
         ] {
             assert_eq!(
-                sponsor_provider_presets_for_app(&app_type)
+                third_party_provider_presets_for_app(&app_type)
                     .first()
                     .map(|preset| preset.id),
                 Some("88api"),
-                "88API should be the first sponsor preset for {app_type:?}"
+                "88API should be the first third_party preset for {app_type:?}"
             );
         }
     }

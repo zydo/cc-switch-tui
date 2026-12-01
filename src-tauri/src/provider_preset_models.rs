@@ -17,14 +17,14 @@ pub(crate) const CODEX_OAUTH_CONTEXT_TOKENS: &str = "272000";
 pub(crate) const GEMINI_DEFAULT_MODEL: &str = "gemini-3.8-flash";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SponsorModelFamily {
+pub(crate) enum ThirdPartyModelFamily {
     Claude,
     RunApiClaude,
     Gpt,
     GptAstra,
 }
 
-impl SponsorModelFamily {
+impl ThirdPartyModelFamily {
     pub(crate) const fn primary_model(self) -> &'static str {
         match self {
             Self::Claude => CLAUDE_OPUS_MODEL,
@@ -51,19 +51,21 @@ impl SponsorModelFamily {
     }
 }
 
-pub(crate) fn sponsor_model_family(preset_id: &str) -> Option<SponsorModelFamily> {
+pub(crate) fn third_party_model_family(preset_id: &str) -> Option<ThirdPartyModelFamily> {
     match preset_id {
-        "packycode" | "aicodemirror" | "cubence" | "openmodel" => Some(SponsorModelFamily::Claude),
-        "runapi" => Some(SponsorModelFamily::RunApiClaude),
-        "qiniu" => Some(SponsorModelFamily::GptAstra),
-        "fenno" => Some(SponsorModelFamily::Gpt),
+        "packycode" | "aicodemirror" | "cubence" | "openmodel" => {
+            Some(ThirdPartyModelFamily::Claude)
+        }
+        "runapi" => Some(ThirdPartyModelFamily::RunApiClaude),
+        "qiniu" => Some(ThirdPartyModelFamily::GptAstra),
+        "fenno" => Some(ThirdPartyModelFamily::Gpt),
         _ => None,
     }
 }
 
-pub(crate) fn sponsor_codex_model(preset_id: &str) -> &'static str {
-    match sponsor_model_family(preset_id) {
-        Some(SponsorModelFamily::GptAstra) => SponsorModelFamily::GptAstra.primary_model(),
+pub(crate) fn third_party_codex_model(preset_id: &str) -> &'static str {
+    match third_party_model_family(preset_id) {
+        Some(ThirdPartyModelFamily::GptAstra) => ThirdPartyModelFamily::GptAstra.primary_model(),
         _ => CODEX_DEFAULT_MODEL,
     }
 }
@@ -80,23 +82,23 @@ pub(crate) fn codex_oauth_claude_env() -> Value {
     })
 }
 
-pub(crate) fn sponsor_opencode_settings(
+pub(crate) fn third_party_opencode_settings(
     provider_name: &str,
     base_url: &str,
-    family: SponsorModelFamily,
+    family: ThirdPartyModelFamily,
 ) -> Value {
     let mut models = Map::new();
     match family {
-        SponsorModelFamily::Claude => {
+        ThirdPartyModelFamily::Claude => {
             insert_named_model(&mut models, CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME);
             insert_named_model(&mut models, CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME);
         }
-        SponsorModelFamily::RunApiClaude => {
+        ThirdPartyModelFamily::RunApiClaude => {
             insert_named_model(&mut models, CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME);
             insert_named_model(&mut models, CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME);
             insert_named_model(&mut models, CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME);
         }
-        SponsorModelFamily::Gpt | SponsorModelFamily::GptAstra => {
+        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
             insert_named_model(
                 &mut models,
                 family.primary_model(),
@@ -107,10 +109,10 @@ pub(crate) fn sponsor_opencode_settings(
 
     json!({
         "npm": match family {
-            SponsorModelFamily::Claude | SponsorModelFamily::RunApiClaude => {
+            ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
                 "@ai-sdk/anthropic"
             }
-            SponsorModelFamily::Gpt | SponsorModelFamily::GptAstra => "@ai-sdk/openai-compatible",
+            ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => "@ai-sdk/openai-compatible",
         },
         "name": provider_name,
         "options": {
@@ -121,9 +123,9 @@ pub(crate) fn sponsor_opencode_settings(
     })
 }
 
-pub(crate) fn sponsor_hermes_models(family: SponsorModelFamily) -> Vec<Value> {
+pub(crate) fn third_party_hermes_models(family: ThirdPartyModelFamily) -> Vec<Value> {
     match family {
-        SponsorModelFamily::Claude => vec![
+        ThirdPartyModelFamily::Claude => vec![
             named_model(CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME),
             named_model(CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME),
             named_model(CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME),
@@ -131,12 +133,12 @@ pub(crate) fn sponsor_hermes_models(family: SponsorModelFamily) -> Vec<Value> {
         // Hermes derives model.default from the first entry. Upstream keeps a
         // separate suggested default for RunAPI, so put Sonnet first here to
         // preserve the same effective switch behavior.
-        SponsorModelFamily::RunApiClaude => vec![
+        ThirdPartyModelFamily::RunApiClaude => vec![
             named_model(CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME),
             named_model(CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME),
             named_model(CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME),
         ],
-        SponsorModelFamily::Gpt | SponsorModelFamily::GptAstra => {
+        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
             vec![named_model(
                 family.primary_model(),
                 family.primary_model_name(),
@@ -145,9 +147,9 @@ pub(crate) fn sponsor_hermes_models(family: SponsorModelFamily) -> Vec<Value> {
     }
 }
 
-pub(crate) fn sponsor_openclaw_models(family: SponsorModelFamily) -> Vec<Value> {
+pub(crate) fn third_party_openclaw_models(family: ThirdPartyModelFamily) -> Vec<Value> {
     match family {
-        SponsorModelFamily::Claude => vec![
+        ThirdPartyModelFamily::Claude => vec![
             json!({
                 "id": CLAUDE_OPUS_MODEL,
                 "name": CLAUDE_OPUS_NAME,
@@ -169,7 +171,7 @@ pub(crate) fn sponsor_openclaw_models(family: SponsorModelFamily) -> Vec<Value> 
         ],
         // OpenClaw also derives the no-argument default from the first entry.
         // Upstream's RunAPI preset explicitly suggests Sonnet as primary.
-        SponsorModelFamily::RunApiClaude => vec![
+        ThirdPartyModelFamily::RunApiClaude => vec![
             json!({
                 "id": CLAUDE_SONNET_MODEL,
                 "name": CLAUDE_SONNET_NAME,
@@ -198,7 +200,7 @@ pub(crate) fn sponsor_openclaw_models(family: SponsorModelFamily) -> Vec<Value> 
                 "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125 },
             }),
         ],
-        SponsorModelFamily::Gpt | SponsorModelFamily::GptAstra => vec![json!({
+        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => vec![json!({
             "id": family.primary_model(),
             "name": family.primary_model_name(),
             "contextWindow": 272000,
@@ -234,41 +236,44 @@ mod tests {
     #[test]
     fn runapi_additive_apps_keep_sonnet_as_effective_default() {
         assert_eq!(
-            sponsor_hermes_models(SponsorModelFamily::RunApiClaude)[0]["id"],
+            third_party_hermes_models(ThirdPartyModelFamily::RunApiClaude)[0]["id"],
             CLAUDE_SONNET_MODEL
         );
         assert_eq!(
-            sponsor_openclaw_models(SponsorModelFamily::RunApiClaude)[0]["id"],
+            third_party_openclaw_models(ThirdPartyModelFamily::RunApiClaude)[0]["id"],
             CLAUDE_SONNET_MODEL
         );
     }
 
     #[test]
-    fn sponsor_model_families_cover_every_additive_preset() {
+    fn third_party_model_families_cover_every_additive_preset() {
         assert_eq!(
-            sponsor_model_family("packycode"),
-            Some(SponsorModelFamily::Claude)
+            third_party_model_family("packycode"),
+            Some(ThirdPartyModelFamily::Claude)
         );
         assert_eq!(
-            sponsor_model_family("aicodemirror"),
-            Some(SponsorModelFamily::Claude)
+            third_party_model_family("aicodemirror"),
+            Some(ThirdPartyModelFamily::Claude)
         );
         assert_eq!(
-            sponsor_model_family("cubence"),
-            Some(SponsorModelFamily::Claude)
+            third_party_model_family("cubence"),
+            Some(ThirdPartyModelFamily::Claude)
         );
         assert_eq!(
-            sponsor_model_family("openmodel"),
-            Some(SponsorModelFamily::Claude)
+            third_party_model_family("openmodel"),
+            Some(ThirdPartyModelFamily::Claude)
         );
         assert_eq!(
-            sponsor_model_family("runapi"),
-            Some(SponsorModelFamily::RunApiClaude)
+            third_party_model_family("runapi"),
+            Some(ThirdPartyModelFamily::RunApiClaude)
         );
         assert_eq!(
-            sponsor_model_family("qiniu"),
-            Some(SponsorModelFamily::GptAstra)
+            third_party_model_family("qiniu"),
+            Some(ThirdPartyModelFamily::GptAstra)
         );
-        assert_eq!(sponsor_model_family("fenno"), Some(SponsorModelFamily::Gpt));
+        assert_eq!(
+            third_party_model_family("fenno"),
+            Some(ThirdPartyModelFamily::Gpt)
+        );
     }
 }
