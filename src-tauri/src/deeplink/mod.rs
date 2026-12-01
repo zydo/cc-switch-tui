@@ -1,4 +1,4 @@
-//! Deep link import functionality for CC Switch (CLI edition).
+//! Deep link import functionality for CC Switch TUI (CLI edition).
 //!
 //! Implements the `ccswitch://v1/import?...` protocol for importing resources.
 //! Supports importing providers, MCP servers, prompts, and skill repositories.

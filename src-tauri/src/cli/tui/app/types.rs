@@ -1321,15 +1321,15 @@ impl Default for SessionsState {
 /// event loop. Small Vecs are cheaper to drop inline; large retired snapshots
 /// are moved to a short-lived background thread.
 pub(crate) fn retire_session_rows(rows: Vec<crate::session_manager::SessionMeta>) {
-    retire_large_vec(rows, "cc-switch-session-drop");
+    retire_large_vec(rows, "cc-switch-tui-session-drop");
 }
 
 pub(crate) fn retire_session_messages(messages: Vec<crate::session_manager::SessionMessage>) {
-    retire_large_vec(messages, "cc-switch-session-message-drop");
+    retire_large_vec(messages, "cc-switch-tui-session-message-drop");
 }
 
 pub(crate) fn retire_session_search_hits(hits: Vec<crate::session_manager::SessionSearchHit>) {
-    retire_large_vec(hits, "cc-switch-session-search-drop");
+    retire_large_vec(hits, "cc-switch-tui-session-search-drop");
 }
 
 fn retire_session_project_catalog(cache: SessionProjectCatalogCache) {
@@ -1352,7 +1352,7 @@ fn retire_large_project_value<T: Send + 'static>(project_count: usize, value: T)
         return;
     }
     let _ = std::thread::Builder::new()
-        .name("cc-switch-project-catalog-drop".to_string())
+        .name("cc-switch-tui-project-catalog-drop".to_string())
         .spawn(move || drop(value));
 }
 
@@ -5111,7 +5111,7 @@ mod sessions_state_tests {
     fn project_scope_survives_provider_scope_changes() {
         let mut state = SessionsState::default();
         let project = crate::session_manager::project_scope::SessionProjectScope::exact(
-            "/workspace/cc-switch",
+            "/workspace/cc-switch-tui",
         )
         .expect("exact project scope");
 

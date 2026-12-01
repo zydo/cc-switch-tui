@@ -26,7 +26,7 @@ fn register_managed_skill(directory: &str, apps: SkillApps) {
 }
 
 fn persisted_settings(home: &std::path::Path) -> AppSettings {
-    let raw = std::fs::read_to_string(home.join(".cc-switch").join("settings.json"))
+    let raw = std::fs::read_to_string(home.join(".cc-switch-tui").join("settings.json"))
         .expect("read persisted settings");
     serde_json::from_str(&raw).expect("parse persisted settings")
 }
@@ -86,7 +86,10 @@ fn list_installed_triggers_initial_ssot_migration() {
         "skill should be enabled for claude"
     );
 
-    let ssot_skill_dir = home.join(".cc-switch").join("skills").join("hello-skill");
+    let ssot_skill_dir = home
+        .join(".cc-switch-tui")
+        .join("skills")
+        .join("hello-skill");
     assert!(
         ssot_skill_dir.exists(),
         "SSOT directory should be created and populated"
@@ -139,7 +142,7 @@ fn migration_reloads_pending_state_before_deciding() {
     assert_eq!(created, 1);
     assert!(stale_index.skills.contains_key("late-skill"));
     assert!(home
-        .join(".cc-switch")
+        .join(".cc-switch-tui")
         .join("skills")
         .join("late-skill")
         .is_dir());
@@ -218,7 +221,10 @@ fn import_from_apps_imports_agents_skill_with_lock_metadata() {
         "agents source should not enable app flags"
     );
 
-    let ssot_skill_dir = home.join(".cc-switch").join("skills").join("hello-skill");
+    let ssot_skill_dir = home
+        .join(".cc-switch-tui")
+        .join("skills")
+        .join("hello-skill");
     assert!(ssot_skill_dir.exists(), "skill should be copied into SSOT");
 }
 
@@ -256,7 +262,7 @@ fn scan_unmanaged_includes_agents_and_ssot_sources() {
     assert!(ssot_skill
         .found_in
         .iter()
-        .any(|source| source == "cc-switch"));
+        .any(|source| source == "cc-switch-tui"));
 }
 
 #[test]
@@ -347,7 +353,7 @@ fn import_from_app_dirs_imports_openclaw_source_without_openclaw_target() {
         "OpenClaw is not a supported skill target app"
     );
     assert!(
-        home.join(".cc-switch")
+        home.join(".cc-switch-tui")
             .join("skills")
             .join("openclaw-skill")
             .exists(),
@@ -412,7 +418,7 @@ fn pending_migration_with_existing_managed_list_does_not_claim_unmanaged_skills(
         .expect("import managed-skill from apps");
 
     // Remove SSOT copy to ensure pending migration performs a best-effort re-copy.
-    let ssot_dir = home.join(".cc-switch").join("skills");
+    let ssot_dir = home.join(".cc-switch-tui").join("skills");
     if ssot_dir.join("managed-skill").exists() {
         std::fs::remove_dir_all(ssot_dir.join("managed-skill"))
             .expect("remove managed-skill ssot dir");
@@ -463,7 +469,11 @@ fn storage_migration_moves_only_managed_skills_and_refreshes_apps() {
     let home = ensure_test_home();
     let old_root = SkillService::get_ssot_dir().expect("create managed SSOT root");
     let new_root = home.join(".agents").join("skills");
-    write_skill_md(&old_root.join("managed"), "Managed", "Managed by CC Switch");
+    write_skill_md(
+        &old_root.join("managed"),
+        "Managed",
+        "Managed by CC Switch TUI",
+    );
     write_skill_md(&old_root.join("unmanaged"), "Unmanaged", "Leave in place");
     register_managed_skill("managed", SkillApps::only(&AppType::Claude));
 
@@ -903,7 +913,7 @@ fn storage_migration_rejects_overlap_with_the_current_ssot() {
         .join("managed");
     write_skill_md(&old_skill, "Managed", "Keep safe");
     register_managed_skill("managed", SkillApps::only(&AppType::Claude));
-    let _env = EnvVarGuard::set("CLAUDE_CONFIG_DIR", &home.join(".cc-switch"));
+    let _env = EnvVarGuard::set("CLAUDE_CONFIG_DIR", &home.join(".cc-switch-tui"));
 
     SkillService::migrate_storage(SkillStorageLocation::Unified)
         .expect_err("the current SSOT must not double as an app deployment root");

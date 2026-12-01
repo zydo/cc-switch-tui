@@ -82,7 +82,7 @@ pub fn should_convert_codex_responses_to_chat(provider: &Provider, endpoint: &st
 
 /// Whether this Codex provider's real upstream speaks the native Anthropic
 /// Messages protocol (`/v1/messages`). The local Codex client always talks to
-/// CC Switch through Responses, so CC Switch bridges Responses ⇄ Anthropic.
+/// CC Switch TUI through Responses, so CC Switch TUI bridges Responses ⇄ Anthropic.
 ///
 /// Only explicit format configuration is accepted. Anthropic gateway URLs vary
 /// too widely for safe base-URL inference.

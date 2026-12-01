@@ -2292,7 +2292,7 @@ mod tests {
             bucket: "sync-bucket".to_string(),
             access_key_id: "AKID".to_string(),
             secret_access_key: "SECRET".to_string(),
-            remote_root: "cc-switch".to_string(),
+            remote_root: "cc-switch-tui".to_string(),
             profile: "default".to_string(),
             ..crate::settings::S3SyncSettings::default()
         });
@@ -2308,7 +2308,7 @@ mod tests {
             compatible: true,
             artifacts: vec!["db.sql".to_string(), "skills.zip".to_string()],
             layout: "v2/db-v6".to_string(),
-            remote_path: "cc-switch/v2/db-v6/default".to_string(),
+            remote_path: "cc-switch-tui/v2/db-v6/default".to_string(),
         };
 
         let invalidation = handle_webdav_msg(
@@ -2342,7 +2342,7 @@ mod tests {
         else {
             panic!("expected S3 restore confirmation, got {:?}", app.overlay);
         };
-        assert!(message.contains("sync-bucket/cc-switch/v2/db-v6/default"));
+        assert!(message.contains("sync-bucket/cc-switch-tui/v2/db-v6/default"));
         assert!(message.contains("test-device"));
         assert!(message.contains("db.sql"));
         assert!(message.contains("skills.zip"));

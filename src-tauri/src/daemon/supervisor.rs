@@ -28,13 +28,13 @@ use super::ipc::server::Handler;
 use super::restart::{Decision, RestartPolicy};
 
 const PROXY_RUNTIME_SESSION_KEY: &str = "proxy_runtime_session";
-pub const DAEMON_SOCKET_ENV: &str = "CC_SWITCH_DAEMON_SOCKET";
-pub const SESSION_TOKEN_ENV: &str = "CC_SWITCH_PROXY_SESSION_TOKEN";
-pub const RESTORE_GUARD_BYPASS_ENV: &str = "CC_SWITCH_RESTORE_GUARD_BYPASS";
+pub const DAEMON_SOCKET_ENV: &str = "CC_SWITCH_TUI_DAEMON_SOCKET";
+pub const SESSION_TOKEN_ENV: &str = "CC_SWITCH_TUI_PROXY_SESSION_TOKEN";
+pub const RESTORE_GUARD_BYPASS_ENV: &str = "CC_SWITCH_TUI_RESTORE_GUARD_BYPASS";
 /// Mirrors `services::proxy::PROXY_RUNTIME_KIND_ENV_KEY`. Setting this to
 /// `managed_external` makes the worker skip self-publishing the runtime
 /// session row — the daemon writes it after WorkerHello.
-pub const RUNTIME_KIND_ENV: &str = "CC_SWITCH_PROXY_RUNTIME_KIND";
+pub const RUNTIME_KIND_ENV: &str = "CC_SWITCH_TUI_PROXY_RUNTIME_KIND";
 pub const RUNTIME_KIND_MANAGED_EXTERNAL: &str = "managed_external";
 
 const WORKER_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
@@ -1281,7 +1281,7 @@ mod tests {
         Supervisor::new(
             db,
             dir.join("daemon.sock"),
-            PathBuf::from("/bin/cc-switch-test-missing"),
+            PathBuf::from("/bin/cc-switch-tui-test-missing"),
         )
     }
 

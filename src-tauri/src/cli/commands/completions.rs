@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use crate::config::{home_dir, write_text_file};
 use crate::AppError;
 
-const MANAGED_BLOCK_START: &str = "# >>> cc-switch completions >>>";
-const MANAGED_BLOCK_END: &str = "# <<< cc-switch completions <<<";
-const COMMAND_NAME: &str = "cc-switch";
+const MANAGED_BLOCK_START: &str = "# >>> cc-switch-tui completions >>>";
+const MANAGED_BLOCK_END: &str = "# <<< cc-switch-tui completions <<<";
+const COMMAND_NAME: &str = "cc-switch-tui";
 
 #[derive(Args, Debug, Clone)]
 #[command(arg_required_else_help = true)]
@@ -141,7 +141,7 @@ fn execute_install(args: CompletionsInstallCommand) -> Result<(), AppError> {
         );
     } else {
         println!(
-            "Managed activation block: not changed (use --activate to let cc-switch edit {})",
+            "Managed activation block: not changed (use --activate to let cc-switch-tui edit {})",
             paths.rc_file.display()
         );
         println!(
@@ -599,19 +599,19 @@ mod tests {
 
     #[test]
     fn calculates_bash_and_zsh_completion_paths_under_home_override() {
-        let home = PathBuf::from("/tmp/cc-switch-home");
+        let home = PathBuf::from("/tmp/cc-switch-tui-home");
 
         let bash = completion_paths(ManagedShell::Bash, &home);
         assert_eq!(
             bash.completion_file,
-            home.join(".local/share/bash-completion/completions/cc-switch")
+            home.join(".local/share/bash-completion/completions/cc-switch-tui")
         );
         assert_eq!(bash.rc_file, home.join(".bashrc"));
 
         let zsh = completion_paths(ManagedShell::Zsh, &home);
         assert_eq!(
             zsh.completion_file,
-            home.join(".local/share/zsh/site-functions/_cc-switch")
+            home.join(".local/share/zsh/site-functions/_cc-switch-tui")
         );
         assert_eq!(zsh.rc_file, home.join(".zshrc"));
     }
@@ -632,9 +632,9 @@ mod tests {
         let script = fs::read_to_string(&paths.completion_file).expect("read bash completion");
         let rc = fs::read_to_string(&paths.rc_file).expect("read bash rc");
 
-        assert!(script.contains("_cc-switch"));
+        assert!(script.contains("_cc-switch-tui"));
         assert_eq!(marker_count(&rc), 1);
-        assert!(rc.contains(". \"$HOME/.local/share/bash-completion/completions/cc-switch\""));
+        assert!(rc.contains(". \"$HOME/.local/share/bash-completion/completions/cc-switch-tui\""));
     }
 
     #[test]
@@ -667,7 +667,7 @@ mod tests {
         let paths = completion_paths(ManagedShell::Bash, temp.path());
         write_text_file(
             &paths.rc_file,
-            "export PATH=\"$HOME/.local/bin:$PATH\"\n\n# >>> cc-switch completions >>>\nlegacy\n# <<< cc-switch completions <<<\n\nalias ll='ls -al'\n",
+            "export PATH=\"$HOME/.local/bin:$PATH\"\n\n# >>> cc-switch-tui completions >>>\nlegacy\n# <<< cc-switch-tui completions <<<\n\nalias ll='ls -al'\n",
         )
         .expect("write bash rc");
 

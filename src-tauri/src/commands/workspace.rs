@@ -117,7 +117,7 @@ fn open_workspace_directory_core(subdir: &str) -> Result<bool, String> {
         )
     })?;
 
-    if std::env::var_os("CC_SWITCH_TEST_DISABLE_OPEN").is_some() {
+    if std::env::var_os("CC_SWITCH_TUI_TEST_DISABLE_OPEN").is_some() {
         return Ok(true);
     }
 

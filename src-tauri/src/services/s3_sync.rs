@@ -343,13 +343,13 @@ mod tests {
     #[test]
     fn key_matches_upstream_v2_db_v6_layout() {
         let settings = S3SyncSettings {
-            remote_root: "cc-switch-sync".to_string(),
+            remote_root: "cc-switch-tui-sync".to_string(),
             profile: "default".to_string(),
             ..S3SyncSettings::default()
         };
         assert_eq!(
             s3_key(&settings, REMOTE_MANIFEST),
-            "cc-switch-sync/v2/db-v6/default/manifest.json"
+            "cc-switch-tui-sync/v2/db-v6/default/manifest.json"
         );
     }
 

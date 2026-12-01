@@ -150,9 +150,9 @@ mod tests {
 
     impl ConfigDirEnvGuard {
         fn set(path: &Path) -> Self {
-            let original = env::var_os("CC_SWITCH_CONFIG_DIR");
+            let original = env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
             unsafe {
-                env::set_var("CC_SWITCH_CONFIG_DIR", path);
+                env::set_var("CC_SWITCH_TUI_CONFIG_DIR", path);
             }
             Self { original }
         }
@@ -161,15 +161,15 @@ mod tests {
     impl Drop for ConfigDirEnvGuard {
         fn drop(&mut self) {
             match self.original.as_ref() {
-                Some(value) => unsafe { env::set_var("CC_SWITCH_CONFIG_DIR", value) },
-                None => unsafe { env::remove_var("CC_SWITCH_CONFIG_DIR") },
+                Some(value) => unsafe { env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value) },
+                None => unsafe { env::remove_var("CC_SWITCH_TUI_CONFIG_DIR") },
             }
         }
     }
 
     fn seed_future_schema_database(config_dir: &Path) {
         std::fs::create_dir_all(config_dir).expect("create config dir");
-        let db_path = config_dir.join("cc-switch.db");
+        let db_path = config_dir.join("cc-switch-tui.db");
         let conn = rusqlite::Connection::open(&db_path).expect("open sqlite db");
         conn.execute("PRAGMA user_version = 999;", [])
             .expect("set future schema version");
@@ -178,23 +178,23 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn daemon_start_uses_daemon_file_logger() {
-        let cli = Cli::parse_from(["cc-switch", "daemon", "start"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "daemon", "start"]);
 
         assert!(command_uses_own_logger(&cli.command));
     }
 
     #[test]
     fn normal_commands_use_env_logger() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "list"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "list"]);
 
         assert!(!command_uses_own_logger(&cli.command));
     }
 
     #[test]
     fn only_long_lived_interactive_mode_defers_codex_migration() {
-        let default_interactive = Cli::parse_from(["cc-switch"]);
-        let explicit_interactive = Cli::parse_from(["cc-switch", "interactive"]);
-        let provider = Cli::parse_from(["cc-switch", "provider", "list"]);
+        let default_interactive = Cli::parse_from(["cc-switch-tui"]);
+        let explicit_interactive = Cli::parse_from(["cc-switch-tui", "interactive"]);
+        let provider = Cli::parse_from(["cc-switch-tui", "provider", "list"]);
 
         assert!(command_uses_deferred_codex_migration(
             &default_interactive.command
@@ -207,24 +207,33 @@ mod tests {
 
     #[test]
     fn update_and_completions_skip_startup_state() {
-        let update = Cli::parse_from(["cc-switch", "update"]);
-        let completions_generate = Cli::parse_from(["cc-switch", "completions", "bash"]);
-        let completions_install = Cli::parse_from(["cc-switch", "completions", "install"]);
-        let completions_status = Cli::parse_from(["cc-switch", "completions", "status"]);
-        let completions_uninstall =
-            Cli::parse_from(["cc-switch", "completions", "uninstall", "--shell", "bash"]);
+        let update = Cli::parse_from(["cc-switch-tui", "update"]);
+        let completions_generate = Cli::parse_from(["cc-switch-tui", "completions", "bash"]);
+        let completions_install = Cli::parse_from(["cc-switch-tui", "completions", "install"]);
+        let completions_status = Cli::parse_from(["cc-switch-tui", "completions", "status"]);
+        let completions_uninstall = Cli::parse_from([
+            "cc-switch-tui",
+            "completions",
+            "uninstall",
+            "--shell",
+            "bash",
+        ]);
         let internal_capture = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "internal",
             "capture-codex-temp",
             "official",
             "/tmp/codex-home",
         ]);
-        let sessions = Cli::parse_from(["cc-switch", "sessions", "list"]);
-        let auth = Cli::parse_from(["cc-switch", "auth", "status"]);
-        let codex_auth_preservation =
-            Cli::parse_from(["cc-switch", "settings", "codex-auth-preservation", "show"]);
-        let provider = Cli::parse_from(["cc-switch", "provider", "list"]);
+        let sessions = Cli::parse_from(["cc-switch-tui", "sessions", "list"]);
+        let auth = Cli::parse_from(["cc-switch-tui", "auth", "status"]);
+        let codex_auth_preservation = Cli::parse_from([
+            "cc-switch-tui",
+            "settings",
+            "codex-auth-preservation",
+            "show",
+        ]);
+        let provider = Cli::parse_from(["cc-switch-tui", "provider", "list"]);
 
         assert!(!command_requires_startup_state(&update.command));
         assert!(!command_requires_startup_state(
@@ -248,8 +257,8 @@ mod tests {
 
     #[test]
     fn completions_update_skip_database_access() {
-        let update = Cli::parse_from(["cc-switch", "update"]);
-        let completions = Cli::parse_from(["cc-switch", "completions", "bash"]);
+        let update = Cli::parse_from(["cc-switch-tui", "update"]);
+        let completions = Cli::parse_from(["cc-switch-tui", "completions", "bash"]);
 
         assert!(!database_access_required(&update.command));
         assert!(!database_access_required(&completions.command));
@@ -257,13 +266,13 @@ mod tests {
 
     #[test]
     fn normal_commands_require_database_access() {
-        let provider = Cli::parse_from(["cc-switch", "provider", "list"]);
-        let mcp = Cli::parse_from(["cc-switch", "mcp", "list"]);
-        let config = Cli::parse_from(["cc-switch", "config", "validate"]);
-        let proxy = Cli::parse_from(["cc-switch", "proxy", "show"]);
-        let interactive = Cli::parse_from(["cc-switch"]);
+        let provider = Cli::parse_from(["cc-switch-tui", "provider", "list"]);
+        let mcp = Cli::parse_from(["cc-switch-tui", "mcp", "list"]);
+        let config = Cli::parse_from(["cc-switch-tui", "config", "validate"]);
+        let proxy = Cli::parse_from(["cc-switch-tui", "proxy", "show"]);
+        let interactive = Cli::parse_from(["cc-switch-tui"]);
         let internal = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "internal",
             "capture-codex-temp",
             "official",
@@ -285,7 +294,7 @@ mod tests {
         seed_future_schema_database(temp.path());
         let _guard = ConfigDirEnvGuard::set(temp.path());
 
-        let cli = Cli::parse_from(["cc-switch", "update"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "update"]);
         initialize_startup_state_if_needed(&cli.command)
             .expect("update should not touch startup state");
     }
@@ -298,7 +307,7 @@ mod tests {
         let _guard = ConfigDirEnvGuard::set(temp.path());
 
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "internal",
             "capture-codex-temp",
             "official",
@@ -315,7 +324,12 @@ mod tests {
         seed_future_schema_database(temp.path());
         let _guard = ConfigDirEnvGuard::set(temp.path());
 
-        let cli = Cli::parse_from(["cc-switch", "settings", "codex-auth-preservation", "show"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "settings",
+            "codex-auth-preservation",
+            "show",
+        ]);
         initialize_startup_state_if_needed(&cli.command)
             .expect("Codex auth preservation should not touch startup state");
     }
@@ -327,11 +341,11 @@ mod tests {
         seed_future_schema_database(temp.path());
         let _guard = ConfigDirEnvGuard::set(temp.path());
 
-        let cli = Cli::parse_from(["cc-switch", "provider", "list"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "list"]);
         let err = initialize_startup_state_if_needed(&cli.command)
             .expect_err("provider command should still require startup state");
         assert!(
-            err.to_string().contains("由较新版本的 CC Switch 创建"),
+            err.to_string().contains("由较新版本的 CC Switch TUI 创建"),
             "unexpected error: {err}"
         );
     }

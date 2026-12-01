@@ -40,7 +40,7 @@ impl ConfigService {
         config_path: &Path,
         custom_name: Option<String>,
     ) -> Result<String, AppError> {
-        let db_path = crate::config::get_app_config_dir().join("cc-switch.db");
+        let db_path = crate::config::get_app_config_dir().join("cc-switch-tui.db");
         if !db_path.exists() {
             return Ok(String::new());
         }
@@ -246,7 +246,7 @@ impl ConfigService {
         file_path: &Path,
         state: &AppState,
     ) -> Result<(String, Option<String>), AppError> {
-        let db_path = crate::config::get_app_config_dir().join("cc-switch.db");
+        let db_path = crate::config::get_app_config_dir().join("cc-switch-tui.db");
         if !db_path.exists() {
             return Err(AppError::Config("数据库不存在，无法导入".to_string()));
         }

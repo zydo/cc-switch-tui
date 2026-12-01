@@ -418,7 +418,7 @@ fn retired_tables(
             .filter(|url| !url.is_empty())
         {
             retired.push(KnownTable {
-                id: "cc-switch".to_string(),
+                id: "cc-switch-tui".to_string(),
                 base_url,
             });
         }

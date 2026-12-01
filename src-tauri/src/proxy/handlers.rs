@@ -43,7 +43,7 @@ pub async fn get_status(State(state): State<ProxyServerState>) -> impl IntoRespo
     Json(state.snapshot_status().await)
 }
 
-/// Return the active cc-switch-managed Codex model catalog.
+/// Return the active cc-switch-tui-managed Codex model catalog.
 ///
 /// Codex probes `/models` or `/v1/models` and expects its native catalog
 /// envelope with a top-level `models` field.
@@ -64,7 +64,7 @@ pub async fn handle_models() -> Result<Json<Value>, ProxyError> {
     } else {
         if active_catalog_path.is_none() {
             log::debug!(
-                "[models] stale guard: catalog not served because config.toml does not reference the cc-switch catalog"
+                "[models] stale guard: catalog not served because config.toml does not reference the cc-switch-tui catalog"
             );
         }
         json!({ "models": [] })
@@ -954,7 +954,7 @@ fn codex_proxy_error_json(
         .map(|status| format!("; upstream_status: HTTP {status}"))
         .unwrap_or_default();
     let message = format!(
-        "CC Switch local proxy failed while handling Codex endpoint {endpoint}. Provider: {provider_name}; model: {request_model}{status_fragment}; cause: {cause}"
+        "CC Switch TUI local proxy failed while handling Codex endpoint {endpoint}. Provider: {provider_name}; model: {request_model}{status_fragment}; cause: {cause}"
     );
 
     error_obj.insert(
@@ -1386,11 +1386,14 @@ mod tests {
             let dir = TempDir::new().expect("create temp home");
             let original_home = env::var("HOME").ok();
             let original_userprofile = env::var("USERPROFILE").ok();
-            let original_config_dir = env::var("CC_SWITCH_CONFIG_DIR").ok();
+            let original_config_dir = env::var("CC_SWITCH_TUI_CONFIG_DIR").ok();
 
             env::set_var("HOME", dir.path());
             env::set_var("USERPROFILE", dir.path());
-            env::set_var("CC_SWITCH_CONFIG_DIR", dir.path().join(".cc-switch"));
+            env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                dir.path().join(".cc-switch-tui"),
+            );
             crate::settings::reload_test_settings();
 
             Self {
@@ -1415,8 +1418,8 @@ mod tests {
             }
 
             match &self.original_config_dir {
-                Some(value) => env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
 
             crate::settings::reload_test_settings();
@@ -1701,7 +1704,7 @@ mod tests {
         let error = &body["error"];
         let message = error["message"].as_str().expect("error message");
 
-        assert!(message.contains("CC Switch local proxy failed"));
+        assert!(message.contains("CC Switch TUI local proxy failed"));
         assert!(message.contains("Broken Codex"));
         assert!(message.contains("gpt-5.4"));
         assert!(message.contains("/responses?beta=true"));
@@ -1757,7 +1760,7 @@ mod tests {
         let error = &body["error"];
         let message = error["message"].as_str().expect("error message");
 
-        assert!(message.contains("CC Switch local proxy failed"));
+        assert!(message.contains("CC Switch TUI local proxy failed"));
         assert!(message.contains("Broken Codex"));
         assert!(message.contains("gpt-5.4"));
         assert!(message.contains("/responses/compact?beta=true"));

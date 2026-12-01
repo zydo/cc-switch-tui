@@ -551,7 +551,7 @@ mod tests {
             json!({ "env": {} })
         );
 
-        // 用户在 live 里把它改成了 0：不是 CC Switch 写的，保留。
+        // 用户在 live 里把它改成了 0：不是 CC Switch TUI 写的，保留。
         let edited = json!({ "env": { "CLAUDE_CODE_DISABLE_ARTIFACT": "0" } });
         assert_eq!(
             project(&edited, Some(&kimi()), &official),
@@ -712,7 +712,7 @@ mod tests {
         let route = ClaudeProjection::of(&row);
         let stacked = proxy_projection(
             &route,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             ProxyAuth::AuthToken,
             Some(StackRoleModel {
                 id: "ccs-claude-z--glm-5.2[1M]",
@@ -740,7 +740,7 @@ mod tests {
         assert_eq!(env("ANTHROPIC_AUTH_TOKEN"), Some(PROXY_TOKEN_PLACEHOLDER));
 
         // 路由模式照旧写 `claude-*` 别名和行里的子代理模型。
-        let routed = proxy_projection(&route, "http://127.0.0.1:15721", ProxyAuth::AuthToken, None);
+        let routed = proxy_projection(&route, "http://127.0.0.1:15821", ProxyAuth::AuthToken, None);
         assert_eq!(
             routed.env["ANTHROPIC_DEFAULT_SONNET_MODEL"],
             "claude-sonnet-5[1M]"
@@ -759,7 +759,7 @@ mod tests {
         }}));
         let projected = proxy_projection(
             &api_key_only,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             ProxyAuth::AuthToken,
             None,
         );
@@ -780,7 +780,7 @@ mod tests {
             "ANTHROPIC_API_KEY": "sk-x-api"
         }}));
         let projected =
-            proxy_projection(&both, "http://127.0.0.1:15721", ProxyAuth::AuthToken, None);
+            proxy_projection(&both, "http://127.0.0.1:15821", ProxyAuth::AuthToken, None);
         assert_eq!(
             projected.env["ANTHROPIC_AUTH_TOKEN"],
             PROXY_TOKEN_PLACEHOLDER

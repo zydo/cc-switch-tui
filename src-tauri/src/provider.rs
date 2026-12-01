@@ -81,7 +81,7 @@ pub struct Provider {
     /// 备注信息
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
-    /// 供应商元数据（不写入 live 配置，仅存于 ~/.cc-switch/config.json）
+    /// 供应商元数据（不写入 live 配置，仅存于 ~/.cc-switch-tui/config.json）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub meta: Option<ProviderMeta>,
     /// 图标名称（如 "openai", "anthropic"）
@@ -928,7 +928,7 @@ experimental_bearer_token = "toml-key"
     #[test]
     fn provider_meta_round_trips_local_proxy_request_metadata_exactly() {
         let value = serde_json::json!({
-            "customUserAgent": "Mozilla/5.0 (compatible; CC-Switch/1.0)",
+            "customUserAgent": "Mozilla/5.0 (compatible; CC-Switch TUI/1.0)",
             "localProxyRequestOverrides": {
                 "headers": {
                     "x-tenant": "tenant-a",
@@ -936,7 +936,7 @@ experimental_bearer_token = "toml-key"
                 },
                 "body": {
                     "metadata": {
-                        "source": "cc-switch"
+                        "source": "cc-switch-tui"
                     },
                     "temperature": 0.2
                 }
@@ -947,7 +947,7 @@ experimental_bearer_token = "toml-key"
             serde_json::from_value(value.clone()).expect("deserialize proxy request metadata");
         assert_eq!(
             meta.custom_user_agent.as_deref(),
-            Some("Mozilla/5.0 (compatible; CC-Switch/1.0)")
+            Some("Mozilla/5.0 (compatible; CC-Switch TUI/1.0)")
         );
         assert!(!meta
             .local_proxy_request_overrides
@@ -997,11 +997,11 @@ experimental_bearer_token = "toml-key"
             .expect("blank user agent")
             .is_none());
         assert_eq!(
-            parse_custom_user_agent(Some("  cc-switch-cli/1.0  "))
+            parse_custom_user_agent(Some("  cc-switch-tui/1.0  "))
                 .expect("valid user agent")
                 .and_then(|value| value.to_str().ok().map(str::to_string))
                 .as_deref(),
-            Some("cc-switch-cli/1.0")
+            Some("cc-switch-tui/1.0")
         );
         assert!(parse_custom_user_agent(Some("invalid\nuser-agent")).is_err());
     }

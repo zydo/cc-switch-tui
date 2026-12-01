@@ -39,7 +39,7 @@ pub(crate) fn start_proxy_system() -> Result<ProxySystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<ProxyReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-proxy".to_string())
+        .name("cc-switch-tui-proxy".to_string())
         .spawn(move || proxy_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn proxy worker thread".to_string(),
@@ -65,7 +65,7 @@ pub(crate) fn start_codex_history_system() -> Result<CodexHistorySystem, AppErro
 
     let operation_result_tx = result_tx.clone();
     let operation_handle = std::thread::Builder::new()
-        .name("cc-switch-codex-history-operations".to_string())
+        .name("cc-switch-tui-codex-history-operations".to_string())
         .spawn(move || codex_history_operation_loop(operation_rx, operation_result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn Codex history operation worker".to_string(),
@@ -73,7 +73,7 @@ pub(crate) fn start_codex_history_system() -> Result<CodexHistorySystem, AppErro
         })?;
 
     let save_handle = std::thread::Builder::new()
-        .name("cc-switch-codex-history-settings".to_string())
+        .name("cc-switch-tui-codex-history-settings".to_string())
         .spawn(move || codex_history_save_loop(req_rx, result_tx, operation_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn Codex history settings worker".to_string(),
@@ -274,7 +274,7 @@ pub(crate) fn start_update_system() -> Result<UpdateSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<UpdateReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-update".to_string())
+        .name("cc-switch-tui-update".to_string())
         .spawn(move || update_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn update worker thread".to_string(),
@@ -354,7 +354,7 @@ pub(crate) fn start_webdav_system() -> Result<WebDavSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<WebDavReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-webdav".to_string())
+        .name("cc-switch-tui-webdav".to_string())
         .spawn(move || webdav_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn webdav worker thread".to_string(),
@@ -450,7 +450,7 @@ pub(crate) fn start_stream_check_system() -> Result<StreamCheckSystem, AppError>
     let (req_tx, req_rx) = mpsc::channel::<StreamCheckReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-stream-check".to_string())
+        .name("cc-switch-tui-stream-check".to_string())
         .spawn(move || stream_check_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn stream check worker thread".to_string(),
@@ -533,7 +533,7 @@ pub(crate) fn start_speedtest_system() -> Result<SpeedtestSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<String>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-speedtest".to_string())
+        .name("cc-switch-tui-speedtest".to_string())
         .spawn(move || speedtest_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn speedtest worker thread".to_string(),
@@ -585,7 +585,7 @@ pub(crate) fn start_model_fetch_system() -> Result<ModelFetchSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<ModelFetchReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-modelfetch".to_string())
+        .name("cc-switch-tui-modelfetch".to_string())
         .spawn(move || model_fetch_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn model fetch worker thread".to_string(),
@@ -679,7 +679,7 @@ pub(crate) fn start_managed_auth_system() -> Result<ManagedAuthSystem, AppError>
     let (req_tx, req_rx) = mpsc::channel::<ManagedAuthReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-managed-auth".to_string())
+        .name("cc-switch-tui-managed-auth".to_string())
         .spawn(move || managed_auth_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn managed auth worker thread".to_string(),
@@ -823,7 +823,7 @@ pub(crate) fn start_local_env_system() -> Result<LocalEnvSystem, AppError> {
         .map_err(|e| AppError::Message(format!("failed to start local env runtime: {e}")))?;
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-local-env".to_string())
+        .name("cc-switch-tui-local-env".to_string())
         .spawn(move || runtime.block_on(local_env_worker_loop(req_rx, result_tx)))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn local env worker thread".to_string(),
@@ -852,7 +852,7 @@ pub(crate) fn start_session_system() -> Result<SessionSystem, AppError> {
     let locate_generation = Arc::new(AtomicU64::new(0));
 
     let locate_handle = std::thread::Builder::new()
-        .name("cc-switch-session-locate".to_string())
+        .name("cc-switch-tui-session-locate".to_string())
         .spawn(move || session_locate_worker_loop(locate_rx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn session locate worker thread".to_string(),
@@ -861,7 +861,7 @@ pub(crate) fn start_session_system() -> Result<SessionSystem, AppError> {
 
     let control_result_tx = result_tx.clone();
     let control_handle = match std::thread::Builder::new()
-        .name("cc-switch-session-control".to_string())
+        .name("cc-switch-tui-session-control".to_string())
         .spawn(move || session_control_worker_loop(control_rx, control_result_tx))
     {
         Ok(handle) => handle,
@@ -879,7 +879,7 @@ pub(crate) fn start_session_system() -> Result<SessionSystem, AppError> {
     let dispatcher_message_generation = Arc::clone(&message_generation);
     let dispatcher_locate_generation = Arc::clone(&locate_generation);
     let dispatcher_handle = match std::thread::Builder::new()
-        .name("cc-switch-session-dispatch".to_string())
+        .name("cc-switch-tui-session-dispatch".to_string())
         .spawn(move || {
             session_dispatcher_loop(
                 req_rx,
@@ -964,7 +964,7 @@ enum SessionMessageJobKind {
 
 fn launch_session_messages(job: SessionMessageJob) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("cc-switch-session-messages".to_string())
+        .name("cc-switch-tui-session-messages".to_string())
         .spawn(move || {
             let SessionMessageJob {
                 request_id,
@@ -1056,7 +1056,7 @@ struct SessionSearchJob {
 
 fn launch_session_search(job: SessionSearchJob) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("cc-switch-session-search".to_string())
+        .name("cc-switch-tui-session-search".to_string())
         .spawn(move || {
             run_session_search(
                 job.request_id,
@@ -1093,7 +1093,7 @@ struct SessionRefreshJob {
 
 fn launch_session_refresh(job: SessionRefreshJob) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("cc-switch-session-scan".to_string())
+        .name("cc-switch-tui-session-scan".to_string())
         .spawn(move || {
             run_session_scan(
                 job.request_id,
@@ -1220,7 +1220,7 @@ fn session_locate_worker_loop(rx: SessionLocateReceiver) {
 
 fn launch_session_page(job: SessionPageJob) -> Result<(), String> {
     std::thread::Builder::new()
-        .name("cc-switch-session-page".to_string())
+        .name("cc-switch-tui-session-page".to_string())
         .spawn(move || {
             let result = if job.reader.scope() != job.token.scope
                 || job.reader.generation() != job.token.generation
@@ -1540,7 +1540,7 @@ fn handle_session_req(req: SessionReq, tx: &mpsc::Sender<SessionMsg>) -> Result<
             let provider_for_scan = provider_id.clone();
             let scan_generation = SESSION_SCAN_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
             match std::thread::Builder::new()
-                .name("cc-switch-session-scan".to_string())
+                .name("cc-switch-tui-session-scan".to_string())
                 .spawn(move || {
                     run_session_scan(
                         request_id,
@@ -1704,7 +1704,7 @@ fn handle_session_req(req: SessionReq, tx: &mpsc::Sender<SessionMsg>) -> Result<
             let error_scope = base.scope.clone();
             let error_generation = base.generation.clone();
             match std::thread::Builder::new()
-                .name("cc-switch-session-projects".to_string())
+                .name("cc-switch-tui-session-projects".to_string())
                 .spawn(move || {
                     let cancelled = || {
                         SESSION_PROJECT_CATALOG_GENERATION.load(Ordering::Acquire)
@@ -1776,7 +1776,7 @@ fn handle_session_req(req: SessionReq, tx: &mpsc::Sender<SessionMsg>) -> Result<
             let error_base_generation = base_generation.clone();
             let error_query = query.clone();
             match std::thread::Builder::new()
-                .name("cc-switch-session-project-filter".to_string())
+                .name("cc-switch-tui-session-project-filter".to_string())
                 .spawn(move || {
                     let cancelled = || {
                         SESSION_PROJECT_FILTER_GENERATION.load(Ordering::Acquire)
@@ -1860,7 +1860,7 @@ fn handle_session_req(req: SessionReq, tx: &mpsc::Sender<SessionMsg>) -> Result<
                     // UI tombstone covers the short interval before these
                     // generations are published and installed.
                     std::thread::Builder::new()
-                        .name("cc-switch-session-manifest-purge".to_string())
+                        .name("cc-switch-tui-session-manifest-purge".to_string())
                         .spawn(move || {
                             let purged =
                                 crate::session_manager::purge_deleted_session_from_local_caches(
@@ -2399,7 +2399,7 @@ pub(crate) fn start_quota_system() -> Result<QuotaSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<QuotaReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-quota".to_string())
+        .name("cc-switch-tui-quota".to_string())
         .spawn(move || quota_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn quota worker thread".to_string(),
@@ -2453,7 +2453,7 @@ pub(crate) fn start_usage_pricing_system() -> Result<UsagePricingSystem, AppErro
 
     let aggregate_result_tx = result_tx.clone();
     let aggregate_handle = std::thread::Builder::new()
-        .name("cc-switch-usage-pricing".to_string())
+        .name("cc-switch-tui-usage-pricing".to_string())
         .spawn(move || usage_pricing_worker_loop(aggregate_rx, aggregate_result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn usage/pricing worker thread".to_string(),
@@ -2461,7 +2461,7 @@ pub(crate) fn start_usage_pricing_system() -> Result<UsagePricingSystem, AppErro
         })?;
 
     let log_handle = std::thread::Builder::new()
-        .name("cc-switch-usage-logs".to_string())
+        .name("cc-switch-tui-usage-logs".to_string())
         .spawn(move || usage_log_worker_loop(log_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn usage log worker thread".to_string(),
@@ -2469,7 +2469,7 @@ pub(crate) fn start_usage_pricing_system() -> Result<UsagePricingSystem, AppErro
         })?;
 
     let dispatcher_handle = std::thread::Builder::new()
-        .name("cc-switch-usage-dispatch".to_string())
+        .name("cc-switch-tui-usage-dispatch".to_string())
         .spawn(move || usage_pricing_dispatcher_loop(req_rx, aggregate_tx, log_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn usage dispatcher thread".to_string(),
@@ -2488,7 +2488,7 @@ pub(crate) fn start_session_usage_sync_system() -> Result<SessionUsageSyncSystem
     let (req_tx, req_rx) = mpsc::channel::<SessionUsageSyncReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-session-usage".to_string())
+        .name("cc-switch-tui-session-usage".to_string())
         .spawn(move || session_usage_sync_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn session usage sync worker thread".to_string(),
@@ -2507,7 +2507,7 @@ pub(crate) fn start_app_data_system() -> Result<AppDataSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<AppDataReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-app-data".to_string())
+        .name("cc-switch-tui-app-data".to_string())
         .spawn(move || app_data_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn app data worker thread".to_string(),
@@ -2864,7 +2864,7 @@ fn spawn_usage_pricing_aggregate_req(
     let fallback_state = Arc::clone(&state);
     let fallback_tx = tx.clone();
     match std::thread::Builder::new()
-        .name("cc-switch-usage-aggregate-query".to_string())
+        .name("cc-switch-tui-usage-aggregate-query".to_string())
         .spawn(move || {
             let interrupt_state = Arc::clone(&state);
             let panic_req = req.clone();
@@ -3380,7 +3380,7 @@ fn spawn_usage_log_query(
     let fallback_state = Arc::clone(&state);
     let fallback_tx = tx.clone();
     let spawn = std::thread::Builder::new()
-        .name("cc-switch-usage-log-query".to_string())
+        .name("cc-switch-tui-usage-log-query".to_string())
         .spawn(move || {
             let interrupt_state = Arc::clone(&state);
             let panic_req = req.clone();
@@ -3751,7 +3751,7 @@ pub(crate) fn start_skills_system() -> Result<SkillsSystem, AppError> {
     let (req_tx, req_rx) = mpsc::channel::<SkillsReq>();
 
     let handle = std::thread::Builder::new()
-        .name("cc-switch-skills".to_string())
+        .name("cc-switch-tui-skills".to_string())
         .spawn(move || skills_worker_loop(req_rx, result_tx))
         .map_err(|e| AppError::IoContext {
             context: "failed to spawn skills worker thread".to_string(),
@@ -4182,7 +4182,7 @@ mod tests {
     fn session_entry_shows_cached_manifest_then_revalidates_sources() {
         let home = tempfile::tempdir().expect("isolated test home");
         let _env = crate::test_support::TestEnvGuard::isolated(home.path());
-        let config_dir = home.path().join(".cc-switch");
+        let config_dir = home.path().join(".cc-switch-tui");
         std::fs::create_dir(&config_dir).expect("create private config directory");
         #[cfg(unix)]
         {
@@ -4253,7 +4253,7 @@ mod tests {
     fn manual_session_refresh_ends_with_metadata_publication() {
         let home = tempfile::tempdir().expect("isolated test home");
         let _env = crate::test_support::TestEnvGuard::isolated(home.path());
-        let config_dir = home.path().join(".cc-switch");
+        let config_dir = home.path().join(".cc-switch-tui");
         std::fs::create_dir(&config_dir).expect("create private config directory");
         #[cfg(unix)]
         {

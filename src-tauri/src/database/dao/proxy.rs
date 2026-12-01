@@ -13,10 +13,10 @@ pub(crate) const PROXY_PREFERENCES_KEY: &str = "proxy_preferences_cli_only";
 
 fn default_app_preferred_port(app_type: &str) -> u16 {
     match app_type {
-        "claude" => 15721,
-        "codex" => 15722,
-        "gemini" => 15723,
-        _ => 15724,
+        "claude" => 15821,
+        "codex" => 15822,
+        "gemini" => 15823,
+        _ => 15824,
     }
 }
 
@@ -24,7 +24,7 @@ fn default_global_proxy_config() -> GlobalProxyConfig {
     GlobalProxyConfig {
         proxy_enabled: false,
         listen_address: "127.0.0.1".to_string(),
-        listen_port: 15721,
+        listen_port: 15821,
         enable_logging: true,
     }
 }

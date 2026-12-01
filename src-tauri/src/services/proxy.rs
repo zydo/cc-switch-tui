@@ -32,8 +32,8 @@ use crate::claude_model_config::CLAUDE_CONTEXT_WINDOW_ENV_KEYS;
 
 const PROXY_TOKEN_PLACEHOLDER: &str = "PROXY_MANAGED";
 const PROXY_RUNTIME_SESSION_KEY: &str = "proxy_runtime_session";
-const PROXY_RUNTIME_KIND_ENV_KEY: &str = "CC_SWITCH_PROXY_RUNTIME_KIND";
-const PROXY_RUNTIME_SESSION_TOKEN_ENV_KEY: &str = "CC_SWITCH_PROXY_SESSION_TOKEN";
+const PROXY_RUNTIME_KIND_ENV_KEY: &str = "CC_SWITCH_TUI_PROXY_RUNTIME_KIND";
+const PROXY_RUNTIME_SESSION_TOKEN_ENV_KEY: &str = "CC_SWITCH_TUI_PROXY_SESSION_TOKEN";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ClaudeTakeoverAuthPolicy {
@@ -163,7 +163,7 @@ impl ProxyService {
     {
         let service = self.clone();
         let handle = std::thread::Builder::new()
-            .name("cc-switch-proxy-blocking".to_string())
+            .name("cc-switch-tui-proxy-blocking".to_string())
             .spawn(move || {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -4194,7 +4194,7 @@ impl ProxyService {
     }
 
     fn resolve_managed_proxy_executable() -> Result<std::path::PathBuf, String> {
-        if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cc-switch") {
+        if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cc-switch-tui") {
             return Ok(path.into());
         }
 
@@ -4204,13 +4204,14 @@ impl ProxyService {
         if current_exe
             .file_stem()
             .and_then(|value| value.to_str())
-            .is_some_and(|value| value.starts_with("cc-switch"))
+            .is_some_and(|value| value.starts_with("cc-switch-tui"))
         {
             return Ok(current_exe);
         }
 
         if let Some(debug_dir) = current_exe.parent().and_then(|parent| parent.parent()) {
-            let candidate = debug_dir.join(format!("cc-switch{}", std::env::consts::EXE_SUFFIX));
+            let candidate =
+                debug_dir.join(format!("cc-switch-tui{}", std::env::consts::EXE_SUFFIX));
             if candidate.exists() {
                 return Ok(candidate);
             }
@@ -4394,7 +4395,7 @@ mod tests {
         });
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4407,7 +4408,7 @@ mod tests {
         provider.meta.as_mut().unwrap().api_key_field = Some("ANTHROPIC_API_KEY".into());
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
         let env = env_object(&live_config);
@@ -4436,7 +4437,7 @@ mod tests {
 
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4488,7 +4489,7 @@ mod tests {
         });
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4566,7 +4567,7 @@ mod tests {
 
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4602,7 +4603,7 @@ mod tests {
 
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4651,7 +4652,7 @@ mod tests {
         });
         ProxyService::apply_claude_takeover_fields_for_provider(
             &mut live_config,
-            "http://127.0.0.1:15721",
+            "http://127.0.0.1:15821",
             &provider,
         );
 
@@ -4672,7 +4673,7 @@ mod tests {
             }
         });
 
-        ProxyService::apply_claude_takeover_fields(&mut live_config, "http://127.0.0.1:15721");
+        ProxyService::apply_claude_takeover_fields(&mut live_config, "http://127.0.0.1:15821");
 
         let env = env_object(&live_config);
         assert_env_str(env, "ANTHROPIC_AUTH_TOKEN", Some(PROXY_TOKEN_PLACEHOLDER));
@@ -4710,7 +4711,7 @@ mod tests {
             "config": r#"model_provider = "custom"
 
 [model_providers.custom]
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 experimental_bearer_token = "PROXY_MANAGED"
 "#
         })));
@@ -4733,7 +4734,7 @@ experimental_bearer_token = "PROXY_MANAGED"
                         app_type: "claude".to_string(),
                         running: true,
                         address: "127.0.0.1".to_string(),
-                        port: 15722,
+                        port: 15822,
                         pid: Some(4242),
                         started_at: Some("2026-03-10T00:00:00Z".to_string()),
                         runtime_status: None,
@@ -4742,7 +4743,7 @@ experimental_bearer_token = "PROXY_MANAGED"
                         app_type: "codex".to_string(),
                         running: false,
                         address: "127.0.0.1".to_string(),
-                        port: 15723,
+                        port: 15823,
                         pid: Some(4343),
                         started_at: Some("2026-03-10T00:00:00Z".to_string()),
                         runtime_status: None,
@@ -4755,7 +4756,7 @@ experimental_bearer_token = "PROXY_MANAGED"
 
         assert!(status.running);
         assert_eq!(status.address, "127.0.0.1");
-        assert_eq!(status.port, 15722);
+        assert_eq!(status.port, 15822);
         assert_eq!(status.active_workers.len(), 1);
         assert_eq!(status.active_workers[0].app_type, "claude");
         assert_eq!(status.active_workers[0].pid, Some(4242));
@@ -4789,7 +4790,7 @@ experimental_bearer_token = "PROXY_MANAGED"
                     app_type: "claude".to_string(),
                     running: true,
                     address: "127.0.0.1".to_string(),
-                    port: 15721,
+                    port: 15821,
                     pid: Some(4242),
                     started_at: Some("2026-03-10T00:00:00Z".to_string()),
                     runtime_status: Some(WorkerRuntimeStatus {
@@ -4893,7 +4894,7 @@ experimental_bearer_token = "PROXY_MANAGED"
                 workers: vec![
                     worker(
                         "claude",
-                        15721,
+                        15821,
                         "Claude Provider",
                         "claude-provider",
                         2,
@@ -4903,7 +4904,7 @@ experimental_bearer_token = "PROXY_MANAGED"
                     ),
                     worker(
                         "codex",
-                        15722,
+                        15822,
                         "Codex Provider",
                         "codex-provider",
                         9,
@@ -4923,7 +4924,7 @@ experimental_bearer_token = "PROXY_MANAGED"
 
         assert!(claude_status.running);
         assert_eq!(claude_status.address, "127.0.0.1");
-        assert_eq!(claude_status.port, 15721);
+        assert_eq!(claude_status.port, 15821);
         assert_eq!(claude_status.total_requests, 2);
         assert_eq!(claude_status.estimated_input_tokens_total, 100);
         assert_eq!(claude_status.estimated_output_tokens_total, 20);
@@ -4972,7 +4973,7 @@ experimental_bearer_token = "PROXY_MANAGED"
             active_workers: vec![crate::proxy::types::ActiveWorker {
                 app_type: "Claude".to_string(),
                 address: "127.0.0.1".to_string(),
-                port: 15721,
+                port: 15821,
                 pid: Some(4242),
                 started_at: None,
             }],
@@ -5113,7 +5114,7 @@ experimental_bearer_token = "PROXY_MANAGED"
             let old_xdg_config_home = std::env::var_os("XDG_CONFIG_HOME");
             let old_xdg_runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
             let old_xdg_state_home = std::env::var_os("XDG_STATE_HOME");
-            let old_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+            let old_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
             let old_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
             let old_codex_home = std::env::var_os("CODEX_HOME");
             std::env::set_var("HOME", home);
@@ -5121,7 +5122,7 @@ experimental_bearer_token = "PROXY_MANAGED"
             std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
             std::env::set_var("XDG_RUNTIME_DIR", home.join(".runtime"));
             std::env::set_var("XDG_STATE_HOME", home.join(".state"));
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
             std::env::set_var("CLAUDE_CONFIG_DIR", home.join(".claude"));
             std::env::set_var("CODEX_HOME", home.join(".codex"));
             set_test_home_override(Some(home));
@@ -5149,7 +5150,7 @@ experimental_bearer_token = "PROXY_MANAGED"
             restore_env("XDG_CONFIG_HOME", &self.old_xdg_config_home);
             restore_env("XDG_RUNTIME_DIR", &self.old_xdg_runtime_dir);
             restore_env("XDG_STATE_HOME", &self.old_xdg_state_home);
-            restore_env("CC_SWITCH_CONFIG_DIR", &self.old_config_dir);
+            restore_env("CC_SWITCH_TUI_CONFIG_DIR", &self.old_config_dir);
             restore_env("CLAUDE_CONFIG_DIR", &self.old_claude_config_dir);
             restore_env("CODEX_HOME", &self.old_codex_home);
             set_test_home_override(self.old_home.as_deref().map(Path::new));
@@ -5749,7 +5750,7 @@ model_provider = "custom"
 
 [model_providers.custom]
 name = "Legacy Proxy"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 experimental_bearer_token = "PROXY_MANAGED"
 "#;
@@ -5820,7 +5821,7 @@ wire_api = "responses"
         );
         assert!(
             !restored_config.contains(PROXY_TOKEN_PLACEHOLDER)
-                && !restored_config.contains("127.0.0.1:15721"),
+                && !restored_config.contains("127.0.0.1:15821"),
             "disabling takeover must not restore stale proxy routing from an untrusted backup"
         );
         assert!(
@@ -6688,7 +6689,7 @@ base_url = "https://api.openai.com/v1"
                     "claude": {
                         "pid": std::process::id(),
                         "address": "127.0.0.1",
-                        "port": 15721,
+                        "port": 15821,
                         "started_at": chrono::Utc::now().to_rfc3339(),
                         "kind": "managed_external",
                         "session_token": "claude-token"
@@ -6696,7 +6697,7 @@ base_url = "https://api.openai.com/v1"
                     "codex": {
                         "pid": std::process::id(),
                         "address": "127.0.0.1",
-                        "port": 15722,
+                        "port": 15822,
                         "started_at": chrono::Utc::now().to_rfc3339(),
                         "kind": "managed_external",
                         "session_token": "codex-token"
@@ -6716,9 +6717,9 @@ base_url = "https://api.openai.com/v1"
             .expect("codex session");
 
         assert_eq!(claude.app_type.as_deref(), Some("claude"));
-        assert_eq!(claude.port, 15721);
+        assert_eq!(claude.port, 15821);
         assert_eq!(codex.app_type.as_deref(), Some("codex"));
-        assert_eq!(codex.port, 15722);
+        assert_eq!(codex.port, 15822);
     }
 
     #[test]
@@ -6730,7 +6731,7 @@ base_url = "https://api.openai.com/v1"
             &serde_json::to_string(&PersistedProxyRuntimeSession {
                 pid: 4242,
                 address: "127.0.0.1".to_string(),
-                port: 15721,
+                port: 15821,
                 started_at: "2026-03-10T00:00:00Z".to_string(),
                 kind: PersistedProxyRuntimeSessionKind::ManagedExternal,
                 session_token: Some("legacy-token".to_string()),
@@ -6752,7 +6753,7 @@ base_url = "https://api.openai.com/v1"
                     "claude": {
                         "pid": 4242,
                         "address": "127.0.0.1",
-                        "port": 15721,
+                        "port": 15821,
                         "started_at": "2026-03-10T00:00:00Z",
                         "kind": "managed_external",
                         "session_token": "daemon-token"
@@ -7070,8 +7071,8 @@ base_url = "https://api.openai.com/v1"
 
         let initial = service.get_config().await.expect("read initial config");
         let mut updated = initial.clone();
-        updated.listen_port = if initial.listen_port == 15721 {
-            15722
+        updated.listen_port = if initial.listen_port == 15821 {
+            15822
         } else {
             initial.listen_port.saturating_add(1)
         };
@@ -7627,8 +7628,8 @@ base_url = "https://new.example/v1"
             .rewrite_live_for_proxy(
                 &AppType::Claude,
                 &mut live,
-                "http://127.0.0.1:15721",
-                "http://127.0.0.1:15721/v1",
+                "http://127.0.0.1:15821",
+                "http://127.0.0.1:15821/v1",
                 Some(&codex_oauth),
             )
             .expect("rewrite Codex OAuth Claude live config");
@@ -7660,8 +7661,8 @@ base_url = "https://new.example/v1"
             .rewrite_live_for_proxy(
                 &AppType::Claude,
                 &mut live,
-                "http://127.0.0.1:15721",
-                "http://127.0.0.1:15721/v1",
+                "http://127.0.0.1:15821",
+                "http://127.0.0.1:15821/v1",
                 Some(&regular_provider),
             )
             .expect("rewrite regular Claude live config");
@@ -8223,7 +8224,7 @@ wire_api = "responses"
                     "config": r#"model_provider = "deepseek"
 
 [model_providers.deepseek]
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 "#
                 }),
@@ -8347,7 +8348,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 "#
         });
@@ -8440,7 +8441,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 "#
         });
@@ -8515,7 +8516,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 experimental_bearer_token = "PROXY_MANAGED"
 "#
@@ -8549,7 +8550,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 experimental_bearer_token = "PROXY_MANAGED"
 "#,
@@ -8579,7 +8580,7 @@ experimental_bearer_token = "PROXY_MANAGED"
             "cleanup should remove config.toml proxy bearer placeholder"
         );
         assert!(
-            !live_config.contains("http://127.0.0.1:15721"),
+            !live_config.contains("http://127.0.0.1:15821"),
             "cleanup should remove local proxy base_url"
         );
     }
@@ -8624,7 +8625,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 "#
                 }),
@@ -8686,7 +8687,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 "#
                 }),
@@ -8850,7 +8851,7 @@ model = "gpt-5.4"
 
 [model_providers.rightcode]
 name = "RightCode"
-base_url = "http://127.0.0.1:15721/v1"
+base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
 requires_openai_auth = true
 "#
@@ -9152,7 +9153,7 @@ requires_openai_auth = true
         service
             .write_gemini_live(&json!({
                 "env": {
-                    "GOOGLE_GEMINI_BASE_URL": "http://127.0.0.1:15723",
+                    "GOOGLE_GEMINI_BASE_URL": "http://127.0.0.1:15823",
                     "GEMINI_API_KEY": PROXY_TOKEN_PLACEHOLDER
                 }
             }))
@@ -9198,7 +9199,7 @@ requires_openai_auth = true
         assert_eq!(
             live.pointer("/env/GOOGLE_GEMINI_BASE_URL")
                 .and_then(Value::as_str),
-            Some("http://127.0.0.1:15723"),
+            Some("http://127.0.0.1:15823"),
             "active Gemini live config should keep the proxy base URL"
         );
 
@@ -9690,7 +9691,7 @@ base_url = "https://api.example/v1"
             let home = TempDir::new().unwrap();
             let _env = TestHomeEnvGuard::set(home.path());
             std::fs::create_dir_all(crate::gemini_config::get_gemini_dir()).unwrap();
-            std::fs::write(get_gemini_env_path(), "# user\nUSER_ENV=keep\nGEMINI_API_KEY=PROXY_MANAGED\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:15723\nGEMINI_MODEL=old\n").unwrap();
+            std::fs::write(get_gemini_env_path(), "# user\nUSER_ENV=keep\nGEMINI_API_KEY=PROXY_MANAGED\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:15823\nGEMINI_MODEL=old\n").unwrap();
             let settings = crate::gemini_config::get_gemini_settings_path();
             write_json_file(
                 &settings,
@@ -9733,7 +9734,7 @@ base_url = "https://api.example/v1"
         let home = TempDir::new().unwrap();
         let _env = TestHomeEnvGuard::set(home.path());
         write_json_file(&get_claude_settings_path(), &json!({
-            "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15721", "ANTHROPIC_DEFAULT_SONNET_MODEL":"claude-sonnet-5", "USER_ENV":"keep"},
+            "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821", "ANTHROPIC_DEFAULT_SONNET_MODEL":"claude-sonnet-5", "USER_ENV":"keep"},
             "permissions":{"allow":["Read"]}
         })).unwrap();
         let service = ProxyService::new(Arc::new(Database::memory().unwrap()));
@@ -9748,7 +9749,7 @@ base_url = "https://api.example/v1"
             "polluted".into(),
             "Polluted".into(),
             json!({
-                "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15721"}
+                "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821"}
             }),
             None,
         );

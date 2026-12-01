@@ -1156,7 +1156,7 @@ requires_openai_auth = true
     fn common_config_helpers_detect_and_mark_supported_provider() {
         assert!(!common_snippet_has_effective_config(
             &AppType::Claude,
-            Some(r#"{"env":{"CC_SWITCH_SHARED":"1"}}"#)
+            Some(r#"{"env":{"CC_SWITCH_TUI_SHARED":"1"}}"#)
         ));
         assert!(common_snippet_has_effective_config(
             &AppType::Codex,

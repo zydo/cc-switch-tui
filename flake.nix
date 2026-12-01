@@ -1,5 +1,5 @@
 {
-  description = "Nix packaging for cc-switch-cli";
+  description = "Nix packaging for cc-switch-tui";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -23,7 +23,12 @@
             pname = cargoManifest.package.name;
             version = cargoManifest.package.version;
 
-            src = pkgs.lib.cleanSource ./.;
+            src = pkgs.lib.cleanSourceWith {
+              src = ./.;
+              filter = path: type:
+                pkgs.lib.cleanSourceFilter path type
+                && builtins.baseNameOf path != ".release-keys";
+            };
 
             cargoRoot = "src-tauri";
             buildAndTestSubdir = "src-tauri";
@@ -38,16 +43,15 @@
 
             meta = with pkgs.lib; {
               description = "CLI manager for Claude Code, Codex, Gemini, OpenCode, and OpenClaw";
-              homepage = "https://github.com/saladday/cc-switch-cli";
+              homepage = "https://github.com/zydo/cc-switch-tui";
               license = licenses.mit;
-              mainProgram = "cc-switch";
+              mainProgram = "cc-switch-tui";
               platforms = platforms.unix;
             };
           };
         in
         {
-          cc-switch = cc_switch_cli;
-          cc-switch-cli = cc_switch_cli;
+          cc-switch-tui = cc_switch_cli;
           default = cc_switch_cli;
         });
     };

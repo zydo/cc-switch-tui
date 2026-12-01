@@ -22,7 +22,7 @@ use crate::app_config::AppType;
 
 #[derive(Parser)]
 #[command(
-    name = "cc-switch",
+    name = "cc-switch-tui",
     version,
     about = "All-in-One Assistant for Claude Code, Codex, Gemini & OpenCode CLI",
     long_about = "Unified management for Claude Code, Codex, Gemini, and OpenCode CLI provider configurations, MCP servers, skills, prompts, local proxy routes, and environment checks.\n\nRun without arguments to enter interactive mode."
@@ -97,7 +97,7 @@ pub enum Commands {
     #[command(subcommand)]
     Start(commands::start::StartCommand),
 
-    /// Manage the cc-switch supervisor daemon (start/stop/status/logs)
+    /// Manage the cc-switch-tui supervisor daemon (start/stop/status/logs)
     #[cfg(unix)]
     #[command(subcommand)]
     Daemon(commands::daemon::DaemonCommand),
@@ -106,10 +106,10 @@ pub enum Commands {
     #[command(subcommand)]
     Env(commands::env::EnvCommand),
 
-    /// Import a resource (provider/mcp/prompt/skill) from a ccswitch:// deep link URL
+    /// Import a resource (provider/mcp/prompt/skill) from a ccswitch-tui:// or legacy ccswitch:// deep link URL
     Deeplink(commands::deeplink::DeeplinkCommand),
 
-    /// Update cc-switch binary to latest release
+    /// Update cc-switch-tui binary to latest release
     Update(commands::update::UpdateCommand),
 
     /// Enter interactive mode
@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn skills_market_command_parses() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "skills",
             "market",
             "python",
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn parses_proxy_serve_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "proxy", "serve", "--listen-port", "0"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "proxy", "serve", "--listen-port", "0"]);
 
         match cli.command {
             Some(Commands::Proxy(super::commands::proxy::ProxyCommand::Serve {
@@ -207,7 +207,7 @@ mod tests {
 
     #[test]
     fn parses_use_shortcut_command() {
-        let cli = Cli::parse_from(["cc-switch", "use", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "use", "demo"]);
 
         match cli.command {
             Some(Commands::Use { id }) => assert_eq!(id, "demo"),
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn parses_use_shortcut_with_app_global() {
-        let cli = Cli::parse_from(["cc-switch", "--app", "codex", "use", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "--app", "codex", "use", "demo"]);
 
         assert_eq!(cli.app, Some(AppType::Codex));
         match cli.command {
@@ -229,7 +229,7 @@ mod tests {
     #[test]
     fn parses_proxy_serve_takeover_flags() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "proxy",
             "serve",
             "--takeover",
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn parses_proxy_enable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "proxy", "enable"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "proxy", "enable"]);
 
         match cli.command {
             Some(Commands::Proxy(super::commands::proxy::ProxyCommand::Enable)) => {}
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn parses_proxy_disable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "proxy", "disable"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "proxy", "disable"]);
 
         match cli.command {
             Some(Commands::Proxy(super::commands::proxy::ProxyCommand::Disable)) => {}
@@ -275,13 +275,13 @@ mod tests {
     #[test]
     fn parses_proxy_config_listen_port_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "--app",
             "codex",
             "proxy",
             "config",
             "--listen-port",
-            "15722",
+            "15822",
         ]);
 
         assert_eq!(cli.app, Some(super::AppType::Codex));
@@ -290,7 +290,7 @@ mod tests {
                 listen_port,
                 ..
             })) => {
-                assert_eq!(listen_port, Some(15722));
+                assert_eq!(listen_port, Some(15822));
             }
             _ => panic!("expected proxy config command"),
         }
@@ -299,7 +299,7 @@ mod tests {
     #[test]
     fn parses_proxy_config_listen_address_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "proxy",
             "config",
             "--listen-address",
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn parses_update_check_json_flags() {
-        let cli = Cli::parse_from(["cc-switch", "update", "--check", "--json"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "update", "--check", "--json"]);
 
         match cli.command {
             Some(Commands::Update(update)) => {
@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn update_check_conflicts_with_explicit_version() {
         let err = match Cli::try_parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "update",
             "--check",
             "--version",
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn update_json_requires_check() {
-        let err = match Cli::try_parse_from(["cc-switch", "update", "--json"]) {
+        let err = match Cli::try_parse_from(["cc-switch-tui", "update", "--json"]) {
             Ok(_) => panic!("update --json should require --check"),
             Err(err) => err,
         };
@@ -359,7 +359,13 @@ mod tests {
 
     #[test]
     fn parses_settings_visible_apps_enable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "settings", "visible-apps", "enable", "gemini"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "settings",
+            "visible-apps",
+            "enable",
+            "gemini",
+        ]);
 
         match cli.command {
             Some(Commands::Settings(super::commands::settings::SettingsCommand::VisibleApps(
@@ -373,7 +379,7 @@ mod tests {
 
     #[test]
     fn parses_settings_language_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "settings", "language", "zh"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "settings", "language", "zh"]);
 
         match cli.command {
             Some(Commands::Settings(super::commands::settings::SettingsCommand::Language {
@@ -386,7 +392,7 @@ mod tests {
     #[test]
     fn parses_settings_codex_history_enable_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "settings",
             "codex-history",
             "enable",
@@ -406,7 +412,7 @@ mod tests {
     #[test]
     fn parses_settings_codex_auth_preservation_subcommands() {
         let show = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "settings",
             "codex-auth-preservation",
             "show",
@@ -421,8 +427,12 @@ mod tests {
             ))
         ));
 
-        let enable =
-            Cli::parse_from(["cc-switch", "settings", "codex-auth-preservation", "enable"]);
+        let enable = Cli::parse_from([
+            "cc-switch-tui",
+            "settings",
+            "codex-auth-preservation",
+            "enable",
+        ]);
         assert!(matches!(
             enable.command,
             Some(Commands::Settings(
@@ -433,7 +443,7 @@ mod tests {
         ));
 
         let disable = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "settings",
             "codex-auth-preservation",
             "disable",
@@ -451,7 +461,7 @@ mod tests {
     #[test]
     fn parses_settings_codex_history_disable_restore_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "settings",
             "codex-history",
             "disable",
@@ -470,7 +480,7 @@ mod tests {
 
     #[test]
     fn parses_failover_enable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "enable"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "enable"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Enable)) => {}
@@ -480,7 +490,7 @@ mod tests {
 
     #[test]
     fn parses_failover_disable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "disable"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "disable"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Disable)) => {}
@@ -490,7 +500,7 @@ mod tests {
 
     #[test]
     fn parses_failover_list_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "list"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "list"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::List)) => {}
@@ -500,7 +510,7 @@ mod tests {
 
     #[test]
     fn parses_failover_add_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "add", "p1"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "add", "p1"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Add { id })) => {
@@ -512,7 +522,7 @@ mod tests {
 
     #[test]
     fn parses_failover_remove_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "remove", "p1"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "remove", "p1"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Remove { id })) => {
@@ -524,7 +534,7 @@ mod tests {
 
     #[test]
     fn parses_failover_move_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "move", "p1", "up"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "move", "p1", "up"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Move {
@@ -543,7 +553,7 @@ mod tests {
 
     #[test]
     fn parses_failover_clear_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "failover", "clear", "--yes"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "failover", "clear", "--yes"]);
 
         match cli.command {
             Some(Commands::Failover(super::commands::failover::FailoverCommand::Clear { yes })) => {
@@ -555,7 +565,7 @@ mod tests {
 
     #[test]
     fn parses_failover_show_with_app() {
-        let cli = Cli::parse_from(["cc-switch", "--app", "codex", "failover", "show"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "--app", "codex", "failover", "show"]);
 
         assert_eq!(cli.app, Some(super::AppType::Codex));
         match cli.command {
@@ -566,7 +576,7 @@ mod tests {
 
     #[test]
     fn parses_sessions_list_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "sessions", "list", "--all", "--json"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "sessions", "list", "--all", "--json"]);
 
         match cli.command {
             Some(Commands::Sessions(super::commands::sessions::SessionsCommand::List {
@@ -584,7 +594,13 @@ mod tests {
 
     #[test]
     fn parses_sessions_list_with_backend_provider_id() {
-        let cli = Cli::parse_from(["cc-switch", "sessions", "list", "--provider", "opencode"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "sessions",
+            "list",
+            "--provider",
+            "opencode",
+        ]);
 
         match cli.command {
             Some(Commands::Sessions(super::commands::sessions::SessionsCommand::List {
@@ -602,7 +618,7 @@ mod tests {
     #[test]
     fn parses_sessions_sync_usage_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "sessions",
             "sync-usage",
             "--provider",
@@ -627,7 +643,7 @@ mod tests {
     #[test]
     fn parses_sessions_show_with_provider() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "sessions",
             "show",
             "abc",
@@ -653,7 +669,7 @@ mod tests {
 
     #[test]
     fn parses_sessions_resume_print_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "sessions", "resume", "abc", "--print"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "sessions", "resume", "abc", "--print"]);
 
         match cli.command {
             Some(Commands::Sessions(super::commands::sessions::SessionsCommand::Resume {
@@ -670,7 +686,7 @@ mod tests {
 
     #[test]
     fn parses_sessions_delete_yes_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "sessions", "delete", "abc", "--yes"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "sessions", "delete", "abc", "--yes"]);
 
         match cli.command {
             Some(Commands::Sessions(super::commands::sessions::SessionsCommand::Delete {
@@ -687,7 +703,7 @@ mod tests {
 
     #[test]
     fn parses_auth_status_json_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "status", "--json"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "auth", "status", "--json"]);
 
         match cli.command {
             Some(Commands::Auth(super::commands::auth::AuthCommand::Status { json })) => {
@@ -699,7 +715,7 @@ mod tests {
 
     #[test]
     fn parses_auth_login_json_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "login", "--json"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "auth", "login", "--json"]);
 
         match cli.command {
             Some(Commands::Auth(super::commands::auth::AuthCommand::Login { json, .. })) => {
@@ -711,7 +727,13 @@ mod tests {
 
     #[test]
     fn parses_auth_targeted_reauthentication() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "login", "--account-id", "local-user"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "auth",
+            "login",
+            "--account-id",
+            "local-user",
+        ]);
         assert!(
             matches!(cli.command, Some(Commands::Auth(super::commands::auth::AuthCommand::Login { account_id: Some(id), .. })) if id == "local-user")
         );
@@ -719,14 +741,14 @@ mod tests {
 
     #[test]
     fn rejects_auth_login_no_poll_dead_end() {
-        let result = Cli::try_parse_from(["cc-switch", "auth", "login", "--no-poll"]);
+        let result = Cli::try_parse_from(["cc-switch-tui", "auth", "login", "--no-poll"]);
 
         assert!(result.is_err());
     }
 
     #[test]
     fn parses_auth_default_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "default", "acc-123"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "auth", "default", "acc-123"]);
 
         match cli.command {
             Some(Commands::Auth(super::commands::auth::AuthCommand::Default { account_id })) => {
@@ -738,7 +760,7 @@ mod tests {
 
     #[test]
     fn parses_auth_remove_yes_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "remove", "acc-123", "--yes"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "auth", "remove", "acc-123", "--yes"]);
 
         match cli.command {
             Some(Commands::Auth(super::commands::auth::AuthCommand::Remove {
@@ -754,7 +776,7 @@ mod tests {
 
     #[test]
     fn parses_auth_logout_yes_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "auth", "logout", "--yes"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "auth", "logout", "--yes"]);
 
         match cli.command {
             Some(Commands::Auth(super::commands::auth::AuthCommand::Logout { yes })) => {
@@ -767,7 +789,7 @@ mod tests {
     #[test]
     fn parses_auth_reset_quota_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "auth",
             "reset-quota",
             "--confirm",
@@ -795,7 +817,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn parses_start_claude_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "start", "claude", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "start", "claude", "demo"]);
 
         match cli.command {
             Some(Commands::Start(super::commands::start::StartCommand::Claude {
@@ -814,7 +836,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn parses_start_claude_dry_run_option() {
-        let cli = Cli::parse_from(["cc-switch", "start", "claude", "demo", "--dry-run"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "start", "claude", "demo", "--dry-run"]);
 
         match cli.command {
             Some(Commands::Start(super::commands::start::StartCommand::Claude {
@@ -834,7 +856,7 @@ mod tests {
     #[test]
     fn parses_start_claude_native_args_after_double_dash() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "start",
             "claude",
             "demo",
@@ -863,7 +885,7 @@ mod tests {
     #[test]
     fn rejects_start_claude_native_args_without_double_dash() {
         let result = Cli::try_parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "start",
             "claude",
             "demo",
@@ -880,7 +902,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn parses_start_codex_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "start", "codex", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "start", "codex", "demo"]);
 
         match cli.command {
             Some(Commands::Start(super::commands::start::StartCommand::Codex {
@@ -902,7 +924,7 @@ mod tests {
     #[test]
     fn parses_start_codex_dry_run_with_native_args_after_double_dash() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "start",
             "codex",
             "demo",
@@ -935,7 +957,7 @@ mod tests {
     #[test]
     fn parses_start_codex_multiple_native_args_after_double_dash() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "start",
             "codex",
             "demo",
@@ -984,8 +1006,8 @@ mod tests {
 
         assert!(help.contains("--dry-run"));
         assert!(help.contains("Native Claude CLI arguments to pass through after `--`"));
-        assert!(help.contains("cc-switch start claude demo --dry-run"));
-        assert!(help.contains("cc-switch start claude demo -- --dangerously-skip-permissions"));
+        assert!(help.contains("cc-switch-tui start claude demo --dry-run"));
+        assert!(help.contains("cc-switch-tui start claude demo -- --dangerously-skip-permissions"));
     }
 
     #[cfg(unix)]
@@ -1002,13 +1024,13 @@ mod tests {
 
         assert!(help.contains("--dry-run"));
         assert!(help.contains("Native Codex CLI arguments to pass through after `--`"));
-        assert!(help.contains("cc-switch start codex demo --dry-run"));
-        assert!(help.contains("cc-switch start codex demo -- --model gpt-5.4"));
+        assert!(help.contains("cc-switch-tui start codex demo --dry-run"));
+        assert!(help.contains("cc-switch-tui start codex demo -- --model gpt-5.4"));
     }
 
     #[test]
     fn parses_prompts_live_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "prompts", "live"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "prompts", "live"]);
 
         match cli.command {
             Some(Commands::Prompts(super::commands::prompts::PromptsCommand::Live)) => {}
@@ -1018,7 +1040,7 @@ mod tests {
 
     #[test]
     fn parses_prompts_import_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "prompts", "import"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "prompts", "import"]);
 
         match cli.command {
             Some(Commands::Prompts(super::commands::prompts::PromptsCommand::Import)) => {}
@@ -1028,7 +1050,7 @@ mod tests {
 
     #[test]
     fn parses_provider_stream_check_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "stream-check", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "stream-check", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::StreamCheck {
@@ -1042,7 +1064,13 @@ mod tests {
 
     #[test]
     fn parses_provider_add_template_option() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "add", "--template", "codex-oauth"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "provider",
+            "add",
+            "--template",
+            "codex-oauth",
+        ]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Add {
@@ -1061,7 +1089,7 @@ mod tests {
     #[test]
     fn parses_provider_add_claude_role_model_options() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "add",
             "--name",
@@ -1091,7 +1119,7 @@ mod tests {
 
     #[test]
     fn parses_provider_duplicate_edit_option() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "duplicate", "demo", "--edit"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "duplicate", "demo", "--edit"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Duplicate {
@@ -1107,7 +1135,7 @@ mod tests {
 
     #[test]
     fn parses_provider_duplicate_without_edit_option() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "duplicate", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "duplicate", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Duplicate {
@@ -1123,7 +1151,7 @@ mod tests {
 
     #[test]
     fn parses_provider_fetch_models_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "fetch-models", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "fetch-models", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::FetchModels {
@@ -1144,7 +1172,7 @@ mod tests {
     #[test]
     fn parses_provider_fetch_models_one_off_options() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "--app",
             "gemini",
             "provider",
@@ -1179,7 +1207,7 @@ mod tests {
 
     #[test]
     fn provider_fetch_models_requires_id_or_base_url() {
-        let err = match Cli::try_parse_from(["cc-switch", "provider", "fetch-models"]) {
+        let err = match Cli::try_parse_from(["cc-switch-tui", "provider", "fetch-models"]) {
             Ok(_) => panic!("provider fetch-models should require id or --base-url"),
             Err(err) => err,
         };
@@ -1190,7 +1218,7 @@ mod tests {
     #[test]
     fn provider_fetch_models_rejects_saved_id_with_one_off_base_url() {
         let err = match Cli::try_parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "fetch-models",
             "demo",
@@ -1206,7 +1234,7 @@ mod tests {
 
     #[test]
     fn parses_provider_quota_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "quota", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "quota", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Quota {
@@ -1223,7 +1251,7 @@ mod tests {
 
     #[test]
     fn parses_provider_quota_json_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "quota", "demo", "--json"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "quota", "demo", "--json"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Quota {
@@ -1241,7 +1269,7 @@ mod tests {
     #[test]
     fn parses_provider_quota_reset_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "quota",
             "demo",
@@ -1272,7 +1300,7 @@ mod tests {
     #[test]
     fn parses_provider_usage_query_show_json_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "usage-query",
             "show",
@@ -1294,7 +1322,7 @@ mod tests {
     #[test]
     fn parses_provider_usage_query_set_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "usage-query",
             "set",
@@ -1340,7 +1368,7 @@ mod tests {
     #[test]
     fn parses_provider_usage_query_official_subscription_template() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "usage-query",
             "set",
@@ -1367,7 +1395,7 @@ mod tests {
 
     #[test]
     fn parses_provider_usage_query_clear_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "usage-query", "clear", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "usage-query", "clear", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::UsageQuery(
@@ -1381,7 +1409,7 @@ mod tests {
 
     #[test]
     fn parses_provider_import_live_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "import-live"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "import-live"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::ImportLive)) => {}
@@ -1391,7 +1419,7 @@ mod tests {
 
     #[test]
     fn parses_provider_remove_from_config_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "remove-from-config", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "remove-from-config", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(
@@ -1405,7 +1433,7 @@ mod tests {
 
     #[test]
     fn parses_provider_set_default_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "set-default", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "set-default", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::SetDefault {
@@ -1422,7 +1450,7 @@ mod tests {
     #[test]
     fn parses_provider_set_default_with_model_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "set-default",
             "demo",
@@ -1444,7 +1472,7 @@ mod tests {
 
     #[test]
     fn parses_provider_export_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "provider", "export", "demo"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "provider", "export", "demo"]);
 
         match cli.command {
             Some(Commands::Provider(super::commands::provider::ProviderCommand::Export {
@@ -1461,7 +1489,7 @@ mod tests {
     #[test]
     fn parses_provider_export_with_output_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "provider",
             "export",
             "demo",
@@ -1486,7 +1514,7 @@ mod tests {
 
     #[test]
     fn parses_config_webdav_show_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "config", "webdav", "show"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "config", "webdav", "show"]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::WebDav(
@@ -1499,7 +1527,7 @@ mod tests {
     #[test]
     fn parses_config_webdav_set_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "webdav",
             "set",
@@ -1533,7 +1561,7 @@ mod tests {
 
     #[test]
     fn parses_config_webdav_check_connection_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "config", "webdav", "check-connection"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "config", "webdav", "check-connection"]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::WebDav(
@@ -1545,7 +1573,7 @@ mod tests {
 
     #[test]
     fn parses_config_s3_show_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "config", "s3", "show"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "config", "s3", "show"]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::S3(
@@ -1558,7 +1586,7 @@ mod tests {
     #[test]
     fn parses_config_s3_set_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "s3",
             "set",
@@ -1603,7 +1631,7 @@ mod tests {
 
     #[test]
     fn parses_config_s3_check_connection_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "config", "s3", "check-connection"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "config", "s3", "check-connection"]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::S3(
@@ -1616,7 +1644,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_env_put_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "env",
@@ -1641,7 +1669,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_tools_allow_add_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "tools",
@@ -1667,7 +1695,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_tools_allow_set_at_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "tools",
@@ -1698,7 +1726,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_agents_fallback_remove_at_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "agents",
@@ -1726,7 +1754,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_agents_runtime_set_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "agents",
@@ -1760,7 +1788,7 @@ mod tests {
     #[test]
     fn parses_config_openclaw_memory_delete_yes_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "openclaw",
             "memory",
@@ -1815,7 +1843,7 @@ mod tests {
 
     #[test]
     fn parses_config_common_set_legacy_json_alias() {
-        let cli = Cli::parse_from(["cc-switch", "config", "common", "set", "--json", "{}"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "config", "common", "set", "--json", "{}"]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::Common(_))) => {}
@@ -1825,7 +1853,14 @@ mod tests {
 
     #[test]
     fn parses_config_common_format_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "config", "common", "format", "--snippet", "{}"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "config",
+            "common",
+            "format",
+            "--snippet",
+            "{}",
+        ]);
 
         match cli.command {
             Some(Commands::Config(super::commands::config::ConfigCommand::Common(_))) => {}
@@ -1836,7 +1871,7 @@ mod tests {
     #[test]
     fn parses_config_common_extract_subcommand() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "config",
             "common",
             "extract",
@@ -1873,7 +1908,7 @@ mod tests {
 
     #[test]
     fn parses_env_tools_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "env", "tools"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "env", "tools"]);
 
         match cli.command {
             Some(Commands::Env(super::commands::env::EnvCommand::Tools)) => {}
@@ -1883,7 +1918,14 @@ mod tests {
 
     #[test]
     fn parses_mcp_enable_with_apps() {
-        let cli = Cli::parse_from(["cc-switch", "mcp", "enable", "s1", "--apps", "claude,codex"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "mcp",
+            "enable",
+            "s1",
+            "--apps",
+            "claude,codex",
+        ]);
 
         match cli.command {
             Some(Commands::Mcp(super::commands::mcp::McpCommand::Enable { id, apps })) => {
@@ -1897,7 +1939,7 @@ mod tests {
     #[test]
     fn parses_mcp_set_apps_repeated_flags() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "mcp",
             "set-apps",
             "s1",
@@ -1918,7 +1960,14 @@ mod tests {
 
     #[test]
     fn parses_skills_enable_with_apps() {
-        let cli = Cli::parse_from(["cc-switch", "skills", "enable", "hello", "--apps", "codex"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "skills",
+            "enable",
+            "hello",
+            "--apps",
+            "codex",
+        ]);
 
         match cli.command {
             Some(Commands::Skills(super::commands::skills::SkillsCommand::Enable {
@@ -1934,7 +1983,7 @@ mod tests {
 
     #[test]
     fn parses_skills_storage_location_query_and_values() {
-        let query = Cli::parse_from(["cc-switch", "skills", "storage-location"]);
+        let query = Cli::parse_from(["cc-switch-tui", "skills", "storage-location"]);
         assert!(matches!(
             query.command,
             Some(Commands::Skills(
@@ -1942,7 +1991,7 @@ mod tests {
             ))
         ));
 
-        let unified = Cli::parse_from(["cc-switch", "skills", "storage-location", "unified"]);
+        let unified = Cli::parse_from(["cc-switch-tui", "skills", "storage-location", "unified"]);
         assert!(matches!(
             unified.command,
             Some(Commands::Skills(
@@ -1952,7 +2001,12 @@ mod tests {
             ))
         ));
 
-        let cc_switch = Cli::parse_from(["cc-switch", "skills", "storage-location", "cc_switch"]);
+        let cc_switch = Cli::parse_from([
+            "cc-switch-tui",
+            "skills",
+            "storage-location",
+            "cc-switch-tui",
+        ]);
         assert!(matches!(
             cc_switch.command,
             Some(Commands::Skills(
@@ -1965,7 +2019,7 @@ mod tests {
 
     #[test]
     fn parses_manual_skill_update_commands() {
-        let check = Cli::parse_from(["cc-switch", "skills", "check-updates"]);
+        let check = Cli::parse_from(["cc-switch-tui", "skills", "check-updates"]);
         assert!(matches!(
             check.command,
             Some(Commands::Skills(
@@ -1973,7 +2027,7 @@ mod tests {
             ))
         ));
 
-        let one = Cli::parse_from(["cc-switch", "skills", "update", "hello"]);
+        let one = Cli::parse_from(["cc-switch-tui", "skills", "update", "hello"]);
         assert!(matches!(
             one.command,
             Some(Commands::Skills(
@@ -1984,7 +2038,7 @@ mod tests {
             )) if spec == "hello"
         ));
 
-        let all = Cli::parse_from(["cc-switch", "skills", "update", "--all"]);
+        let all = Cli::parse_from(["cc-switch-tui", "skills", "update", "--all"]);
         assert!(matches!(
             all.command,
             Some(Commands::Skills(
@@ -1998,14 +2052,16 @@ mod tests {
 
     #[test]
     fn manual_skill_update_requires_exactly_one_target() {
-        assert!(Cli::try_parse_from(["cc-switch", "skills", "update"]).is_err());
-        assert!(Cli::try_parse_from(["cc-switch", "skills", "update", "hello", "--all"]).is_err());
+        assert!(Cli::try_parse_from(["cc-switch-tui", "skills", "update"]).is_err());
+        assert!(
+            Cli::try_parse_from(["cc-switch-tui", "skills", "update", "hello", "--all"]).is_err()
+        );
     }
 
     #[test]
     fn parses_skills_set_apps_repeated_flags() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "skills",
             "set-apps",
             "hello",
@@ -2030,7 +2086,7 @@ mod tests {
     #[test]
     fn parses_skills_import_from_apps_apps_before_directory() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "skills",
             "import-from-apps",
             "--apps",
@@ -2052,7 +2108,7 @@ mod tests {
 
     #[test]
     fn parses_skills_repo_enable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "skills", "repos", "enable", "foo/bar"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "skills", "repos", "enable", "foo/bar"]);
 
         match cli.command {
             Some(Commands::Skills(super::commands::skills::SkillsCommand::Repos(
@@ -2066,7 +2122,7 @@ mod tests {
 
     #[test]
     fn parses_skills_repo_disable_subcommand() {
-        let cli = Cli::parse_from(["cc-switch", "skills", "repos", "disable", "foo/bar"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "skills", "repos", "disable", "foo/bar"]);
 
         match cli.command {
             Some(Commands::Skills(super::commands::skills::SkillsCommand::Repos(
@@ -2080,7 +2136,7 @@ mod tests {
 
     #[test]
     fn parses_completions_bash_generator_path() {
-        let cli = Cli::parse_from(["cc-switch", "completions", "bash"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "completions", "bash"]);
 
         match cli.command {
             Some(Commands::Completions(command)) => {
@@ -2093,7 +2149,7 @@ mod tests {
 
     #[test]
     fn parses_completions_zsh_generator_path() {
-        let cli = Cli::parse_from(["cc-switch", "completions", "zsh"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "completions", "zsh"]);
 
         match cli.command {
             Some(Commands::Completions(command)) => {
@@ -2106,7 +2162,7 @@ mod tests {
 
     #[test]
     fn parses_completions_install() {
-        let cli = Cli::parse_from(["cc-switch", "completions", "install"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "completions", "install"]);
 
         match cli.command {
             Some(Commands::Completions(command)) => match command.action {
@@ -2123,7 +2179,7 @@ mod tests {
     #[test]
     fn parses_completions_install_with_shell_and_activate() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "completions",
             "install",
             "--shell",
@@ -2145,7 +2201,7 @@ mod tests {
 
     #[test]
     fn parses_completions_status() {
-        let cli = Cli::parse_from(["cc-switch", "completions", "status"]);
+        let cli = Cli::parse_from(["cc-switch-tui", "completions", "status"]);
 
         match cli.command {
             Some(Commands::Completions(command)) => match command.action {
@@ -2160,7 +2216,13 @@ mod tests {
 
     #[test]
     fn parses_completions_uninstall_with_explicit_shell() {
-        let cli = Cli::parse_from(["cc-switch", "completions", "uninstall", "--shell", "bash"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "completions",
+            "uninstall",
+            "--shell",
+            "bash",
+        ]);
 
         match cli.command {
             Some(Commands::Completions(command)) => match command.action {
@@ -2175,7 +2237,8 @@ mod tests {
 
     #[test]
     fn rejects_completions_generator_with_activate_flag() {
-        let err = match Cli::try_parse_from(["cc-switch", "completions", "bash", "--activate"]) {
+        let err = match Cli::try_parse_from(["cc-switch-tui", "completions", "bash", "--activate"])
+        {
             Ok(_) => panic!("generator path should reject lifecycle-only flags"),
             Err(err) => err,
         };
@@ -2188,7 +2251,7 @@ mod tests {
     #[test]
     fn parses_outbound_proxy_set_with_credentials() {
         let cli = Cli::parse_from([
-            "cc-switch",
+            "cc-switch-tui",
             "settings",
             "outbound-proxy",
             "set",
@@ -2219,7 +2282,13 @@ mod tests {
 
     #[test]
     fn parses_outbound_proxy_show_json() {
-        let cli = Cli::parse_from(["cc-switch", "settings", "outbound-proxy", "show", "--json"]);
+        let cli = Cli::parse_from([
+            "cc-switch-tui",
+            "settings",
+            "outbound-proxy",
+            "show",
+            "--json",
+        ]);
 
         assert!(matches!(
             cli.command,

@@ -1,7 +1,7 @@
 //! Synchronous client used by the foreground TUI/CLI to talk to the daemon.
 //!
 //! - One TCP-style request/response per connection.
-//! - Auto-spawns the daemon (`cc-switch daemon start --detach`) on
+//! - Auto-spawns the daemon (`cc-switch-tui daemon start --detach`) on
 //!   `ECONNREFUSED` / missing socket; subsequent retries wait for the socket
 //!   to appear.
 
@@ -36,7 +36,7 @@ impl std::fmt::Display for ClientError {
 impl std::error::Error for ClientError {}
 
 /// Connect to the daemon's control socket. If the socket is missing or refuses
-/// connections, fork-and-exec `cc-switch daemon start --detach` (or whatever
+/// connections, fork-and-exec `cc-switch-tui daemon start --detach` (or whatever
 /// `binary_resolver` returns) and retry until the socket comes up or we time
 /// out.
 pub fn connect_or_spawn<F>(

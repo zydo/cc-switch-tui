@@ -22,7 +22,7 @@ impl PiProviderPreset {
 pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     PiProviderPreset {
         label: "DeepSeek",
-        provider_key: "cc-switch-deep-seek",
+        provider_key: "cc-switch-tui-deep-seek",
         website_url: "https://platform.deepseek.com",
         category: "cn_official",
         icon: "deepseek",
@@ -33,7 +33,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "Zhipu GLM",
-        provider_key: "cc-switch-zhipu-glm",
+        provider_key: "cc-switch-tui-zhipu-glm",
         website_url: "https://open.bigmodel.cn",
         category: "cn_official",
         icon: "zhipu",
@@ -44,7 +44,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "Zhipu GLM en",
-        provider_key: "cc-switch-zhipu-glm-en",
+        provider_key: "cc-switch-tui-zhipu-glm-en",
         website_url: "https://z.ai",
         category: "cn_official",
         icon: "zhipu",
@@ -55,7 +55,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "ModelScope",
-        provider_key: "cc-switch-model-scope",
+        provider_key: "cc-switch-tui-model-scope",
         website_url: "https://modelscope.cn",
         category: "aggregator",
         icon: "modelscope",
@@ -66,7 +66,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "MiniMax",
-        provider_key: "cc-switch-mini-max",
+        provider_key: "cc-switch-tui-mini-max",
         website_url: "https://platform.minimaxi.com",
         category: "cn_official",
         icon: "minimax",
@@ -77,7 +77,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "Xiaomi MiMo",
-        provider_key: "cc-switch-xiaomi-mi-mo",
+        provider_key: "cc-switch-tui-xiaomi-mi-mo",
         website_url: "https://platform.xiaomimimo.com",
         category: "cn_official",
         icon: "xiaomimimo",
@@ -88,7 +88,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "Xiaomi MiMo Token Plan (China)",
-        provider_key: "cc-switch-xiaomi-mi-mo-token-plan-china",
+        provider_key: "cc-switch-tui-xiaomi-mi-mo-token-plan-china",
         website_url: "https://platform.xiaomimimo.com/#/token-plan",
         category: "cn_official",
         icon: "xiaomimimo",
@@ -99,7 +99,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "OpenCode Go",
-        provider_key: "cc-switch-open-code-go",
+        provider_key: "cc-switch-tui-open-code-go",
         website_url: "https://opencode.ai/go",
         category: "third_party",
         icon: "opencode",
@@ -110,7 +110,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
     },
     PiProviderPreset {
         label: "OpenRouter",
-        provider_key: "cc-switch-open-router",
+        provider_key: "cc-switch-tui-open-router",
         website_url: "https://openrouter.ai",
         category: "aggregator",
         icon: "openrouter",
@@ -124,7 +124,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
 pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     PiProviderPreset {
         label: "88API",
-        provider_key: "cc-switch-88api",
+        provider_key: "cc-switch-tui-88api",
         website_url: "https://88api.ai",
         category: "aggregator",
         icon: "88api",
@@ -135,7 +135,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "APIMart",
-        provider_key: "cc-switch-apimart",
+        provider_key: "cc-switch-tui-apimart",
         website_url: "https://apimart.ai",
         category: "aggregator",
         icon: "apimart",
@@ -146,7 +146,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "Cubence",
-        provider_key: "cc-switch-cubence",
+        provider_key: "cc-switch-tui-cubence",
         website_url: "https://cubence.com",
         category: "third_party",
         icon: "cubence",
@@ -157,7 +157,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "PackyCode",
-        provider_key: "cc-switch-packy-code",
+        provider_key: "cc-switch-tui-packy-code",
         website_url: "https://www.packyapi.ai",
         category: "third_party",
         icon: "packycode",
@@ -168,7 +168,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "RunAPI",
-        provider_key: "cc-switch-run-api",
+        provider_key: "cc-switch-tui-run-api",
         website_url: "https://runapi.co",
         category: "aggregator",
         icon: "runapi",
@@ -179,7 +179,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "AICodeMirror",
-        provider_key: "cc-switch-aicode-mirror",
+        provider_key: "cc-switch-tui-aicode-mirror",
         website_url: "https://www.aicodemirror.ai",
         category: "third_party",
         icon: "aicodemirror",
@@ -190,7 +190,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "Qiniu",
-        provider_key: "cc-switch-qiniu",
+        provider_key: "cc-switch-tui-qiniu",
         website_url: "https://s.qiniu.com/nMvAvy",
         category: "aggregator",
         icon: "qiniu",
@@ -201,7 +201,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     },
     PiProviderPreset {
         label: "FennoAI",
-        provider_key: "cc-switch-fenno-ai",
+        provider_key: "cc-switch-tui-fenno-ai",
         website_url: "https://api.fenno.ai",
         category: "aggregator",
         icon: "fenno",

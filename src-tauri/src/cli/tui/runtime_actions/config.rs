@@ -78,7 +78,7 @@ pub(super) fn backup(
     ctx: &mut RuntimeActionContext<'_>,
     name: Option<String>,
 ) -> Result<(), AppError> {
-    let db_path = crate::config::get_app_config_dir().join("cc-switch.db");
+    let db_path = crate::config::get_app_config_dir().join("cc-switch-tui.db");
     let id = ConfigService::create_backup(&db_path, name)?;
     if id.is_empty() {
         ctx.app
@@ -112,7 +112,7 @@ pub(super) fn restore_backup(
 
 pub(super) fn validate(ctx: &mut RuntimeActionContext<'_>) -> Result<(), AppError> {
     let config_dir = crate::config::get_app_config_dir();
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
     if !db_path.exists() {
         ctx.app.push_toast(
             texts::tui_toast_config_file_does_not_exist(),
@@ -317,7 +317,7 @@ pub(super) fn webdav_jianguoyun_quick_setup(
 
 pub(super) fn reset(ctx: &mut RuntimeActionContext<'_>) -> Result<(), AppError> {
     let config_dir = crate::config::get_app_config_dir();
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
     let backup_id = ConfigService::create_backup(&db_path, None)?;
 
     if db_path.exists() {
@@ -424,7 +424,7 @@ pub(crate) fn hermes_memory_kind_label(kind: MemoryKind) -> &'static str {
 }
 
 fn open_directory(path: &Path) -> Result<bool, String> {
-    if std::env::var_os("CC_SWITCH_TEST_DISABLE_OPEN").is_some() {
+    if std::env::var_os("CC_SWITCH_TUI_TEST_DISABLE_OPEN").is_some() {
         return Ok(true);
     }
 

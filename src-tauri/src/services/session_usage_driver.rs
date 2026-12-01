@@ -27,7 +27,7 @@
 //! mtime skip 与身份校验的顺序：mtime skip 发生在身份校验之前，但跳过前会用那次
 //! （本就为 mtime 复查而做的）stat 比对预载提示的 size/inode——保留旧 mtime 的
 //! 异源 replace（备份恢复 / rsync -t / 低精度 fs 同 tick）因此不会被永久漏过。跨
-//! 机器场景（只同步 cc-switch.db + sidecar、不同步会话文件本身）没有匹配提示或
+//! 机器场景（只同步 cc-switch-tui.db + sidecar、不同步会话文件本身）没有匹配提示或
 //! 会话文件由本机 app 写入（mtime 必然前进），走各自既有路径，不受影响。
 //!
 //! 文件身份校验的边界（诚实化）：Unix inode（`file_identity`）关闭

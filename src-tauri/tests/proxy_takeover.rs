@@ -341,7 +341,7 @@ async fn app_state_try_new_recovers_stale_takeover_from_backup() {
 
     seed_claude_live(&json!({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15721",
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
             "ANTHROPIC_API_KEY": "PROXY_MANAGED"
         }
     }));
@@ -494,7 +494,7 @@ async fn startup_recovery_guard_ignores_stale_external_session_marker() {
 
     seed_claude_live(&json!({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15721",
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
             "ANTHROPIC_API_KEY": "PROXY_MANAGED"
         }
     }));
@@ -548,7 +548,7 @@ async fn app_state_try_new_clears_stale_takeover_when_backup_and_provider_are_mi
 
     seed_claude_live(&json!({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15721",
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
             "ANTHROPIC_API_KEY": "PROXY_MANAGED",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
         },
@@ -664,7 +664,7 @@ async fn app_state_try_new_restores_claude_from_current_provider_with_common_sni
 
     seed_claude_live(&json!({
         "env": {
-            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15721",
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
             "ANTHROPIC_API_KEY": "PROXY_MANAGED"
         }
     }));
@@ -1153,7 +1153,7 @@ async fn app_state_try_new_restores_codex_from_current_provider_and_auth_json() 
         &json!({
             "OPENAI_API_KEY": "PROXY_MANAGED"
         }),
-        "model_provider = \"openai-official\"\nmodel = \"gpt-5.2-codex\"\n\n[model_providers.openai-official]\nbase_url = \"http://127.0.0.1:15721/v1\"\n",
+        "model_provider = \"openai-official\"\nmodel = \"gpt-5.2-codex\"\n\n[model_providers.openai-official]\nbase_url = \"http://127.0.0.1:15821/v1\"\n",
     );
     assert!(
         get_codex_auth_path().exists(),

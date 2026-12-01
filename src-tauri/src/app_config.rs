@@ -182,7 +182,7 @@ pub struct InstalledSkill {
     pub updated_at: i64,
 }
 
-/// 未管理的 Skill（在应用目录中发现但未被 CC Switch 管理）
+/// 未管理的 Skill（在应用目录中发现但未被 CC Switch TUI 管理）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UnmanagedSkill {
@@ -519,8 +519,8 @@ impl MultiAppConfig {
         if is_v1 {
             return Err(AppError::localized(
                 "config.unsupported_v1",
-                "检测到旧版 v1 配置格式。当前版本已不再支持运行时自动迁移。\n\n解决方案：\n1. 安装 v3.2.x 版本进行一次性自动迁移\n2. 或手动编辑 ~/.cc-switch/config.json，将顶层结构调整为：\n   {\"version\": 2, \"claude\": {...}, \"codex\": {...}, \"mcp\": {...}}\n\n",
-                "Detected legacy v1 config. Runtime auto-migration is no longer supported.\n\nSolutions:\n1. Install v3.2.x for one-time auto-migration\n2. Or manually edit ~/.cc-switch/config.json to adjust the top-level structure:\n   {\"version\": 2, \"claude\": {...}, \"codex\": {...}, \"mcp\": {...}}\n\n",
+                "检测到旧版 v1 配置格式。当前版本已不再支持运行时自动迁移。\n\n解决方案：\n1. 安装 v3.2.x 版本进行一次性自动迁移\n2. 或手动编辑 ~/.cc-switch-tui/config.json，将顶层结构调整为：\n   {\"version\": 2, \"claude\": {...}, \"codex\": {...}, \"mcp\": {...}}\n\n",
+                "Detected legacy v1 config. Runtime auto-migration is no longer supported.\n\nSolutions:\n1. Install v3.2.x for one-time auto-migration\n2. Or manually edit ~/.cc-switch-tui/config.json to adjust the top-level structure:\n   {\"version\": 2, \"claude\": {...}, \"codex\": {...}, \"mcp\": {...}}\n\n",
             ));
         }
 
@@ -617,7 +617,7 @@ impl MultiAppConfig {
     /// 保存配置到文件
     pub fn save(&self) -> Result<(), AppError> {
         let config_path = get_app_config_path();
-        // 先备份旧版（若存在）到 ~/.cc-switch/config.json.bak，再写入新内容
+        // 先备份旧版（若存在）到 ~/.cc-switch-tui/config.json.bak，再写入新内容
         if config_path.exists() {
             let backup_path = get_app_config_dir().join("config.json.bak");
             if let Err(e) = copy_file(&config_path, &backup_path) {
@@ -843,11 +843,14 @@ mod tests {
             let lock = crate::test_support::lock_test_home_and_settings();
             let original_home = env::var_os("HOME");
             let original_userprofile = env::var_os("USERPROFILE");
-            let original_config_dir = env::var_os("CC_SWITCH_CONFIG_DIR");
+            let original_config_dir = env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
 
             env::set_var("HOME", dir.path());
             env::set_var("USERPROFILE", dir.path());
-            env::set_var("CC_SWITCH_CONFIG_DIR", dir.path().join(".cc-switch"));
+            env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                dir.path().join(".cc-switch-tui"),
+            );
             crate::test_support::set_test_home_override(Some(dir.path()));
             crate::settings::reload_test_settings();
 
@@ -874,8 +877,8 @@ mod tests {
             }
 
             match &self.original_config_dir {
-                Some(value) => env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
 
             crate::test_support::set_test_home_override(
@@ -896,9 +899,9 @@ mod tests {
     fn seed_stale_test_home_with_gemini_override(home: &std::path::Path) {
         let stale_gemini_dir = home.join("custom-gemini");
         let _lock = crate::test_support::lock_test_home_and_settings();
-        let original_config_dir = env::var_os("CC_SWITCH_CONFIG_DIR");
+        let original_config_dir = env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
 
-        env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+        env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
         crate::test_support::set_test_home_override(Some(home));
         crate::settings::reload_test_settings();
 
@@ -910,8 +913,8 @@ mod tests {
         crate::settings::reload_test_settings();
 
         match original_config_dir {
-            Some(value) => env::set_var("CC_SWITCH_CONFIG_DIR", value),
-            None => env::remove_var("CC_SWITCH_CONFIG_DIR"),
+            Some(value) => env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+            None => env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
         }
     }
 

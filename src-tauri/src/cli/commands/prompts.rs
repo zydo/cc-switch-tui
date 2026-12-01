@@ -347,7 +347,7 @@ fn list_prompts(app_type: AppType) -> Result<(), AppError> {
 
     if prompts.is_empty() {
         println!("{}", info("No prompt presets found."));
-        println!("Use 'cc-switch prompts create' to create a new prompt preset.");
+        println!("Use 'cc-switch-tui prompts create' to create a new prompt preset.");
         return Ok(());
     }
 
@@ -450,7 +450,7 @@ fn show_current(app_type: AppType) -> Result<(), AppError> {
         }
         None => {
             println!("{}", info("No active prompt preset."));
-            println!("Use 'cc-switch prompts activate <id>' to activate a prompt.");
+            println!("Use 'cc-switch-tui prompts activate <id>' to activate a prompt.");
         }
     }
 
@@ -505,7 +505,7 @@ fn import_prompt(app_type: AppType) -> Result<(), AppError> {
     println!(
         "{}",
         info(&format!(
-            "Tip: Use 'cc-switch prompts activate {}' to activate it.",
+            "Tip: Use 'cc-switch-tui prompts activate {}' to activate it.",
             id
         ))
     );
@@ -680,7 +680,7 @@ fn create_prompt(
     println!("{}", info(&format!("  Application: {}", app_type.as_str())));
     println!(
         "{}",
-        info("Tip: Use 'cc-switch prompts list' to view all presets.")
+        info("Tip: Use 'cc-switch-tui prompts list' to view all presets.")
     );
     Ok(())
 }
@@ -713,7 +713,7 @@ fn deactivate_prompt(app_type: AppType) -> Result<(), AppError> {
         }
         None => {
             println!("{}", info("No active prompt to deactivate."));
-            println!("Use 'cc-switch prompts activate <id>' to activate a prompt preset.");
+            println!("Use 'cc-switch-tui prompts activate <id>' to activate a prompt preset.");
         }
     }
 

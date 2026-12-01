@@ -1,8 +1,8 @@
 //! Prefer-incoming live-config merge primitives.
 //!
-//! These merges always prefer the incoming (cc-switch) value and never surface
+//! These merges always prefer the incoming (cc-switch-tui) value and never surface
 //! conflicts. The base-aware variants additionally retain user edits that
-//! cc-switch did not touch (a field is only changed when the incoming value
+//! cc-switch-tui did not touch (a field is only changed when the incoming value
 //! differs from the base), which is what the proxy-takeover backup merge relies
 //! on. Provider switch/add/update writes are clean overwrites and do not use
 //! these merges directly; the additive apps (OpenCode/Hermes/OpenClaw) and the
@@ -32,8 +32,8 @@ pub fn merge_json_live(
 }
 
 /// Base-aware deep merge that prefers incoming. A field is only changed when the
-/// incoming value differs from the base, so user edits cc-switch did not touch
-/// are retained; cc-switch's removals (keys in base but absent in incoming) are
+/// incoming value differs from the base, so user edits cc-switch-tui did not touch
+/// are retained; cc-switch-tui's removals (keys in base but absent in incoming) are
 /// applied.
 pub fn merge_json_with_base_live(
     _app_type: &AppType,
@@ -61,7 +61,7 @@ fn merge_json_value(local: &mut Value, incoming: &Value) {
             }
         }
         (local_value, incoming_value) => {
-            // Prefer-incoming: cc-switch's value wins on a scalar mismatch.
+            // Prefer-incoming: cc-switch-tui's value wins on a scalar mismatch.
             if local_value != incoming_value {
                 *local_value = incoming_value.clone();
             }
@@ -88,11 +88,11 @@ fn merge_json_value_with_base(local: &mut Value, base: Option<&Value>, incoming:
                         let base_value = base_map.and_then(|map| map.get(key));
                         if let Some(base_value) = base_value {
                             if incoming_value == base_value {
-                                // The user removed a key cc-switch did not change;
+                                // The user removed a key cc-switch-tui did not change;
                                 // keep the user's removal.
                                 continue;
                             }
-                            // cc-switch changed this key (prefer-incoming wins),
+                            // cc-switch-tui changed this key (prefer-incoming wins),
                             // so re-introduce it.
                             local_map.insert(key.clone(), incoming_value.clone());
                         } else {
@@ -113,14 +113,14 @@ fn merge_json_value_with_base(local: &mut Value, base: Option<&Value>, incoming:
                         local_map.remove(key);
                         continue;
                     }
-                    // cc-switch removed this key (it existed in base but not in
+                    // cc-switch-tui removed this key (it existed in base but not in
                     // incoming); prefer-incoming applies the removal.
                     local_map.remove(key);
                 }
             }
         }
         (local_value, _base, incoming_value) => {
-            // Prefer-incoming: cc-switch's value always wins on a scalar mismatch,
+            // Prefer-incoming: cc-switch-tui's value always wins on a scalar mismatch,
             // regardless of whether the user diverged from the base.
             if local_value != incoming_value {
                 *local_value = incoming_value.clone();
@@ -146,7 +146,7 @@ pub fn merge_env_live(
     for (key, incoming_value) in incoming {
         match local.get_mut(key) {
             Some(local_value) if local_value != incoming_value => {
-                // Prefer-incoming: cc-switch's value wins on a key mismatch.
+                // Prefer-incoming: cc-switch-tui's value wins on a key mismatch.
                 *local_value = incoming_value.clone();
             }
             Some(_) => {}
@@ -174,8 +174,8 @@ pub fn merge_toml_live(
     Ok(local_doc.to_string())
 }
 
-/// Base-aware TOML merge that prefers incoming, retaining user edits cc-switch
-/// did not touch and applying cc-switch's removals.
+/// Base-aware TOML merge that prefers incoming, retaining user edits cc-switch-tui
+/// did not touch and applying cc-switch-tui's removals.
 pub fn merge_toml_with_base_live(
     app_type: &AppType,
     target: impl Into<String>,
@@ -210,7 +210,7 @@ fn merge_toml_item(local: &mut Item, incoming: &Item) {
         }
     }
 
-    // Prefer-incoming: cc-switch's value wins on a scalar mismatch.
+    // Prefer-incoming: cc-switch-tui's value wins on a scalar mismatch.
     if !toml_items_equal(local, incoming) {
         *local = incoming.clone();
     }
@@ -229,7 +229,7 @@ fn merge_toml_item_with_base(local: &mut Item, base: Option<&Item>, incoming: &I
         }
     }
 
-    // Prefer-incoming: cc-switch's value wins on a scalar mismatch, regardless
+    // Prefer-incoming: cc-switch-tui's value wins on a scalar mismatch, regardless
     // of whether the user diverged from the base.
     if !toml_items_equal(local, incoming) {
         *local = incoming.clone();
@@ -259,11 +259,11 @@ fn merge_toml_table_like_with_base(
             None => {
                 if let Some(base_item) = base_item {
                     if toml_items_equal(incoming_item, base_item) {
-                        // The user removed a key cc-switch did not change; keep
+                        // The user removed a key cc-switch-tui did not change; keep
                         // the user's removal.
                         continue;
                     }
-                    // cc-switch changed this key (prefer-incoming); re-introduce it.
+                    // cc-switch-tui changed this key (prefer-incoming); re-introduce it.
                     local.insert(key, incoming_item.clone());
                 } else {
                     local.insert(key, incoming_item.clone());
@@ -286,7 +286,7 @@ fn merge_toml_table_like_with_base(
                 local.remove(&key);
                 continue;
             }
-            // cc-switch removed this key (it existed in base but not in
+            // cc-switch-tui removed this key (it existed in base but not in
             // incoming); prefer-incoming applies the removal.
             local.remove(&key);
         }
@@ -463,7 +463,7 @@ mod tests {
         )
         .unwrap();
 
-        // Prefer-incoming: cc-switch's values win even where the user diverged.
+        // Prefer-incoming: cc-switch-tui's values win even where the user diverged.
         assert_eq!(
             merged.pointer("/options/baseURL").and_then(Value::as_str),
             Some("https://incoming.example.com/v1")
@@ -529,7 +529,7 @@ mod tests {
         )
         .unwrap();
 
-        // Prefer-incoming: cc-switch removed the key, so the removal wins even
+        // Prefer-incoming: cc-switch-tui removed the key, so the removal wins even
         // though the user had locally edited it.
         assert!(merged.get("modalities").is_none());
     }
@@ -599,7 +599,7 @@ mod tests {
         )
         .unwrap();
 
-        // Prefer-incoming: cc-switch re-introduces apiKey (it changed it from
+        // Prefer-incoming: cc-switch-tui re-introduces apiKey (it changed it from
         // base) and updates baseURL.
         assert_eq!(
             merged.pointer("/options/baseURL").and_then(Value::as_str),
@@ -742,8 +742,8 @@ model_provider = "incoming-provider"
     #[test]
     fn json_merge_with_base_retains_user_edit_cc_switch_did_not_change() {
         // This is the proxy-takeover retention guarantee: a base-aware merge
-        // keeps a user's live edit on any field cc-switch did NOT change
-        // (incoming == base), while still applying the fields cc-switch did
+        // keeps a user's live edit on any field cc-switch-tui did NOT change
+        // (incoming == base), while still applying the fields cc-switch-tui did
         // change. No conflict is surfaced.
         let base = json!({
             "options": {
@@ -758,7 +758,7 @@ model_provider = "incoming-provider"
                 "apiKey": "sk-user-edited"
             }
         });
-        // cc-switch only changed baseURL; apiKey is unchanged from base.
+        // cc-switch-tui only changed baseURL; apiKey is unchanged from base.
         let incoming = json!({
             "options": {
                 "baseURL": "https://incoming.example/v1",
@@ -778,12 +778,12 @@ model_provider = "incoming-provider"
         assert_eq!(
             merged.pointer("/options/baseURL").and_then(Value::as_str),
             Some("https://incoming.example/v1"),
-            "cc-switch's change to baseURL is applied"
+            "cc-switch-tui's change to baseURL is applied"
         );
         assert_eq!(
             merged.pointer("/options/apiKey").and_then(Value::as_str),
             Some("sk-user-edited"),
-            "the user's edit is retained where cc-switch did not change the field"
+            "the user's edit is retained where cc-switch-tui did not change the field"
         );
     }
 }

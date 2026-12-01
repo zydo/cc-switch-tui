@@ -97,7 +97,7 @@ pub(super) fn launch(
 
 fn provider_home(source: &Path, provider_id: &str) -> PathBuf {
     source
-        .join(".cc-switch-launches")
+        .join(".cc-switch-tui-launches")
         .join(format!("{:x}", Sha256::digest(provider_id.as_bytes())))
 }
 
@@ -288,10 +288,10 @@ fn handoff_command(
 ) -> Command {
     let mut command = Command::new("/bin/sh");
     command.arg("-c").arg(
-        "provider_id=\"$1\"; export CODEX_HOME=\"$2\"; codex_bin=\"$3\"; cc_switch_bin=\"$4\"; lock_fd=\"$5\"; shift 5; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$CODEX_HOME\" --auth-only; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' 'cc-switch: failed to persist Codex login state' >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; \"$cc_switch_bin\" internal release-codex-lock \"$lock_fd\"; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$codex_bin\" \"$@\"; exit_status=$?; persist; exit \"$exit_status\""
+        "provider_id=\"$1\"; export CODEX_HOME=\"$2\"; codex_bin=\"$3\"; cc_switch_bin=\"$4\"; lock_fd=\"$5\"; shift 5; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$CODEX_HOME\" --auth-only; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' 'cc-switch-tui: failed to persist Codex login state' >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; \"$cc_switch_bin\" internal release-codex-lock \"$lock_fd\"; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$codex_bin\" \"$@\"; exit_status=$?; persist; exit \"$exit_status\""
     );
     command
-        .arg("cc-switch-codex-shared-handoff")
+        .arg("cc-switch-tui-codex-shared-handoff")
         .arg(&prepared.provider_id)
         .arg(&prepared.codex_home)
         .arg(&prepared.executable)
@@ -402,7 +402,7 @@ mod tests {
         let config = shared_config(&a, &source).unwrap();
         let a_lock = prepare_home(&a_home, &source, &a, &config).unwrap();
         let b_lock = prepare_home(&b_home, &source, &b, &config).unwrap();
-        assert!(a_home.starts_with(source.join(".cc-switch-launches")));
+        assert!(a_home.starts_with(source.join(".cc-switch-tui-launches")));
         fs::write(a_home.join("sessions/from-team.jsonl"), "history").unwrap();
         fs::write(a_home.join("archived_sessions/from-team.jsonl"), "archived").unwrap();
         assert_eq!(
@@ -475,7 +475,7 @@ mod tests {
         let outside = temp.path().join("outside");
         fs::create_dir_all(&source).unwrap();
         fs::create_dir_all(&outside).unwrap();
-        symlink(&outside, source.join(".cc-switch-launches")).unwrap();
+        symlink(&outside, source.join(".cc-switch-tui-launches")).unwrap();
         let provider = provider("team", "");
         assert!(prepare_home(
             &provider_home(&source, &provider.id),

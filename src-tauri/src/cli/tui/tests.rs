@@ -288,12 +288,12 @@ impl EnvGuard {
         let lock = lock_test_home_and_settings();
         let old_home = std::env::var_os("HOME");
         let old_userprofile = std::env::var_os("USERPROFILE");
-        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         let old_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         let old_codex_home = std::env::var_os("CODEX_HOME");
         std::env::set_var("HOME", home);
         std::env::set_var("USERPROFILE", home);
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+        std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
         std::env::set_var("CLAUDE_CONFIG_DIR", home.join(".claude"));
         std::env::set_var("CODEX_HOME", home.join(".codex"));
         set_test_home_override(Some(home));
@@ -320,8 +320,8 @@ impl Drop for EnvGuard {
             None => std::env::remove_var("USERPROFILE"),
         }
         match &self.old_cc_switch_config_dir {
-            Some(value) => std::env::set_var("CC_SWITCH_CONFIG_DIR", value),
-            None => std::env::remove_var("CC_SWITCH_CONFIG_DIR"),
+            Some(value) => std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+            None => std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
         }
         match &self.old_claude_config_dir {
             Some(value) => std::env::set_var("CLAUDE_CONFIG_DIR", value),
@@ -3939,7 +3939,9 @@ fn proxy_help_overlay_uses_on_demand_proxy_config() {
         panic!("expected proxy help overlay");
     };
     let joined = view.lines.join("\n");
-    assert!(joined.contains("cc-switch proxy serve --listen-address 127.0.0.1 --listen-port 3456"));
+    assert!(
+        joined.contains("cc-switch-tui proxy serve --listen-address 127.0.0.1 --listen-port 3456")
+    );
     assert!(joined.contains("ANTHROPIC_BASE_URL=http://127.0.0.1:3456"));
 }
 
@@ -4943,7 +4945,7 @@ fn quick_setup_helper_saves_preset_and_runs_connection_check() {
     let saved = captured.expect("settings should be saved");
     assert!(saved.enabled);
     assert_eq!(saved.base_url, "https://dav.jianguoyun.com/dav");
-    assert_eq!(saved.remote_root, "cc-switch-sync");
+    assert_eq!(saved.remote_root, "cc-switch-tui-sync");
     assert_eq!(saved.profile, "default");
     assert_eq!(saved.username, "demo@nutstore.com");
     assert_eq!(saved.password, "app-password");
@@ -5237,7 +5239,7 @@ fn update_check_finished_for_homebrew_update_shows_brew_toast() {
     let toast = app.toast.as_ref().expect("homebrew update should toast");
     assert_eq!(toast.kind, ToastKind::Info);
     assert!(toast.message.contains("v9.9.9"));
-    assert!(toast.message.contains("brew upgrade cc-switch"));
+    assert!(toast.message.contains("brew upgrade cc-switch-tui"));
 }
 
 #[test]
@@ -5428,7 +5430,7 @@ async fn model_fetch_sends_trimmed_custom_user_agent() {
         &format!("http://{address}"),
         false,
         Some("sk-test"),
-        Some("  cc-switch-model-fetch/test  "),
+        Some("  cc-switch-tui-model-fetch/test  "),
         ModelFetchStrategy::Bearer,
         None,
     )
@@ -5442,7 +5444,7 @@ async fn model_fetch_sends_trimmed_custom_user_agent() {
             .lock()
             .expect("read model fetch user agent")
             .as_deref(),
-        Some("cc-switch-model-fetch/test")
+        Some("cc-switch-tui-model-fetch/test")
     );
 }
 

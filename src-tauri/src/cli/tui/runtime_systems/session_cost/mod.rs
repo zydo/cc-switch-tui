@@ -162,7 +162,7 @@ impl SessionCostRequestSender {
             return false;
         };
         match std::thread::Builder::new()
-            .name("cc-switch-session-cost".to_string())
+            .name("cc-switch-tui-session-cost".to_string())
             .spawn(move || worker_loop(receiver, active_cost_seq, result_tx))
         {
             Ok(handle) => {

@@ -1624,7 +1624,7 @@ fn provider_add_form_local_proxy_settings_visibility_matches_provider_support() 
 #[test]
 fn provider_add_form_local_proxy_metadata_round_trips_exact_camel_case_shape() {
     let request_meta = json!({
-        "customUserAgent": "cc-switch-cli/test",
+        "customUserAgent": "cc-switch-tui/test",
         "localProxyRequestOverrides": {
             "headers": {
                 "x-client-id": "client-42",
@@ -1663,7 +1663,7 @@ fn provider_add_form_local_proxy_metadata_round_trips_exact_camel_case_shape() {
             }),
             json!({
                 "apiFormat": "openai_responses",
-                "customUserAgent": "cc-switch-cli/test",
+                "customUserAgent": "cc-switch-tui/test",
                 "localProxyRequestOverrides": {
                     "headers": {
                         "x-client-id": "client-42",
@@ -1692,7 +1692,7 @@ fn provider_add_form_local_proxy_metadata_round_trips_exact_camel_case_shape() {
             serde_json::from_value(provider_value).expect("provider metadata should deserialize");
 
         let form = ProviderAddFormState::from_provider(app_type.clone(), &provider);
-        assert_eq!(form.custom_user_agent.value, "cc-switch-cli/test");
+        assert_eq!(form.custom_user_agent.value, "cc-switch-tui/test");
         assert_eq!(
             json!(form.local_proxy_header_overrides),
             json!({
@@ -1894,7 +1894,7 @@ fn provider_add_form_empty_local_proxy_settings_are_omitted() {
 #[test]
 fn provider_add_form_switching_template_clears_local_proxy_settings_state() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
-    form.custom_user_agent.set("cc-switch-cli/test");
+    form.custom_user_agent.set("cc-switch-tui/test");
     form.local_proxy_header_overrides
         .insert("x-client-id".to_string(), "client-42".to_string());
     form.local_proxy_body_override = Some(json!({
@@ -7757,7 +7757,7 @@ fn api88_claude_key_and_pi_catalog_survive_form_save() {
     let mut pi = ProviderAddFormState::new(AppType::Pi);
     pi.apply_template(template_index_by_label(AppType::Pi, "88API"), &[]);
     let saved = pi.to_provider_json_value();
-    assert_eq!(saved["id"], "cc-switch-88api");
+    assert_eq!(saved["id"], "cc-switch-tui-88api");
     assert_eq!(saved["settingsConfig"]["baseUrl"], "https://api.88api.ai");
     assert_eq!(saved["settingsConfig"]["api"], "anthropic-messages");
     assert_eq!(

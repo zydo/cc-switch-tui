@@ -91,7 +91,7 @@ pub fn acquire_lifetime_pidfile() -> Result<Option<PidFile>, String> {
         Ok(pidfile) => Ok(Some(pidfile)),
         Err(AcquireError::AlreadyHeld { pid }) => {
             log::info!(
-                "another cc-switch daemon is already running (pid {})",
+                "another cc-switch-tui daemon is already running (pid {})",
                 pid.map(|p| p.to_string()).unwrap_or_else(|| "?".into())
             );
             Ok(None)

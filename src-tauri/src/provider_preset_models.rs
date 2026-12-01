@@ -11,7 +11,7 @@ pub(crate) const CODEX_DEFAULT_MODEL: &str = "gpt-6.1-sol";
 pub(crate) const CODEX_DEFAULT_MODEL_NAME: &str = "GPT-6.1 Sol";
 pub(crate) const CODEX_OAUTH_FAST_MODEL: &str = "gpt-6-luna";
 // Codex 订阅后端把 GPT 系窗口封在 272K（超过 272K 输入按 2 倍计价），
-// 与上游 cc-switch 的 GPT_CONTEXT_WINDOW_CAP 保持同值。
+// 与上游 cc-switch-tui 的 GPT_CONTEXT_WINDOW_CAP 保持同值。
 pub(crate) const CODEX_OAUTH_CONTEXT_TOKENS: &str = "272000";
 
 pub(crate) const GEMINI_DEFAULT_MODEL: &str = "gemini-3.8-flash";

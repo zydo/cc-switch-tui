@@ -1852,13 +1852,13 @@ mod tests {
         let Overlay::TextInput(input) = &mut app.overlay else {
             panic!("expected custom User-Agent input");
         };
-        input.input.set("cc-switch-cli/1.0");
+        input.input.set("cc-switch-tui/1.0");
         app.on_key(key(KeyCode::Enter), &data());
 
         let Some(FormState::ProviderAdd(provider)) = app.form.as_ref() else {
             panic!("expected ProviderAdd form");
         };
-        assert_eq!(provider.custom_user_agent.value, "cc-switch-cli/1.0");
+        assert_eq!(provider.custom_user_agent.value, "cc-switch-tui/1.0");
         assert!(matches!(app.overlay, Overlay::None));
     }
 
@@ -1919,7 +1919,7 @@ mod tests {
         };
         provider
             .local_proxy_header_overrides
-            .insert("x-client-name".to_string(), "cc-switch".to_string());
+            .insert("x-client-name".to_string(), "cc-switch-tui".to_string());
         select_local_proxy_settings_field(&mut app, form::LocalProxySettingsField::HeaderOverrides);
 
         assert!(matches!(
@@ -1932,7 +1932,10 @@ mod tests {
             editor.submit,
             EditorSubmit::ProviderFormApplyLocalProxyHeaders
         ));
-        assert_eq!(editor.text(), "{\n  \"x-client-name\": \"cc-switch\"\n}");
+        assert_eq!(
+            editor.text(),
+            "{\n  \"x-client-name\": \"cc-switch-tui\"\n}"
+        );
     }
 
     #[test]
@@ -10098,7 +10101,7 @@ mod tests {
 
         let mut data = UiData::default();
         data.proxy.listen_address = "127.0.0.1".to_string();
-        data.proxy.listen_port = 15721;
+        data.proxy.listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Char('p')), &data);
         assert!(matches!(
@@ -10119,7 +10122,7 @@ mod tests {
         data.proxy.running = true;
         data.proxy.claude_takeover = true;
         data.proxy.listen_address = "127.0.0.1".to_string();
-        data.proxy.listen_port = 15721;
+        data.proxy.listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Char('p')), &data);
         assert!(matches!(
@@ -10141,7 +10144,7 @@ mod tests {
         data.proxy.managed_runtime = true;
         data.proxy.codex_takeover = true;
         data.proxy.listen_address = "127.0.0.1".to_string();
-        data.proxy.listen_port = 15721;
+        data.proxy.listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Char('p')), &data);
         assert!(matches!(
@@ -10163,7 +10166,7 @@ mod tests {
         data.proxy.managed_runtime = false;
         data.proxy.codex_takeover = true;
         data.proxy.listen_address = "127.0.0.1".to_string();
-        data.proxy.listen_port = 15721;
+        data.proxy.listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Char('p')), &data);
         assert!(matches!(action, Action::None));
@@ -10505,7 +10508,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_preferred_editor(Some(
-            "cc-switch-unrecognized-editor --wait".to_string(),
+            "cc-switch-tui-unrecognized-editor --wait".to_string(),
         ))
         .expect("save custom editor");
 
@@ -10865,10 +10868,10 @@ mod tests {
     fn settings_icons_row_toggles_and_persists_mode() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
-        // The CC_SWITCH_ICONS override would short-circuit the persisted
+        // The CC_SWITCH_TUI_ICONS override would short-circuit the persisted
         // value, so clear it to exercise the Settings path deterministically.
-        let saved_icons = std::env::var_os("CC_SWITCH_ICONS");
-        std::env::remove_var("CC_SWITCH_ICONS");
+        let saved_icons = std::env::var_os("CC_SWITCH_TUI_ICONS");
+        std::env::remove_var("CC_SWITCH_TUI_ICONS");
 
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Settings;
@@ -10889,7 +10892,7 @@ mod tests {
         app.on_key(key(KeyCode::Enter), &UiData::default());
         assert_eq!(crate::settings::get_icon_mode().as_deref(), Some("auto"));
 
-        crate::test_support::restore_env("CC_SWITCH_ICONS", &saved_icons);
+        crate::test_support::restore_env("CC_SWITCH_TUI_ICONS", &saved_icons);
     }
 
     #[test]
@@ -11521,7 +11524,7 @@ mod tests {
             .expect("ListenPort missing");
 
         let mut data = UiData::default();
-        data.proxy.listen_port = 15721;
+        data.proxy.listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
@@ -11548,7 +11551,7 @@ mod tests {
         data.proxy.running = true;
         data.proxy.claude_takeover = true;
         data.proxy.configured_listen_address = "127.0.0.1".to_string();
-        data.proxy.configured_listen_port = 15721;
+        data.proxy.configured_listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
@@ -11576,7 +11579,7 @@ mod tests {
         let mut data = UiData::default();
         data.proxy.running = true;
         data.proxy.claude_takeover = false;
-        data.proxy.configured_listen_port = 15721;
+        data.proxy.configured_listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
@@ -11591,13 +11594,13 @@ mod tests {
         app.overlay = Overlay::TextInput(TextInputState {
             title: "Listen Port".to_string(),
             prompt: "port".to_string(),
-            input: TextInput::new("15721".to_string()),
+            input: TextInput::new("15821".to_string()),
             submit: TextSubmit::SettingsProxyListenPort,
         });
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(
             action,
-            Action::SetProxyListenPort { port } if port == 15721
+            Action::SetProxyListenPort { port } if port == 15821
         ));
     }
 
@@ -11615,7 +11618,7 @@ mod tests {
         data.proxy.running = true;
         data.proxy.active_worker_apps =
             std::collections::HashSet::from([AppType::Claude.as_str().to_string()]);
-        data.proxy.configured_listen_port = 15721;
+        data.proxy.configured_listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
@@ -11638,7 +11641,7 @@ mod tests {
         app.overlay = Overlay::TextInput(TextInputState {
             title: "Listen Port".to_string(),
             prompt: "port".to_string(),
-            input: TextInput::new("15721".to_string()),
+            input: TextInput::new("15821".to_string()),
             submit: TextSubmit::SettingsProxyListenPort,
         });
 
@@ -11682,13 +11685,13 @@ mod tests {
         app.overlay = Overlay::TextInput(TextInputState {
             title: "Listen Port".to_string(),
             prompt: "port".to_string(),
-            input: TextInput::new("15721".to_string()),
+            input: TextInput::new("15821".to_string()),
             submit: TextSubmit::SettingsProxyListenPort,
         });
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(
             action,
-            Action::SetProxyListenPort { port } if port == 15721
+            Action::SetProxyListenPort { port } if port == 15821
         ));
     }
 
@@ -17538,7 +17541,7 @@ mod tests {
         app.focus = Focus::Content;
         let mut data = UiData::default();
         data.proxy.configured_listen_address = "0.0.0.0".to_string();
-        data.proxy.configured_listen_port = 15721;
+        data.proxy.configured_listen_port = 15821;
 
         let action = app.on_key(key(KeyCode::Char('?')), &data);
 
@@ -17548,7 +17551,7 @@ mod tests {
         };
         assert_eq!(view.title, texts::tui_config_item_proxy());
         let text = view.lines.join("\n");
-        assert!(text.contains("0.0.0.0:15721"), "{text}");
+        assert!(text.contains("0.0.0.0:15821"), "{text}");
         assert!(text.contains("Restart routing"), "{text}");
     }
 

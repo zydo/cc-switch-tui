@@ -232,7 +232,7 @@ model = "gpt-4"
 wire_api = "chat"
 disable_response_storage = true
 experimental_bearer_token = "sk-live-secret"
-model_catalog_json = "cc-switch-model-catalog.json"
+model_catalog_json = "cc-switch-tui-model-catalog.json"
 web_search = "disabled"
 
 [model_providers.azure]
@@ -1375,7 +1375,7 @@ fn switch_claude_replaces_provider_owned_live_credentials() {
 #[test]
 #[serial]
 fn switch_claude_sanitizes_internal_only_fields_from_live_settings() {
-    // Upstream parity (sanitize_claude_settings_for_live): CC-Switch internal-only
+    // Upstream parity (sanitize_claude_settings_for_live): CC-Switch TUI internal-only
     // fields (api_format / apiFormat / openrouter_compat_mode / openrouterCompatMode)
     // must never be written into Claude Code's settings.json, even though the
     // stored provider snapshot carries them.
@@ -3755,7 +3755,7 @@ async fn provider_update_uses_live_marker_as_takeover_ownership_when_proxy_is_st
     let takeover_live = json!({
         "env": {
             "ANTHROPIC_AUTH_TOKEN": "PROXY_MANAGED",
-            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15721"
+            "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821"
         },
         "permissions": { "allow": ["Bash"] }
     });
@@ -5543,7 +5543,8 @@ fn gemini_switch_does_not_replay_saved_common_snippet() {
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
 
     let state = state_from_config(config);
 
@@ -5562,7 +5563,7 @@ fn gemini_switch_does_not_replay_saved_common_snippet() {
 
     let env = crate::gemini_config::read_gemini_env().expect("read gemini env");
     assert_eq!(
-        env.get("CC_SWITCH_GEMINI_COMMON").map(String::as_str),
+        env.get("CC_SWITCH_TUI_GEMINI_COMMON").map(String::as_str),
         None,
         "switching must not replay saved global environment"
     );
@@ -5583,7 +5584,8 @@ fn provider_add_strips_common_snippet_before_gemini_snapshot_persist() {
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
 
     let state = state_from_config(config);
 
@@ -5593,7 +5595,7 @@ fn provider_add_strips_common_snippet_before_gemini_snapshot_persist() {
         json!({
             "env": {
                 "GEMINI_API_KEY": "token",
-                "CC_SWITCH_GEMINI_COMMON": "1"
+                "CC_SWITCH_TUI_GEMINI_COMMON": "1"
             }
         }),
         None,
@@ -5615,7 +5617,7 @@ fn provider_add_strips_common_snippet_before_gemini_snapshot_persist() {
         .expect("provider env should be object");
 
     assert!(
-        !env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        !env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "common Gemini env keys should be stripped before persisting provider snapshot"
     );
     assert_eq!(
@@ -5635,7 +5637,8 @@ fn provider_add_does_not_infer_gemini_common_config_opt_in() {
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
 
     let state = state_from_config(config);
 
@@ -5645,7 +5648,7 @@ fn provider_add_does_not_infer_gemini_common_config_opt_in() {
         json!({
             "env": {
                 "GEMINI_API_KEY": "token",
-                "CC_SWITCH_GEMINI_COMMON": "1"
+                "CC_SWITCH_TUI_GEMINI_COMMON": "1"
             }
         }),
         None,
@@ -5674,7 +5677,8 @@ fn provider_add_does_not_infer_gemini_common_config_opt_in() {
         .and_then(Value::as_object)
         .expect("provider env should be object");
     assert_eq!(
-        env.get("CC_SWITCH_GEMINI_COMMON").and_then(Value::as_str),
+        env.get("CC_SWITCH_TUI_GEMINI_COMMON")
+            .and_then(Value::as_str),
         Some("1"),
         "matching common fields remain provider-owned when not explicitly enabled"
     );
@@ -5690,7 +5694,8 @@ fn provider_update_does_not_infer_gemini_common_config_opt_in() {
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
     {
         let manager = config
             .get_manager_mut(&AppType::Gemini)
@@ -5719,7 +5724,7 @@ fn provider_update_does_not_infer_gemini_common_config_opt_in() {
         json!({
             "env": {
                 "GEMINI_API_KEY": "token-updated",
-                "CC_SWITCH_GEMINI_COMMON": "1"
+                "CC_SWITCH_TUI_GEMINI_COMMON": "1"
             }
         }),
         None,
@@ -5748,7 +5753,8 @@ fn provider_update_does_not_infer_gemini_common_config_opt_in() {
         .and_then(Value::as_object)
         .expect("provider env should be object");
     assert_eq!(
-        env.get("CC_SWITCH_GEMINI_COMMON").and_then(Value::as_str),
+        env.get("CC_SWITCH_TUI_GEMINI_COMMON")
+            .and_then(Value::as_str),
         Some("1"),
         "matching common fields remain provider-owned when not explicitly enabled"
     );
@@ -5762,7 +5768,8 @@ fn common_config_snippet_is_not_persisted_into_gemini_provider_snapshot_on_switc
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
 
     let state = state_from_config(config);
 
@@ -5803,7 +5810,7 @@ fn common_config_snippet_is_not_persisted_into_gemini_provider_snapshot_on_switc
         .expect("provider env should be object");
 
     assert!(
-        !env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        !env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "common env keys should not be persisted into provider snapshot"
     );
     assert_eq!(
@@ -5995,8 +6002,8 @@ fn updating_common_snippet_removes_stale_fields_from_other_gemini_provider_snaps
     std::fs::create_dir_all(crate::gemini_config::get_gemini_dir())
         .expect("create ~/.gemini (initialized)");
 
-    let old_snippet = r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#;
-    let new_snippet = r#"{"CC_SWITCH_GEMINI_REPLACED":"1"}"#;
+    let old_snippet = r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#;
+    let new_snippet = r#"{"CC_SWITCH_TUI_GEMINI_REPLACED":"1"}"#;
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
@@ -6027,7 +6034,7 @@ fn updating_common_snippet_removes_stale_fields_from_other_gemini_provider_snaps
                 json!({
                     "env": {
                         "GEMINI_API_KEY": "token2",
-                        "CC_SWITCH_GEMINI_COMMON": "1"
+                        "CC_SWITCH_TUI_GEMINI_COMMON": "1"
                     }
                 }),
                 None,
@@ -6037,7 +6044,7 @@ fn updating_common_snippet_removes_stale_fields_from_other_gemini_provider_snaps
 
     crate::gemini_config::write_gemini_env_atomic(&std::collections::HashMap::from([
         ("GEMINI_API_KEY".to_string(), "token1".to_string()),
-        ("CC_SWITCH_GEMINI_COMMON".to_string(), "1".to_string()),
+        ("CC_SWITCH_TUI_GEMINI_COMMON".to_string(), "1".to_string()),
     ]))
     .expect("seed current gemini env");
 
@@ -6065,7 +6072,7 @@ fn updating_common_snippet_removes_stale_fields_from_other_gemini_provider_snaps
         .expect("provider env should be object");
 
     assert!(
-        !env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        !env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "old common Gemini env keys should be stripped from other provider snapshots"
     );
     assert_eq!(
@@ -6078,13 +6085,13 @@ fn updating_common_snippet_removes_stale_fields_from_other_gemini_provider_snaps
     let live_env = crate::gemini_config::read_gemini_env().expect("read gemini env");
     assert_eq!(
         live_env
-            .get("CC_SWITCH_GEMINI_REPLACED")
+            .get("CC_SWITCH_TUI_GEMINI_REPLACED")
             .map(String::as_str),
         Some("1"),
         "current live Gemini env should reflect the new common snippet"
     );
     assert!(
-        !live_env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        !live_env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "current live Gemini env should no longer carry the old common snippet"
     );
 }
@@ -6097,7 +6104,7 @@ fn setting_gemini_common_snippet_normalizes_explicitly_enabled_provider_snapshot
     std::fs::create_dir_all(crate::gemini_config::get_gemini_dir())
         .expect("create ~/.gemini (initialized)");
 
-    let new_snippet = r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#;
+    let new_snippet = r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#;
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
@@ -6114,7 +6121,7 @@ fn setting_gemini_common_snippet_normalizes_explicitly_enabled_provider_snapshot
                 json!({
                     "env": {
                         "GEMINI_API_KEY": "token1",
-                        "CC_SWITCH_GEMINI_COMMON": "1"
+                        "CC_SWITCH_TUI_GEMINI_COMMON": "1"
                     }
                 }),
                 None,
@@ -6145,7 +6152,7 @@ fn setting_gemini_common_snippet_normalizes_explicitly_enabled_provider_snapshot
         .expect("stored gemini env should be object");
 
     assert!(
-        !env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        !env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "new Gemini common fields should be stripped from existing provider snapshots immediately"
     );
     assert_eq!(
@@ -6163,8 +6170,8 @@ fn replacing_gemini_common_snippet_tolerates_invalid_stored_snippet() {
     std::fs::create_dir_all(crate::gemini_config::get_gemini_dir())
         .expect("create ~/.gemini (initialized)");
 
-    let invalid_old_snippet = r#"{"CC_SWITCH_GEMINI_COMMON":"1""#;
-    let new_snippet = r#"{"CC_SWITCH_GEMINI_REPLACED":"1"}"#;
+    let invalid_old_snippet = r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1""#;
+    let new_snippet = r#"{"CC_SWITCH_TUI_GEMINI_REPLACED":"1"}"#;
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
@@ -6195,7 +6202,7 @@ fn replacing_gemini_common_snippet_tolerates_invalid_stored_snippet() {
                 json!({
                     "env": {
                         "GEMINI_API_KEY": "token2",
-                        "CC_SWITCH_GEMINI_COMMON": "1"
+                        "CC_SWITCH_TUI_GEMINI_COMMON": "1"
                     }
                 }),
                 None,
@@ -6205,7 +6212,7 @@ fn replacing_gemini_common_snippet_tolerates_invalid_stored_snippet() {
 
     crate::gemini_config::write_gemini_env_atomic(&std::collections::HashMap::from([
         ("GEMINI_API_KEY".to_string(), "token1".to_string()),
-        ("CC_SWITCH_GEMINI_COMMON".to_string(), "1".to_string()),
+        ("CC_SWITCH_TUI_GEMINI_COMMON".to_string(), "1".to_string()),
     ]))
     .expect("seed current gemini env");
 
@@ -6230,13 +6237,13 @@ fn replacing_gemini_common_snippet_tolerates_invalid_stored_snippet() {
     let live_env = crate::gemini_config::read_gemini_env().expect("read gemini env");
     assert_eq!(
         live_env
-            .get("CC_SWITCH_GEMINI_REPLACED")
+            .get("CC_SWITCH_TUI_GEMINI_REPLACED")
             .map(String::as_str),
         Some("1"),
         "replacing should write the new common snippet into the live Gemini env"
     );
     assert!(
-        live_env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        live_env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "an unreadable old snippet must not erase existing user environment"
     );
 }
@@ -6251,7 +6258,7 @@ fn import_default_config_preserves_gemini_common_snippet_in_db_snapshot() {
 
     crate::gemini_config::write_gemini_env_atomic(&std::collections::HashMap::from([
         ("GEMINI_API_KEY".to_string(), "token".to_string()),
-        ("CC_SWITCH_GEMINI_COMMON".to_string(), "1".to_string()),
+        ("CC_SWITCH_TUI_GEMINI_COMMON".to_string(), "1".to_string()),
     ]))
     .expect("write gemini env");
     write_json_file(
@@ -6265,7 +6272,8 @@ fn import_default_config_preserves_gemini_common_snippet_in_db_snapshot() {
 
     let mut config = MultiAppConfig::default();
     config.ensure_app(&AppType::Gemini);
-    config.common_config_snippets.gemini = Some(r#"{"CC_SWITCH_GEMINI_COMMON":"1"}"#.to_string());
+    config.common_config_snippets.gemini =
+        Some(r#"{"CC_SWITCH_TUI_GEMINI_COMMON":"1"}"#.to_string());
     let state = state_from_config(config);
 
     ProviderService::import_default_config(&state, AppType::Gemini)
@@ -6288,7 +6296,7 @@ fn import_default_config_preserves_gemini_common_snippet_in_db_snapshot() {
         .expect("stored gemini config should be object");
 
     assert!(
-        env.contains_key("CC_SWITCH_GEMINI_COMMON"),
+        env.contains_key("CC_SWITCH_TUI_GEMINI_COMMON"),
         "missing-meta Gemini import should keep common env keys for upstream subset detection"
     );
     assert_eq!(

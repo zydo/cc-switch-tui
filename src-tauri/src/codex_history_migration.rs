@@ -5,7 +5,7 @@
 
 use crate::codex_config::{
     extract_codex_experimental_bearer_token, get_codex_config_dir, read_codex_config_text,
-    read_codex_live_settings, CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+    read_codex_live_settings, CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID,
 };
 use crate::codex_state_db::codex_state_db_paths;
 #[cfg(test)]
@@ -49,11 +49,11 @@ fn lock_codex_official_history_op() -> std::sync::MutexGuard<'static, ()> {
 
 /// Codex 内建默认 provider id：config.toml 没有 `model_provider` 键时会话归入此桶。
 const OFFICIAL_OPENAI_CODEX_MODEL_PROVIDER_ID: &str = "openai";
-const LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID: &str = "ccswitch";
+const LEGACY_CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID: &str = "ccswitch";
 // If a Codex preset ever used a temporary routing key, keep that old key here
 // so local history can be bucketed under the current custom provider id.
-const CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS: &[&str] = &[
-    LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+const CC_SWITCH_TUI_LEGACY_CODEX_MODEL_PROVIDER_IDS: &[&str] = &[
+    LEGACY_CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID,
     "aicodemirror",
     "aicoding",
     "aigocode",
@@ -132,7 +132,7 @@ pub fn maybe_migrate_codex_third_party_history_provider_bucket(
         crate::settings::mark_codex_third_party_history_provider_bucket_migrated(
             CodexThirdPartyHistoryProviderBucketMigration {
                 completed_at: Utc::now().to_rfc3339(),
-                target_provider_id: CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string(),
+                target_provider_id: CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string(),
                 source_provider_ids: Vec::new(),
                 migrated_jsonl_files: 0,
                 migrated_state_rows: 0,
@@ -156,7 +156,7 @@ pub fn maybe_migrate_codex_third_party_history_provider_bucket(
     crate::settings::mark_codex_third_party_history_provider_bucket_migrated(
         CodexThirdPartyHistoryProviderBucketMigration {
             completed_at: Utc::now().to_rfc3339(),
-            target_provider_id: CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string(),
+            target_provider_id: CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string(),
             source_provider_ids: source_provider_ids_vec.clone(),
             migrated_jsonl_files,
             migrated_state_rows,
@@ -250,7 +250,7 @@ pub fn maybe_migrate_codex_official_history_to_unified_bucket(
     let marker_written = crate::settings::mark_codex_official_history_unify_migrated_if_enabled(
         CodexOfficialHistoryUnifyMigration {
             completed_at: Utc::now().to_rfc3339(),
-            target_provider_id: CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string(),
+            target_provider_id: CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string(),
             migrated_jsonl_files,
             migrated_state_rows,
             codex_config_dir: Some(codex_dir_key),
@@ -273,7 +273,7 @@ fn codex_config_text_routes_custom(config_text: &str) -> bool {
         .and_then(|doc| {
             doc.get("model_provider")
                 .and_then(|item| item.as_str())
-                .map(|id| id.trim() == CC_SWITCH_CODEX_MODEL_PROVIDER_ID)
+                .map(|id| id.trim() == CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID)
         })
         .unwrap_or(false)
 }
@@ -553,7 +553,7 @@ fn rewrite_codex_session_meta_line_for_restore(
         return None;
     }
     let payload = value.get_mut("payload")?.as_object_mut()?;
-    if payload.get("model_provider")?.as_str()? != CC_SWITCH_CODEX_MODEL_PROVIDER_ID {
+    if payload.get("model_provider")?.as_str()? != CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID {
         return None;
     }
     let session_id = payload.get("id")?.as_str()?;
@@ -596,7 +596,7 @@ fn restore_codex_state_db_official_threads(
             "SELECT COUNT(*) FROM threads WHERE model_provider = ? AND id IN ({placeholders})"
         );
         let mut values = Vec::with_capacity(chunk.len() + 1);
-        values.push(CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string());
+        values.push(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string());
         values.extend(chunk.iter().map(|id| (*id).clone()));
         let count: i64 = conn
             .query_row(&count_sql, params_from_iter(values.iter()), |row| {
@@ -622,7 +622,7 @@ fn restore_codex_state_db_official_threads(
         );
         let mut values = Vec::with_capacity(chunk.len() + 2);
         values.push(OFFICIAL_OPENAI_CODEX_MODEL_PROVIDER_ID.to_string());
-        values.push(CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string());
+        values.push(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string());
         values.extend(chunk.iter().map(|id| (*id).clone()));
         changed += tx
             .execute(&update_sql, params_from_iter(values.iter()))
@@ -730,7 +730,7 @@ fn collect_source_model_provider_ids(db: &Database) -> Result<BTreeSet<String>, 
     Ok(ids)
 }
 
-/// Upstream trusts its fixed preset ids. Older cc-switch-cli builds additionally
+/// Upstream trusts its fixed preset ids. Older cc-switch-tui builds additionally
 /// generated a provider id from the local provider key, so that one exact
 /// generated shape is included as the only CLI-specific migration source.
 fn provider_migration_source_ids(
@@ -794,7 +794,7 @@ fn migration_backup_root(migration_name: &str) -> PathBuf {
 }
 
 fn is_known_cc_switch_legacy_codex_model_provider_id(provider_id: &str) -> bool {
-    CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS
+    CC_SWITCH_TUI_LEGACY_CODEX_MODEL_PROVIDER_IDS
         .iter()
         .any(|known| known.eq_ignore_ascii_case(provider_id))
 }
@@ -805,8 +805,8 @@ fn legacy_codex_model_provider_id_from_normalized_config(config_text: &str) -> O
         .get("model_provider")
         .and_then(|item| item.as_str())
         .map(str::trim)?;
-    if provider_id != CC_SWITCH_CODEX_MODEL_PROVIDER_ID
-        && provider_id != LEGACY_CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+    if provider_id != CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
+        && provider_id != LEGACY_CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
     {
         return None;
     }
@@ -825,7 +825,7 @@ fn legacy_codex_model_provider_id_from_normalized_config(config_text: &str) -> O
 
 fn normalized_legacy_codex_provider_name(name: &str) -> Option<&'static str> {
     if is_known_cc_switch_legacy_codex_model_provider_id(name) {
-        return CC_SWITCH_LEGACY_CODEX_MODEL_PROVIDER_IDS
+        return CC_SWITCH_TUI_LEGACY_CODEX_MODEL_PROVIDER_IDS
             .iter()
             .copied()
             .find(|known| known.eq_ignore_ascii_case(name));
@@ -890,7 +890,7 @@ fn config_defines_model_provider(doc: &DocumentMut, provider_id: &str) -> bool {
         .is_some()
 }
 
-/// Detect the dynamic provider ids emitted by older cc-switch-cli generators.
+/// Detect the dynamic provider ids emitted by older cc-switch-tui generators.
 ///
 /// Upstream only needs its fixed preset ids. Older CLI builds also derived this
 /// id from the local provider key, so accept that one generated shape here.
@@ -911,7 +911,7 @@ fn cli_generated_quick_config_model_provider_id(
     if active_provider_id != expected_provider_id {
         return None;
     }
-    if expected_provider_id == CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+    if expected_provider_id == CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         || !crate::codex_config::is_custom_codex_model_provider_id(&expected_provider_id)
     {
         return None;
@@ -958,7 +958,7 @@ fn cli_generated_quick_config_model_provider_id(
     has_generated_shape.then_some(expected_provider_id)
 }
 
-/// Detect Codex configs emitted by cc-switch-cli's historical deep-link path.
+/// Detect Codex configs emitted by cc-switch-tui's historical deep-link path.
 ///
 /// That implementation used `<sanitized-name>-<timestamp_ms>` as the database
 /// id, but a name-derived Codex routing id. The timestamp relation and exact
@@ -976,7 +976,7 @@ fn legacy_cli_deeplink_model_provider_id(
         .get("model_provider")
         .and_then(|item| item.as_str())
         .map(str::trim)?;
-    if active_provider_id == CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+    if active_provider_id == CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         || !crate::codex_config::is_custom_codex_model_provider_id(active_provider_id)
     {
         return None;
@@ -1033,7 +1033,7 @@ fn legacy_cli_deeplink_model_provider_id(
     has_legacy_deeplink_shape.then(|| active_provider_id.to_string())
 }
 
-/// Detect the first full Codex config emitted by cc-switch-cli's deep-link
+/// Detect the first full Codex config emitted by cc-switch-tui's deep-link
 /// importer. It used the same timestamped database id as the later importer,
 /// but retained the earlier generated provider-table defaults.
 fn legacy_full_deeplink_model_provider_id(
@@ -1046,7 +1046,7 @@ fn legacy_full_deeplink_model_provider_id(
         .get("model_provider")
         .and_then(|item| item.as_str())
         .map(str::trim)?;
-    if active_provider_id == CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+    if active_provider_id == CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         || !crate::codex_config::is_custom_codex_model_provider_id(active_provider_id)
     {
         return None;
@@ -1122,7 +1122,7 @@ fn legacy_flat_deeplink_conversion_model_provider_id(
 ) -> Option<String> {
     legacy_cli_deeplink_id_prefix(provider)?;
     let expected_provider_id = crate::codex_config::clean_codex_provider_key(&provider.id);
-    if expected_provider_id == CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+    if expected_provider_id == CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         || !crate::codex_config::is_custom_codex_model_provider_id(&expected_provider_id)
     {
         return None;
@@ -1206,7 +1206,7 @@ fn add_missing_custom_provider_name(
     let Some(custom_table) = doc
         .get_mut("model_providers")
         .and_then(|item| item.as_table_mut())
-        .and_then(|table| table.get_mut(CC_SWITCH_CODEX_MODEL_PROVIDER_ID))
+        .and_then(|table| table.get_mut(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID))
         .and_then(|item| item.as_table_mut())
     else {
         return Ok(config_text.to_string());
@@ -1217,7 +1217,7 @@ fn add_missing_custom_provider_name(
         .is_none_or(|name| name.trim().is_empty())
     {
         let display_name = if provider_name.trim().is_empty() {
-            CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+            CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         } else {
             provider_name.trim()
         };
@@ -1250,7 +1250,7 @@ fn migrate_provider_config_template_to_custom(
         .map(str::to_string);
 
     let custom_table_exists =
-        config_defines_model_provider(&doc, CC_SWITCH_CODEX_MODEL_PROVIDER_ID);
+        config_defines_model_provider(&doc, CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
     let source_provider_id_to_move = active_provider_id
         .as_deref()
         .filter(|provider_id| source_provider_ids.contains(*provider_id))
@@ -1276,7 +1276,7 @@ fn migrate_provider_config_template_to_custom(
         let Some(provider_table) = model_providers.remove(source_provider_id.as_str()) else {
             return Ok(None);
         };
-        model_providers[CC_SWITCH_CODEX_MODEL_PROVIDER_ID] = provider_table;
+        model_providers[CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID] = provider_table;
         changed = true;
     }
 
@@ -1284,7 +1284,7 @@ fn migrate_provider_config_template_to_custom(
         .as_deref()
         .is_some_and(|provider_id| source_provider_ids.contains(provider_id))
     {
-        doc["model_provider"] = toml_edit::value(CC_SWITCH_CODEX_MODEL_PROVIDER_ID);
+        doc["model_provider"] = toml_edit::value(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
         changed = true;
     }
 
@@ -1326,7 +1326,7 @@ fn rewrite_legacy_provider_profile_refs(doc: &mut DocumentMut, source_provider_i
         if references_legacy {
             profile_table.insert(
                 "model_provider",
-                toml_edit::value(CC_SWITCH_CODEX_MODEL_PROVIDER_ID),
+                toml_edit::value(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID),
             );
             changed = true;
         }
@@ -1469,7 +1469,7 @@ fn rewrite_codex_session_meta_line(
 
     payload.insert(
         "model_provider".to_string(),
-        Value::String(CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string()),
+        Value::String(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string()),
     );
     serde_json::to_string(&value).ok()
 }
@@ -1532,7 +1532,7 @@ fn migrate_codex_state_db_provider_bucket(
     let update_sql =
         format!("UPDATE threads SET model_provider = ? WHERE model_provider IN ({placeholders})");
     let mut values = Vec::with_capacity(source_provider_ids.len() + 1);
-    values.push(CC_SWITCH_CODEX_MODEL_PROVIDER_ID.to_string());
+    values.push(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID.to_string());
     values.extend(source_provider_ids.iter().cloned());
     let tx = conn
         .transaction()
@@ -1784,7 +1784,7 @@ base_url = "https://aihubmix.example/v1"
             "model_provider = \"openai\"\n"
         ));
         assert!(!codex_config_text_routes_custom(
-            "base_url = \"http://127.0.0.1:15721/codex\"\n"
+            "base_url = \"http://127.0.0.1:15821/codex\"\n"
         ));
         assert!(!codex_config_text_routes_custom(""));
     }
@@ -1846,7 +1846,7 @@ base_url = "https://aihubmix.example/v1"
             ),
             Provider::with_id(
                 "legacy-ccswitch".to_string(),
-                "Legacy CC Switch".to_string(),
+                "Legacy CC Switch TUI".to_string(),
                 serde_json::json!({
                     "auth": {},
                     "config": r#"model_provider = "ccswitch"
@@ -2675,7 +2675,7 @@ base_url = "https://proxy.example/v1"
         let backup_root = root.join("child").join("..").join("backups");
         let _env = crate::test_support::TestEnvGuard::isolated(dir.path());
         unsafe {
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", root.join("child").join(".."));
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", root.join("child").join(".."));
         }
 
         let codex_dir = dir.path().join(".codex");
@@ -3624,7 +3624,7 @@ model = "gpt-5.4"
         let db = Database::memory().expect("memory db");
         let provider = Provider::with_id(
             "legacy-ccswitch".to_string(),
-            "Legacy CC Switch".to_string(),
+            "Legacy CC Switch TUI".to_string(),
             serde_json::json!({
                 "auth": {},
                 "config": r#"model_provider = "ccswitch"

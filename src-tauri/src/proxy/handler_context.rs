@@ -153,11 +153,14 @@ mod tests {
             let dir = TempDir::new().expect("create temp home");
             let original_home = env::var("HOME").ok();
             let original_userprofile = env::var("USERPROFILE").ok();
-            let original_config_dir = env::var("CC_SWITCH_CONFIG_DIR").ok();
+            let original_config_dir = env::var("CC_SWITCH_TUI_CONFIG_DIR").ok();
 
             env::set_var("HOME", dir.path());
             env::set_var("USERPROFILE", dir.path());
-            env::set_var("CC_SWITCH_CONFIG_DIR", dir.path().join(".cc-switch"));
+            env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                dir.path().join(".cc-switch-tui"),
+            );
             crate::settings::reload_test_settings();
 
             Self {
@@ -182,8 +185,8 @@ mod tests {
             }
 
             match &self.original_config_dir {
-                Some(value) => env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
 
             crate::settings::reload_test_settings();

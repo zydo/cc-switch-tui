@@ -996,7 +996,7 @@ fn create_backup_skips_missing_file() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
-    let db_path = home.join(".cc-switch").join("cc-switch.db");
+    let db_path = home.join(".cc-switch-tui").join("cc-switch-tui.db");
 
     // 未创建数据库文件时应返回空字符串，不报错
     let result = ConfigService::create_backup(&db_path, None).expect("create backup");
@@ -1011,7 +1011,7 @@ fn create_backup_generates_snapshot_file() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
-    let db_path = home.join(".cc-switch").join("cc-switch.db");
+    let db_path = home.join(".cc-switch-tui").join("cc-switch-tui.db");
 
     // Seed DB with at least one provider so the SQL dump contains data.
     let mut config = MultiAppConfig::default();
@@ -1042,7 +1042,7 @@ fn create_backup_generates_snapshot_file() {
     );
 
     let backup_path = home
-        .join(".cc-switch")
+        .join(".cc-switch-tui")
         .join("backups")
         .join(format!("{backup_id}.sql"));
     assert!(
@@ -1054,7 +1054,7 @@ fn create_backup_generates_snapshot_file() {
     let backup_content = fs::read_to_string(&backup_path).expect("read backup");
     assert!(
         backup_content.starts_with("-- CC Switch SQLite 导出"),
-        "backup content should be a CC Switch SQL export"
+        "backup content should be a CC Switch TUI SQL export"
     );
     assert!(
         backup_content.contains("p1"),
@@ -1067,13 +1067,13 @@ fn create_backup_retains_only_latest_entries() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
-    let db_path = home.join(".cc-switch").join("cc-switch.db");
+    let db_path = home.join(".cc-switch-tui").join("cc-switch-tui.db");
 
     // Ensure DB exists so backups are created.
     let state = state_from_config(MultiAppConfig::default());
     state.save().expect("persist db");
 
-    let backups_dir = home.join(".cc-switch").join("backups");
+    let backups_dir = home.join(".cc-switch-tui").join("backups");
     fs::create_dir_all(&backups_dir).expect("create backups dir");
     for idx in 0..12 {
         let manual = backups_dir.join(format!("manual_{idx:02}.sql"));
@@ -1166,10 +1166,10 @@ fn assert_sql_restore_overwrites_state_and_creates_backup(restore_by_id: bool) {
     // Build an import SQL file using an in-memory database.
     let source_backup_id = "desktop_20000101_000000";
     let import_path = if restore_by_id {
-        let backup_dir = home.join(".cc-switch/backups");
+        let backup_dir = home.join(".cc-switch-tui/backups");
         backup_dir.join(format!("{source_backup_id}.sql"))
     } else {
-        home.join(".cc-switch/import.sql")
+        home.join(".cc-switch-tui/import.sql")
     };
     let import_db = Database::memory().expect("create import db");
     let provider = Provider::with_id(
@@ -1202,7 +1202,7 @@ fn assert_sql_restore_overwrites_state_and_creates_backup(restore_by_id: bool) {
     );
 
     let backup_path = home
-        .join(".cc-switch")
+        .join(".cc-switch-tui")
         .join("backups")
         .join(format!("{backup_id}.sql"));
     assert!(
@@ -1255,7 +1255,7 @@ fn import_config_from_path_invalid_json_returns_error() {
     reset_test_fs();
     let home = ensure_test_home();
 
-    let config_dir = home.join(".cc-switch");
+    let config_dir = home.join(".cc-switch-tui");
     fs::create_dir_all(&config_dir).expect("create config dir");
 
     let invalid_path = config_dir.join("broken.sql");
@@ -1319,7 +1319,7 @@ fn sync_gemini_packycode_sets_security_selected_type() {
     ConfigService::sync_current_providers_to_live(&mut config)
         .expect("syncing gemini live should succeed");
 
-    let settings_path = home.join(".cc-switch").join("settings.json");
+    let settings_path = home.join(".cc-switch-tui").join("settings.json");
     assert!(
         settings_path.exists(),
         "settings.json should exist at {}",
@@ -1369,13 +1369,13 @@ fn sync_gemini_google_official_sets_oauth_security() {
     ConfigService::sync_current_providers_to_live(&mut config)
         .expect("syncing google official gemini should succeed");
 
-    let cc_settings = home.join(".cc-switch").join("settings.json");
+    let cc_settings = home.join(".cc-switch-tui").join("settings.json");
     assert!(
         cc_settings.exists(),
         "app settings should exist at {}",
         cc_settings.display()
     );
-    let cc_raw = std::fs::read_to_string(&cc_settings).expect("read .cc-switch settings");
+    let cc_raw = std::fs::read_to_string(&cc_settings).expect("read .cc-switch-tui settings");
     let cc_value: serde_json::Value = serde_json::from_str(&cc_raw).expect("parse app settings");
     assert_eq!(
         cc_value
@@ -1570,7 +1570,7 @@ fn export_config_to_file_writes_target_path() {
     let exported = fs::read_to_string(&export_path).expect("read exported file");
     assert!(
         exported.starts_with("-- CC Switch SQLite 导出"),
-        "exported file should be a CC Switch SQL export"
+        "exported file should be a CC Switch TUI SQL export"
     );
     assert!(
         exported.contains("p1"),

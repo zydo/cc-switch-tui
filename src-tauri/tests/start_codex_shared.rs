@@ -88,7 +88,7 @@ exit 0
     }
 
     fn command(&self, id: &str, output: &str, shared: bool) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_cc-switch"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_cc-switch-tui"));
         command.args(["start", "codex", id]);
         if shared {
             command.arg("--shared-sessions");
@@ -105,7 +105,7 @@ exit 0
             .env("FAKE_LABEL", id)
             .env("FAKE_OUTPUT", self.work.join(output))
             .env("FAKE_GATE", self.work.join("gate"))
-            .env_remove("CC_SWITCH_DAEMON_SOCKET")
+            .env_remove("CC_SWITCH_TUI_DAEMON_SOCKET")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
@@ -237,14 +237,14 @@ fn shared_start_dry_run_and_override_errors_do_not_create_launch_homes() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("CODEX_HOME="));
     assert!(!stdout.contains("original-team"));
-    assert!(!fixture.root.join(".codex/.cc-switch-launches").exists());
+    assert!(!fixture.root.join(".codex/.cc-switch-tui-launches").exists());
     let output = fixture
         .command("team", "unused", true)
         .args(["--", "-c", "model_provider='other'"])
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(!fixture.root.join(".codex/.cc-switch-launches").exists());
+    assert!(!fixture.root.join(".codex/.cc-switch-tui-launches").exists());
 }
 
 #[test]
@@ -430,5 +430,5 @@ fn ordinary_start_still_uses_and_removes_a_temporary_home() {
     let home = fixture.started_home("ordinary");
     assert!(home.starts_with(std::env::temp_dir()));
     assert!(!home.exists());
-    assert!(!fixture.root.join(".codex/.cc-switch-launches").exists());
+    assert!(!fixture.root.join(".codex/.cc-switch-tui-launches").exists());
 }

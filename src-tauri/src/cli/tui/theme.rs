@@ -2,7 +2,7 @@ use ratatui::style::Color;
 
 use crate::app_config::AppType;
 
-const COLOR_MODE_ENV: &str = "CC_SWITCH_COLOR_MODE";
+const COLOR_MODE_ENV: &str = "CC_SWITCH_TUI_COLOR_MODE";
 
 const DRACULA_GREEN: (u8, u8, u8) = (80, 250, 123);
 const DRACULA_CYAN: (u8, u8, u8) = (139, 233, 253);
@@ -453,7 +453,7 @@ mod tests {
     fn theme_keeps_rgb_colors_when_truecolor_is_available() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::set("COLORTERM", "truecolor");
         let _term = EnvGuard::set("TERM", "xterm-256color");
 
@@ -469,7 +469,7 @@ mod tests {
     fn theme_defaults_to_rgb_when_terminal_capability_is_unknown() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::remove("TERM");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -486,7 +486,7 @@ mod tests {
     fn theme_keeps_truecolor_when_term_advertises_xterm_256color_without_negative_signals() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm-256color");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -503,7 +503,7 @@ mod tests {
     fn theme_keeps_truecolor_for_termius_without_explicit_truecolor_signal() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm-256color");
         let _term_program = EnvGuard::set("TERM_PROGRAM", "Termius");
@@ -520,7 +520,7 @@ mod tests {
     fn theme_keeps_truecolor_when_term_advertises_tmux_256color_without_negative_signals() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "tmux-256color");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -537,7 +537,7 @@ mod tests {
     fn theme_uses_ansi256_for_plain_xterm_over_ssh_without_truecolor_signal() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -555,7 +555,7 @@ mod tests {
     fn theme_uses_ansi256_for_plain_xterm_without_truecolor_signal() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -573,7 +573,7 @@ mod tests {
     fn explicit_truecolor_override_beats_plain_xterm_auto_fallback() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "truecolor");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "truecolor");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -591,7 +591,7 @@ mod tests {
     fn theme_keeps_truecolor_for_plain_xterm_over_ssh_with_explicit_truecolor_signal() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::set("COLORTERM", "truecolor");
         let _term = EnvGuard::set("TERM", "xterm");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -609,7 +609,7 @@ mod tests {
     fn theme_keeps_truecolor_for_term_direct_over_ssh() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm-direct");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -627,7 +627,7 @@ mod tests {
     fn theme_uses_ansi256_when_explicitly_requested() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::remove("TERM");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -644,7 +644,7 @@ mod tests {
     fn no_color_has_priority_over_explicit_color_mode() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::set("NO_COLOR", "1");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "truecolor");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "truecolor");
         let _colorterm = EnvGuard::set("COLORTERM", "truecolor");
         let _term = EnvGuard::set("TERM", "xterm-256color");
         let _term_program = EnvGuard::remove("TERM_PROGRAM");
@@ -661,7 +661,7 @@ mod tests {
     fn theme_uses_ansi256_in_apple_terminal_without_truecolor_signal() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::remove("CC_SWITCH_COLOR_MODE");
+        let _color_mode = EnvGuard::remove("CC_SWITCH_TUI_COLOR_MODE");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm-256color");
         let _term_program = EnvGuard::set("TERM_PROGRAM", "Apple_Terminal");
@@ -678,7 +678,7 @@ mod tests {
     fn explicit_truecolor_override_beats_apple_terminal_auto_fallback() {
         let _lock = env_lock().lock().expect("env lock poisoned");
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "truecolor");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "truecolor");
         let _colorterm = EnvGuard::remove("COLORTERM");
         let _term = EnvGuard::set("TERM", "xterm-256color");
         let _term_program = EnvGuard::set("TERM_PROGRAM", "Apple_Terminal");

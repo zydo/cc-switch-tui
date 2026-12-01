@@ -16,13 +16,13 @@ use std::path::Path;
 use std::process::Command;
 use toml_edit::DocumentMut;
 
-pub const CC_SWITCH_CODEX_MODEL_PROVIDER_ID: &str = "custom";
-pub const CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME: &str = "cc-switch-model-catalog.json";
+pub const CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID: &str = "custom";
+pub const CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME: &str = "cc-switch-tui-model-catalog.json";
 const CODEX_MODEL_CATALOG_TEMPLATE_SLUG: &str = "gpt-5.5";
 
 /// Which Codex tool surface the generated model catalog should target.
 ///
-/// - `ProxyChat`: cc-switch's proxy takes over and converts Responses<->Chat,
+/// - `ProxyChat`: cc-switch-tui's proxy takes over and converts Responses<->Chat,
 ///   so the catalog keeps Codex's default tool set (incl. the freeform
 ///   `apply_patch` custom tool, which the proxy rewrites to a function tool).
 /// - `NativeResponses`: Codex talks directly to a provider's native
@@ -33,7 +33,7 @@ const CODEX_MODEL_CATALOG_TEMPLATE_SLUG: &str = "gpt-5.5";
 pub enum CodexCatalogToolProfile {
     ProxyChat,
     NativeResponses,
-    /// Codex talks through cc-switch's proxy to an Anthropic Messages gateway.
+    /// Codex talks through cc-switch-tui's proxy to an Anthropic Messages gateway.
     /// Like native Responses it cannot use Codex's freeform custom tools, and
     /// the hosted web-search tool must be disabled because the bridge drops it.
     Anthropic,
@@ -127,7 +127,7 @@ pub fn get_codex_config_path() -> PathBuf {
 }
 
 pub fn get_codex_model_catalog_path() -> PathBuf {
-    get_codex_config_dir().join(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)
+    get_codex_config_dir().join(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME)
 }
 
 /// 获取 Codex 供应商配置文件路径
@@ -902,7 +902,7 @@ fn set_codex_model_catalog_json_field(
 
     match catalog_path {
         Some(_path) => {
-            // Only claim the pointer when it is absent or already cc-switch-owned.
+            // Only claim the pointer when it is absent or already cc-switch-tui-owned.
             // A user-managed external catalog file (custom filename or path) is
             // left untouched, mirroring the None arm's ownership rule that
             // `resolve_cc_switch_catalog_path` relies on.
@@ -911,13 +911,13 @@ fn set_codex_model_catalog_json_field(
                 .and_then(|item| item.as_str())
                 .map(|path| {
                     Path::new(path).file_name().and_then(|name| name.to_str())
-                        == Some(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)
+                        == Some(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME)
                 })
                 .unwrap_or(true);
             if is_cc_switch_owned {
                 // 使用相对文件名而非绝对路径，保持与 Codex 自身引用方式一致
                 doc["model_catalog_json"] =
-                    toml_edit::value(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME);
+                    toml_edit::value(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME);
             }
         }
         None => {
@@ -927,7 +927,7 @@ fn set_codex_model_catalog_json_field(
                 .map(|path| {
                     path == generated_path.to_string_lossy().as_ref()
                         || Path::new(path).file_name().and_then(|name| name.to_str())
-                            == Some(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)
+                            == Some(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME)
                 })
                 .unwrap_or(false);
             if should_remove {
@@ -943,7 +943,7 @@ pub(crate) const CODEX_WEB_SEARCH_FIELD: &str = "web_search";
 pub(crate) const CODEX_WEB_SEARCH_DISABLED: &str = "disabled";
 
 /// Disable the hosted web-search tool for protocol paths that cannot carry it.
-/// Only remove values previously written by cc-switch, preserving user-owned
+/// Only remove values previously written by cc-switch-tui, preserving user-owned
 /// settings when switching formats.
 fn set_codex_web_search_field(config_text: &str, disable: bool) -> Result<String, AppError> {
     let mut doc = config_text
@@ -1083,7 +1083,7 @@ pub(crate) fn resolve_cc_switch_catalog_path(
     let referenced_path = Path::new(catalog_path_str);
     let is_cc_switch_owned = catalog_path_str == generated_path.to_string_lossy().as_ref()
         || referenced_path.file_name().and_then(|name| name.to_str())
-            == Some(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME);
+            == Some(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME);
     if !is_cc_switch_owned {
         return None;
     }
@@ -1403,7 +1403,7 @@ pub fn inject_codex_unified_session_bucket(config_text: &str) -> Result<String, 
     let existing_custom_conflicts = doc
         .get("model_providers")
         .and_then(|item| item.as_table())
-        .and_then(|providers| providers.get(CC_SWITCH_CODEX_MODEL_PROVIDER_ID))
+        .and_then(|providers| providers.get(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID))
         .and_then(|item| item.as_table())
         .is_some_and(|table| !table_matches_codex_unified_official_provider(table));
     if existing_custom_conflicts {
@@ -1413,7 +1413,7 @@ pub fn inject_codex_unified_session_bucket(config_text: &str) -> Result<String, 
         return Ok(config_text.to_string());
     }
 
-    doc["model_provider"] = toml_edit::value(CC_SWITCH_CODEX_MODEL_PROVIDER_ID);
+    doc["model_provider"] = toml_edit::value(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
 
     if doc.get("model_providers").is_none() {
         let mut parent = toml_edit::Table::new();
@@ -1421,9 +1421,9 @@ pub fn inject_codex_unified_session_bucket(config_text: &str) -> Result<String, 
         doc["model_providers"] = toml_edit::Item::Table(parent);
     }
     if let Some(providers) = doc["model_providers"].as_table_mut() {
-        if !providers.contains_key(CC_SWITCH_CODEX_MODEL_PROVIDER_ID) {
+        if !providers.contains_key(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID) {
             providers.insert(
-                CC_SWITCH_CODEX_MODEL_PROVIDER_ID,
+                CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID,
                 toml_edit::Item::Table(codex_unified_official_provider_table()),
             );
         }
@@ -1443,7 +1443,7 @@ pub fn strip_codex_unified_session_bucket(config_text: &str) -> Result<String, A
         .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
 
     if doc.get("model_provider").and_then(|item| item.as_str())
-        != Some(CC_SWITCH_CODEX_MODEL_PROVIDER_ID)
+        != Some(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID)
     {
         return Ok(config_text.to_string());
     }
@@ -1451,7 +1451,7 @@ pub fn strip_codex_unified_session_bucket(config_text: &str) -> Result<String, A
     let matches_injected = doc
         .get("model_providers")
         .and_then(|item| item.as_table())
-        .and_then(|providers| providers.get(CC_SWITCH_CODEX_MODEL_PROVIDER_ID))
+        .and_then(|providers| providers.get(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID))
         .and_then(|item| item.as_table())
         .is_some_and(table_matches_codex_unified_official_provider);
     if !matches_injected {
@@ -1462,7 +1462,7 @@ pub fn strip_codex_unified_session_bucket(config_text: &str) -> Result<String, A
     let providers_empty = doc["model_providers"]
         .as_table_mut()
         .map(|providers| {
-            providers.remove(CC_SWITCH_CODEX_MODEL_PROVIDER_ID);
+            providers.remove(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
             providers.is_empty()
         })
         .unwrap_or(false);
@@ -1695,7 +1695,7 @@ pub fn clean_codex_provider_key(raw: &str) -> String {
     }
 }
 
-/// Build a CC Switch-managed third-party Codex config.
+/// Build a CC Switch TUI-managed third-party Codex config.
 ///
 /// Codex persists `model_provider` in session metadata and uses it again when
 /// resuming a thread. All managed third-party providers therefore share the
@@ -1706,19 +1706,25 @@ pub fn build_codex_third_party_config_toml(
     model: &str,
     wire_api: &str,
 ) -> String {
-    let provider_name = non_empty(provider_name).unwrap_or(CC_SWITCH_CODEX_MODEL_PROVIDER_ID);
+    let provider_name = non_empty(provider_name).unwrap_or(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
     let provider_name = toml_edit::Value::from(provider_name).to_string();
     let model = toml_edit::Value::from(model).to_string();
     let base_url = toml_edit::Value::from(base_url).to_string();
     let wire_api = toml_edit::Value::from(wire_api).to_string();
 
     [
-        format!("model_provider = \"{}\"", CC_SWITCH_CODEX_MODEL_PROVIDER_ID),
+        format!(
+            "model_provider = \"{}\"",
+            CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
+        ),
         format!("model = {model}"),
         "model_reasoning_effort = \"high\"".to_string(),
         "disable_response_storage = true".to_string(),
         String::new(),
-        format!("[model_providers.{}]", CC_SWITCH_CODEX_MODEL_PROVIDER_ID),
+        format!(
+            "[model_providers.{}]",
+            CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
+        ),
         format!("name = {provider_name}"),
         format!("base_url = {base_url}"),
         format!("wire_api = {wire_api}"),
@@ -2400,8 +2406,10 @@ model = "gpt-5.4"
         let _guard = lock_test_home_and_settings();
         set_test_home_override(Some(Path::new("/tmp/codex-home-env-home")));
         let _settings = SettingsGuard::with_codex_config_dir(None);
-        let codex_home =
-            std::env::temp_dir().join(format!("cc-switch-codex-home-env-{}", std::process::id()));
+        let codex_home = std::env::temp_dir().join(format!(
+            "cc-switch-tui-codex-home-env-{}",
+            std::process::id()
+        ));
         fs::create_dir_all(&codex_home).unwrap();
         let _env = CodexHomeEnvGuard::new(codex_home.to_str());
 
@@ -2446,7 +2454,7 @@ model = "gpt-5.4"
         set_test_home_override(Some(Path::new("/tmp/codex-nonexistent-env-home")));
         let _settings = SettingsGuard::with_codex_config_dir(Some("/tmp/codex-settings-dir"));
         let missing = std::env::temp_dir().join(format!(
-            "cc-switch-codex-missing-env-{}",
+            "cc-switch-tui-codex-missing-env-{}",
             std::process::id()
         ));
         let _env = CodexHomeEnvGuard::new(missing.to_str());
@@ -2465,7 +2473,7 @@ model = "gpt-5.4"
         set_test_home_override(Some(Path::new("/tmp/codex-file-env-home")));
         let _settings = SettingsGuard::with_codex_config_dir(None);
         let codex_home_file = std::env::temp_dir().join(format!(
-            "cc-switch-codex-home-env-file-{}",
+            "cc-switch-tui-codex-home-env-file-{}",
             std::process::id()
         ));
         fs::write(&codex_home_file, "not a directory").unwrap();
@@ -2486,7 +2494,7 @@ model = "gpt-5.4"
         set_test_home_override(Some(Path::new("/tmp/codex-precedence-home")));
         let _settings = SettingsGuard::with_codex_config_dir(Some("/tmp/codex-settings-dir"));
         let codex_home = std::env::temp_dir().join(format!(
-            "cc-switch-codex-precedence-env-{}",
+            "cc-switch-tui-codex-precedence-env-{}",
             std::process::id()
         ));
         fs::create_dir_all(&codex_home).unwrap();
@@ -2508,9 +2516,9 @@ model = "gpt-5.4"
 
         assert_eq!(
             doc.get("model_provider").and_then(|value| value.as_str()),
-            Some(CC_SWITCH_CODEX_MODEL_PROVIDER_ID)
+            Some(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID)
         );
-        let custom = doc["model_providers"][CC_SWITCH_CODEX_MODEL_PROVIDER_ID]
+        let custom = doc["model_providers"][CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID]
             .as_table()
             .expect("custom provider table");
         assert_eq!(
@@ -2537,7 +2545,7 @@ model = "gpt-5.4"
 
     #[test]
     fn unified_session_bucket_preserves_other_keys_and_explicit_routing() {
-        let with_catalog = "model_catalog_json = \"cc-switch-model-catalog.json\"\n";
+        let with_catalog = "model_catalog_json = \"cc-switch-tui-model-catalog.json\"\n";
         let injected = inject_codex_unified_session_bucket(with_catalog).expect("inject");
         assert!(injected.contains("model_catalog_json"));
         assert!(injected.contains("model_provider = \"custom\""));
@@ -2567,7 +2575,7 @@ base_url = "https://relay.example/v1"
         let stripped = strip_codex_unified_session_bucket(&injected).expect("strip");
         assert_eq!(stripped.trim(), "");
 
-        let with_catalog = "model_catalog_json = \"cc-switch-model-catalog.json\"\n";
+        let with_catalog = "model_catalog_json = \"cc-switch-tui-model-catalog.json\"\n";
         let injected = inject_codex_unified_session_bucket(with_catalog).expect("inject");
         let stripped = strip_codex_unified_session_bucket(&injected).expect("strip");
         assert_eq!(stripped, with_catalog);
@@ -3025,7 +3033,7 @@ experimental_bearer_token = "PROXY_MANAGED"
 [model_providers.any]
 name = "any"
 "#;
-        let catalog_path = Path::new("/tmp/cc-switch-model-catalog.json");
+        let catalog_path = Path::new("/tmp/cc-switch-tui-model-catalog.json");
 
         let result = set_codex_model_catalog_json_field(input, Some(catalog_path)).unwrap();
         let parsed: toml::Value = toml::from_str(&result).unwrap();
@@ -3033,7 +3041,7 @@ name = "any"
             parsed
                 .get("model_catalog_json")
                 .and_then(toml::Value::as_str),
-            Some("cc-switch-model-catalog.json")
+            Some("cc-switch-tui-model-catalog.json")
         );
         assert!(
             parsed
@@ -3047,15 +3055,15 @@ name = "any"
 
     #[test]
     fn set_catalog_json_some_preserves_user_owned_catalog() {
-        // When cc-switch generates a catalog (Some arm), it must still respect a
+        // When cc-switch-tui generates a catalog (Some arm), it must still respect a
         // user-managed external catalog file instead of clobbering it with the
-        // cc-switch-owned filename. Only an absent or cc-switch-owned pointer is
+        // cc-switch-tui-owned filename. Only an absent or cc-switch-tui-owned pointer is
         // claimed; this mirrors the None arm's ownership rule.
         let input = r#"model_provider = "custom"
 model = "glm-5"
 model_catalog_json = "/Users/me/.codex/my-custom-catalog.json"
 "#;
-        let catalog_path = Path::new("/tmp/cc-switch-model-catalog.json");
+        let catalog_path = Path::new("/tmp/cc-switch-tui-model-catalog.json");
         let result = set_codex_model_catalog_json_field(input, Some(catalog_path)).unwrap();
         let parsed: toml::Value = toml::from_str(&result).unwrap();
         assert_eq!(
@@ -3073,7 +3081,7 @@ model_catalog_json = "/Users/me/.codex/my-custom-catalog.json"
 model = "glm-5"
 model_catalog_json = "my-custom-catalog.json"
 "#;
-        let catalog_path = Path::new("/tmp/cc-switch-model-catalog.json");
+        let catalog_path = Path::new("/tmp/cc-switch-tui-model-catalog.json");
         let result = set_codex_model_catalog_json_field(input, Some(catalog_path)).unwrap();
         let parsed: toml::Value = toml::from_str(&result).unwrap();
         assert_eq!(
@@ -3085,7 +3093,7 @@ model_catalog_json = "my-custom-catalog.json"
 
     #[test]
     fn resolve_catalog_path_returns_none_when_config_missing_field() {
-        let generated = PathBuf::from("/tmp/.codex/cc-switch-model-catalog.json");
+        let generated = PathBuf::from("/tmp/.codex/cc-switch-tui-model-catalog.json");
         assert!(resolve_cc_switch_catalog_path("", &generated).is_none());
         assert!(
             resolve_cc_switch_catalog_path("model = \"gpt-5\"", &generated).is_none(),
@@ -3095,8 +3103,8 @@ model_catalog_json = "my-custom-catalog.json"
 
     #[test]
     fn resolve_catalog_path_accepts_cc_switch_owned_file() {
-        let generated = PathBuf::from("/tmp/.codex/cc-switch-model-catalog.json");
-        let config = r#"model_catalog_json = "/tmp/.codex/cc-switch-model-catalog.json"
+        let generated = PathBuf::from("/tmp/.codex/cc-switch-tui-model-catalog.json");
+        let config = r#"model_catalog_json = "/tmp/.codex/cc-switch-tui-model-catalog.json"
 "#;
         let resolved = resolve_cc_switch_catalog_path(config, &generated).expect("path resolves");
         assert_eq!(resolved, generated);
@@ -3104,7 +3112,7 @@ model_catalog_json = "my-custom-catalog.json"
 
     #[test]
     fn resolve_catalog_path_rejects_user_owned_external_file() {
-        let generated = PathBuf::from("/tmp/.codex/cc-switch-model-catalog.json");
+        let generated = PathBuf::from("/tmp/.codex/cc-switch-tui-model-catalog.json");
         let config = r#"model_catalog_json = "/Users/me/.codex/my-handwritten-catalog.json"
 "#;
         assert!(
@@ -3294,7 +3302,7 @@ wire_api = "responses"
             parsed
                 .get("model_catalog_json")
                 .and_then(toml::Value::as_str),
-            Some(CC_SWITCH_CODEX_MODEL_CATALOG_FILENAME)
+            Some(CC_SWITCH_TUI_CODEX_MODEL_CATALOG_FILENAME)
         );
         let generated_catalog: Value = serde_json::from_str(
             &fs::read_to_string(get_codex_model_catalog_path()).expect("read catalog"),

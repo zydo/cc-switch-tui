@@ -1,4 +1,4 @@
-//! Hermes Agent configuration read/write module (ported from upstream cc-switch).
+//! Hermes Agent configuration read/write module (ported from upstream cc-switch-tui).
 //!
 //! Handles read/write operations on `~/.hermes/config.yaml` (YAML format).
 //! Hermes uses additive provider management: all provider configurations
@@ -591,7 +591,7 @@ fn read_providers_dict_entries(config: &serde_yaml::Value) -> Vec<(String, Value
 }
 
 /// Returns true when `name` only appears in the `providers:` dict (i.e. it
-/// is read-only from CC Switch's perspective).
+/// is read-only from CC Switch TUI's perspective).
 fn is_dict_only_provider(config: &serde_yaml::Value, name: &str) -> bool {
     let list_has = config
         .get("custom_providers")
@@ -644,7 +644,7 @@ fn ensure_provider_writable(
 /// Get all providers indexed by name.
 ///
 /// Merges two sources:
-/// - `custom_providers:` list (writable from CC Switch)
+/// - `custom_providers:` list (writable from CC Switch TUI)
 /// - `providers:` dict (v12+; read-only, tagged with
 ///   `_cc_source = "providers_dict"`)
 ///

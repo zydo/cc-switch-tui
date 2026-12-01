@@ -25,7 +25,7 @@ impl AppState {
     /// 创建新的应用状态
     pub fn try_new() -> Result<Self, AppError> {
         let app_config_dir = crate::config::get_app_config_dir();
-        let db_path = app_config_dir.join("cc-switch.db");
+        let db_path = app_config_dir.join("cc-switch-tui.db");
         let config_path = app_config_dir.join("config.json");
         let skills_path = app_config_dir.join("skills.json");
 
@@ -206,7 +206,7 @@ impl AppState {
         let state = Self::try_new_with_startup_recovery_without_codex_migration()?;
         let db = Arc::clone(&state.db);
         if let Err(error) = std::thread::Builder::new()
-            .name("cc-switch-codex-bucket-migration".to_string())
+            .name("cc-switch-tui-codex-bucket-migration".to_string())
             .spawn(move || run_codex_provider_bucket_migrations(&db))
         {
             log::warn!("✗ Failed to start Codex provider bucket migration: {error}");
@@ -980,7 +980,7 @@ wire_api = "responses"
     fn startup_migrates_imported_codex_live_provider_after_import() {
         let temp_home = TempDir::new().expect("create temp home");
         write_json(
-            temp_home.path().join(".cc-switch/settings.json"),
+            temp_home.path().join(".cc-switch-tui/settings.json"),
             json!({
                 "localMigrations": {
                     "codexThirdPartyHistoryProviderBucketV1": {

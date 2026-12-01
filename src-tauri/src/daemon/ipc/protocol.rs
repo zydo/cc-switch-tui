@@ -183,7 +183,7 @@ mod tests {
         roundtrip_request(Request::WorkerHello {
             pid: 4242,
             address: "127.0.0.1".to_string(),
-            port: 15721,
+            port: 15821,
             session_token: "tok".to_string(),
         });
     }
@@ -213,7 +213,7 @@ mod tests {
     fn worker_response_roundtrips() {
         roundtrip_response(Response::Worker {
             address: "127.0.0.1".to_string(),
-            port: 15721,
+            port: 15821,
             session_token: "tok".to_string(),
             pid: 9999,
             started_at: Some("2026-05-15T12:34:56Z".to_string()),
@@ -225,7 +225,7 @@ mod tests {
         roundtrip_response(Response::Status {
             running: true,
             address: "127.0.0.1".to_string(),
-            port: 15721,
+            port: 15821,
             worker_pid: Some(9999),
             takeovers: TakeoverFlags {
                 claude: true,
@@ -238,7 +238,7 @@ mod tests {
                 app_type: "claude".to_string(),
                 running: true,
                 address: "127.0.0.1".to_string(),
-                port: 15721,
+                port: 15821,
                 pid: Some(9999),
                 started_at: Some("2026-05-15T12:34:56Z".to_string()),
                 runtime_status: Some(WorkerRuntimeStatus {
@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn worker_state_decodes_legacy_without_runtime_status() {
         let decoded: WorkerState = serde_json::from_str(
-            r#"{"app_type":"claude","running":true,"address":"127.0.0.1","port":15721,"pid":9999,"started_at":"2026-05-15T12:34:56Z"}"#,
+            r#"{"app_type":"claude","running":true,"address":"127.0.0.1","port":15821,"pid":9999,"started_at":"2026-05-15T12:34:56Z"}"#,
         )
         .expect("decode legacy worker state");
 

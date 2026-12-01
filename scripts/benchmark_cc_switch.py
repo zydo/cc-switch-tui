@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Benchmark cc-switch CLI/TUI operations with generated local data.
+"""Benchmark cc-switch-tui CLI/TUI operations with generated local data.
 
 By default the script runs in a temporary sandbox so it can be used regularly
-without touching the user's cc-switch, Claude, or Codex config. Pass
+without touching the user's cc-switch-tui, Claude, or Codex config. Pass
 --real-env to benchmark the real local environment; in that mode the script
 snapshots the files it can touch, seeds data, runs timed operations, and
 restores the original state in a finally block.
@@ -154,7 +154,7 @@ def read_json(path: Path) -> dict:
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    # cc-switch checks that sensitive files (.json, .db) have 0600 on Unix.
+    # cc-switch-tui checks that sensitive files (.json, .db) have 0600 on Unix.
     if sys.platform != "win32":
         path.chmod(0o600)
 
@@ -198,7 +198,7 @@ def configure_environment(real_env: bool) -> BenchEnvironment:
     env_updates = {
         "HOME": str(root / "home"),
         "USERPROFILE": str(root / "home"),
-        "CC_SWITCH_CONFIG_DIR": str(root / "cc-switch"),
+        "CC_SWITCH_TUI_CONFIG_DIR": str(root / "cc-switch-tui"),
         "CLAUDE_CONFIG_DIR": str(root / "claude"),
         "CODEX_HOME": str(root / "codex"),
         "XDG_CONFIG_HOME": str(root / "xdg-config"),
@@ -209,8 +209,8 @@ def configure_environment(real_env: bool) -> BenchEnvironment:
     for path in env_updates.values():
         p = Path(path)
         p.mkdir(parents=True, exist_ok=True)
-        # cc-switch checks that its config dir has 0700 permissions on Unix.
-        if path == env_updates["CC_SWITCH_CONFIG_DIR"]:
+        # cc-switch-tui checks that its config dir has 0700 permissions on Unix.
+        if path == env_updates["CC_SWITCH_TUI_CONFIG_DIR"]:
             p.chmod(0o700)
     for key, value in env_updates.items():
         os.environ[key] = value
@@ -219,7 +219,7 @@ def configure_environment(real_env: bool) -> BenchEnvironment:
 
 def resolve_paths() -> Paths:
     home = Path.home()
-    cc_dir = resolve_user_path(os.environ.get("CC_SWITCH_CONFIG_DIR"), home) or (home / ".cc-switch")
+    cc_dir = resolve_user_path(os.environ.get("CC_SWITCH_TUI_CONFIG_DIR"), home) or (home / ".cc-switch-tui")
     settings_path = cc_dir / "settings.json"
     settings = read_json(settings_path)
 
@@ -254,7 +254,7 @@ def resolve_paths() -> Paths:
     return Paths(
         home=home,
         cc_dir=cc_dir,
-        db_path=cc_dir / "cc-switch.db",
+        db_path=cc_dir / "cc-switch-tui.db",
         settings_path=settings_path,
         claude_dir=claude_dir,
         claude_mcp_path=claude_mcp_path,
@@ -321,7 +321,7 @@ def snapshot_paths(paths: Paths) -> Snapshot:
         paths.claude_mcp_path,
         paths.codex_dir / "auth.json",
         paths.codex_dir / "config.toml",
-        paths.codex_dir / "cc-switch-model-catalog.json",
+        paths.codex_dir / "cc-switch-tui-model-catalog.json",
         paths.codex_dir / "models_cache.json",
         paths.codex_dir / "AGENTS.md",
         paths.codex_dir / "skills",
@@ -349,7 +349,7 @@ def connect_db(paths: Paths) -> Iterator[sqlite3.Connection]:
     paths.cc_dir.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(paths.db_path)
     conn.execute("PRAGMA busy_timeout = 5000")
-    # cc-switch checks that .db files have 0600 permissions on Unix.
+    # cc-switch-tui checks that .db files have 0600 permissions on Unix.
     if sys.platform != "win32":
         paths.db_path.chmod(0o600)
     try:
@@ -433,7 +433,7 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
             app_type TEXT PRIMARY KEY,
             proxy_enabled INTEGER NOT NULL DEFAULT 0,
             listen_address TEXT NOT NULL DEFAULT '127.0.0.1',
-            listen_port INTEGER NOT NULL DEFAULT 15721,
+            listen_port INTEGER NOT NULL DEFAULT 15821,
             enable_logging INTEGER NOT NULL DEFAULT 1,
             enabled INTEGER NOT NULL DEFAULT 0,
             auto_failover_enabled INTEGER NOT NULL DEFAULT 0,
@@ -615,7 +615,7 @@ def seed_providers(conn: sqlite3.Connection, app: str, count: int) -> None:
                 "custom",
                 now_ms + sort_index,
                 sort_index,
-                "cc-switch benchmark provider",
+                "cc-switch-tui benchmark provider",
                 None,
                 None,
                 json.dumps(meta, separators=(",", ":")),
@@ -642,10 +642,10 @@ def seed_mcp_and_skills(conn: sqlite3.Connection, paths: Paths, mcp_rows: int, s
                 mcp_id,
                 f"Bench MCP {idx:03d}",
                 json.dumps(config, separators=(",", ":")),
-                "cc-switch benchmark MCP server",
+                "cc-switch-tui benchmark MCP server",
                 "https://example.com",
                 "https://example.com/docs",
-                json.dumps(["benchmark", "cc-switch"]),
+                json.dumps(["benchmark", "cc-switch-tui"]),
             ),
         )
     for idx in range(skill_rows):
@@ -654,7 +654,7 @@ def seed_mcp_and_skills(conn: sqlite3.Connection, paths: Paths, mcp_rows: int, s
         skill_dir = skills_root / directory
         skill_dir.mkdir(parents=True, exist_ok=True)
         (skill_dir / "SKILL.md").write_text(
-            f"# Bench Skill {idx:03d}\n\nSynthetic skill for cc-switch benchmark.\n",
+            f"# Bench Skill {idx:03d}\n\nSynthetic skill for cc-switch-tui benchmark.\n",
             encoding="utf-8",
         )
         conn.execute(
@@ -668,7 +668,7 @@ def seed_mcp_and_skills(conn: sqlite3.Connection, paths: Paths, mcp_rows: int, s
             (
                 skill_id,
                 f"Bench Skill {idx:03d}",
-                "cc-switch benchmark skill",
+                "cc-switch-tui benchmark skill",
                 directory,
                 "bench",
                 skill_id,
@@ -1766,7 +1766,7 @@ def benchmark_tui(
         start = time.perf_counter()
         session = TuiSession([str(binary), "--app", app, "interactive"], timeout=timeout)
         session.wait_for(
-            lambda s: "CC-Switch交互模式" in s or "CC-Switch Interactive" in s or "首页" in s or "Home" in s,
+            lambda s: "CC-Switch TUI交互模式" in s or "CC-Switch TUI Interactive" in s or "首页" in s or "Home" in s,
             timeout=timeout,
         )
         current_name = bench_provider_name(app, "a")
@@ -2099,8 +2099,8 @@ def print_summary(summaries: list[dict]) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Benchmark cc-switch CLI and TUI operations with generated realistic data.")
-    parser.add_argument("--binary", type=Path, default=repo_root() / "src-tauri" / "target" / "release" / "cc-switch")
+    parser = argparse.ArgumentParser(description="Benchmark cc-switch-tui CLI and TUI operations with generated realistic data.")
+    parser.add_argument("--binary", type=Path, default=repo_root() / "src-tauri" / "target" / "release" / "cc-switch-tui")
     parser.add_argument("--iterations", type=int, default=5)
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--providers-per-app", type=int, default=30)
@@ -2185,11 +2185,11 @@ def main() -> int:
         if env.mode == "sandbox":
             log(f"Using temporary benchmark sandbox: {env.root}")
         else:
-            log("Using real cc-switch/app environment with snapshot restore.")
+            log("Using real cc-switch-tui/app environment with snapshot restore.")
 
         paths = resolve_paths()
         if env.mode == "real":
-            log("Checkpointing and snapshotting real cc-switch/app state...")
+            log("Checkpointing and snapshotting real cc-switch-tui/app state...")
             checkpoint_db(paths)
             snap = snapshot_paths(paths)
             log(f"Snapshot stored at {snap.root}")
@@ -2248,7 +2248,7 @@ def main() -> int:
         return_code = 130 if interrupted else 0
     finally:
         if snap is not None:
-            log("Restoring original cc-switch/app state...")
+            log("Restoring original cc-switch-tui/app state...")
             snap.restore()
             if paths is not None:
                 checkpoint_db(paths)

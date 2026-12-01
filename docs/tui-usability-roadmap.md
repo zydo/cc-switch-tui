@@ -31,7 +31,7 @@ For context — the foundations the remaining items build on:
   hand-written (`texts::tui_help_line_*`) for their app-scope prose; the
   static prelude is `texts::tui_help_prelude`. `context_help_for_app` now
   takes `&UiData` to evaluate the keymap labels.
-- **Icon fallback** (`src/cli/tui/icons.rs`): `CC_SWITCH_ICONS=auto|emoji|
+- **Icon fallback** (`src/cli/tui/icons.rs`): `CC_SWITCH_TUI_ICONS=auto|emoji|
   ascii` env override + a persisted Settings › Icons row, mirroring the
   color-mode philosophy. `Auto` keeps emoji unless the locale is clearly
   not UTF-8 (never flips the default when locale info is absent). The nav

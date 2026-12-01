@@ -1281,12 +1281,15 @@ mod tests {
             let home = tempdir().expect("create temp home");
             let old_home = std::env::var_os("HOME");
             let old_userprofile = std::env::var_os("USERPROFILE");
-            let old_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
-            let old_disable_open = std::env::var_os("CC_SWITCH_TEST_DISABLE_OPEN");
+            let old_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
+            let old_disable_open = std::env::var_os("CC_SWITCH_TUI_TEST_DISABLE_OPEN");
             std::env::set_var("HOME", home.path());
             std::env::set_var("USERPROFILE", home.path());
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", home.path().join(".cc-switch"));
-            std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", "1");
+            std::env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                home.path().join(".cc-switch-tui"),
+            );
+            std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", "1");
             set_test_home_override(Some(home.path()));
             crate::settings::reload_test_settings();
             Self {
@@ -1319,12 +1322,12 @@ mod tests {
                 None => std::env::remove_var("USERPROFILE"),
             }
             match &self.old_config_dir {
-                Some(value) => std::env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => std::env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
             match &self.old_disable_open {
-                Some(value) => std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", value),
-                None => std::env::remove_var("CC_SWITCH_TEST_DISABLE_OPEN"),
+                Some(value) => std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", value),
+                None => std::env::remove_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN"),
             }
             set_test_home_override(self.old_home.as_deref().map(Path::new));
             crate::settings::reload_test_settings();

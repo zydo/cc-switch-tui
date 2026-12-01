@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO="SaladDay/cc-switch-cli"
-BIN_NAME="cc-switch"
-INSTALL_DIR="${CC_SWITCH_INSTALL_DIR:-$HOME/.local/bin}"
+REPO="zydo/cc-switch-tui"
+BIN_NAME="cc-switch-tui"
+INSTALL_DIR="${CC_SWITCH_TUI_INSTALL_DIR:-$HOME/.local/bin}"
 TARGET="${INSTALL_DIR}/${BIN_NAME}"
 RELEASES_URL="https://github.com/${REPO}/releases"
-FORCE_OVERWRITE="${CC_SWITCH_FORCE:-0}"
-LINUX_LIBC="${CC_SWITCH_LINUX_LIBC:-auto}"
+FORCE_OVERWRITE="${CC_SWITCH_TUI_FORCE:-0}"
+LINUX_LIBC="${CC_SWITCH_TUI_LINUX_LIBC:-auto}"
 VERSION="${1:-latest}"
 [[ "${VERSION}" == "latest" || "${VERSION}" =~ ^v ]] || VERSION="v${VERSION}"
 
@@ -58,13 +58,13 @@ confirm_overwrite_if_needed() {
   target_version="$(installed_version "${TARGET}")"
 
   if [[ "${FORCE_OVERWRITE}" == "1" ]]; then
-    warn "Existing installation detected at ${TARGET}${target_version:+ (${target_version})}; continuing because CC_SWITCH_FORCE=1"
+    warn "Existing installation detected at ${TARGET}${target_version:+ (${target_version})}; continuing because CC_SWITCH_TUI_FORCE=1"
     return 0
   fi
 
   if ! exec 3<> /dev/tty 2>/dev/null; then
     err "Existing installation detected at ${TARGET}${target_version:+ (${target_version})}."
-    err "Nothing was overwritten. Re-run interactively to confirm the update, or set CC_SWITCH_FORCE=1 to allow overwrite."
+    err "Nothing was overwritten. Re-run interactively to confirm the update, or set CC_SWITCH_TUI_FORCE=1 to allow overwrite."
     exit 1
   fi
 
@@ -86,7 +86,7 @@ confirm_overwrite_if_needed() {
       ;;
     *)
       err "Unrecognized choice: ${reply}"
-      err "Nothing was overwritten. Re-run and choose Update, or set CC_SWITCH_FORCE=1 to allow overwrite."
+      err "Nothing was overwritten. Re-run and choose Update, or set CC_SWITCH_TUI_FORCE=1 to allow overwrite."
       exit 1
       ;;
   esac
@@ -104,7 +104,7 @@ linux_libc_mode() {
       printf 'glibc'
       ;;
     *)
-      err "Unsupported CC_SWITCH_LINUX_LIBC value: ${LINUX_LIBC}"
+      err "Unsupported CC_SWITCH_TUI_LINUX_LIBC value: ${LINUX_LIBC}"
       err "Use one of: auto, musl, glibc"
       exit 1
       ;;
@@ -120,20 +120,20 @@ set_linux_asset() {
     x86_64|amd64)
       case "${mode}" in
         auto|musl)
-          ASSET_NAME="cc-switch-cli-linux-x64-musl.tar.gz"
+          ASSET_NAME="cc-switch-tui-linux-x64-musl.tar.gz"
           ;;
         glibc)
-          ASSET_NAME="cc-switch-cli-linux-x64.tar.gz"
+          ASSET_NAME="cc-switch-tui-linux-x64.tar.gz"
           ;;
       esac
       ;;
     aarch64|arm64)
       case "${mode}" in
         auto|musl)
-          ASSET_NAME="cc-switch-cli-linux-arm64-musl.tar.gz"
+          ASSET_NAME="cc-switch-tui-linux-arm64-musl.tar.gz"
           ;;
         glibc)
-          ASSET_NAME="cc-switch-cli-linux-arm64.tar.gz"
+          ASSET_NAME="cc-switch-tui-linux-arm64.tar.gz"
           ;;
       esac
       ;;
@@ -149,10 +149,10 @@ set_linux_asset() {
       info "Linux auto mode uses the static musl build and does not fall back to glibc."
       ;;
     musl)
-      info "Using Linux musl build because CC_SWITCH_LINUX_LIBC=${LINUX_LIBC}."
+      info "Using Linux musl build because CC_SWITCH_TUI_LINUX_LIBC=${LINUX_LIBC}."
       ;;
     glibc)
-      info "Using Linux glibc build because CC_SWITCH_LINUX_LIBC=${LINUX_LIBC}."
+      info "Using Linux glibc build because CC_SWITCH_TUI_LINUX_LIBC=${LINUX_LIBC}."
       ;;
   esac
 }
@@ -168,14 +168,14 @@ detect_asset() {
   case "${os}" in
     Darwin)
       # Universal binary works on both Apple Silicon and Intel
-      ASSET_NAME="cc-switch-cli-darwin-universal.tar.gz"
+      ASSET_NAME="cc-switch-tui-darwin-universal.tar.gz"
       ;;
     Linux)
       set_linux_asset "${arch}"
       ;;
     MINGW*|MSYS*|CYGWIN*|Windows_NT)
       err "This script does not support Windows."
-      err "Download cc-switch-cli-windows-x64.zip from: ${RELEASES_URL}"
+      err "Download cc-switch-tui-windows-x64.zip from: ${RELEASES_URL}"
       exit 1
       ;;
     *)
@@ -334,7 +334,7 @@ main() {
   detect_asset
   confirm_overwrite_if_needed
 
-  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cc-switch-install.XXXXXX")"
+  TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cc-switch-tui-install.XXXXXX")"
 
   download
   extract

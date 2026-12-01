@@ -30,7 +30,7 @@ fn decide_interactive_path(
 
 pub fn run(app: Option<AppType>) -> Result<(), AppError> {
     let path = decide_interactive_path(
-        std::env::var("CC_SWITCH_LEGACY_TUI").ok().as_deref() == Some("1"),
+        std::env::var("CC_SWITCH_TUI_LEGACY_TUI").ok().as_deref() == Some("1"),
         std::io::stdin().is_terminal(),
         std::io::stdout().is_terminal(),
     )?;

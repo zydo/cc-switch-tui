@@ -166,7 +166,7 @@ async fn stream_check_codex_openai_chat_uses_base_url_reachability_probe() {
     );
     provider.meta = Some(ProviderMeta {
         api_format: Some("openai_chat".to_string()),
-        custom_user_agent: Some("  cc-switch-cli/stream-check  ".to_string()),
+        custom_user_agent: Some("  cc-switch-tui/stream-check  ".to_string()),
         ..ProviderMeta::default()
     });
 
@@ -197,7 +197,7 @@ async fn stream_check_codex_openai_chat_uses_base_url_reachability_probe() {
     );
     assert_eq!(
         upstream_state.request_user_agent.lock().await.as_ref(),
-        Some(&HeaderValue::from_static("cc-switch-cli/stream-check"))
+        Some(&HeaderValue::from_static("cc-switch-tui/stream-check"))
     );
 
     upstream_handle.abort();

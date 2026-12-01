@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check cc-switch benchmark results against CI blocking thresholds."""
+"""Check cc-switch-tui benchmark results against CI blocking thresholds."""
 
 from __future__ import annotations
 
@@ -90,7 +90,7 @@ def append_step_summary(markdown: str) -> None:
     if not summary_path:
         return
     with open(summary_path, "a", encoding="utf-8") as handle:
-        handle.write("## cc-switch benchmark\n\n")
+        handle.write("## cc-switch-tui benchmark\n\n")
         handle.write(markdown)
 
 
@@ -187,7 +187,7 @@ def check_thresholds(result: dict) -> tuple[list[dict], list[str]]:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Check cc-switch benchmark JSON against CI thresholds.")
+    parser = argparse.ArgumentParser(description="Check cc-switch-tui benchmark JSON against CI thresholds.")
     parser.add_argument("json_path", type=Path)
     parser.add_argument("--summary-output", type=Path, help="Write the threshold summary as Markdown.")
     return parser.parse_args()

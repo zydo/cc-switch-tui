@@ -5,7 +5,7 @@
 //! process therefore asks that daemon to shut down, takes over its lifetime
 //! pidfile lease, and keeps the lease until database initialization is fully
 //! complete. This happens before the database init lock is acquired, keeping
-//! the global lock order `daemon.pid -> cc-switch.db.init.lock`.
+//! the global lock order `daemon.pid -> cc-switch-tui.db.init.lock`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -347,7 +347,7 @@ fn database_holders_error(database_path: &Path, holders: &BTreeSet<u32>) -> Stri
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        "cannot safely migrate database {} while another process has it open (PID: {pids}); close all older cc-switch TUI/proxy processes and retry",
+        "cannot safely migrate database {} while another process has it open (PID: {pids}); close all older cc-switch-tui TUI/proxy processes and retry",
         database_path.display()
     )
 }
@@ -430,7 +430,7 @@ pub(crate) fn quiesce_for_database_migration(
 
     if !initial_holders.contains(&owner_pid) {
         if initial_holders.is_empty() {
-            // The global daemon belongs to another CC_SWITCH_CONFIG_DIR.
+            // The global daemon belongs to another CC_SWITCH_TUI_CONFIG_DIR.
             let backup_created = create_pre_migration_backup(database_path)?;
             return Ok(DaemonMigrationGuard::new(None, None, backup_created));
         }
@@ -740,14 +740,14 @@ mod tests {
         use std::process::{Command, Stdio};
 
         let temp = tempfile::tempdir().expect("temp database directory");
-        let database_path = temp.path().join("cc-switch.db");
+        let database_path = temp.path().join("cc-switch-tui.db");
         std::fs::write(&database_path, b"placeholder").expect("create database placeholder");
 
         let mut child = Command::new("sh")
             .args([
                 "-c",
                 "exec 9<\"$1\"; printf 'ready\\n'; read -r _",
-                "cc-switch-holder",
+                "cc-switch-tui-holder",
             ])
             .arg(&database_path)
             .stdin(Stdio::piped())
@@ -777,7 +777,7 @@ mod tests {
         let home = tempfile::tempdir().expect("isolated daemon home");
         let canonical_home = std::fs::canonicalize(home.path()).expect("canonical test home");
         let _env = crate::test_support::TestEnvGuard::isolated(&canonical_home);
-        let database_path = canonical_home.join("cc-switch.db");
+        let database_path = canonical_home.join("cc-switch-tui.db");
         std::fs::write(&database_path, []).expect("create database placeholder");
 
         let guard =
@@ -800,14 +800,14 @@ mod tests {
         use std::process::{Command, Stdio};
         use std::sync::mpsc;
 
-        const CHILD_ENV: &str = "CC_SWITCH_TEST_CONCURRENT_MIGRATOR_CHILD";
+        const CHILD_ENV: &str = "CC_SWITCH_TUI_TEST_CONCURRENT_MIGRATOR_CHILD";
         const TEST_NAME: &str =
             "daemon::migration::tests::concurrent_foreground_migrator_is_not_treated_as_daemon";
 
         if let Some(home) = std::env::var_os(CHILD_ENV) {
             let home = PathBuf::from(home);
             let _env = crate::test_support::TestEnvGuard::isolated(&home);
-            let database_path = home.join(".cc-switch/cc-switch.db");
+            let database_path = home.join(".cc-switch-tui/cc-switch-tui.db");
             let conn = rusqlite::Connection::open(&database_path).expect("open migration database");
             let lease = PidFile::acquire(super::super::paths::pidfile_path())
                 .expect("acquire foreground migration lease");
@@ -838,7 +838,7 @@ mod tests {
         let home = tempfile::tempdir().expect("isolated daemon home");
         let canonical_home = std::fs::canonicalize(home.path()).expect("canonical test home");
         let _env = crate::test_support::TestEnvGuard::isolated(&canonical_home);
-        let database_path = canonical_home.join(".cc-switch/cc-switch.db");
+        let database_path = canonical_home.join(".cc-switch-tui/cc-switch-tui.db");
         std::fs::create_dir_all(database_path.parent().expect("database parent"))
             .expect("create database parent");
         {
@@ -932,14 +932,14 @@ mod tests {
         use std::path::PathBuf;
         use std::process::{Command, Stdio};
 
-        const CHILD_ENV: &str = "CC_SWITCH_TEST_BACKUP_FAILURE_DAEMON_CHILD";
+        const CHILD_ENV: &str = "CC_SWITCH_TUI_TEST_BACKUP_FAILURE_DAEMON_CHILD";
         const TEST_NAME: &str =
             "daemon::migration::tests::pre_shutdown_failures_do_not_shutdown_a_running_daemon";
 
         if let Some(home) = std::env::var_os(CHILD_ENV) {
             let home = PathBuf::from(home);
             let _env = crate::test_support::TestEnvGuard::isolated(&home);
-            let database_path = home.join(".cc-switch/cc-switch.db");
+            let database_path = home.join(".cc-switch-tui/cc-switch-tui.db");
             let conn = rusqlite::Connection::open(&database_path).expect("open daemon database");
             let lease = PidFile::acquire(super::super::paths::pidfile_path())
                 .expect("acquire fake daemon lease");
@@ -1044,12 +1044,12 @@ mod tests {
         let canonical_home = std::fs::canonicalize(home.path()).expect("canonical test home");
         let _env = crate::test_support::TestEnvGuard::isolated(&canonical_home);
         let _identity = RestoreUnset::new(&[
-            "CC_SWITCH_CONFIG_DIR",
+            "CC_SWITCH_TUI_CONFIG_DIR",
             "CLAUDE_CONFIG_DIR",
             "CODEX_HOME",
             "XDG_CONFIG_HOME",
         ]);
-        let database_path = canonical_home.join(".cc-switch/cc-switch.db");
+        let database_path = canonical_home.join(".cc-switch-tui/cc-switch-tui.db");
         std::fs::create_dir_all(database_path.parent().expect("database parent"))
             .expect("create database parent");
         {
@@ -1060,7 +1060,7 @@ mod tests {
                 .expect("seed v15 schema");
         }
         std::fs::write(
-            canonical_home.join(".cc-switch/backups"),
+            canonical_home.join(".cc-switch-tui/backups"),
             b"not a directory",
         )
         .expect("block backup directory");
@@ -1102,7 +1102,7 @@ mod tests {
             // The backup now succeeds, so the coordinator reaches daemon
             // identity preservation. Platforms that cannot recover the exact
             // startup environment must still fail before Shutdown.
-            std::fs::remove_file(canonical_home.join(".cc-switch/backups"))
+            std::fs::remove_file(canonical_home.join(".cc-switch-tui/backups"))
                 .expect("unblock backup directory");
             let mut child = Command::new(std::env::current_exe().expect("resolve test binary"))
                 .args(["--exact", TEST_NAME, "--nocapture", "--test-threads=1"])
@@ -1147,7 +1147,7 @@ mod tests {
         use std::io::{BufRead, Write};
         use std::process::{Command, Stdio};
 
-        const KEY: &str = "CC_SWITCH_TEST_DAEMON_ENVIRONMENT";
+        const KEY: &str = "CC_SWITCH_TUI_TEST_DAEMON_ENVIRONMENT";
         const VALUE: &str = "custom path=with equals";
 
         let mut child = Command::new("sh")
@@ -1204,7 +1204,7 @@ mod tests {
                 app_type: "codex".to_string(),
                 running: true,
                 address: "127.0.0.1".to_string(),
-                port: 15722,
+                port: 15822,
                 pid: Some(42),
                 started_at: None,
                 runtime_status: Some(super::super::ipc::protocol::WorkerRuntimeStatus {

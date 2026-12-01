@@ -92,7 +92,7 @@ jobs:
       - name: Check default Windows CLI build
         if: runner.os == 'Windows'
         working-directory: src-tauri
-        run: cargo check --bin cc-switch
+        run: cargo check --bin cc-switch-tui
 
       - name: Assert CLI dependencies are absent from the direct library graph
         if: runner.os == 'Linux'
@@ -113,8 +113,8 @@ jobs:
           done
 
           cargo tree --no-default-features --target all -e normal --depth 1 --prefix none > library-direct-dependencies.txt
-          if ! grep -E '^cc-switch v' library-direct-dependencies.txt > /dev/null; then
-            printf 'The library-only graph did not identify the cc-switch root package.\n'
+          if ! grep -E '^cc-switch-tui v' library-direct-dependencies.txt > /dev/null; then
+            printf 'The library-only graph did not identify the cc-switch-tui root package.\n'
             exit 1
           fi
           direct_dependency_count=$(tail -n +2 library-direct-dependencies.txt | wc -l | tr -d ' ')
@@ -162,7 +162,7 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"
@@ -177,14 +177,14 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"
           export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
           export XDG_STATE_HOME="$sandbox_home/.state"
           export RUST_TEST_THREADS=1
-          cargo test --bin cc-switch -- --nocapture
+          cargo test --bin cc-switch-tui -- --nocapture
 
   integration-tests:
     name: Integration tests
@@ -210,7 +210,7 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"
@@ -225,7 +225,7 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"
@@ -240,7 +240,7 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"
@@ -255,7 +255,7 @@ jobs:
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_CONFIG_DIR="$sandbox_home/.cc-switch"
+          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
           export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
           export CODEX_HOME="$sandbox_home/.codex"
           export XDG_CONFIG_HOME="$sandbox_home/.config"

@@ -997,7 +997,7 @@ mod tests {
     const VERSION_DESCENDANT_HELPER_FILTER: &str = "spawned_version_probe_descendant_helper";
 
     #[cfg(windows)]
-    const VERSION_DESCENDANT_PID_ENV: &str = "CC_SWITCH_TEST_VERSION_DESCENDANT_PID";
+    const VERSION_DESCENDANT_PID_ENV: &str = "CC_SWITCH_TUI_TEST_VERSION_DESCENDANT_PID";
 
     #[cfg(windows)]
     #[test]

@@ -23,11 +23,11 @@ pub fn ensure_test_home() -> &'static Path {
     std::env::set_var("HOME", home);
     #[cfg(windows)]
     std::env::set_var("USERPROFILE", home);
-    std::env::set_var("CC_SWITCH_TEST_HOME", home);
+    std::env::set_var("CC_SWITCH_TUI_TEST_HOME", home);
     std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
     std::env::set_var("XDG_RUNTIME_DIR", home.join(".runtime"));
     std::env::set_var("XDG_STATE_HOME", home.join(".state"));
-    std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+    std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
     std::env::set_var("CLAUDE_CONFIG_DIR", home.join(".claude"));
     std::env::set_var("CODEX_HOME", home.join(".codex"));
     std::env::set_var("HERMES_HOME", home.join(".hermes"));
@@ -43,7 +43,7 @@ pub fn reset_test_fs() {
         ".claude",
         ".codex",
         ".hermes",
-        ".cc-switch",
+        ".cc-switch-tui",
         ".agents",
         ".gemini",
         ".openclaw",
@@ -122,13 +122,19 @@ pub fn cleanup_test_processes_under(root: &Path) {
     {
         cleanup_daemon_at_paths(
             root,
-            &root.join(".runtime").join("cc-switch").join("daemon.sock"),
-            &root.join(".runtime").join("cc-switch").join("daemon.pid"),
+            &root
+                .join(".runtime")
+                .join("cc-switch-tui")
+                .join("daemon.sock"),
+            &root
+                .join(".runtime")
+                .join("cc-switch-tui")
+                .join("daemon.pid"),
         );
         cleanup_daemon_at_paths(
             root,
-            &root.join("run").join("cc-switch").join("daemon.sock"),
-            &root.join("run").join("cc-switch").join("daemon.pid"),
+            &root.join("run").join("cc-switch-tui").join("daemon.sock"),
+            &root.join("run").join("cc-switch-tui").join("daemon.pid"),
         );
     }
 

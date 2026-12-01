@@ -135,7 +135,7 @@ pub fn set_mcp_servers_map(
         // SSE 保持 "url" 字段不变
 
         // Timeout conversion:
-        // - CC-Switch/Codex/Claude may use startup_timeout_* / tool_timeout_*.
+        // - CC-Switch TUI/Codex/Claude may use startup_timeout_* / tool_timeout_*.
         // - Gemini CLI uses a single timeout field (ms).
         // Derive Gemini timeout by taking the maximum of:
         //   - existing `timeout` (if any)

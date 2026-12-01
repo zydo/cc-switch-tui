@@ -646,7 +646,7 @@ fn unpublished_conflict_keeps_external_token_rotation_and_config_edit() {
 #[serial]
 fn codex_switch_with_group_writable_umask_creates_compatible_managed_directory() {
     use std::os::unix::{fs::PermissionsExt, process::CommandExt};
-    const CHILD: &str = "CC_SWITCH_TEST_480_UMASK_CHILD";
+    const CHILD: &str = "CC_SWITCH_TUI_TEST_480_UMASK_CHILD";
     if std::env::var_os(CHILD).is_none() {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "services::provider::codex_openai_auth_tests::codex_switch_with_group_writable_umask_creates_compatible_managed_directory", "--nocapture"])

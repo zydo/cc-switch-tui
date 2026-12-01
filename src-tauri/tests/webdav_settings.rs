@@ -11,7 +11,7 @@ fn sample_settings() -> WebDavSyncSettings {
     WebDavSyncSettings {
         enabled: true,
         base_url: "https://dav.example.com/remote.php/dav/files/user".to_string(),
-        remote_root: " cc-switch-sync ".to_string(),
+        remote_root: " cc-switch-tui-sync ".to_string(),
         profile: " default ".to_string(),
         username: "user@example.com".to_string(),
         password: "app-password".to_string(),
@@ -52,7 +52,7 @@ fn set_webdav_sync_settings_persists_and_normalizes_fields() {
         saved.base_url,
         "https://dav.example.com/remote.php/dav/files/user"
     );
-    assert_eq!(saved.remote_root, "cc-switch-sync");
+    assert_eq!(saved.remote_root, "cc-switch-tui-sync");
     assert_eq!(saved.profile, "default");
 }
 
@@ -85,7 +85,7 @@ fn set_webdav_sync_settings_rejects_parent_dir_config_path_before_creating_dirs(
     let root = home.join("invalid-config-root");
     std::fs::create_dir(&root).expect("create invalid config root");
     unsafe {
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", root.join("child").join(".."));
+        std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", root.join("child").join(".."));
     }
 
     set_webdav_sync_settings(Some(sample_settings()))
@@ -207,7 +207,7 @@ fn jianguoyun_preset_sets_expected_defaults() {
     let preset = webdav_jianguoyun_preset(" demo@nutstore.com ", " app-password ");
     assert!(preset.enabled, "preset should enable webdav sync");
     assert_eq!(preset.base_url, "https://dav.jianguoyun.com/dav");
-    assert_eq!(preset.remote_root, "cc-switch-sync");
+    assert_eq!(preset.remote_root, "cc-switch-tui-sync");
     assert_eq!(preset.profile, "default");
     assert_eq!(preset.username, "demo@nutstore.com");
     assert_eq!(preset.password, "app-password");

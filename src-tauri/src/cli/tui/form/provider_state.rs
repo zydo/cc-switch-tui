@@ -48,7 +48,7 @@ impl ProviderAddFormState {
     method: "GET",
     headers: {
       "Authorization": "Bearer {{apiKey}}",
-      "User-Agent": "cc-switch/1.0"
+      "User-Agent": "cc-switch-tui/1.0"
     }
   },
   extractor: function(response) {
@@ -81,7 +81,7 @@ impl ProviderAddFormState {
     headers: {
       "Content-Type": "application/json",
       "Authorization": "Bearer {{accessToken}}",
-      "User-Agent": "cc-switch/1.0",
+      "User-Agent": "cc-switch-tui/1.0",
       "New-Api-User": "{{userId}}"
     },
   },
@@ -2127,7 +2127,7 @@ impl ProviderAddFormState {
             "    method: \"POST\",".to_string(),
             "    headers: {".to_string(),
             "      \"Authorization\": \"Bearer {{apiKey}}\",".to_string(),
-            "      \"User-Agent\": \"cc-switch/1.0\"".to_string(),
+            "      \"User-Agent\": \"cc-switch-tui/1.0\"".to_string(),
             "    }".to_string(),
             "  },".to_string(),
             "  extractor: function(response) {".to_string(),

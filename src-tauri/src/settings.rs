@@ -265,7 +265,7 @@ pub struct WebDavSyncSettings {
 }
 
 fn default_webdav_remote_root() -> String {
-    "cc-switch-sync".to_string()
+    "cc-switch-tui-sync".to_string()
 }
 
 fn default_webdav_profile() -> String {
@@ -678,7 +678,7 @@ impl Default for AppSettings {
 
 impl AppSettings {
     fn settings_path() -> PathBuf {
-        // settings.json 可以跟随 CC_SWITCH_CONFIG_DIR，且不会形成循环依赖：
+        // settings.json 可以跟随 CC_SWITCH_TUI_CONFIG_DIR，且不会形成循环依赖：
         // 路径仅依赖进程环境变量和 HOME，不依赖已持久化的 settings 内容。
         get_app_config_dir().join("settings.json")
     }
@@ -1533,7 +1533,7 @@ mod tests {
         set_preferred_editor(Some(" \t ".to_string())).expect("clear preferred editor");
         assert_eq!(get_preferred_editor(), None);
 
-        let persisted = std::fs::read_to_string(home.path().join(".cc-switch/settings.json"))
+        let persisted = std::fs::read_to_string(home.path().join(".cc-switch-tui/settings.json"))
             .expect("read isolated settings");
         let persisted: serde_json::Value =
             serde_json::from_str(&persisted).expect("parse isolated settings");
@@ -1572,7 +1572,7 @@ mod tests {
     fn s3_settings_use_upstream_camel_case_shape_and_defaults() {
         let settings = S3SyncSettings::default();
         assert!(!settings.auto_sync);
-        assert_eq!(settings.remote_root, "cc-switch-sync");
+        assert_eq!(settings.remote_root, "cc-switch-tui-sync");
         assert_eq!(settings.profile, "default");
 
         let value = serde_json::to_value(settings).expect("serialize S3 settings");

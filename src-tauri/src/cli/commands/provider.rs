@@ -1173,9 +1173,9 @@ fn non_empty(value: Option<String>) -> Option<String> {
 
 fn add_requires_name_error() -> AppError {
     AppError::InvalidInput(if crate::cli::i18n::is_chinese() {
-        "provider add 需要 --name 参数；如需交互式添加，请运行 TUI（cc-switch）".to_string()
+        "provider add 需要 --name 参数；如需交互式添加，请运行 TUI（cc-switch-tui）".to_string()
     } else {
-        "provider add requires --name; run the TUI (cc-switch) for interactive add".to_string()
+        "provider add requires --name; run the TUI (cc-switch-tui) for interactive add".to_string()
     })
 }
 
@@ -1231,9 +1231,9 @@ fn add_template_rejects_config_error(template: ProviderAddTemplate) -> AppError 
 
 fn codex_oauth_requires_account_error() -> AppError {
     AppError::InvalidInput(if crate::cli::i18n::is_chinese() {
-        "codex-oauth 模板需要 --account-id（请先运行 `cc-switch auth login`）".to_string()
+        "codex-oauth 模板需要 --account-id（请先运行 `cc-switch-tui auth login`）".to_string()
     } else {
-        "the codex-oauth template requires --account-id (run `cc-switch auth login` first)"
+        "the codex-oauth template requires --account-id (run `cc-switch-tui auth login` first)"
             .to_string()
     })
 }

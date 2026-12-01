@@ -18,7 +18,7 @@ use crate::cli::ui::{highlight, info, success, to_json, warning};
 use crate::error::AppError;
 
 const REPO_URL: &str = env!("CARGO_PKG_REPOSITORY");
-const BINARY_NAME: &str = "cc-switch";
+const BINARY_NAME: &str = "cc-switch-tui";
 const CHECKSUMS_FILE_NAME: &str = "checksums.txt";
 const LATEST_MANIFEST_FILE_NAME: &str = "latest.json";
 const HTTP_REQUEST_TIMEOUT_SECS: u64 = 30;
@@ -158,7 +158,7 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
         println!(
             "{}",
             warning(
-                "cc-switch was installed via Homebrew. Self-update to a specific version is not supported.\nPlease use: brew upgrade cc-switch",
+                "cc-switch-tui was installed via Homebrew. Self-update to a specific version is not supported.\nPlease use: brew upgrade cc-switch-tui",
             )
         );
         return Ok(());
@@ -181,7 +181,7 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
         println!(
             "{}",
             info(&format!(
-                "Current version v{current_version} is newer than target {target_tag}; skipping automatic downgrade. Use `cc-switch update --version {target_tag}` to force."
+                "Current version v{current_version} is newer than target {target_tag}; skipping automatic downgrade. Use `cc-switch-tui update --version {target_tag}` to force."
             ))
         );
         return Ok(());
@@ -191,7 +191,7 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
         println!(
             "{}",
             warning(&format!(
-                "Update {target_tag} is available (current v{current_version}).\nPlease update with: brew upgrade cc-switch"
+                "Update {target_tag} is available (current v{current_version}).\nPlease update with: brew upgrade cc-switch-tui"
             ))
         );
         return Ok(());
@@ -257,12 +257,12 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
     );
     println!(
         "{}",
-        info("Run `cc-switch --version` to verify the installed version.")
+        info("Run `cc-switch-tui --version` to verify the installed version.")
     );
     println!(
         "{}",
         info(
-            "If you want to install or refresh managed bash/zsh completions, run: `cc-switch completions install`."
+            "If you want to install or refresh managed bash/zsh completions, run: `cc-switch-tui completions install`."
         )
     );
     Ok(())
@@ -297,7 +297,7 @@ fn print_update_check_info(
         println!(
             "{}",
             warning(&format!(
-                "Update {} is available (current v{}).\nPlease update with: brew upgrade cc-switch",
+                "Update {} is available (current v{}).\nPlease update with: brew upgrade cc-switch-tui",
                 update_info.target_tag, update_info.current_version
             ))
         );
@@ -305,7 +305,7 @@ fn print_update_check_info(
         println!(
             "{}",
             info(&format!(
-                "Current version v{} is newer than target {}; skipping automatic downgrade. Use `cc-switch update --version {}` to force.",
+                "Current version v{} is newer than target {}; skipping automatic downgrade. Use `cc-switch-tui update --version {}` to force.",
                 update_info.current_version, update_info.target_tag, update_info.target_tag
             ))
         );
@@ -319,7 +319,7 @@ fn print_update_check_info(
         );
         println!(
             "{}",
-            info("Run `cc-switch update` to download and apply it.")
+            info("Run `cc-switch-tui update` to download and apply it.")
         );
     }
 
@@ -432,13 +432,13 @@ fn current_platform_key() -> Result<&'static str, AppError> {
 }
 
 fn linux_libc_preference() -> Result<LinuxLibcPreference, AppError> {
-    let raw = std::env::var("CC_SWITCH_LINUX_LIBC").unwrap_or_else(|_| "auto".to_string());
+    let raw = std::env::var("CC_SWITCH_TUI_LINUX_LIBC").unwrap_or_else(|_| "auto".to_string());
     match raw.trim() {
         "" | "auto" | "AUTO" => Ok(LinuxLibcPreference::Auto),
         "musl" | "MUSL" => Ok(LinuxLibcPreference::Musl),
         "glibc" | "GLIBC" | "gnu" | "GNU" => Ok(LinuxLibcPreference::Glibc),
         other => Err(AppError::Message(format!(
-            "Unsupported CC_SWITCH_LINUX_LIBC='{other}'. Expected auto, musl, or glibc."
+            "Unsupported CC_SWITCH_TUI_LINUX_LIBC='{other}'. Expected auto, musl, or glibc."
         ))),
     }
 }
@@ -449,13 +449,13 @@ fn linux_release_asset_name(
 ) -> Result<&'static str, AppError> {
     match (arch, preference) {
         ("x86_64", LinuxLibcPreference::Auto | LinuxLibcPreference::Musl) => {
-            Ok("cc-switch-cli-linux-x64-musl.tar.gz")
+            Ok("cc-switch-tui-linux-x64-musl.tar.gz")
         }
-        ("x86_64", LinuxLibcPreference::Glibc) => Ok("cc-switch-cli-linux-x64.tar.gz"),
+        ("x86_64", LinuxLibcPreference::Glibc) => Ok("cc-switch-tui-linux-x64.tar.gz"),
         ("aarch64", LinuxLibcPreference::Auto | LinuxLibcPreference::Musl) => {
-            Ok("cc-switch-cli-linux-arm64-musl.tar.gz")
+            Ok("cc-switch-tui-linux-arm64-musl.tar.gz")
         }
-        ("aarch64", LinuxLibcPreference::Glibc) => Ok("cc-switch-cli-linux-arm64.tar.gz"),
+        ("aarch64", LinuxLibcPreference::Glibc) => Ok("cc-switch-tui-linux-arm64.tar.gz"),
         _ => Err(AppError::Message(format!(
             "Self-update is not supported for Linux architecture {arch}."
         ))),
@@ -520,17 +520,17 @@ fn release_asset_candidates_for_platform(
 ) -> Result<Vec<String>, AppError> {
     let names = match (os, arch) {
         ("macos", "x86_64") => vec![
-            "cc-switch-cli-darwin-universal.tar.gz".to_string(),
-            "cc-switch-cli-darwin-x64.tar.gz".to_string(),
+            "cc-switch-tui-darwin-universal.tar.gz".to_string(),
+            "cc-switch-tui-darwin-x64.tar.gz".to_string(),
         ],
         ("macos", "aarch64") => vec![
-            "cc-switch-cli-darwin-universal.tar.gz".to_string(),
-            "cc-switch-cli-darwin-arm64.tar.gz".to_string(),
+            "cc-switch-tui-darwin-universal.tar.gz".to_string(),
+            "cc-switch-tui-darwin-arm64.tar.gz".to_string(),
         ],
         ("linux", "x86_64" | "aarch64") => {
             vec![linux_release_asset_name(arch, preference)?.to_string()]
         }
-        ("windows", "x86_64") => vec!["cc-switch-cli-windows-x64.zip".to_string()],
+        ("windows", "x86_64") => vec!["cc-switch-tui-windows-x64.zip".to_string()],
         _ => {
             return Err(AppError::Message(format!(
                 "Self-update is not supported for platform {os}/{arch}."
@@ -903,8 +903,8 @@ fn extract_release_tag_from_url(url: &Url) -> Option<String> {
 }
 
 fn tagged_asset_name(tag: &str, asset_name: &str) -> String {
-    if let Some(suffix) = asset_name.strip_prefix("cc-switch-cli-") {
-        return format!("cc-switch-cli-{tag}-{suffix}");
+    if let Some(suffix) = asset_name.strip_prefix("cc-switch-tui-") {
+        return format!("cc-switch-tui-{tag}-{suffix}");
     }
     asset_name.to_string()
 }
@@ -1310,7 +1310,7 @@ fn remove_file_if_present(path: &Path) -> Result<(), AppError> {
 fn map_update_permission_error(target: &Path, err: std::io::Error) -> AppError {
     if err.kind() == std::io::ErrorKind::PermissionDenied {
         return AppError::Message(format!(
-            "Permission denied while updating {}. Re-run with elevated privileges (for example: sudo cc-switch update), or use your package manager update command.",
+            "Permission denied while updating {}. Re-run with elevated privileges (for example: sudo cc-switch-tui update), or use your package manager update command.",
             target.display()
         ));
     }
@@ -1373,7 +1373,7 @@ pub(crate) async fn download_and_apply(
     // Same brew-prefix guard as the CLI path (see execute_async).
     if is_homebrew_install() {
         return Err(AppError::Message(
-            "cc-switch was installed via Homebrew. Please upgrade with: brew upgrade cc-switch"
+            "cc-switch-tui was installed via Homebrew. Please upgrade with: brew upgrade cc-switch-tui"
                 .to_string(),
         ));
     }

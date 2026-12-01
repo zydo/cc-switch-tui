@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-const APP_DIR_NAME: &str = "cc-switch";
+const APP_DIR_NAME: &str = "cc-switch-tui";
 #[cfg(unix)]
 const PRIVATE_RUNTIME_DIR_MODE: u32 = 0o700;
 #[cfg(unix)]
@@ -28,7 +28,7 @@ pub fn pidfile_path() -> PathBuf {
 }
 
 pub fn log_path() -> PathBuf {
-    state_dir().join("cc-switchd.log")
+    state_dir().join("cc-switch-tuid.log")
 }
 
 pub(crate) fn ensure_private_runtime_dir(path: &Path) -> std::io::Result<()> {
@@ -141,31 +141,31 @@ mod tests {
     fn runtime_dir_uses_xdg_runtime_dir_when_set() {
         let dir = runtime_dir_from(
             Some(PathBuf::from("/run/user/1000")),
-            PathBuf::from("/state/cc-switch"),
+            PathBuf::from("/state/cc-switch-tui"),
             Some(PathBuf::from("/tmp")),
             1000,
         );
-        assert_eq!(dir, PathBuf::from("/run/user/1000/cc-switch"));
+        assert_eq!(dir, PathBuf::from("/run/user/1000/cc-switch-tui"));
     }
 
     #[test]
     fn runtime_dir_falls_back_to_state_runtime_when_xdg_unset() {
         let dir = runtime_dir_from(
             None,
-            PathBuf::from("/Users/u/.local/state/cc-switch"),
+            PathBuf::from("/Users/u/.local/state/cc-switch-tui"),
             Some(PathBuf::from("/private/tmp")),
             501,
         );
         assert_eq!(
             dir,
-            PathBuf::from("/Users/u/.local/state/cc-switch/runtime")
+            PathBuf::from("/Users/u/.local/state/cc-switch-tui/runtime")
         );
     }
 
     #[test]
     fn runtime_dir_uses_slash_tmp_when_neither_xdg_nor_state_nor_tmpdir_set() {
         let dir = runtime_dir_from(None, PathBuf::new(), None, 0);
-        assert_eq!(dir, PathBuf::from("/tmp/cc-switch-0"));
+        assert_eq!(dir, PathBuf::from("/tmp/cc-switch-tui-0"));
     }
 
     #[test]
@@ -175,41 +175,41 @@ mod tests {
             Some(PathBuf::from("/home/u")),
             1000,
         );
-        assert_eq!(dir, PathBuf::from("/home/u/.local/state/cc-switch"));
+        assert_eq!(dir, PathBuf::from("/home/u/.local/state/cc-switch-tui"));
     }
 
     #[test]
     fn state_dir_falls_back_to_home_dot_local_state_when_xdg_state_unset() {
         let dir = state_dir_from(None, Some(PathBuf::from("/home/u")), 1000);
-        assert_eq!(dir, PathBuf::from("/home/u/.local/state/cc-switch"));
+        assert_eq!(dir, PathBuf::from("/home/u/.local/state/cc-switch-tui"));
     }
 
     #[test]
     fn state_dir_falls_back_to_tmp_when_no_home() {
         let dir = state_dir_from(None, None, 42);
-        assert_eq!(dir, PathBuf::from("/tmp/cc-switch-state-42"));
+        assert_eq!(dir, PathBuf::from("/tmp/cc-switch-tui-state-42"));
     }
 
     #[test]
     fn socket_pidfile_log_paths_compose_from_resolved_dirs() {
         let runtime = runtime_dir_from(
             Some(PathBuf::from("/run")),
-            PathBuf::from("/state/cc-switch"),
+            PathBuf::from("/state/cc-switch-tui"),
             None,
             0,
         );
         let state = state_dir_from(Some(PathBuf::from("/state")), None, 0);
         assert_eq!(
             runtime.join("daemon.sock"),
-            PathBuf::from("/run/cc-switch/daemon.sock")
+            PathBuf::from("/run/cc-switch-tui/daemon.sock")
         );
         assert_eq!(
             runtime.join("daemon.pid"),
-            PathBuf::from("/run/cc-switch/daemon.pid")
+            PathBuf::from("/run/cc-switch-tui/daemon.pid")
         );
         assert_eq!(
-            state.join("cc-switchd.log"),
-            PathBuf::from("/state/cc-switch/cc-switchd.log")
+            state.join("cc-switch-tuid.log"),
+            PathBuf::from("/state/cc-switch-tui/cc-switch-tuid.log")
         );
     }
 

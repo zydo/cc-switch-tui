@@ -581,7 +581,10 @@ async fn reset_test_fs_stops_test_daemon_before_deleting_runtime() {
         .await
         .expect("start managed proxy for claude");
     let runtime_pid = load_runtime_session_pid(&state);
-    let daemon_pidfile = home.join(".runtime").join("cc-switch").join("daemon.pid");
+    let daemon_pidfile = home
+        .join(".runtime")
+        .join("cc-switch-tui")
+        .join("daemon.pid");
     let daemon_pid: u32 = std::fs::read_to_string(&daemon_pidfile)
         .expect("read test daemon pidfile")
         .trim()
@@ -852,7 +855,7 @@ async fn proxy_service_reloaded_app_state_keeps_managed_session_running_for_curr
         .expect("read takeover status after reload");
     assert!(
         takeover.claude,
-        "reloaded app state should still report Claude as taken over by cc-switch"
+        "reloaded app state should still report Claude as taken over by cc-switch-tui"
     );
 
     reloaded

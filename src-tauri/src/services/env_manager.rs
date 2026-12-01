@@ -272,7 +272,10 @@ mod tests {
         let root = tempfile::tempdir().expect("create temp dir");
         let _env = crate::test_support::TestEnvGuard::isolated(root.path());
         unsafe {
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", root.path().join("child").join(".."));
+            std::env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                root.path().join("child").join(".."),
+            );
         }
 
         create_backup(&[]).expect_err("invalid config dir should be rejected before backup");

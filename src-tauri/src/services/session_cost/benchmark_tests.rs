@@ -12,12 +12,12 @@ use crate::services::usage_stats::effective_usage_log_filter;
 use super::{project_page, projection, QueryControl, SessionCostIdentity};
 
 #[test]
-#[ignore = "requires CC_SWITCH_SESSION_COST_BENCH_DB pointing at a read-only sandbox copy"]
+#[ignore = "requires CC_SWITCH_TUI_SESSION_COST_BENCH_DB pointing at a read-only sandbox copy"]
 #[serial_test::serial(home_settings)]
 fn top_100_projection_on_explicit_database_copy() {
     let supplied = PathBuf::from(
-        std::env::var_os("CC_SWITCH_SESSION_COST_BENCH_DB")
-            .expect("set CC_SWITCH_SESSION_COST_BENCH_DB to a sandbox database copy"),
+        std::env::var_os("CC_SWITCH_TUI_SESSION_COST_BENCH_DB")
+            .expect("set CC_SWITCH_TUI_SESSION_COST_BENCH_DB to a sandbox database copy"),
     );
     let configured = database_path().expect("resolve configured database");
     assert_eq!(

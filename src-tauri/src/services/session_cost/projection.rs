@@ -230,7 +230,7 @@ fn build_aggregate_query(identities: &[SessionCostIdentity]) -> AggregateQuery {
     AggregateQuery { sql, values }
 }
 
-/// Accept only the simple decimal grammar emitted by CC Switch writers.
+/// Accept only the simple decimal grammar emitted by CC Switch TUI writers.
 ///
 /// SQLite's numeric CAST turns malformed text such as `not-a-number` into
 /// zero. That is convenient for reports but cannot prove a trustworthy

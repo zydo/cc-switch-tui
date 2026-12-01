@@ -11,7 +11,7 @@ pub enum AppError {
     Database(String),
     #[error("无效输入: {0}")]
     InvalidInput(String),
-    /// Native files changed after CC Switch last read them.
+    /// Native files changed after CC Switch TUI last read them.
     #[error("并发冲突: {0}")]
     Conflict(String),
     #[error("IO 错误: {path}: {source}")]

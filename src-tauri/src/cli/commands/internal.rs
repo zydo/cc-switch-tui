@@ -11,7 +11,7 @@ pub enum InternalCommand {
     /// Release an inherited launch lock after Codex and credential capture finish.
     #[cfg(unix)]
     ReleaseCodexLock { lock_fd: i32 },
-    /// Persist Codex files written during `cc-switch start codex`.
+    /// Persist Codex files written during `cc-switch-tui start codex`.
     CaptureCodexTemp {
         provider_id: String,
         codex_home: PathBuf,

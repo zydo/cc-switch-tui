@@ -1601,7 +1601,7 @@ mod tests {
     fn series_palette_stays_clear_of_the_status_colors() {
         let _lock = lock_env();
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "truecolor");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "truecolor");
         let theme = crate::cli::tui::theme::theme_for_mode(
             &AppType::Claude,
             crate::cli::tui::theme::ThemeMode::Dark,
@@ -1680,7 +1680,7 @@ mod tests {
     fn series_glyphs_stay_round_when_color_can_tell_them_apart() {
         let _lock = lock_env();
         let _no_color = EnvGuard::remove("NO_COLOR");
-        let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "truecolor");
+        let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "truecolor");
         let theme = crate::cli::tui::theme::theme_for_mode(
             &AppType::Claude,
             crate::cli::tui::theme::ThemeMode::Dark,
