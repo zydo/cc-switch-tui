@@ -1,13 +1,11 @@
-![CC-Switch TUI — one switchboard for every AI CLI](assets/screenshots/hero.png)
-
 <div align="center">
 
 ## CC-Switch TUI
 
 **Manage Claude Code, Codex, Gemini, OpenCode, Hermes, OpenClaw, and Pi from one interactive TUI or scriptable CLI.**
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/zydo/cc-switch-tui/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui/releases)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -19,90 +17,29 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
 
 ## 📖 About
 
-This is **CC-Switch TUI**, an independently maintained downstream of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli), forked from **v5.11.4** (`9a2bdf5a`). The original desktop project is [CC-Switch](https://github.com/farion1231/cc-switch). This fork is not an official upstream release.
+**CC-Switch TUI** is an independently maintained fork of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli), starting from **v5.11.4** (`9a2bdf5a`). CC-Switch CLI is itself derived from the original [CC-Switch](https://github.com/farion1231/cc-switch) desktop project. This project is not an official release of either upstream.
 
-The command is `cc-switch-tui`; its own data is stored in `~/.cc-switch-tui/` (override: `CC_SWITCH_TUI_CONFIG_DIR`). It does not automatically read or migrate `~/.cc-switch` or honor the old `CC_SWITCH_CONFIG_DIR`. Daemon resources and default proxy ports (15821–15824) are separate. **Both editions can still modify the same assistant configuration files; do not concurrently switch or take over the same assistant.** Sync defaults to the separate remote root `cc-switch-tui-sync`; using upstream sync data is an explicit user action, not automatic migration.
+### Why the name changed from CLI to TUI
 
-**Initial release preparation:** public installation links require publication of this fork. See [fork maintenance and release setup](docs/FORK.md) for Homebrew, signing and remote setup.
+Upstream already provides both a full-screen interactive TUI and scriptable CLI subcommands. **The rename does not introduce or reimplement a TUI, and it does not remove the CLI.** Both interfaces are inherited and retained.
 
-**Changelog:** [CHANGELOG.md](CHANGELOG.md)
+The name `cc-switch-tui` primarily gives this independently maintained distribution its own repository, executable, package and configuration names, avoiding conflicts with upstream. It is not a claim that the upstream project lacks a TUI.
 
----
+### Independent installation and state
 
-## ❤️ Sponsor
+The command is `cc-switch-tui`; its own data lives in `~/.cc-switch-tui/`, overridden only by `CC_SWITCH_TUI_CONFIG_DIR`. It does not automatically read or migrate `~/.cc-switch`, or fall back to `CC_SWITCH_CONFIG_DIR`. Daemon resources, default proxy ports (15821–15824), and the default remote sync root (`cc-switch-tui-sync`) are separate.
 
-The following sponsorship material is inherited from upstream; it does not imply sponsorship of this independent fork.
+**The managed assistants' live configuration files can still be shared. Do not concurrently switch or take over the same assistant with both managers.** Explicit imports remain subject to data-format compatibility; separate storage is not automatic migration.
 
-<table>
-  <tr>
-<td width="180"><a href="https://88api.ai/sign-up?aff=TeNl"><img src="assets/partners/logos/88api-banner-en.jpg" alt="88API" width="150"></a></td>
-<td>Thanks to 88API Token Aggregation Platform for sponsoring this project! 88API is a one-stop multi-model API platform operated by a Hong Kong company, built mainly for developers, creators and AI application users. A unified interface gives access to text, image, speech and video models, covering common workflows such as AI coding, smart translation, content creation, voice-over, image generation and video generation. You can add it as a provider and switch to it right inside CC-Switch TUI. 88API supports major international payment methods, can issue invoices, and provides enterprise-grade stable service. Register via <a href="https://88api.ai/sign-up?aff=TeNl">this link</a> to receive exclusive bonus credits!</td>
-</tr>
-  <tr>
-<td width="180"><a href="https://go.apimart.ai/gh-cc-switch-cli"><img src="assets/partners/logos/apimart.png" alt="APIMart" width="150"></a></td>
-<td>Thanks to APIMart for sponsoring this project! APIMart is a low-cost API platform for AI image &amp; video generation — GPT-Image-2 from $0.006/image, 160+ images per dollar. One async API covers both image and video: submit a task, get an ID, fetch results via polling or callback. Batch tens of thousands of images without timeouts, switch models without changing code. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/gh-cc-switch-cli">sign up here</a> to get started.</td>
-</tr>
-  <tr>
-    <td width="180">
-      <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">
-        <img src="assets/partners/logos/cubence.png" alt="Cubence" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>Cubence</b> for sponsoring this project! Cubence is an API relay service provider dedicated to offering stable and efficient services to its customers. Operating since September 2025, it has provided support for various models such as Claude code, Codex, and Gemini. Register via <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">this link</a> and use the <code>CCSCLI</code> discount code when topping up to enjoy a 10% discount.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.openmodel.ai/?ref=JGDNqZl8">
-        <img src="assets/partners/logos/openmodel.jpg" alt="OpenModel" width="150">
-      </a>
-    </td>
-    <td>
-      One API, every top model! <a href="https://www.openmodel.ai/?ref=JGDNqZl8"><b>OpenModel</b></a> is a production-grade, high-availability AI API gateway that makes your applications truly fast and stable: automatic failover, smart routing to the best-performing channel, and a production-grade SLA. An SLA that far surpasses any single provider — making stability your core competitive advantage. Works directly with Claude Code, Codex, and Gemini CLI. Register via <a href="https://www.openmodel.ai/?ref=JGDNqZl8">this link</a> to get started.
-    </td>
-  </tr>
+**Release status:** version **0.1.0** is unreleased. No version tag or GitHub Release is being created, and inherited upstream release automation has been removed. Build from source for now; the independent Homebrew distribution and release process will be added later. See [fork maintenance](docs/FORK.md).
 
-
-  <tr>
-    <td width="180">
-      <a href="https://www.packyapi.com/register?aff=cc-switch-cli">
-        <img src="assets/partners/logos/packycode.png" alt="PackyCode" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>PackyCode</b> for sponsoring this project! PackyCode is a reliable and efficient API relay service provider, offering relay services for Claude Code, Codex, Gemini, and more. <br/>
-      PackyCode provides special discounts for our software users: register via <a href="https://www.packyapi.com/register?aff=cc-switch-cli">this link</a> and use promo code <code>cc-switch-cli</code> when recharging to get <b>10% off</b>.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.ipwo.net/?ref=githubswitchcli">
-        <img src="assets/partners/logos/ipwo.png" alt="IPWO" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>IPWO</b> for sponsoring this project! IPWO offers a free trial and access to over <b>90 million active residential IPs across 195+ countries and regions</b>. It supports rotating, static, and unlimited-bandwidth residential proxies, with HTTP(S) and SOCKS5 compatibility.<br/>
-      From AI tool development and cross-region network access to API debugging and data collection, IPWO gives developers flexible residential proxy options for applications in different regions.<br/>
-      Visit <a href="https://www.ipwo.net/?ref=githubswitchcli">IPWO</a> and use promo code <code>0200</code> for <b>10% off</b>.
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://ddshub.short.gy/ccscli">
-        <img src="assets/partners/logos/DDSHub.png" alt="DDS" width="150">
-      </a>
-    </td>
-    <td>
-      Thanks to <b>DDS</b> for sponsoring this project! DDS Hub is a reliable and high-performance Claude API proxy service. DDS Hub provides cost-effective domestic Claude direct acceleration services for both individual and enterprise users. We offer stable and low-latency Claude Max number pools, with full support for <b>Claude Haiku, Opus, Sonnet</b> and other flagship models. Invoices are available for recharges of 1000 RMB or more. Enterprise customers can also enjoy customized grouping and dedicated technical support services. <br/>
-      Exclusive benefit for CC-Switch TUI users: register via <a href="https://ddshub.short.gy/ccscli">this link</a> and enjoy <b>an extra 10% credit</b> on your first recharge (please contact the group admin to claim after recharging)!
-    </td>
-  </tr>
-</table>
+**Changelog:** [CC-Switch TUI changes](CHANGELOG.md) · [upstream history](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
 ---
 
 ## 📸 Screenshots
+
+These screenshots are inherited from upstream and illustrate existing functionality; some labels still use the original name.
 
 <div align="center">
   <h3>Home</h3>
@@ -172,96 +109,9 @@ See the "Features" section for full command list.
 
 ## 📥 Installation
 
-### Method 1: Quick Install (macOS / Linux)
+Version **0.1.0** is under development. No version tag, standalone binaries or GitHub Release are published yet. Build from source for now; release automation and binary-install instructions will be added when this project publishes its own releases.
 
-> Windows users: see Manual Installation below.
-
-```bash
-curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
-```
-
-This installs `cc-switch-tui` to `~/.local/bin`. Set `CC_SWITCH_TUI_INSTALL_DIR` to change the target directory.
-
-- If the target already exists, the installer prompts in TTY and refuses to overwrite in non-interactive shells unless `CC_SWITCH_TUI_FORCE=1` is set.
-- On Linux, auto mode uses the static musl build and never falls back to glibc. Set `CC_SWITCH_TUI_LINUX_LIBC=glibc` only when you explicitly need a compatible glibc build.
-
-<details>
-<summary>Manual Installation</summary>
-
-#### macOS
-
-```bash
-# Download Universal Binary (recommended, supports Apple Silicon + Intel)
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-darwin-universal.tar.gz
-
-# Extract
-tar -xzf cc-switch-tui-darwin-universal.tar.gz
-
-# Add execute permission
-chmod +x cc-switch-tui
-
-# Move to PATH
-sudo mv cc-switch-tui /usr/local/bin/
-
-# If you encounter "cannot be verified" warning
-xattr -cr /usr/local/bin/cc-switch-tui
-```
-
-#### Linux (x64)
-
-```bash
-# Download
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-x64-musl.tar.gz
-
-# Extract
-tar -xzf cc-switch-tui-linux-x64-musl.tar.gz
-
-# Add execute permission
-chmod +x cc-switch-tui
-
-# Move to PATH
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Linux (ARM64)
-
-```bash
-# For Raspberry Pi or ARM servers
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-tui-linux-arm64-musl.tar.gz
-chmod +x cc-switch-tui
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# Download the zip file
-# https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-windows-x64.zip
-
-# After extracting, move cc-switch-tui.exe to a PATH directory, e.g.:
-move cc-switch-tui.exe C:\Windows\System32\
-
-# Or run directly
-.\cc-switch-tui.exe
-```
-
-</details>
-
-### Method 2: Install via Homebrew
-If you are using Homebrew on your machine, you can use Homebrew to install cc-switch-tui.
-```
-brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
-brew install --HEAD zydo/tui/cc-switch-tui
-```
-
-Update:
-```
-brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
-```
-If you installed cc-switch-tui via Homebrew, please use Homebrew to upgrade cc-switch-tui, instead of the built-in update feature, as this breaks Homebrew formulae’s own upgrade functionality.
-
-### Method 3: Build from Source
+### Build from source
 
 **Prerequisites:**
 - Rust 1.91.1+ ([install via rustup](https://rustup.rs/))
@@ -283,6 +133,21 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 # Windows
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
+
+### Homebrew (planned)
+
+**The independent `cc-switch-tui` formula is not published yet.** It is planned for this fork's own tap, with the qualified name `zydo/tui/cc-switch-tui`. This does not rename, replace or take ownership of upstream's formula.
+
+| | Upstream CC-Switch CLI | This fork |
+| --- | --- | --- |
+| Formula | `cc-switch-cli` | `cc-switch-tui` (planned) |
+| Executable | `cc-switch` | `cc-switch-tui` |
+| Default data directory | `~/.cc-switch/` | `~/.cc-switch-tui/` |
+| Release and update source | Upstream repository | This fork's repository |
+
+`brew install cc-switch-cli` installs upstream, not this fork. Likewise, `brew upgrade cc-switch-cli` will not switch an installation to this fork or install its additional changes. The two packages are intended to coexist without overwriting each other's executable or manager data; the shared live-config caveat above still applies.
+
+Tap installation commands will be added here once the formula is published. See [the distribution plan](docs/FORK.md#local-build-and-homebrew) for the initial HEAD-only formula and later stable-release setup. Homebrew-managed installations must update through Homebrew, not the built-in self-updater.
 
 ---
 
@@ -486,7 +351,7 @@ Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The d
 > cc-switch-tui proxy serve --takeover claude
 > ```
 >
-> `proxy show` and `proxy config` work on all platforms. See [#294](https://github.com/zydo/cc-switch-tui/issues/294).
+> `proxy show` and `proxy config` work on all platforms. See upstream issue [#294](https://github.com/SaladDay/cc-switch-cli/issues/294).
 
 ### 🧪 Environment & Local Tools
 
@@ -522,7 +387,7 @@ cc-switch-tui completions fish                 # Raw generation still works for 
 cc-switch-tui env check                  # Check for environment conflicts
 cc-switch-tui env list                   # List environment variables
 
-# Self-update
+# Self-update (available after this fork publishes its own releases)
 cc-switch-tui update                     # Update to latest release
 cc-switch-tui update --version vX.Y.Z    # Update to a specific version
 ```
@@ -687,7 +552,7 @@ Please open an issue on our [GitHub Issues](https://github.com/zydo/cc-switch-tu
 
 ### Requirements
 
-- **Rust**: 1.85+ ([rustup](https://rustup.rs/))
+- **Rust**: 1.91.1+ ([rustup](https://rustup.rs/))
 - **Cargo**: Bundled with Rust
 
 ### Commands
@@ -732,7 +597,7 @@ src-tauri/src/
 
 ## 🤝 Contributing
 
-Contributions welcome! This fork focuses on CLI functionality.
+Contributions to this independently maintained fork are welcome. Both interactive TUI and scriptable CLI workflows are in scope.
 
 **Before submitting PRs:**
 - ✅ Pass format check: `cargo fmt --check`
@@ -745,4 +610,5 @@ Contributions welcome! This fork focuses on CLI functionality.
 ## 📜 License
 
 - MIT © Original Author: Jason Young
-- CLI Fork Maintainer: saladday
+- Upstream CLI fork maintainer: saladday
+- CC-Switch TUI fork contributions: zydo

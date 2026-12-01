@@ -1,8 +1,8 @@
 # APIMart presets
 
-APIMart is the second sponsor preset. PatewayAI remains available for Claude and
-Codex, in the penultimate sponsor position before FennoAI. Existing provider
-records are not rewritten.
+APIMart is an ordinary third-party provider preset. Provider availability and
+list order do not imply a commercial relationship or recommendation. Existing
+provider records are not rewritten.
 
 Endpoint sources (checked 2026-10-16):
 
@@ -19,7 +19,5 @@ Endpoint sources (checked 2026-10-16):
 
 Presets reuse existing CLI/TUI provider configuration paths. Model selection for
 other applications follows the existing template behavior and can be edited.
-The image/video sponsorship copy does not add image/video task APIs to the CLI.
-
-README image and signup links, and preset registration links, use
-`https://go.apimart.ai/gh-cc-switch-cli`.
+The preset does not add image/video task APIs to the CLI. Informational links
+point to the provider's ordinary website, without an upstream referral URL.
