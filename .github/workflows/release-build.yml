@@ -41,7 +41,13 @@ jobs:
           sudo apt-get install -y musl-tools
           echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
           upper="$(printf '%s' "$TARGET" | tr '[:lower:]-' '[:upper:]_')"
-          echo "CARGO_TARGET_${upper}_LINKER=musl-gcc" >> "$GITHUB_ENV"
+          # Use the toolchain's matching self-contained musl runtime and CRT, not
+          # the runner distro's older musl linker specs. C dependencies still use musl-gcc.
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          linker="$(rustc --print sysroot)/lib/rustlib/$host/bin/rust-lld"
+          test -x "$linker"
+          echo "CARGO_TARGET_${upper}_LINKER=$linker" >> "$GITHUB_ENV"
+          echo "RUSTFLAGS=-C linker-flavor=ld.lld -C link-self-contained=yes" >> "$GITHUB_ENV"
       - name: Build locked release binary
         working-directory: src-tauri
         run: cargo build --locked --release --target ${{ matrix.target }}
