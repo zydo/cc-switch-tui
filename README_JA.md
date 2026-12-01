@@ -31,7 +31,7 @@
 
 **両方の版が同じアシスタントの実設定ファイルを書き換える可能性があります。同じアシスタントに対して、同時に切り替えやプロキシ接管を行わないでください。** 明示的なインポートにもデータ形式の互換性が必要です。保存先の分離は自動移行を意味しません。
 
-**公開状況:** バージョン **0.1.0** は未公開です。バージョンタグや GitHub Release は作成せず、上流から継承した公開の自動化も削除しました。現在はソースからビルドしてください。独自の Homebrew 配布と公開手順は後で追加します。[フォークの管理手順](docs/FORK.md)を参照してください。
+**公開状況:** バージョン **0.1.0** は未公開です。バージョンタグや GitHub Release はまだ作成していません。独立した CI、タグによる公開と Homebrew tap を準備中です。初回公開まではソースまたは HEAD formula を利用してください。[フォークの管理手順](docs/FORK.md)を参照してください。
 
 **変更履歴：** [CC-Switch TUI の変更](CHANGELOG.md) · [上流の履歴](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
@@ -112,7 +112,7 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ## 📥 インストール
 
-現在のバージョン **0.1.0** は未公開です。バージョンタグ、単独バイナリ、GitHub Release は作成しません。それまではソースからビルドしてください。独自リリースの公開時に、公開の自動化とバイナリのインストール手順を追加します。
+現在のバージョン **0.1.0** は未公開です。バージョンタグ、単独バイナリ、GitHub Release は作成しません。それまではソースからビルドしてください。初回公開まではソースまたは HEAD formula を利用してください。スクリプトの URL は初回公開後に利用できます。
 
 ### ソースからビルド
 
@@ -140,20 +140,48 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
 
-### Homebrew（公開予定）
+### Homebrew
 
-**独立した `cc-switch-tui` formula は、まだ公開されていません。** 本フォーク専用の tap から、完全修飾名 `zydo/tui/cc-switch-tui` で提供する予定です。上流の formula の改名、置き換え、管理の引き継ぎではありません。
+公式の管理元は [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap) です。初回リリース前は開発版をビルドできます。
 
-| | 上流の CC-Switch CLI | 本フォーク |
-| --- | --- | --- |
-| Formula | `cc-switch-cli` | `cc-switch-tui`（公開予定） |
-| 実行コマンド | `cc-switch` | `cc-switch-tui` |
-| 既定のデータ保存先 | `~/.cc-switch/` | `~/.cc-switch-tui/` |
-| リリース・更新元 | 上流リポジトリ | 本フォークのリポジトリ |
+```sh
+brew install --HEAD zydo/tap/cc-switch-tui
+```
 
-`brew install cc-switch-cli` がインストールするのは上流版で、本フォークではありません。`brew upgrade cc-switch-cli` でも本フォークへの切り替えや、本フォーク独自の変更の導入は行われません。両パッケージは、互いの実行コマンドと管理データを上書きせずに共存できることを目指しています。ただし、前述のとおり、管理対象アシスタントの実設定は共有される場合があります。
+リリース公開後に安定版 formula が生成されたら、次のコマンドを使います。
 
-formula の公開後に tap のインストール手順を追記します。初期の HEAD-only formula と安定版の配布予定は[配布手順](docs/FORK.md#local-build-and-homebrew)を参照してください。Homebrew で管理するインストールは、組み込みの自己更新ではなく Homebrew で更新してください。
+```sh
+brew install zydo/tap/cc-switch-tui
+brew upgrade zydo/tap/cc-switch-tui
+```
+
+上流の `cc-switch-cli` は別のパッケージで、コマンドは `cc-switch` です。
+Homebrew 管理のインストールは組み込みの自己更新ではなく Homebrew で更新してください。
+
+### スクリプトでインストール（初回リリース公開後）
+
+macOS / Linux:
+
+```sh
+curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://github.com/zydo/cc-switch-tui/releases/latest/download/install.ps1 | iex
+```
+
+スクリプトは `checksums.txt` で SHA-256 を検証してからバイナリを置き換えます。
+`CC_SWITCH_TUI_INSTALL_DIR` で保存先を変更し、`CC_SWITCH_TUI_FORCE=1` で明示的に上書きします。
+Unix では `CC_SWITCH_TUI_LINUX_LIBC=glibc` も指定できます。固定版はスクリプトを保存し、
+`bash install.sh v0.1.0` または `pwsh -File install.ps1 -Version v0.1.0` で指定します。
+初回ダウンロードは HTTPS を信頼します。チェックサムだけでは侵害された配布元を認証できません。
+組み込みの更新機能は minisign のパッケージ署名も検証します。
+
+タグ公開には、各対象プラットフォームの隔離 CI で実インストール、バージョン・補完の実行、
+破損した更新の拒否がすべて成功する必要があります。main/PR/手動 CI はタグや Release を作成しません。
+[公開手順](docs/FORK.md)を参照してください。
 
 ---
 

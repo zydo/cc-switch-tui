@@ -194,14 +194,14 @@ fn fork_scheme_accepts_explicit_legacy_resource_imports() {
 }
 
 #[test]
-fn installer_and_formula_target_only_the_fork() {
+fn installer_and_tap_documentation_target_only_the_fork() {
     let installer = include_str!("../../install.sh");
     assert!(installer.contains("REPO=\"zydo/cc-switch-tui\""));
     assert!(installer.contains("BIN_NAME=\"cc-switch-tui\""));
     assert!(!installer.contains("SaladDay/cc-switch-cli"));
-    let formula = include_str!("../../Formula/cc-switch-tui.rb");
-    assert!(formula.contains("https://github.com/zydo/cc-switch-tui.git"));
-    assert!(!formula.contains("bin/\"cc-switch\""));
+    let documentation = include_str!("../../README.md");
+    assert!(documentation.contains("https://github.com/zydo/homebrew-tap"));
+    assert!(documentation.contains("zydo/tap/cc-switch-tui"));
 }
 
 #[test]

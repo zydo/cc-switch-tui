@@ -42,3 +42,7 @@ skills-lock.json
 
 /.localonly/
 /.release-keys/
+
+!scripts/release.py
+!scripts/test_release.py
+!scripts/smoke_install.py

@@ -1,16 +1,8 @@
 name: Rust CI
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "src-tauri/**"
-      - ".github/workflows/rust-ci.yml"
-  pull_request:
-    paths:
-      - "src-tauri/**"
-      - ".github/workflows/rust-ci.yml"
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,18 +17,18 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
           components: rustfmt
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: fmt-check
@@ -57,17 +49,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: library-without-cli
@@ -139,17 +131,17 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: unit-tests
@@ -157,6 +149,8 @@ jobs:
       - name: Library unit tests
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -172,6 +166,8 @@ jobs:
       - name: Binary unit tests
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -189,15 +185,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: integration-tests
@@ -205,6 +201,8 @@ jobs:
       - name: Failover
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -220,6 +218,8 @@ jobs:
       - name: Proxy daemon
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -235,6 +235,8 @@ jobs:
       - name: Proxy database
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -250,6 +252,8 @@ jobs:
       - name: Terminal hangup
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"

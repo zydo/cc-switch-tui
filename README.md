@@ -31,7 +31,7 @@ The command is `cc-switch-tui`; its own data lives in `~/.cc-switch-tui/`, overr
 
 **The managed assistants' live configuration files can still be shared. Do not concurrently switch or take over the same assistant with both managers.** Explicit imports remain subject to data-format compatibility; separate storage is not automatic migration.
 
-**Release status:** version **0.1.0** is unreleased. No version tag or GitHub Release is being created, and inherited upstream release automation has been removed. Build from source for now; the independent Homebrew distribution and release process will be added later. See [fork maintenance](docs/FORK.md).
+**Release status:** version **0.1.0** is unreleased. No version tag or GitHub Release has been created. Independent CI, tag-triggered publishing and the Homebrew tap are being prepared; build from source or use the HEAD formula until the first release. See [fork maintenance](docs/FORK.md).
 
 **Changelog:** [CC-Switch TUI changes](CHANGELOG.md) · [upstream history](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
@@ -109,7 +109,7 @@ See the "Features" section for full command list.
 
 ## 📥 Installation
 
-Version **0.1.0** is under development. No version tag, standalone binaries or GitHub Release are published yet. Build from source for now; release automation and binary-install instructions will be added when this project publishes its own releases.
+Version **0.1.0** is under development. No version tag, standalone binaries or GitHub Release are published yet. Build from source or use the HEAD formula for now; script downloads become available after the first release.
 
 ### Build from source
 
@@ -134,20 +134,50 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
 
-### Homebrew (planned)
+### Homebrew
 
-**The independent `cc-switch-tui` formula is not published yet.** It is planned for this fork's own tap, with the qualified name `zydo/tui/cc-switch-tui`. This does not rename, replace or take ownership of upstream's formula.
+The authoritative formula lives in [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap).
+Before the first release, install the development source:
 
-| | Upstream CC-Switch CLI | This fork |
-| --- | --- | --- |
-| Formula | `cc-switch-cli` | `cc-switch-tui` (planned) |
-| Executable | `cc-switch` | `cc-switch-tui` |
-| Default data directory | `~/.cc-switch/` | `~/.cc-switch-tui/` |
-| Release and update source | Upstream repository | This fork's repository |
+```sh
+brew install --HEAD zydo/tap/cc-switch-tui
+```
 
-`brew install cc-switch-cli` installs upstream, not this fork. Likewise, `brew upgrade cc-switch-cli` will not switch an installation to this fork or install its additional changes. The two packages are intended to coexist without overwriting each other's executable or manager data; the shared live-config caveat above still applies.
+After a stable formula is generated from a published release:
 
-Tap installation commands will be added here once the formula is published. See [the distribution plan](docs/FORK.md#local-build-and-homebrew) for the initial HEAD-only formula and later stable-release setup. Homebrew-managed installations must update through Homebrew, not the built-in self-updater.
+```sh
+brew install zydo/tap/cc-switch-tui
+brew upgrade zydo/tap/cc-switch-tui
+```
+
+Upstream `cc-switch-cli` remains a different package installing `cc-switch`.
+Homebrew-managed installations update through Homebrew, not the self-updater.
+
+### Script installers (after the first release)
+
+macOS / Linux:
+
+```sh
+curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://github.com/zydo/cc-switch-tui/releases/latest/download/install.ps1 | iex
+```
+
+The scripts verify the selected archive against `checksums.txt` before replacing a
+binary. `CC_SWITCH_TUI_INSTALL_DIR` changes the destination; explicit replacement
+uses `CC_SWITCH_TUI_FORCE=1`. The Unix script also accepts `CC_SWITCH_TUI_LINUX_LIBC=glibc`.
+For a pinned version, download the script and run `bash install.sh v0.1.0` or
+`pwsh -File install.ps1 -Version v0.1.0`. Initial downloads trust HTTPS; a checksum
+alone does not authenticate a compromised release server. The built-in updater
+additionally verifies minisign package signatures.
+
+Every supported platform must pass real package installation, version/completion
+execution and corrupt-update rejection in isolated CI before a tag can publish.
+Main/PR/manual CI does not create a tag or Release. See [release setup](docs/FORK.md).
 
 ---
 

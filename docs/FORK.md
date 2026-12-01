@@ -58,60 +58,56 @@ Manually choosing an upstream directory, remote sync root, or proxy port overrid
 isolation deliberately. Explicit import/restore still requires format compatibility;
 sharing a schema version is not a promise that every newer upstream snapshot works.
 
-## Local build and Homebrew
+## Build and Homebrew
 
-From this checkout:
+Use `cargo build --locked --release` under `src-tauri/`. Runtime validation on the
+maintainer's Mac must stay inside isolated Linux Docker containers; native macOS
+and Windows acceptance runs on disposable GitHub runners, never real user homes.
 
-```sh
-cd src-tauri
-cargo build --locked --release
-# target/release/cc-switch-tui
-```
+The authoritative formula is in [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap).
+`brew install --HEAD zydo/tap/cc-switch-tui` builds source before the first release.
+Stable installs use prebuilt release archives once the tap update workflow has run.
+There is deliberately no second formula maintained in the application repository.
 
-`Formula/cc-switch-tui.rb` is initially **HEAD-only**: it does not invent a release URL
-or checksum before a release exists. After the independent repository is published,
-use the source repository itself as an explicitly named tap:
+## CI and tag-triggered release
 
-```sh
-brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
-brew install --HEAD zydo/tui/cc-switch-tui
-brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
-```
+`CI and release` runs on main pushes, PRs, manual dispatch, and `v*` tag pushes.
+It reuses all Rust and benchmark checks, builds native platform packages, and gates
+collection on real installer acceptance. Linux x64/ARM64 musl and glibc, Windows
+x64, and a macOS universal binary on both Intel and Apple Silicon are checked.
+Each installation uses a new HOME and verifies version, completions, and that a
+corrupt checksum cannot replace an installed binary. No live app config is used.
 
-The explicit Git URL lets `zydo/tui` use the source repository's `Formula/` directory;
-it does not require a separately named `homebrew-tui` repository. The formula fetches
-the published fork's main, not uncommitted local changes. Current Homebrew does not
-load arbitrary local Ruby formula paths through `brew install`, so use the tap-qualified
-name above. A separate tap repository can be introduced later if desired. After the
-first release, add its immutable source URL and verified SHA-256 to the formula for
-stable installs. No `cc-switch` executable or completion alias is installed.
-Homebrew installations must update through Homebrew, not self-replacement.
+Trusted main/manual runs rehearse signing but never create tags or releases.
+PR jobs never receive the signing key. A tag must exactly match the Cargo version,
+point to an ancestor of main and have `docs/releases/<tag>.md` notes. Only after
+all checks, all platform installations and signing succeed can that tag's run
+publish a draft's verified assets. macOS updates use only the universal package
+accepted on both architectures; thin intermediates are not published. Existing
+public releases are not overwritten. Publication is serialized across version tags,
+and only a greater stable semantic version may become latest.
+Pre-release tags publish as pre-releases, not as the latest stable version.
 
-## Future release setup (not enabled)
+The release includes all archives, LICENSE inside each package, `install.sh`,
+`install.ps1`, `checksums.txt`, detached minisign signatures and `latest.json`.
+Installer hashes detect corruption over HTTPS; built-in updates additionally
+verify the embedded public key. `CC_SWITCH_TUI_RELEASES_URL` permits HTTPS mirrors
+or a loopback HTTP test server; it must only point to a trusted release source.
 
-The fork must use its own updater signing key. The tracked public key is
-`src-tauri/updater/minisign.pub`. Private signing material must never be tracked,
-printed in logs, included in archives, or copied into documentation.
+The approved `CC_SWITCH_TUI_MINISIGN_SECRET_KEY` Actions secret signs releases and
+is checked against `src-tauri/updater/minisign.pub`. Its local ignored copy in
+`.release-keys/` must remain mode 0600 inside a mode-0700 directory and be backed up
+securely. Never track or log it. Do not rotate it after users install without a
+key-transition plan.
 
-For the initial local setup, private material may be kept in the ignored
-`.release-keys/` directory with directory mode 0700 and file mode 0600. Back it up
-securely outside this checkout before removing or relocating the checkout. It is
-not application state and is never installed with the binary.
+For the first release, finish a green main rehearsal, then deliberately push
+`v0.1.0` at the intended main commit. This setup work itself does not create that
+tag or publish 0.1.0. The fixed `upstream-base/v5.11.4` branch remains unchanged.
 
-The code version is **0.1.0**, unreleased. There is currently no release-publishing
-workflow, release-note directory or generated release manifest tooling. Main-branch
-pushes publish source and run CI only; they must not create a version tag or Release.
-Inherited upstream version tags are removed, while `upstream-base/v5.11.4` remains a
-fixed branch on both the local checkout and GitHub. Upstream automatic tag following
-is disabled locally to avoid restoring the removed tags during ordinary fetches.
-
-Before the first intentional release, add this project's own release notes and
-publishing workflow. That future workflow must package the `cc-switch-tui` executable,
-use this fork's signing key, verify its signatures, and publish manifests/download
-URLs from this repository. Configure signing secrets only as part of that setup.
-The installer and updater implementations remain available for future releases and
-must never fall back to upstream release assets.
-
-Do not rotate the public key after users install without an explicit updater-key
-transition plan. Do not push inherited upstream tags or publish a 0.1.0 release as
-part of the initial source-only push.
+After publication, manually dispatch `Update cc-switch-tui formula` in the tap,
+selecting the published version. It generates from validated checksum data, tests
+Linux x64/ARM64 and both macOS architectures and commits only the tested formula.
+If main changes while a candidate is being tested, the update fails rather than
+overwriting that newer work. No
+cross-repository write token is stored. Weekly grouped Dependabot updates currently
+cover GitHub Actions only; Cargo dependency upgrades remain deliberate.
