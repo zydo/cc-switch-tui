@@ -2,6 +2,13 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+/// Reserved client-side marker for this manager, never an upstream credential.
+pub const TAKEOVER_TOKEN_PLACEHOLDER: &str = "PROXY_MANAGED_CC_SWITCH_TUI";
+
+pub(crate) fn is_proxy_placeholder(value: &str) -> bool {
+    value == TAKEOVER_TOKEN_PLACEHOLDER || value == "PROXY_MANAGED"
+}
+
 /// 代理服务器配置
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProxyConfig {

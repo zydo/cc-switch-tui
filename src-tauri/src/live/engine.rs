@@ -24,7 +24,7 @@ use super::patch::{LivePatch, LiveWriteError};
 
 /// 这台设备自己的状态目录：`live-state.json` 和首写备份都放在这里。
 ///
-/// 路径固定为 `get_home_dir()/.cc-switch-tui`，和 `settings.json` 一样不跟随配置目录
+/// 路径固定为 `get_home_dir()/.cc-switch-tui`，不同于 `settings.json`，不跟随配置目录
 /// 覆盖：覆盖目录可能指向网盘同步目录，而写前意图和备份都是这台设备的事实。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceStore {
@@ -166,6 +166,17 @@ pub fn ensure_first_write_backup(
     path: &Path,
     current: Option<&[u8]>,
 ) -> Result<(), AppError> {
+    let [backup, marker] = first_write_backup_paths(store, path);
+    if marker.exists() {
+        return Ok(());
+    }
+    if let Some(bytes) = current {
+        atomic_write_private(&backup, bytes)?;
+    }
+    atomic_write_private(&marker, path.to_string_lossy().as_bytes())
+}
+
+pub(crate) fn first_write_backup_paths(store: &DeviceStore, path: &Path) -> [PathBuf; 2] {
     let dir = store.first_write_backup_dir();
     let key = digest(Some(path.to_string_lossy().as_bytes())).expect("digest");
     let name = path
@@ -174,13 +185,7 @@ pub fn ensure_first_write_backup(
         .unwrap_or_else(|| "file".to_string());
     let backup = dir.join(format!("{}-{name}", &key[..12]));
     let marker = dir.join(format!("{}-{name}.source", &key[..12]));
-    if marker.exists() {
-        return Ok(());
-    }
-    if let Some(bytes) = current {
-        atomic_write_private(&backup, bytes)?;
-    }
-    atomic_write_private(&marker, path.to_string_lossy().as_bytes())
+    [backup, marker]
 }
 
 /// 一个应用的写锁：CC Switch TUI 里改这个应用客户端文件的所有写入方（切换、编辑器、

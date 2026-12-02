@@ -304,6 +304,103 @@ fn ensure_worker_spawns_a_worker_and_drop_takeover_brings_it_down() {
 
 #[test]
 #[serial]
+fn combined_failover_keeps_direct_profile_if_worker_cannot_bind() {
+    let sandbox = TestSandbox::new();
+    let db = cc_switch_lib::Database::init().expect("open sandbox database");
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let original_global = runtime.block_on(db.get_global_proxy_config()).unwrap();
+    let mut unbindable = original_global.clone();
+    unbindable.listen_address = "192.0.2.1".into();
+    runtime
+        .block_on(db.update_global_proxy_config(unbindable))
+        .unwrap();
+    for id in ["direct", "queued"] {
+        let provider = cc_switch_lib::Provider::with_id(
+            id.into(),
+            id.into(),
+            serde_json::json!({
+                "env": {"GEMINI_API_KEY": format!("key-{id}")},
+                "config": {"model": {"name": format!("model-{id}")}}
+            }),
+            None,
+        );
+        db.save_provider("gemini", &provider).unwrap();
+    }
+    db.set_current_provider("gemini", "direct").unwrap();
+    db.add_to_failover_queue("gemini", "queued").unwrap();
+    let gemini = sandbox._root.path().join(".gemini");
+    std::fs::create_dir_all(&gemini).unwrap();
+    let env = "# original direct profile\nGEMINI_API_KEY=key-direct\n";
+    let settings = r#"{ "model": { "name": "model-direct" }, "theme": "custom" }"#;
+    std::fs::write(gemini.join(".env"), env).unwrap();
+    std::fs::write(gemini.join("settings.json"), settings).unwrap();
+    let stale = r#"{"env":{"GEMINI_API_KEY":"stale"}}"#;
+    runtime
+        .block_on(db.save_live_backup("gemini", stale))
+        .unwrap();
+
+    let mut daemon = sandbox.spawn_daemon();
+    assert!(sandbox.wait_for_socket(Duration::from_secs(10)));
+    let request = r#"{"kind":"ensure_worker_with_failover","app_type":"gemini"}"#;
+    let response = send_request(sandbox.socket(), request);
+    assert!(response.contains("\"kind\":\"error\""), "{response}");
+    assert_eq!(std::fs::read_to_string(gemini.join(".env")).unwrap(), env);
+    assert_eq!(
+        std::fs::read_to_string(gemini.join("settings.json")).unwrap(),
+        settings
+    );
+    assert_eq!(
+        db.get_current_provider("gemini").unwrap().as_deref(),
+        Some("direct")
+    );
+    assert_eq!(
+        runtime
+            .block_on(db.get_live_backup("gemini"))
+            .unwrap()
+            .unwrap()
+            .original_config,
+        stale
+    );
+    assert!(
+        !runtime
+            .block_on(db.get_proxy_config_for_app("gemini"))
+            .unwrap()
+            .enabled
+    );
+
+    assert_eq!(
+        runtime
+            .block_on(db.get_global_proxy_config())
+            .unwrap()
+            .proxy_enabled,
+        original_global.proxy_enabled
+    );
+    runtime
+        .block_on(db.update_global_proxy_config(original_global))
+        .unwrap();
+    let response = send_request(sandbox.socket(), request);
+    assert!(response.contains("\"kind\":\"worker\""), "{response}");
+    let live: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(gemini.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(live["model"]["name"], "model-queued");
+    assert_eq!(live["theme"], "custom");
+    assert!(
+        runtime
+            .block_on(db.get_proxy_config_for_app("gemini"))
+            .unwrap()
+            .auto_failover_enabled
+    );
+
+    let response = send_request(
+        sandbox.socket(),
+        r#"{"kind":"drop_takeover","app_type":"gemini"}"#,
+    );
+    assert!(response.contains("\"kind\":\"ok\""), "{response}");
+    assert!(wait_for_daemon_exit(&mut daemon, Duration::from_secs(5)));
+}
+
+#[test]
+#[serial]
 fn proxy_enable_and_disable_cli_manage_daemon_worker() {
     let sandbox = TestSandbox::new();
     seed_minimal_claude_provider(&sandbox);
@@ -841,6 +938,28 @@ fn set_managed_session_for_app_recovers_when_worker_was_killed_externally() {
 
     let _ = send_request(sandbox.socket(), r#"{"kind":"shutdown"}"#);
     let _ = daemon.wait();
+}
+
+#[test]
+#[serial]
+fn crash_does_not_retake_a_direct_profile() {
+    let sandbox = TestSandbox::new();
+    seed_minimal_claude_provider(&sandbox);
+    let mut daemon = sandbox.spawn_daemon();
+    assert!(sandbox.wait_for_socket(Duration::from_secs(10)));
+    let response = send_request(
+        sandbox.socket(),
+        r#"{"kind":"ensure_worker","app_type":"claude"}"#,
+    );
+    assert!(response.contains("\"kind\":\"worker\""), "{response}");
+    let worker_pid =
+        parse_worker_pid(&send_request(sandbox.socket(), r#"{"kind":"status"}"#)).unwrap();
+    let path = sandbox._root.path().join(".claude/settings.json");
+    let direct = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"new-direct","ANTHROPIC_BASE_URL":"https://direct.example"}}"#;
+    std::fs::write(&path, direct).unwrap();
+    assert_eq!(unsafe { libc::kill(worker_pid as i32, libc::SIGKILL) }, 0);
+    assert!(wait_for_daemon_exit(&mut daemon, Duration::from_secs(5)));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), direct);
 }
 
 fn parse_worker_pid(status_json: &str) -> Option<u32> {

@@ -33,6 +33,11 @@ impl AppState {
             let db = Arc::new(Database::init()?);
             // Initialize default repos once per database.
             let _ = db.init_default_skill_repos();
+            #[cfg(unix)]
+            futures::executor::block_on(
+                ProxyService::new(db.clone()).recover_failover_activations(),
+            )
+            .map_err(AppError::Message)?;
             crate::mode::operation::recover_on_startup(&db);
             let mut config = export_db_to_multi_app_config(&db)?;
             migrate_legacy_codex_configs(&db, &mut config);
@@ -119,7 +124,6 @@ impl AppState {
             .proxy_service
             .should_skip_startup_recovery_for_active_managed_session_blocking()
             .map_err(AppError::Message)?;
-        let mut live_config_is_safe_to_repair = false;
         if !owned_managed_session_active {
             let proxy_running = state
                 .proxy_service
@@ -130,75 +134,11 @@ impl AppState {
                     .proxy_service
                     .recover_takeovers_on_startup_blocking()
                     .map_err(AppError::Config)?;
-                live_config_is_safe_to_repair = true;
             }
         }
 
         state.import_live_current_provider_configs_on_startup()?;
-        if live_config_is_safe_to_repair {
-            match state.repair_disabled_codex_unified_session_live() {
-                Ok(true) => log::info!(
-                    "✓ Removed a stale unified-session route from the active Codex config"
-                ),
-                Ok(false) => {}
-                Err(error) => {
-                    log::warn!("✗ Failed to repair the active Codex unified-session route: {error}")
-                }
-            }
-        }
-
         Ok(state)
-    }
-
-    /// Repair the exact live-only route injected by older CLI builds after the
-    /// unified-history setting has been disabled. This deliberately leaves the
-    /// provider database snapshot untouched and never rewrites a proxy takeover.
-    fn repair_disabled_codex_unified_session_live(&self) -> Result<bool, AppError> {
-        use crate::app_config::AppType;
-        use crate::services::provider::ProviderService;
-
-        if crate::settings::unify_codex_session_history() {
-            return Ok(false);
-        }
-
-        let current_id = ProviderService::current(self, AppType::Codex)?;
-        if current_id.is_empty() {
-            return Ok(false);
-        }
-        let Some(provider) = self
-            .db
-            .get_provider_by_id(&current_id, AppType::Codex.as_str())?
-        else {
-            return Ok(false);
-        };
-        if provider.category.as_deref() != Some("official") {
-            return Ok(false);
-        }
-
-        let has_live_backup =
-            futures::executor::block_on(self.db.get_live_backup(AppType::Codex.as_str()))?
-                .is_some();
-        if has_live_backup
-            || self
-                .proxy_service
-                .detect_takeover_in_live_config_for_app(&AppType::Codex)
-        {
-            return Ok(false);
-        }
-
-        let path = crate::codex_config::get_codex_config_path();
-        let config_text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(AppError::io(&path, error)),
-        };
-        let stripped = crate::codex_config::strip_codex_unified_session_bucket(&config_text)?;
-        if stripped == config_text {
-            return Ok(false);
-        }
-
-        crate::config::write_text_file(&path, &stripped)?;
-        Ok(true)
     }
 
     /// 创建新的应用状态，并像上游一样在后台执行 Codex 历史迁移。
@@ -360,7 +300,7 @@ impl AppState {
         for app_type in crate::app_config::AppType::all().filter(|app| !app.is_additive_mode()) {
             if self
                 .proxy_service
-                .detect_takeover_in_live_config_for_app(&app_type)
+                .detect_any_proxy_in_live_config_for_app(&app_type)
             {
                 log::debug!(
                     "○ {} live config is in proxy takeover mode; live import skipped",
@@ -924,7 +864,7 @@ wire_api = "responses"
 
     #[test]
     #[serial(home_settings)]
-    fn startup_repairs_stale_unified_route_for_current_official_codex_provider() {
+    fn startup_preserves_unowned_unified_route_for_current_official_codex_provider() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
 
@@ -964,8 +904,10 @@ wire_api = "responses"
         let repaired = std::fs::read_to_string(crate::codex_config::get_codex_config_path())
             .expect("read repaired live config");
 
-        assert!(!repaired.contains("model_provider = \"custom\""));
-        assert!(!repaired.contains("[model_providers.custom]"));
+        assert_eq!(
+            repaired, stale,
+            "a public Codex bucket shape is not device-local ownership evidence"
+        );
         assert!(repaired.contains("[tui]"));
         assert!(repaired.contains("[mcp_servers.echo]"));
         assert_eq!(

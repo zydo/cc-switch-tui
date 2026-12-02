@@ -191,7 +191,7 @@ async fn manual_takeover_can_rewrite_and_restore_claude_live_config() {
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "takeover should replace the live Claude token with a managed placeholder"
     );
     assert!(taken_over.pointer("/env/ANTHROPIC_API_KEY").is_none());
@@ -342,7 +342,7 @@ async fn app_state_try_new_recovers_stale_takeover_from_backup() {
     seed_claude_live(&json!({
         "env": {
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
-            "ANTHROPIC_API_KEY": "PROXY_MANAGED"
+            "ANTHROPIC_API_KEY": "PROXY_MANAGED_CC_SWITCH_TUI"
         }
     }));
 
@@ -379,7 +379,7 @@ async fn app_state_try_new_recovers_stale_takeover_from_backup() {
 
 #[tokio::test]
 #[serial]
-async fn disabling_claude_takeover_without_backup_restores_synced_live_token() {
+async fn disabling_claude_takeover_without_backup_uses_private_provider_token() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let _home = ensure_test_home();
@@ -428,13 +428,13 @@ async fn disabling_claude_takeover_without_backup_restores_synced_live_token() {
         read_json_file(&get_claude_settings_path()).expect("read restored claude live config");
     assert_eq!(
         claude_token(&restored),
-        Some("fresh-live-token"),
-        "fallback restore should use the live Claude token captured when takeover started, not the stale provider token"
+        Some("stale-provider-token"),
+        "without its captured restore point, recovery must use this manager's private provider, not adopt another manager's live credential"
     );
     assert_ne!(
         claude_token(&restored),
-        Some("stale-provider-token"),
-        "fallback restore must not regress to the stale provider credential when the backup is missing"
+        Some("fresh-live-token"),
+        "without a restore snapshot, the other manager's shared credential must not be adopted"
     );
 }
 
@@ -495,7 +495,7 @@ async fn startup_recovery_guard_ignores_stale_external_session_marker() {
     seed_claude_live(&json!({
         "env": {
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
-            "ANTHROPIC_API_KEY": "PROXY_MANAGED"
+            "ANTHROPIC_API_KEY": "PROXY_MANAGED_CC_SWITCH_TUI"
         }
     }));
 
@@ -549,7 +549,7 @@ async fn app_state_try_new_clears_stale_takeover_when_backup_and_provider_are_mi
     seed_claude_live(&json!({
         "env": {
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
-            "ANTHROPIC_API_KEY": "PROXY_MANAGED",
+            "ANTHROPIC_API_KEY": "PROXY_MANAGED_CC_SWITCH_TUI",
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
         },
         "workspace": {
@@ -665,7 +665,7 @@ async fn app_state_try_new_restores_claude_from_current_provider_with_common_sni
     seed_claude_live(&json!({
         "env": {
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821",
-            "ANTHROPIC_API_KEY": "PROXY_MANAGED"
+            "ANTHROPIC_API_KEY": "PROXY_MANAGED_CC_SWITCH_TUI"
         }
     }));
 
@@ -746,7 +746,7 @@ async fn disabling_managed_proxy_session_restores_current_app_takeover_state() {
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "managed proxy start should rewrite Claude live config into takeover mode"
     );
     assert!(taken_over.pointer("/env/ANTHROPIC_API_KEY").is_none());
@@ -829,7 +829,7 @@ async fn startup_recovery_skips_owned_managed_session_when_probe_is_unreachable(
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "managed startup should place Claude in proxy takeover mode"
     );
     assert!(taken_over.pointer("/env/ANTHROPIC_API_KEY").is_none());
@@ -885,7 +885,7 @@ async fn startup_recovery_skips_owned_managed_session_when_probe_is_unreachable(
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "startup recovery must not restore live config while managed runtime still exists"
     );
     assert!(live_after_restart
@@ -992,7 +992,7 @@ async fn disabling_one_managed_app_restores_only_that_app_while_shared_runtime_k
     );
     assert!(
         codex_config.contains("experimental_bearer_token")
-            && codex_config.contains("PROXY_MANAGED"),
+            && codex_config.contains("PROXY_MANAGED_CC_SWITCH_TUI"),
         "Codex should keep its proxy takeover marker in config.toml while still attached"
     );
     assert!(
@@ -1151,7 +1151,7 @@ async fn app_state_try_new_restores_codex_from_current_provider_and_auth_json() 
 
     seed_codex_live(
         &json!({
-            "OPENAI_API_KEY": "PROXY_MANAGED"
+            "OPENAI_API_KEY": "PROXY_MANAGED_CC_SWITCH_TUI"
         }),
         "model_provider = \"openai-official\"\nmodel = \"gpt-5.2-codex\"\n\n[model_providers.openai-official]\nbase_url = \"http://127.0.0.1:15821/v1\"\n",
     );

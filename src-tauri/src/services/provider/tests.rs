@@ -3562,7 +3562,7 @@ async fn provider_update_keeps_running_claude_takeover_and_refreshes_restore_bac
     assert_eq!(
         live.pointer("/env/ANTHROPIC_AUTH_TOKEN")
             .and_then(Value::as_str),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "live credentials must remain proxy-managed"
     );
     assert!(
@@ -3754,7 +3754,7 @@ async fn provider_update_uses_live_marker_as_takeover_ownership_when_proxy_is_st
 
     let takeover_live = json!({
         "env": {
-            "ANTHROPIC_AUTH_TOKEN": "PROXY_MANAGED",
+            "ANTHROPIC_AUTH_TOKEN": "PROXY_MANAGED_CC_SWITCH_TUI",
             "ANTHROPIC_BASE_URL": "http://127.0.0.1:15821"
         },
         "permissions": { "allow": ["Bash"] }
@@ -6679,7 +6679,10 @@ async fn key_field_proxy_update_cleans_removed_exclusive_fields() {
     ProviderService::update(&state, AppType::Claude, provider).unwrap();
     let live: Value = read_json_file(&get_claude_settings_path()).unwrap();
     assert!(live.pointer("/env/CLAUDE_CODE_DISABLE_ARTIFACT").is_none());
-    assert_eq!(live["env"]["ANTHROPIC_AUTH_TOKEN"], "PROXY_MANAGED");
+    assert_eq!(
+        live["env"]["ANTHROPIC_AUTH_TOKEN"],
+        "PROXY_MANAGED_CC_SWITCH_TUI"
+    );
     state
         .proxy_service
         .set_takeover_for_app("claude", false)
@@ -6748,7 +6751,7 @@ async fn key_field_proxy_gemini_update_refreshes_and_removes_model_fields() {
         );
         assert_eq!(
             env.get("GEMINI_API_KEY").map(String::as_str),
-            Some("PROXY_MANAGED")
+            Some("PROXY_MANAGED_CC_SWITCH_TUI")
         );
         assert_eq!(
             settings.pointer("/security/auth/selectedType"),
@@ -7214,7 +7217,7 @@ async fn claude_editor_proxy_save_keeps_route_and_globals_after_restore() {
         .unwrap();
     let view = ProviderService::claude_editor_view(&state, &provider.settings_config).unwrap();
     let expected_key = view.settings["env"]["ANTHROPIC_AUTH_TOKEN"].clone();
-    assert_ne!(expected_key, json!("PROXY_MANAGED"));
+    assert_ne!(expected_key, json!("PROXY_MANAGED_CC_SWITCH_TUI"));
     provider.settings_config = view.settings.clone();
     provider.settings_config["language"] = json!("chinese");
     provider.settings_config["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] = json!("120000");
@@ -7231,7 +7234,10 @@ async fn claude_editor_proxy_save_keeps_route_and_globals_after_restore() {
     )
     .unwrap();
     let live: Value = read_json_file(&get_claude_settings_path()).unwrap();
-    assert_eq!(live["env"]["ANTHROPIC_AUTH_TOKEN"], "PROXY_MANAGED");
+    assert_eq!(
+        live["env"]["ANTHROPIC_AUTH_TOKEN"],
+        "PROXY_MANAGED_CC_SWITCH_TUI"
+    );
     assert_eq!(live["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "120000");
     assert_eq!(live["language"], "chinese");
     state

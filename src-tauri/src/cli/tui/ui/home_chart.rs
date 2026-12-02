@@ -803,7 +803,7 @@ fn render_bars(
         lines.push(Line::from(spans));
     }
 
-    for _ in 0..BAR_AXIS_INSET_ROWS {
+    for _ in std::iter::repeat_n((), usize::from(BAR_AXIS_INSET_ROWS)) {
         lines.push(Line::from(vec![
             Span::raw(" ".repeat(geometry.y_axis_width.saturating_sub(1) as usize)),
             Span::styled(axis_vertical().to_string(), axis_style),

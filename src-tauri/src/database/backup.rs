@@ -110,7 +110,23 @@ const SYNC_IMPORT_RESTORE_TABLES: &[&str] = &[
 
 const SYNC_EXPORT_RESETTABLE_TABLES: &[&str] = &["provider_health"];
 
-const SYNC_LOCAL_SETTINGS_KEYS: &[&str] = &["proxy_runtime_session"];
+const ACTIVATION_SETTINGS_KEYS: &[&str] = &[
+    "failover_activation_claude",
+    "failover_activation_codex",
+    "failover_activation_gemini",
+    "failover_activation_conflict_claude",
+    "failover_activation_conflict_codex",
+    "failover_activation_conflict_gemini",
+];
+const SYNC_LOCAL_SETTINGS_KEYS: &[&str] = &[
+    "proxy_runtime_session",
+    "failover_activation_claude",
+    "failover_activation_codex",
+    "failover_activation_gemini",
+    "failover_activation_conflict_claude",
+    "failover_activation_conflict_codex",
+    "failover_activation_conflict_gemini",
+];
 const PROXY_CONFIG_LOCAL_COLUMNS: &[&str] =
     &["proxy_enabled", "listen_address", "listen_port", "enabled"];
 
@@ -321,6 +337,7 @@ impl Database {
             if let Some(policy) = policy {
                 Self::restore_sync_local_overlay(&main_conn, &temp_conn, policy)?;
             }
+            Self::restore_settings_keys(&main_conn, &temp_conn, ACTIVATION_SETTINGS_KEYS)?;
             Self::clear_imported_auto_failover_flags(&temp_conn)?;
             let backup = Backup::new(&temp_conn, &mut main_conn)
                 .map_err(|e| AppError::Database(e.to_string()))?;
@@ -1303,6 +1320,14 @@ impl Database {
             let mut pending_rows = 0;
             let mut batch = String::new();
             while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
+                if table == "settings" {
+                    if let Some(key_idx) = columns.iter().position(|column| column == "key") {
+                        let key: String = row.get(key_idx)?;
+                        if ACTIVATION_SETTINGS_KEYS.contains(&key.as_str()) {
+                            continue;
+                        }
+                    }
+                }
                 if let Some(policy) = policy {
                     if table == "settings" {
                         if let Some(key_idx) = columns.iter().position(|column| column == "key") {
@@ -2221,6 +2246,23 @@ mod tests {
             & 0o777;
         assert_eq!(mode, 0o777, "validation must not chmod the directory");
 
+        Ok(())
+    }
+
+    #[test]
+    fn ordinary_export_and_import_keep_activation_checkpoints_local() -> Result<(), AppError> {
+        let remote = Database::memory()?;
+        remote.set_setting("failover_activation_claude", "foreign-checkpoint")?;
+        let exported = remote.export_sql_string()?;
+        assert!(!exported.contains("foreign-checkpoint"));
+        let old_export = format!("{exported}\nINSERT OR REPLACE INTO settings (key,value) VALUES ('failover_activation_claude','foreign-checkpoint');");
+        let local = Database::memory()?;
+        local.set_setting("failover_activation_claude", "local-checkpoint")?;
+        local.import_sql_string(&old_export)?;
+        assert_eq!(
+            local.get_setting("failover_activation_claude")?.as_deref(),
+            Some("local-checkpoint")
+        );
         Ok(())
     }
 

@@ -292,6 +292,16 @@ pub fn recover(
     }))
 }
 
+/// Cancel the failed write before the caller restores its pre-operation files.
+#[cfg(unix)]
+pub(crate) fn cancel_pending(store: &DeviceStore, guard: &AppWriteGuard) -> Result<(), AppError> {
+    if let Some(pending) = state::pending(store, guard.app())? {
+        state::set_pending(store, guard.app(), None)?;
+        discard_pending_files(&pending);
+    }
+    Ok(())
+}
+
 /// 这个应用有没有已经发布、还没落定的操作。写入失败后用来判断要不要撤回刚存的供应商行：
 /// 有的话下次操作或启动时会按它补完，行要留着。读不了状态文件按没有算。
 pub(crate) fn has_pending(app: &str) -> bool {

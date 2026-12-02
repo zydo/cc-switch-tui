@@ -72,6 +72,39 @@ impl Database {
         Ok(queued_count > 0)
     }
 
+    #[cfg(unix)]
+    pub(crate) fn commit_failover_activation(
+        &self,
+        app_type: &str,
+        provider_id: &str,
+    ) -> Result<(), AppError> {
+        let mut conn = lock_conn!(self.conn);
+        let tx = conn.transaction()?;
+        let updated = tx.execute(
+            "UPDATE proxy_config SET auto_failover_enabled = 1, updated_at = datetime('now')
+             WHERE app_type = ?1 AND enabled = 1 AND ?2 = (
+                 SELECT id FROM providers WHERE app_type = ?1 AND in_failover_queue = 1
+                 ORDER BY COALESCE(sort_index, 999999), id ASC LIMIT 1
+             )",
+            rusqlite::params![app_type, provider_id],
+        )?;
+        if updated == 0 {
+            return Err(AppError::Message(
+                "Proxy state or the failover queue changed during activation.".into(),
+            ));
+        }
+        tx.execute(
+            "UPDATE proxy_config SET proxy_enabled = 1, updated_at = datetime('now')",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            [format!("failover_activation_{app_type}")],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// 获取全局代理配置（统一字段）
     ///
     /// 从 claude 行读取（三行镜像一致）

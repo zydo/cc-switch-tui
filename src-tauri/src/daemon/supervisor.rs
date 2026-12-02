@@ -123,6 +123,7 @@ impl Supervisor {
     }
 
     pub async fn recover_on_startup(&self) -> Result<(), String> {
+        self.proxy.recover_failover_activations().await?;
         self.adopt_persisted_workers_on_startup().await?;
         self.proxy.recover_takeovers_on_startup().await
     }
@@ -133,6 +134,17 @@ impl Supervisor {
             .load_live_managed_runtime_sessions_for_recovery()
             .await;
         for session in sessions {
+            if !self
+                .proxy
+                .detect_takeover_in_live_config_for_app(&session.app_type)
+            {
+                // Authenticated runtime identity alone is not a committed route.
+                // This also closes the spawn-before-checkpoint and rollback-before-stop windows.
+                if session.pid != std::process::id() {
+                    send_sigkill(Some(session.pid))?;
+                }
+                continue;
+            }
             let started_at = chrono::DateTime::parse_from_rfc3339(&session.started_at)
                 .map(|value| value.with_timezone(&chrono::Utc))
                 .unwrap_or_else(|_| chrono::Utc::now());
@@ -301,7 +313,11 @@ impl Supervisor {
             inner.pending_worker_pids.remove(&app);
             inner.shutdown_requested = false;
         }
-        self.persist_runtime_session().await?;
+        if let Err(error) = self.persist_runtime_session().await {
+            self.abandon_starting_worker(&app, Some(info.pid)).await;
+            self.inner.lock().await.workers.remove(&app);
+            return Err(error);
+        }
         Ok(info)
     }
 
@@ -309,6 +325,16 @@ impl Supervisor {
         &self,
         app_type: &str,
         fallback_provider_id: Option<&str>,
+    ) -> Response {
+        self.handle_worker_activation(app_type, fallback_provider_id, false)
+            .await
+    }
+
+    async fn handle_worker_activation(
+        &self,
+        app_type: &str,
+        fallback_provider_id: Option<&str>,
+        auto_failover: bool,
     ) -> Response {
         let app = match parse_app_type(app_type) {
             Some(a) => a,
@@ -319,6 +345,15 @@ impl Supervisor {
             }
         };
 
+        let queue_head = if auto_failover {
+            match self.proxy.first_failover_provider_id(app.as_str()) {
+                Ok(id) => Some(id),
+                Err(message) => return Response::Error { message },
+            }
+        } else {
+            None
+        };
+        let fallback_provider_id = queue_head.as_deref().or(fallback_provider_id);
         if let Err(err) = self
             .proxy
             .validate_app_proxy_activation(&app, fallback_provider_id)
@@ -328,28 +363,38 @@ impl Supervisor {
         }
 
         let _spawn_guard = self.spawn_lock.lock().await;
+        let worker_already_running = self.inner.lock().await.workers.contains_key(&app);
         let info = match self.ensure_worker_locked(app.clone()).await {
             Ok(info) => info,
             Err(err) => return Response::Error { message: err },
         };
 
-        let activation = async {
+        let activation = if auto_failover {
             self.proxy
-                .set_global_enabled(true)
+                .enable_failover_for_daemon_worker(&app, Some((info.pid, !worker_already_running)))
                 .await
-                .map_err(|err| err.to_string())?;
-            self.proxy
-                .enable_takeover_for_daemon_worker(app.as_str(), fallback_provider_id)
-                .await
-        }
-        .await;
+        } else {
+            async {
+                self.proxy
+                    .set_global_enabled(true)
+                    .await
+                    .map_err(|err| err.to_string())?;
+                self.proxy
+                    .enable_takeover_for_daemon_worker(app.as_str(), fallback_provider_id)
+                    .await
+            }
+            .await
+        };
 
         if let Err(err) = activation {
             log::warn!(
                 "[daemon] enabling {} takeover failed after worker start, cleaning up: {err}",
                 app.as_str()
             );
-            self.stop_worker_after_enable_failure(app.clone()).await;
+            if !auto_failover || !worker_already_running {
+                self.stop_worker_after_enable_failure(app.clone(), !auto_failover)
+                    .await;
+            }
             return Response::Error { message: err };
         }
 
@@ -392,14 +437,20 @@ impl Supervisor {
         }
     }
 
-    async fn stop_worker_after_enable_failure(&self, app: AppType) {
+    async fn stop_worker_after_enable_failure(&self, app: AppType, clear_takeover: bool) {
         let plan = self.plan_stop_for_app(app.clone()).await;
 
-        if let Err(err) = self.proxy.clear_daemon_takeover_for_app(app.as_str()).await {
-            log::warn!(
-                "[daemon] restoring {} takeover after enable failure failed: {err}",
-                app.as_str()
-            );
+        if clear_takeover {
+            if let Err(err) = self
+                .proxy
+                .clear_daemon_takeover_for_app(app.as_str(), false)
+                .await
+            {
+                log::warn!(
+                    "[daemon] restoring {} takeover after enable failure failed: {err}",
+                    app.as_str()
+                );
+            }
         }
 
         if let Err(err) = self.persist_runtime_session().await {
@@ -409,14 +460,16 @@ impl Supervisor {
             );
         }
 
-        let takeovers = self.read_takeover_flags().await;
-        let has_active_takeover = takeovers.claude || takeovers.codex || takeovers.gemini;
-        if !has_active_takeover {
-            if let Err(err) = self.proxy.set_global_enabled(false).await {
-                log::warn!(
-                    "[daemon] clearing global proxy switch after {} enable failure failed: {err}",
-                    app.as_str()
-                );
+        if clear_takeover {
+            let takeovers = self.read_takeover_flags().await;
+            let has_active_takeover = takeovers.claude || takeovers.codex || takeovers.gemini;
+            if !has_active_takeover {
+                if let Err(err) = self.proxy.set_global_enabled(false).await {
+                    log::warn!(
+                        "[daemon] clearing global proxy switch after {} enable failure failed: {err}",
+                        app.as_str()
+                    );
+                }
             }
         }
         for pid in &plan.pids {
@@ -616,7 +669,11 @@ impl Supervisor {
 
         let _spawn_guard = self.spawn_lock.lock().await;
         let stop_plan = self.plan_stop_for_app(app.clone()).await;
-        if let Err(err) = self.proxy.clear_daemon_takeover_for_app(app.as_str()).await {
+        if let Err(err) = self
+            .proxy
+            .clear_daemon_takeover_for_app(app.as_str(), true)
+            .await
+        {
             self.rollback_stop_plan_for_app(&app, stop_plan).await;
             return Response::Error { message: err };
         }
@@ -739,7 +796,11 @@ impl Supervisor {
             }
         }
         for app in &active {
-            if let Err(err) = self.proxy.clear_daemon_takeover_for_app(app.as_str()).await {
+            if let Err(err) = self
+                .proxy
+                .clear_daemon_takeover_for_app(app.as_str(), true)
+                .await
+            {
                 log::warn!(
                     "[daemon] set_global_enabled(false): drop takeover for {} failed: {err}",
                     app.as_str()
@@ -958,6 +1019,18 @@ impl Supervisor {
             log::warn!("[daemon] {app_key} worker pid={pid} stderr: {message}");
         }
 
+        let was_registered = self
+            .inner
+            .lock()
+            .await
+            .workers
+            .get(&app)
+            .is_some_and(|worker| worker.pid == pid);
+        let exit_guard = if was_registered {
+            Some(self.spawn_lock.lock().await)
+        } else {
+            None
+        };
         let (intentional, has_remaining_workers, teardown_in_progress) =
             self.record_worker_exit(&app, pid, startup_failure).await;
 
@@ -965,15 +1038,22 @@ impl Supervisor {
 
         if intentional {
             log::info!("[daemon] {app_key} worker exit was expected, not restarting");
-            if !has_remaining_workers && !teardown_in_progress {
+            if !has_remaining_workers
+                && !teardown_in_progress
+                && self.inner.lock().await.shutdown_requested
+            {
                 log::info!("[daemon] no remaining workers, exiting");
                 self.shutdown_notify.notify_waiters();
             }
             return;
         }
 
-        if let Err(err) = self.proxy.clear_daemon_takeover_for_app(app.as_str()).await {
-            log::warn!("[daemon] restore takeover for {app_key} failed: {err}");
+        if !self.proxy.detect_takeover_in_live_config_for_app(&app) {
+            self.clear_after_crash(&app).await;
+            if !has_remaining_workers && !teardown_in_progress {
+                self.shutdown_notify.notify_waiters();
+            }
+            return;
         }
 
         let decision = {
@@ -988,6 +1068,7 @@ impl Supervisor {
                     delay,
                     attempt + 1
                 );
+                drop(exit_guard);
                 tokio::time::sleep(delay).await;
                 if !self.should_restart_after_crash(&app).await {
                     log::info!(
@@ -1005,9 +1086,13 @@ impl Supervisor {
                 }
                 if let Err(err) = self.respawn_after_crash(app).await {
                     log::error!("[daemon] respawn {app_key} after crash failed: {err}");
+                    if !has_remaining_workers && !teardown_in_progress {
+                        self.shutdown_notify.notify_waiters();
+                    }
                 }
             }
             Decision::GiveUp => {
+                self.clear_after_crash(&app).await;
                 log::error!(
                     "[daemon] {app_key} worker pid={pid} circuit-broke after repeated crashes"
                 );
@@ -1069,6 +1154,19 @@ impl Supervisor {
             && !inner.cancelled_apps.contains(app)
     }
 
+    async fn clear_after_crash(&self, app: &AppType) {
+        if let Err(error) = self
+            .proxy
+            .clear_daemon_takeover_for_app(app.as_str(), false)
+            .await
+        {
+            log::warn!(
+                "[daemon] clearing {} takeover after crash failed: {error}",
+                app.as_str()
+            );
+        }
+    }
+
     fn respawn_after_crash<'a>(
         &'a self,
         app: AppType,
@@ -1081,7 +1179,14 @@ impl Supervisor {
                     app.as_str()
                 ));
             }
-            let _info = self.ensure_worker_locked(app.clone()).await?;
+            if !self.proxy.detect_takeover_in_live_config_for_app(&app) {
+                self.clear_after_crash(&app).await;
+                return Err("Proxy ownership changed before restarting the worker.".into());
+            }
+            if let Err(error) = self.ensure_worker_locked(app.clone()).await {
+                self.clear_after_crash(&app).await;
+                return Err(error);
+            }
             {
                 let inner = self.inner.lock().await;
                 if inner.shutdown_requested
@@ -1091,11 +1196,9 @@ impl Supervisor {
                     return Err("proxy daemon is shutting down".to_string());
                 }
             }
-            if let Err(err) = self.proxy.set_takeover_for_app(app.as_str(), true).await {
-                log::warn!(
-                    "[daemon] re-applying takeover for {} after restart failed: {err}",
-                    app.as_str()
-                );
+            if let Err(error) = self.proxy.resume_daemon_takeover(&app).await {
+                self.stop_worker_after_enable_failure(app, true).await;
+                return Err(error);
             }
             Ok(())
         })
@@ -1150,6 +1253,9 @@ impl Handler for Supervisor {
             } => {
                 self.handle_ensure_worker(&app_type, fallback_provider_id.as_deref())
                     .await
+            }
+            Request::EnsureWorkerWithFailover { app_type } => {
+                self.handle_worker_activation(&app_type, None, true).await
             }
             Request::DropTakeover { app_type } => self.handle_drop_takeover(&app_type).await,
             Request::Status => self.handle_status().await,
@@ -1589,6 +1695,16 @@ mod tests {
 
     #[tokio::test]
     async fn startup_recovery_adopts_persisted_live_managed_workers() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        crate::config::write_json_file(
+            &crate::config::get_claude_settings_path(),
+            &json!({
+                "env": {"ANTHROPIC_AUTH_TOKEN":crate::proxy::types::TAKEOVER_TOKEN_PLACEHOLDER,
+                        "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821"}
+            }),
+        )
+        .unwrap();
         let (status_server, port) = spawn_status_server_for_test("daemon-token").await;
         let db = Arc::new(Database::memory().expect("create database"));
         let supervisor = supervisor_for_test(db.clone(), Path::new("/tmp"));

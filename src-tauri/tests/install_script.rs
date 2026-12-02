@@ -1,6 +1,7 @@
 #![cfg(not(windows))]
 
 use serial_test::serial;
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -115,9 +116,14 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-printf '%s' "$url" > "${CC_SWITCH_TUI_TEST_LOG_DIR}/last-url"
 printf '%s\n' "$url" >> "${CC_SWITCH_TUI_TEST_LOG_DIR}/requested-urls"
 asset_name="${url##*/}"
+if [ "$asset_name" = checksums.txt ]; then
+  asset="$(cat "${CC_SWITCH_TUI_TEST_LOG_DIR}/last-url")"
+  printf '%s  %s\n' "${CC_SWITCH_TUI_TEST_DIGEST}" "${asset##*/}" > "$output"
+  exit 0
+fi
+printf '%s' "$url" > "${CC_SWITCH_TUI_TEST_LOG_DIR}/last-url"
 if [ "${CC_SWITCH_TUI_TEST_FAIL_MUSL:-0}" = "1" ] && [[ "${asset_name}" == *-musl.tar.gz ]]; then
   exit 22
 fi
@@ -148,6 +154,13 @@ cp "${CC_SWITCH_TUI_TEST_ARCHIVE_PATH}" "$output"
             .env("HOME", &self.home)
             .env("CC_SWITCH_TUI_INSTALL_DIR", &self.install_dir)
             .env("CC_SWITCH_TUI_TEST_ARCHIVE_PATH", &self.archive_path)
+            .env(
+                "CC_SWITCH_TUI_TEST_DIGEST",
+                format!(
+                    "{:x}",
+                    Sha256::digest(fs::read(&self.archive_path).unwrap())
+                ),
+            )
             .env("CC_SWITCH_TUI_TEST_LOG_DIR", &self.logs_dir)
             .env("PATH", path_parts.join(":"));
 
@@ -259,4 +272,76 @@ fn install_script_keeps_existing_binary_when_auto_musl_download_fails() {
         fs::read_to_string(installed_path).expect("existing binary should remain readable");
     assert!(installed.contains("old build"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("No binary was installed or replaced"));
+}
+
+#[test]
+#[serial]
+fn install_script_checksum_failure_preserves_existing_binary() {
+    let harness = Harness::new();
+    let target = harness.install_dir.join("cc-switch-tui");
+    write_executable(&target, "#!/usr/bin/env bash\necho old build\n");
+    let output = harness.run(
+        &[
+            ("CC_SWITCH_TUI_FORCE", "1"),
+            (
+                "CC_SWITCH_TUI_TEST_DIGEST",
+                "0000000000000000000000000000000000000000000000000000000000000000",
+            ),
+        ],
+        None,
+    );
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("SHA-256 verification failed"));
+    assert!(fs::read_to_string(target).unwrap().contains("old build"));
+}
+
+#[test]
+#[serial]
+fn checksummed_malformed_archives_cannot_replace_an_installed_binary() {
+    for kind in ["duplicate", "symlink", "directory", "not-executable"] {
+        let harness = Harness::new();
+        let target = harness.install_dir.join("cc-switch-tui");
+        let old = b"#!/usr/bin/env bash\necho old build\n";
+        write_executable(&target, std::str::from_utf8(old).unwrap());
+        let file = fs::File::create(&harness.archive_path).unwrap();
+        let gzip = flate2::write::GzEncoder::new(file, flate2::Compression::default());
+        let mut archive = tar::Builder::new(gzip);
+        let count = if kind == "duplicate" { 2 } else { 1 };
+        for _ in 0..count {
+            let mut header = tar::Header::new_gnu();
+            header.set_path("cc-switch-tui").unwrap();
+            header.set_mode(if kind == "not-executable" {
+                0o644
+            } else {
+                0o755
+            });
+            let payload: &[u8] = if kind == "symlink" || kind == "directory" {
+                b""
+            } else {
+                b"invalid executable"
+            };
+            if kind == "symlink" {
+                header.set_entry_type(tar::EntryType::Symlink);
+                header.set_link_name("outside").unwrap();
+            } else if kind == "directory" {
+                header.set_entry_type(tar::EntryType::Directory);
+            } else {
+                header.set_entry_type(tar::EntryType::Regular);
+            }
+            header.set_size(payload.len() as u64);
+            header.set_cksum();
+            archive.append(&header, payload).unwrap();
+        }
+        archive.into_inner().unwrap().finish().unwrap();
+        let output = harness.run(&[("CC_SWITCH_TUI_FORCE", "1")], None);
+        assert!(
+            !output.status.success(),
+            "accepted malformed archive: {kind}"
+        );
+        assert_eq!(
+            fs::read(target).unwrap(),
+            old,
+            "replaced existing binary: {kind}"
+        );
+    }
 }

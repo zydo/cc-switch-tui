@@ -170,6 +170,7 @@ struct PostCommitAction {
 
 #[derive(Debug, Clone, Copy, Default)]
 struct LiveProjectionOwnership {
+    foreign_takeover: bool,
     takeover_active: bool,
     live_taken_over: bool,
     refresh_stale_backup: bool,
@@ -193,23 +194,13 @@ fn live_projection_ownership(
     let live_taken_over = state
         .proxy_service
         .detect_takeover_in_live_config_for_app(app_type);
-    let takeover_enabled =
-        match futures::executor::block_on(state.db.get_proxy_config_for_app(app_type.as_str())) {
-            Ok(config) => config.enabled,
-            Err(err) => {
-                log::warn!(
-                    "读取 {} 代理接管标志失败，按未接管处理并继续写入 live 配置: {err}",
-                    app_type.as_str()
-                );
-                false
-            }
-        };
-    let takeover_active = live_taken_over
-        || (takeover_enabled
-            && has_live_backup
-            && futures::executor::block_on(state.proxy_service.is_running()));
+    let takeover_active = live_taken_over;
 
     Ok(LiveProjectionOwnership {
+        foreign_takeover: !live_taken_over
+            && state
+                .proxy_service
+                .detect_any_proxy_in_live_config_for_app(app_type),
         takeover_active,
         live_taken_over,
         refresh_stale_backup: has_live_backup && !takeover_active,
@@ -225,6 +216,10 @@ fn sync_provider_to_live_respecting_takeover(
     let _switch_guard =
         futures::executor::block_on(state.proxy_service.lock_switch_for_app(app_type.as_str()));
     let ownership = live_projection_ownership(state, &app_type)?;
+
+    if ownership.foreign_takeover {
+        return Ok(false);
+    }
 
     if ownership.takeover_active {
         futures::executor::block_on(
@@ -2344,6 +2339,9 @@ impl ProviderService {
                 )?;
                 }
 
+                if ownership.foreign_takeover {
+                    return Ok(((), None));
+                }
                 let action = Self::build_common_config_post_commit_action(
                     config,
                     &app_type_clone,
@@ -2649,7 +2647,7 @@ impl ProviderService {
                 .providers
                 .insert(provider_id.clone(), merged.clone());
 
-            let action = if should_write_live {
+            let action = if should_write_live && !ownership.foreign_takeover {
                 let backup = Self::capture_live_snapshot(&app_type_clone)?;
                 Some(PostCommitAction {
                     app_type: app_type_clone.clone(),
@@ -3337,11 +3335,6 @@ impl ProviderService {
                 )
             })?;
 
-            let is_app_taken_over =
-                futures::executor::block_on(state.db.get_live_backup(app_type.as_str()))
-                    .ok()
-                    .flatten()
-                    .is_some();
             let running_takeover_active = state
                 .proxy_service
                 .is_app_takeover_active_blocking(&app_type)
@@ -3349,7 +3342,7 @@ impl ProviderService {
             let live_taken_over = state
                 .proxy_service
                 .detect_takeover_in_live_config_for_app(&app_type);
-            let should_hot_switch = is_app_taken_over || live_taken_over || running_takeover_active;
+            let should_hot_switch = live_taken_over || running_takeover_active;
 
             if should_hot_switch {
                 futures::executor::block_on(

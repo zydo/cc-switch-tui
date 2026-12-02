@@ -41,6 +41,9 @@ fn sync_claude_provider_writes_live_settings() {
     manager.providers.insert("prov-1".to_string(), provider);
     manager.current = "prov-1".to_string();
 
+    let existing_path = get_claude_settings_path();
+    fs::create_dir_all(existing_path.parent().unwrap()).unwrap();
+    fs::write(&existing_path, r#"{"ui":{"theme":"device-local"}}"#).unwrap();
     ConfigService::sync_current_providers_to_live(&mut config).expect("sync live settings");
 
     let settings_path = get_claude_settings_path();
@@ -51,14 +54,22 @@ fn sync_claude_provider_writes_live_settings() {
     );
 
     let live_value: serde_json::Value = read_json_file(&settings_path).expect("read live file");
-    assert_eq!(live_value, provider_config);
+    assert_eq!(
+        live_value,
+        json!({"env": provider_config["env"], "ui": {"theme":"device-local"}})
+    );
+    assert!(
+        live_value.pointer("/ui/displayName").is_none(),
+        "provider metadata must not replace device-local globals"
+    );
 
     // 确认 SSOT 中的供应商也同步了最新内容
     let updated = config
         .get_manager(&AppType::Claude)
         .and_then(|m| m.providers.get("prov-1"))
         .expect("provider in config");
-    assert_eq!(updated.settings_config, provider_config);
+    assert_eq!(updated.settings_config, live_value);
+    assert_eq!(updated.name, "Test Claude");
 
     // 额外确认写入位置位于测试 HOME 下
     assert!(
@@ -114,15 +125,8 @@ fn sync_codex_provider_writes_auth_and_config() {
     let config_path = cc_switch_lib::get_codex_config_path();
 
     assert!(
-        auth_path.exists(),
-        "auth.json should be refreshed by third-party provider sync at {}",
-        auth_path.display()
-    );
-    let auth: serde_json::Value = read_json_file(&auth_path).expect("read auth.json");
-    assert_eq!(
-        auth.get("OPENAI_API_KEY").and_then(|value| value.as_str()),
-        Some("codex-key"),
-        "forced sync should write the current provider API key"
+        !auth_path.exists(),
+        "third-party keys must not create a native auth.json login"
     );
     assert!(
         config_path.exists(),
@@ -136,8 +140,8 @@ fn sync_codex_provider_writes_auth_and_config() {
         "config.toml should contain serialized enabled MCP server"
     );
     assert!(
-        !toml_text.contains("experimental_bearer_token"),
-        "preserve disabled should keep the provider key in auth.json"
+        toml_text.contains("experimental_bearer_token = \"codex-key\""),
+        "third-party keys belong in the client provider route, not native auth.json"
     );
 
     // 当前供应商应同步最新 config 文本
@@ -209,8 +213,8 @@ requires_openai_auth = true
 
     assert_eq!(
         parsed.get("model_provider").and_then(|v| v.as_str()),
-        Some("aihubmix"),
-        "ConfigService sync should preserve the provider template's model_provider"
+        Some("custom"),
+        "ConfigService sync uses the stable unified client bucket without changing provider credentials"
     );
 
     let model_providers = parsed
@@ -219,7 +223,7 @@ requires_openai_auth = true
         .expect("model_providers should exist");
     assert_eq!(
         model_providers
-            .get("aihubmix")
+            .get("custom")
             .and_then(|v| v.get("base_url"))
             .and_then(|v| v.as_str()),
         Some("https://aihubmix.example/v1")
@@ -232,8 +236,8 @@ requires_openai_auth = true
         .and_then(|v| v.as_str())
         .expect("synced config string");
     assert!(
-        synced_cfg.contains("[model_providers.aihubmix]"),
-        "ConfigService keeps syncing provider-specific config from live"
+        synced_cfg.contains("[model_providers.custom]"),
+        "ConfigService stores the normalized client route without adopting device globals"
     );
 }
 
@@ -1319,7 +1323,7 @@ fn sync_gemini_packycode_sets_security_selected_type() {
     ConfigService::sync_current_providers_to_live(&mut config)
         .expect("syncing gemini live should succeed");
 
-    let settings_path = home.join(".cc-switch-tui").join("settings.json");
+    let settings_path = home.join(".gemini").join("settings.json");
     assert!(
         settings_path.exists(),
         "settings.json should exist at {}",
@@ -1369,13 +1373,13 @@ fn sync_gemini_google_official_sets_oauth_security() {
     ConfigService::sync_current_providers_to_live(&mut config)
         .expect("syncing google official gemini should succeed");
 
-    let cc_settings = home.join(".cc-switch-tui").join("settings.json");
+    let cc_settings = home.join(".gemini").join("settings.json");
     assert!(
         cc_settings.exists(),
         "app settings should exist at {}",
         cc_settings.display()
     );
-    let cc_raw = std::fs::read_to_string(&cc_settings).expect("read .cc-switch-tui settings");
+    let cc_raw = std::fs::read_to_string(&cc_settings).expect("read Gemini settings");
     let cc_value: serde_json::Value = serde_json::from_str(&cc_raw).expect("parse app settings");
     assert_eq!(
         cc_value

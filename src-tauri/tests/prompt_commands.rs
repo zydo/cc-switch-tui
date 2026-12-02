@@ -10,6 +10,12 @@ use cc_switch_lib::{
 mod support;
 use support::{ensure_test_home, lock_test_mutex, reset_test_fs, state_from_config};
 
+fn configure_test_editor(command: Option<String>) -> Result<(), cc_switch_lib::AppError> {
+    let mut settings = cc_switch_lib::AppSettings::default();
+    settings.preferred_editor = command;
+    cc_switch_lib::update_settings(settings)
+}
+
 #[test]
 #[serial]
 fn prompt_service_rename_updates_name_and_timestamp() {
@@ -137,6 +143,8 @@ fn prompt_create_command_uses_explicit_name() {
         std::fs::set_permissions(&editor_script, perms).expect("chmod fake editor");
     }
 
+    configure_test_editor(Some(editor_script.to_string_lossy().into_owned()))
+        .expect("configure explicit blocking test editor");
     std::env::set_var("EDITOR", &editor_script);
     std::env::set_var("VISUAL", &editor_script);
 
@@ -151,6 +159,7 @@ fn prompt_create_command_uses_explicit_name() {
     )
     .expect("create command succeeds");
 
+    configure_test_editor(None).expect("clear test editor");
     std::env::remove_var("EDITOR");
     std::env::remove_var("VISUAL");
 
@@ -232,6 +241,8 @@ fn prompt_create_command_accepts_custom_id_and_description() {
         std::fs::set_permissions(&editor_script, perms).expect("chmod fake editor");
     }
 
+    configure_test_editor(Some(editor_script.to_string_lossy().into_owned()))
+        .expect("configure explicit blocking test editor");
     std::env::set_var("EDITOR", &editor_script);
     std::env::set_var("VISUAL", &editor_script);
 
@@ -246,6 +257,7 @@ fn prompt_create_command_accepts_custom_id_and_description() {
     )
     .expect("create command succeeds");
 
+    configure_test_editor(None).expect("clear test editor");
     std::env::remove_var("EDITOR");
     std::env::remove_var("VISUAL");
 

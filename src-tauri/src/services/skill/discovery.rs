@@ -596,7 +596,11 @@ impl SkillService {
                     format!("Failed to read ZIP: {e}"),
                 )
             })?;
-            let path = Path::new(first_file.name());
+            let name = first_file
+                .name()
+                .map_err(|error| AppError::Message(error.to_string()))?
+                .into_owned();
+            let path = Path::new(&name);
             Self::validate_archive_entry_path(path)?;
             path.components()
                 .next()
@@ -619,7 +623,11 @@ impl SkillService {
             let mut file = archive
                 .by_index(i)
                 .map_err(|e| AppError::Message(e.to_string()))?;
-            let entry_path = Path::new(file.name());
+            let name = file
+                .name()
+                .map_err(|error| AppError::Message(error.to_string()))?
+                .into_owned();
+            let entry_path = Path::new(&name);
             Self::validate_archive_entry_path(entry_path)?;
             let Ok(relative_path) = entry_path.strip_prefix(Path::new(&root_name)) else {
                 continue;
