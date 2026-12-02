@@ -1,13 +1,11 @@
-![CC-Switch TUI，一个面向所有 AI CLI 的统一控制台](assets/screenshots/hero.png)
-
 <div align="center">
 
 ## CC-Switch TUI
 
 **通过交互式 TUI 或脚本化 CLI，统一管理 Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw 和 Pi。**
 
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/zydo/cc-switch-tui/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui/releases)
+[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -19,92 +17,29 @@
 
 ## 📖 关于本项目
 
-这是 **CC-Switch TUI**，基于 [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) **v5.11.4**（`9a2bdf5a`）独立维护的下游发行版；最初的桌面项目是 [CC-Switch](https://github.com/farion1231/cc-switch)。本项目不是上游官方发行版。
+**CC-Switch TUI** 是 [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) 的独立维护分支，分叉起点为 **v5.11.4**（`9a2bdf5a`）。CC-Switch CLI 本身又源自最初的 [CC-Switch](https://github.com/farion1231/cc-switch) 桌面项目。本项目不是这两个上游项目的官方发行版。
 
-命令为 `cc-switch-tui`，自身数据默认存放在 `~/.cc-switch-tui/`，仅通过 `CC_SWITCH_TUI_CONFIG_DIR` 覆盖。不会自动读取或迁移 `~/.cc-switch`，也不识别旧的 `CC_SWITCH_CONFIG_DIR`。daemon 运行资源和默认代理端口（15821–15824）独立。**两版仍可能修改同一套编码工具的配置，不要同时对同一个工具执行切换或代理接管。** 同步默认使用独立远端根目录 `cc-switch-tui-sync`；使用上游同步数据属于显式操作，而非自动迁移。
+### 为什么从 CLI 改名为 TUI
 
-**首发准备中：**公开安装链接需在本 fork 发布后才能使用。Homebrew、签名和远端准备步骤见[分叉维护说明](docs/FORK.md)。
+上游已经同时提供全屏交互式 TUI 和可脚本化的 CLI 子命令。**本次改名不代表新增或重新实现 TUI，也不意味着移除 CLI。** 两种界面都继承自上游，并继续保留。
 
-**更新日志：** [CHANGELOG.md](CHANGELOG.md)
+选择 `cc-switch-tui`，主要是为了给独立维护和发布的分支提供不同的仓库、命令、软件包及配置命名，避免与上游发生命名冲突，而不是强调上游缺少 TUI。
 
----
+### 独立安装与数据目录
 
-## ❤️赞助商
+命令为 `cc-switch-tui`，自身数据默认存放在 `~/.cc-switch-tui/`，仅通过 `CC_SWITCH_TUI_CONFIG_DIR` 覆盖。不会自动读取或迁移 `~/.cc-switch`，也不会回退使用 `CC_SWITCH_CONFIG_DIR`。daemon 运行资源、默认代理端口（15821–15824）及默认远端同步根目录（`cc-switch-tui-sync`）均独立。
 
-以下赞助信息继承自上游，不代表这些服务赞助或认可本独立发行版。
+**两版仍可能修改同一套编码工具的实际配置文件，不要同时对同一个工具执行切换或代理接管。** 显式导入仍需满足数据格式兼容要求；独立存储不等于自动迁移。
 
-<table>
-  <tr>
-<td width="180"><a href="https://88api.ai/sign-up?aff=TeNl"><img src="assets/partners/logos/88api-banner.jpg" alt="88API" width="150"></a></td>
-<td>感谢 88API Token聚合平台赞助了本项目！88API 是一家由香港企业运营并且主要面向开发者、创作者与 AI 应用用户的一站式多模型 API 平台，通过统一接口接入文本、图片、语音和视频模型，覆盖 AI 编程、智能翻译、内容创作、配音、图像生成、视频生成等常见工作流。可以直接在 CC-Switch TUI 中完成 Provider 添加并切换，支持国际主流付款方式，可提供发票，提供企业级稳定服务。通过<a href="https://88api.ai/sign-up?aff=TeNl">此链接</a>注册可以获取专属赠送额度！</td>
-</tr>
-  <tr>
-<td width="180"><a href="https://go.apimart.ai/gh-cc-switch-cli"><img src="assets/partners/logos/apimart.png" alt="APIMart" width="150"></a></td>
-<td>感谢 APIMart 赞助了本项目！APIMart 是专注 AI 图片/视频生成的低价 API 平台，GPT-Image-2 低至 $0.006/张，1 美元可出图 160+ 张。图片、视频一套异步 API 通吃，提交任务拿 ID、回调取结果，跑批万张不超时、换模型不改代码。按量付费、无月费，通过<a href="https://go.apimart.ai/gh-cc-switch-cli">此注册链接</a>注册即可开用。</td>
-</tr>
-  <tr>
-    <td width="180">
-      <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">
-        <img src="assets/partners/logos/cubence.png" alt="Cubence" width="150">
-      </a>
-    </td>
-    <td>
-      感谢 <b>Cubence</b> 赞助本项目！Cubence 是一家致力为客户提供稳定、高效的API中转服务商。从25年9月运营至今，提供了Claude code、Codex、Gemini等多种模型支持。通过<a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">此链接</a>注册，并在充值时使用 <code>CCSCLI</code> 优惠码享受9折优惠。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.openmodel.ai/?ref=JGDNqZl8">
-        <img src="assets/partners/logos/openmodel.jpg" alt="OpenModel" width="150">
-      </a>
-    </td>
-    <td>
-      一个API，顶级模型随便用！<a href="https://www.openmodel.ai/?ref=JGDNqZl8"><b>OpenModel</b></a> 专注于生产级、高可用的 AI API 网关，让你的应用真正做到高速稳定：自动故障转移、智能选最优渠道、生产级 SLA 保障。远超单一供应商的 SLA，让稳定性成为您的核心竞争力。
-    </td>
-  </tr>
+**发布状态：**当前版本 **0.1.0** 尚未发布，不创建版本 tag 或 GitHub Release，并已移除继承的上游发布自动化。目前请从源码构建；以后再添加我们自己的 Homebrew 分发和发布流程。维护细节见[分叉维护说明](docs/FORK.md)。
 
-  <tr>
-    <td width="180">
-      <a href="https://www.packyapi.com/register?aff=cc-switch-cli">
-        <img src="assets/partners/logos/packycode.png" alt="PackyCode" width="150">
-      </a>
-    </td>
-    <td>
-      感谢 <b>PackyCode</b> 赞助本项目！<br/>
-      官网：<a href="https://www.packyapi.com">https://www.packyapi.com</a><br/>
-      CC-Switch TUI 专属优惠：通过
-      <a href="https://www.packyapi.com/register?aff=cc-switch-cli">此链接</a>
-      注册，并在充值时填写优惠码 <code>cc-switch-cli</code>，即可享受 <b>9 折优惠</b>。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.ipwo.net/?ref=githubswitchcli">
-        <img src="assets/partners/logos/ipwo.png" alt="IPWO" width="150">
-      </a>
-    </td>
-    <td>
-      感谢 <b>IPWO</b> 赞助本项目！IPWO 可以免费测试，提供覆盖 <b>195+ 个国家和地区的 9000 万+ 活跃住宅 IP 资源</b>，支持动态住宅代理、静态住宅代理及不限量住宅代理，并兼容 HTTP(S) 和 SOCKS5 协议。<br/>
-      无论是 AI 工具开发、跨区域网络访问，还是 API 调试与数据采集，IPWO 都能为开发者提供灵活的住宅代理选择，帮助拓展不同地区的网络应用场景。<br/>
-      通过<a href="https://www.ipwo.net/?ref=githubswitchcli">此链接</a>访问 IPWO，使用优惠码 <code>0200</code>，即可<b>减免 10%</b>。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://ddshub.short.gy/ccscli">
-        <img src="assets/partners/logos/DDSHub.png" alt="DDS" width="150">
-      </a>
-    </td>
-    <td>
-      感谢 <b>DDS</b> 赞助本项目！呆呆兽是一家专注 Claude 的可靠高效 API 中转站，为个人和企业用户提供极具性价比的国内 Claude 直连加速服务。支持 <b>Claude Haiku / Opus / Sonnet 等满血模型</b>。充值满 1000 元即可开具发票，企业客户更可享受定制化分组和技术支持服务。<br/>
-      CC-Switch TUI 用户专属福利：通过<a href="https://ddshub.short.gy/ccscli">此链接</a>注册后，首单充值可<b>额外赠送 10% 额度</b>（充值后请联系群主领取）！
-    </td>
-  </tr>
-</table>
+**更新日志：** [CC-Switch TUI 的改动](CHANGELOG.md) · [上游历史](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
 ---
 
 ## 📸 截图预览
+
+以下截图继承自上游，用于展示已有功能，部分界面文字仍使用原项目名称。
 
 <div align="center">
   <h3>首页</h3>
@@ -174,100 +109,9 @@ cc-switch-tui --app pi provider list        # 管理 Pi 供应商
 
 ## 📥 安装
 
-### 方法 1：快速安装（macOS / Linux）
+当前版本 **0.1.0** 尚未发布，不创建版本 tag、独立二进制包或 GitHub Release。目前请从源码构建；以后发布我们自己的版本时，再添加发布自动化和二进制安装说明。
 
-> Windows 用户请参考下方手动安装。
-
-```bash
-curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
-```
-
-默认安装到 `~/.local/bin`。设置 `CC_SWITCH_TUI_INSTALL_DIR` 可自定义安装目录。
-
-- 如果目标文件已存在，安装脚本会在 TTY 中提示确认；在非交互环境中，只有设置 `CC_SWITCH_TUI_FORCE=1` 才会覆盖。
-- Linux 的 auto 模式固定使用静态 musl 构建，不会回退到 glibc。仅在明确需要且系统兼容时设置 `CC_SWITCH_TUI_LINUX_LIBC=glibc`。
-
-<details>
-<summary>手动安装</summary>
-
-#### macOS
-
-```bash
-# 下载 Universal Binary（推荐，支持 Apple Silicon + Intel）
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-darwin-universal.tar.gz
-
-# 解压
-tar -xzf cc-switch-tui-darwin-universal.tar.gz
-
-# 添加执行权限
-chmod +x cc-switch-tui
-
-# 移动到 PATH
-sudo mv cc-switch-tui /usr/local/bin/
-
-# 如遇 "无法验证开发者" 提示
-xattr -cr /usr/local/bin/cc-switch-tui
-```
-
-#### Linux (x64)
-
-```bash
-# 下载
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-x64-musl.tar.gz
-
-# 解压
-tar -xzf cc-switch-tui-linux-x64-musl.tar.gz
-
-# 添加执行权限
-chmod +x cc-switch-tui
-
-# 移动到 PATH
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Linux (ARM64)
-
-```bash
-# 适用于树莓派或 ARM 服务器
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-tui-linux-arm64-musl.tar.gz
-chmod +x cc-switch-tui
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# 下载 zip 文件
-# https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-windows-x64.zip
-
-# 解压后将 cc-switch-tui.exe 移动到 PATH 目录，例如：
-move cc-switch-tui.exe C:\Windows\System32\
-
-# 或者直接运行
-.\cc-switch-tui.exe
-```
-
-</details>
-
-### 方法 2：使用 Homebrew 安装
-
-如果你在使用 Homebrew，可以直接通过 Homebrew 安装 cc-switch-tui。
-
-```bash
-brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
-brew install --HEAD zydo/tui/cc-switch-tui
-```
-
-更新：
-
-```bash
-brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
-```
-
-请注意，如果你通过 Homebrew 安装了 cc-switch-tui，请避免使用 cc-switch-tui 内置的更新功能，因为这会影响 Homebrew 自身的升级功能。
-
-### 方法 3：从源码构建
+### 从源码构建
 
 **前提条件：**
 - Rust 1.91.1+（[通过 rustup 安装](https://rustup.rs/)）
@@ -289,6 +133,21 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 # Windows
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
+
+### Homebrew（即将提供）
+
+**独立的 `cc-switch-tui` formula 尚未发布。** 计划通过本分支自己的 tap 提供，完整名称为 `zydo/tui/cc-switch-tui`。这不是对上游 formula 的重命名、替换或接管。
+
+| | 上游 CC-Switch CLI | 本分支 |
+| --- | --- | --- |
+| Formula | `cc-switch-cli` | `cc-switch-tui`（待发布） |
+| 可执行命令 | `cc-switch` | `cc-switch-tui` |
+| 默认数据目录 | `~/.cc-switch/` | `~/.cc-switch-tui/` |
+| 发布与更新来源 | 上游仓库 | 本分支仓库 |
+
+`brew install cc-switch-cli` 安装的是上游版本，不是本分支；`brew upgrade cc-switch-cli` 也不会切换到本分支或获得本分支新增的改动。两个软件包的目标是可并行安装，不覆盖彼此的命令和管理器数据，但仍需注意前述实际工具配置可能共享的边界。
+
+formula 发布后会在此补充 tap 安装命令。初期 HEAD-only formula 和后续稳定版本的发布安排见[分发说明](docs/FORK.md#local-build-and-homebrew)。通过 Homebrew 安装的版本应由 Homebrew 更新，不使用内置自更新替换文件。
 
 ---
 
@@ -491,7 +350,7 @@ cc-switch-tui proxy serve --takeover claude           # 前台调试模式；存
 > cc-switch-tui proxy serve --takeover claude
 > ```
 >
-> `proxy show` 与 `proxy config` 在所有平台均可用。参见 [#294](https://github.com/zydo/cc-switch-tui/issues/294)。
+> `proxy show` 与 `proxy config` 在所有平台均可用。参见上游 issue [#294](https://github.com/SaladDay/cc-switch-cli/issues/294)。
 
 ### 🧪 环境与本地工具
 
@@ -527,7 +386,7 @@ cc-switch-tui completions fish                 # 其他 shell 继续走 raw gene
 cc-switch-tui env check                  # 检查环境冲突
 cc-switch-tui env list                   # 列出环境变量
 
-# 自更新
+# 自更新（本分支正式发布自己的版本后可用）
 cc-switch-tui update                     # 更新到最新版本
 cc-switch-tui update --version vX.Y.Z    # 更新到指定版本
 ```
@@ -692,7 +551,7 @@ cc-switch-tui --app codex provider list
 
 ### 环境要求
 
-- **Rust**：1.85+（[rustup](https://rustup.rs/)）
+- **Rust**：1.91.1+（[rustup](https://rustup.rs/)）
 - **Cargo**：与 Rust 捆绑
 
 ### 开发命令
@@ -737,7 +596,7 @@ src-tauri/src/
 
 ## 🤝 贡献
 
-欢迎贡献！本分支专注于 CLI 功能。
+欢迎为这个独立维护分支贡献改进，交互式 TUI 和可脚本化 CLI 的使用场景均在维护范围内。
 
 **提交 PR 前：**
 - ✅ 通过格式检查：`cargo fmt --check`
@@ -750,4 +609,5 @@ src-tauri/src/
 ## 📜 许可证
 
 - MIT © 原作者：Jason Young
-- CLI 分支维护者：saladday
+- 上游 CLI 分支维护者：saladday
+- CC-Switch TUI 分支贡献：zydo

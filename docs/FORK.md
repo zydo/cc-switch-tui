@@ -4,8 +4,11 @@
 
 This independent MIT-licensed distribution starts at CC-Switch CLI **v5.11.4**, commit
 `9a2bdf5accd010d9f661370cf043dfe2828394b4`. Preserve the original copyright and license.
-Historical changelogs, release notes, third-party affiliate URLs and upstream schema
-fixtures retain their original attribution. They are not this fork's release history.
+The original changelog and release notes remain in the fixed upstream-base archive
+branch, not in this project's main-branch release documents. Upstream schema fixtures
+retain their original attribution. None of these are this fork's release history or
+current commercial relationships. Active presets do not carry upstream
+referral URLs, paid-placement markers or newly generated affiliation flags.
 The first fork version is **0.1.0**. Unmerged feature branches, including Grok Build
 support, are not implicitly included in the fork foundation.
 
@@ -13,6 +16,18 @@ Local starting references:
 
 - `upstream-base/v5.11.4`: fixed fork starting point; do not advance it.
 - `main`: independent development. Do not rewrite published downstream history.
+
+## Independent project identity
+
+The upstream project already provides both the TUI and scriptable CLI. Renaming to
+`cc-switch-tui` avoids repository, package, executable and configuration conflicts;
+it does not introduce or reimplement a TUI. Both interfaces remain maintained.
+
+Repository awards, popularity badges, sponsorships and referral arrangements from
+upstream do not become claims or relationships of this fork. Third-party provider
+support remains available without promotional treatment. Existing/imported records
+retain their legacy metadata for compatibility; no automatic rewrite or deletion of
+user-owned provider data is performed.
 
 ## Isolation contract
 
@@ -72,7 +87,7 @@ first release, add its immutable source URL and verified SHA-256 to the formula 
 stable installs. No `cc-switch` executable or completion alias is installed.
 Homebrew installations must update through Homebrew, not self-replacement.
 
-## Release signing and remote setup
+## Future release setup (not enabled)
 
 The fork must use its own updater signing key. The tracked public key is
 `src-tauri/updater/minisign.pub`. Private signing material must never be tracked,
@@ -83,25 +98,20 @@ For the initial local setup, private material may be kept in the ignored
 securely outside this checkout before removing or relocating the checkout. It is
 not application state and is never installed with the binary.
 
-Before publishing:
+The code version is **0.1.0**, unreleased. There is currently no release-publishing
+workflow, release-note directory or generated release manifest tooling. Main-branch
+pushes publish source and run CI only; they must not create a version tag or Release.
+Inherited upstream version tags are removed, while `upstream-base/v5.11.4` remains a
+fixed branch on both the local checkout and GitHub. Upstream automatic tag following
+is disabled locally to avoid restoring the removed tags during ordinary fetches.
 
-1. Create or rename the independent GitHub repository to `zydo/cc-switch-tui` and
-   intentionally configure the desired git remotes. Nothing in this change creates,
-   renames, pushes to, or changes settings on a remote repository.
-2. Configure its `CC_SWITCH_TUI_MINISIGN_SECRET_KEY` Actions secret with the fork's
-   signing key. For unattended signing, use an unencrypted minisign key protected by
-   GitHub Secrets, or adapt the workflow for an independently protected password.
-   GitHub fork settings/secrets are not inherited automatically.
-3. Build and validate only with isolated app/home directories. On the maintainer's
-   Mac, runtime tests belong in an isolated Linux container, not the real home.
-4. Ensure the Cargo version, release tag and `docs/releases/<tag>.md` agree. The
-   release workflow rejects inherited tags whose version differs from the fork.
-5. Publish only deliberately: the workflow packages `cc-switch-tui` binaries, signs
-   them with the fork key, verifies signatures against its public key and generates
-   a manifest using the current GitHub repository. The installer and updater target
-   the independent repository and never fall back to upstream releases.
-6. Verify release downloads and checksums. The published source repository also
-   serves the explicit `zydo/tui` tap; update its formula as appropriate. Public install URLs are not usable until the fork release actually exists.
+Before the first intentional release, add this project's own release notes and
+publishing workflow. That future workflow must package the `cc-switch-tui` executable,
+use this fork's signing key, verify its signatures, and publish manifests/download
+URLs from this repository. Configure signing secrets only as part of that setup.
+The installer and updater implementations remain available for future releases and
+must never fall back to upstream release assets.
 
 Do not rotate the public key after users install without an explicit updater-key
-transition plan. Do not push all inherited upstream tags as new fork releases.
+transition plan. Do not push inherited upstream tags or publish a 0.1.0 release as
+part of the initial source-only push.

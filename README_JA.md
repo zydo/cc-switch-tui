@@ -1,13 +1,11 @@
-![CC-Switch TUI — すべての AI CLI をまとめて管理](assets/screenshots/hero.png)
-
 <div align="center">
 
 ## CC-Switch TUI
 
 **対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
 
-[![バージョン](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/zydo/cc-switch-tui/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui/releases)
+[![バージョン](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
+[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui)
 [![Rust 製](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![ライセンス](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -19,94 +17,29 @@
 
 ## 📖 このプロジェクトについて
 
-**CC-Switch TUI** は [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) の **v5.11.4**（`9a2bdf5a`）から分岐した独立管理の下流版です。元のデスクトップ版は [CC-Switch](https://github.com/farion1231/cc-switch) です。上流の公式リリースではありません。
+**CC-Switch TUI** は [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) の **v5.11.4**（`9a2bdf5a`）から分岐した独立管理のフォークです。CC-Switch CLI 自体は、元の [CC-Switch](https://github.com/farion1231/cc-switch) デスクトップ版から派生しています。本プロジェクトは、どちらの上流プロジェクトの公式リリースでもありません。
 
-コマンドは `cc-switch-tui`、独自データの保存先は `~/.cc-switch-tui/`（変更用変数: `CC_SWITCH_TUI_CONFIG_DIR`）です。`~/.cc-switch` の自動読み込み・移行や旧変数 `CC_SWITCH_CONFIG_DIR` へのフォールバックは行いません。daemon と既定のプロキシポート（15821–15824）は分離されています。**両方の版が同じアシスタントの設定を書き換える可能性があるため、同時に切り替えやプロキシ接管を行わないでください。** 同期の既定ルートは `cc-switch-tui-sync` です。上流データの利用は明示的な操作であり、自動移行ではありません。
+### CLI から TUI に名前を変更した理由
 
-**初回リリース準備中:** 公開インストール URL は本 fork の公開後に利用できます。[フォークの管理・公開手順](docs/FORK.md)を参照してください。
+上流には、すでに全画面の対話型 TUI とスクリプトで使える CLI サブコマンドの両方があります。**今回の改名は TUI の新規実装や再実装を意味せず、CLI を削除するものでもありません。** 両方のインターフェースを上流から継承し、引き続き提供します。
 
-**変更履歴：** [CHANGELOG.md](CHANGELOG.md)
+`cc-switch-tui` という名前の主な目的は、独立した管理・配布のためにリポジトリ、実行コマンド、パッケージ、設定の名前を分け、上流との名前の衝突を避けることです。上流に TUI がないという意味ではありません。
 
----
+### インストールと独自データの分離
 
-## ❤️ スポンサー
+コマンドは `cc-switch-tui`、独自データの既定の保存先は `~/.cc-switch-tui/` です。変更用の環境変数は `CC_SWITCH_TUI_CONFIG_DIR` のみです。`~/.cc-switch` の自動読み込み・移行や、旧変数 `CC_SWITCH_CONFIG_DIR` へのフォールバックは行いません。daemon の実行リソース、既定のプロキシポート（15821–15824）、既定のリモート同期ルート（`cc-switch-tui-sync`）も分離されています。
 
-以下のスポンサー情報は上流から継承したもので、この独立版への支援や承認を示すものではありません。
+**両方の版が同じアシスタントの実設定ファイルを書き換える可能性があります。同じアシスタントに対して、同時に切り替えやプロキシ接管を行わないでください。** 明示的なインポートにもデータ形式の互換性が必要です。保存先の分離は自動移行を意味しません。
 
-<table>
-  <tr>
-    <td width="180">
-      <a href="https://88api.ai/sign-up?aff=TeNl">
-        <img src="assets/partners/logos/88api-banner-en.jpg" alt="88API" width="150">
-      </a>
-    </td>
-    <td>
-      本プロジェクトをご支援いただいているトークン集約プラットフォーム 88API に感謝します！88API は、香港の企業が運営する、開発者、クリエイター、AI アプリのユーザーを主な対象としたワンストップのマルチモデル API プラットフォームです。統一されたインターフェースからテキスト、画像、音声、動画のモデルを利用でき、AI コーディング、機械翻訳、コンテンツ制作、ナレーション、画像生成、動画生成などの幅広いワークフローに対応しています。CC-Switch TUI から直接プロバイダーとして追加し、切り替えることができます。国際的な主要決済方法、請求書発行に対応し、企業向けの安定したサービスを提供しています。<a href="https://88api.ai/sign-up?aff=TeNl">こちらのリンク</a>から登録すると、限定のボーナスクレジットを受け取れます！
-    </td>
-  </tr>
-  <tr>
-<td width="180"><a href="https://go.apimart.ai/gh-cc-switch-cli"><img src="assets/partners/logos/apimart.png" alt="APIMart" width="150"></a></td>
-<td>本プロジェクトをご支援いただいている APIMart に感謝します！APIMart は AI 画像・動画生成に特化した低価格 API プラットフォームです。GPT-Image-2 は 1 枚 $0.006 から、1 ドルで 160 枚以上を生成できます。画像と動画を共通の非同期 API で扱い、タスクを送信して ID を取得し、ポーリングまたはコールバックで結果を受け取れます。数万枚の一括生成でもタイムアウトせず、コードを変更せずにモデルを切り替えられます。月額料金なしの従量課金です。<a href="https://go.apimart.ai/gh-cc-switch-cli">こちらから登録</a>してご利用ください。</td>
-</tr>
-  <tr>
-    <td width="180">
-      <a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">
-        <img src="assets/partners/logos/cubence.png" alt="Cubence" width="150">
-      </a>
-    </td>
-    <td>
-      本プロジェクトをご支援いただいている <b>Cubence</b> に感謝します！Cubence は、安定性と効率性を重視した API 中継サービスです。2025 年 9 月から運営されており、Claude Code、Codex、Gemini などに対応しています。<a href="https://cubence.com/signup?code=SC3M1CAH&source=ccscli">こちらのリンク</a>から登録し、チャージ時にクーポンコード <code>CCSCLI</code> を入力すると、10% オフになります。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.openmodel.ai/?ref=JGDNqZl8">
-        <img src="assets/partners/logos/openmodel.jpg" alt="OpenModel" width="150">
-      </a>
-    </td>
-    <td>
-      1 つの API で、主要モデルをまとめて利用！<a href="https://www.openmodel.ai/?ref=JGDNqZl8"><b>OpenModel</b></a> は、本番運用向けの高可用性 AI API ゲートウェイです。自動フェイルオーバー、最適なチャネルへのインテリジェントなルーティング、本番運用向け SLA により、アプリケーションの速度と安定性を支えます。単一プロバイダーを大きく上回る SLA で、安定性を競争力に変えます。Claude Code、Codex、Gemini CLI にそのまま接続できます。<a href="https://www.openmodel.ai/?ref=JGDNqZl8">こちらのリンク</a>から登録してご利用ください。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.packyapi.com/register?aff=cc-switch-cli">
-        <img src="assets/partners/logos/packycode.png" alt="PackyCode" width="150">
-      </a>
-    </td>
-    <td>
-      本プロジェクトをご支援いただいている <b>PackyCode</b> に感謝します！PackyCode は、Claude Code、Codex、Gemini などに対応する、信頼性と効率性に優れた API 中継サービスです。<br/>
-      CC-Switch TUI ユーザー向けの割引として、<a href="https://www.packyapi.com/register?aff=cc-switch-cli">こちらのリンク</a>から登録し、チャージ時にクーポンコード <code>cc-switch-cli</code> を入力すると、<b>10% オフ</b>になります。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://www.ipwo.net/?ref=githubswitchcli">
-        <img src="assets/partners/logos/ipwo.png" alt="IPWO" width="150">
-      </a>
-    </td>
-    <td>
-      本プロジェクトをご支援いただいている <b>IPWO</b> に感謝します！IPWO は無料でお試しいただける住宅用プロキシサービスで、<b>195 以上の国と地域にわたる 9,000 万以上のアクティブな住宅用 IP</b> を提供しています。ローテーション型、固定型、通信量無制限の住宅用プロキシに対応し、HTTP(S) と SOCKS5 を利用できます。<br/>
-      AI ツールの開発、地域をまたぐネットワークアクセス、API のデバッグ、データ収集など、さまざまな地域でのアプリケーション開発に向けて、柔軟な住宅用プロキシの選択肢を提供します。<br/>
-      <a href="https://www.ipwo.net/?ref=githubswitchcli">こちらのリンク</a>から IPWO にアクセスし、クーポンコード <code>0200</code> を入力すると、<b>10% オフ</b>になります。
-    </td>
-  </tr>
-  <tr>
-    <td width="180">
-      <a href="https://ddshub.short.gy/ccscli">
-        <img src="assets/partners/logos/DDSHub.png" alt="DDS" width="150">
-      </a>
-    </td>
-    <td>
-      本プロジェクトをご支援いただいている <b>DDS</b> に感謝します！DDS Hub は、信頼性と性能に優れた Claude API プロキシサービスです。中国国内の個人・法人ユーザー向けに、費用対効果の高い Claude への直接接続・高速化サービスを提供しています。安定した低遅延の Claude Max アカウントプールを備え、<b>Claude Haiku、Opus、Sonnet</b> などの主要モデルに対応しています。1,000 人民元以上のチャージで請求書を発行できます。法人のお客様には、専用のグループ設定と技術サポートも提供しています。<br/>
-      CC-Switch TUI ユーザー向けの特典として、<a href="https://ddshub.short.gy/ccscli">こちらのリンク</a>から登録すると、初回チャージ時に<b>追加で 10% 分のクレジット</b>を受け取れます（チャージ後、グループ管理者にお問い合わせください）。
-    </td>
-  </tr>
-</table>
+**公開状況:** バージョン **0.1.0** は未公開です。バージョンタグや GitHub Release は作成せず、上流から継承した公開の自動化も削除しました。現在はソースからビルドしてください。独自の Homebrew 配布と公開手順は後で追加します。[フォークの管理手順](docs/FORK.md)を参照してください。
+
+**変更履歴：** [CC-Switch TUI の変更](CHANGELOG.md) · [上流の履歴](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
 ---
 
 ## 📸 スクリーンショット
+
+以下は上流から継承したスクリーンショットで、既存の機能を示しています。一部の表示には元のプロジェクト名が残っています。
 
 <div align="center">
   <h3>ホーム</h3>
@@ -179,100 +112,9 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ## 📥 インストール
 
-### 方法 1：クイックインストール（macOS / Linux）
+現在のバージョン **0.1.0** は未公開です。バージョンタグ、単独バイナリ、GitHub Release は作成しません。それまではソースからビルドしてください。独自リリースの公開時に、公開の自動化とバイナリのインストール手順を追加します。
 
-> Windows ユーザーは、以下の「手動インストール」をご覧ください。
-
-```bash
-curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
-```
-
-`cc-switch-tui` は `~/.local/bin` にインストールされます。インストール先を変更するには、`CC_SWITCH_TUI_INSTALL_DIR` を設定してください。
-
-- インストール先にファイルが存在する場合、TTY では確認を求めます。非対話型シェルでは、`CC_SWITCH_TUI_FORCE=1` が設定されていない限り上書きしません。
-- Linux の自動モードは静的リンクされた musl ビルドを使用し、glibc にはフォールバックしません。互換性のある glibc ビルドが明示的に必要な場合のみ、`CC_SWITCH_TUI_LINUX_LIBC=glibc` を設定してください。
-
-<details>
-<summary>手動インストール</summary>
-
-#### macOS
-
-```bash
-# Universal Binary をダウンロード（推奨、Apple Silicon と Intel に対応）
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-darwin-universal.tar.gz
-
-# 展開
-tar -xzf cc-switch-tui-darwin-universal.tar.gz
-
-# 実行権限を付与
-chmod +x cc-switch-tui
-
-# PATH に含まれるディレクトリへ移動
-sudo mv cc-switch-tui /usr/local/bin/
-
-# 「開発元を検証できません」という警告が表示される場合
-xattr -cr /usr/local/bin/cc-switch-tui
-```
-
-#### Linux（x64）
-
-```bash
-# ダウンロード
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-x64-musl.tar.gz
-
-# 展開
-tar -xzf cc-switch-tui-linux-x64-musl.tar.gz
-
-# 実行権限を付与
-chmod +x cc-switch-tui
-
-# PATH に含まれるディレクトリへ移動
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Linux（ARM64）
-
-```bash
-# Raspberry Pi または ARM サーバー向け
-curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-tui-linux-arm64-musl.tar.gz
-chmod +x cc-switch-tui
-sudo mv cc-switch-tui /usr/local/bin/
-```
-
-#### Windows
-
-```powershell
-# ZIP ファイルをダウンロード
-# https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-windows-x64.zip
-
-# 展開後、cc-switch-tui.exe を PATH に含まれるディレクトリへ移動（例）：
-move cc-switch-tui.exe C:\Windows\System32\
-
-# または直接実行
-.\cc-switch-tui.exe
-```
-
-</details>
-
-### 方法 2：Homebrew でインストール
-
-Homebrew を使用している場合は、次のコマンドで cc-switch-tui をインストールできます。
-
-```bash
-brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
-brew install --HEAD zydo/tui/cc-switch-tui
-```
-
-更新：
-
-```bash
-brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
-```
-
-Homebrew でインストールした場合は、更新も Homebrew で行ってください。組み込みの更新機能を使うと、Homebrew の Formula が管理する更新処理に支障が出ます。
-
-### 方法 3：ソースからビルド
+### ソースからビルド
 
 **前提条件：**
 
@@ -297,6 +139,21 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 # Windows
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
+
+### Homebrew（公開予定）
+
+**独立した `cc-switch-tui` formula は、まだ公開されていません。** 本フォーク専用の tap から、完全修飾名 `zydo/tui/cc-switch-tui` で提供する予定です。上流の formula の改名、置き換え、管理の引き継ぎではありません。
+
+| | 上流の CC-Switch CLI | 本フォーク |
+| --- | --- | --- |
+| Formula | `cc-switch-cli` | `cc-switch-tui`（公開予定） |
+| 実行コマンド | `cc-switch` | `cc-switch-tui` |
+| 既定のデータ保存先 | `~/.cc-switch/` | `~/.cc-switch-tui/` |
+| リリース・更新元 | 上流リポジトリ | 本フォークのリポジトリ |
+
+`brew install cc-switch-cli` がインストールするのは上流版で、本フォークではありません。`brew upgrade cc-switch-cli` でも本フォークへの切り替えや、本フォーク独自の変更の導入は行われません。両パッケージは、互いの実行コマンドと管理データを上書きせずに共存できることを目指しています。ただし、前述のとおり、管理対象アシスタントの実設定は共有される場合があります。
+
+formula の公開後に tap のインストール手順を追記します。初期の HEAD-only formula と安定版の配布予定は[配布手順](docs/FORK.md#local-build-and-homebrew)を参照してください。Homebrew で管理するインストールは、組み込みの自己更新ではなく Homebrew で更新してください。
 
 ---
 
@@ -497,7 +354,7 @@ cc-switch-tui proxy serve --takeover claude           # フォアグラウンド
 > cc-switch-tui proxy serve --takeover claude
 > ```
 >
-> `proxy show` と `proxy config` はすべてのプラットフォームで利用できます。[#294](https://github.com/zydo/cc-switch-tui/issues/294) もご覧ください。
+> `proxy show` と `proxy config` はすべてのプラットフォームで利用できます。上流の Issue [#294](https://github.com/SaladDay/cc-switch-cli/issues/294) もご覧ください。
 
 ### 🧪 環境とローカルツール
 
@@ -533,7 +390,7 @@ cc-switch-tui completions fish                 # 管理対象外のシェルで�
 cc-switch-tui env check                  # 環境設定の競合を確認
 cc-switch-tui env list                   # 環境変数を一覧表示
 
-# 自己更新
+# 自己更新（本フォーク独自のリリース公開後に利用可能）
 cc-switch-tui update                     # 最新リリースに更新
 cc-switch-tui update --version vX.Y.Z    # 指定したバージョンに更新
 ```
@@ -707,7 +564,7 @@ cc-switch-tui --app codex provider list
 
 ### 必要なもの
 
-- **Rust**：1.85 以降（[rustup](https://rustup.rs/)）
+- **Rust**：1.91.1 以降（[rustup](https://rustup.rs/)）
 - **Cargo**：Rust に同梱
 
 ### コマンド
@@ -751,7 +608,7 @@ src-tauri/src/
 
 ## 🤝 コントリビューション
 
-コントリビューションを歓迎します！このフォークは CLI の機能に重点を置いています。
+この独立管理のフォークへのコントリビューションを歓迎します。対話型 TUI とスクリプト向け CLI の両方を対象にしています。
 
 **PR を提出する前に：**
 
@@ -765,4 +622,5 @@ src-tauri/src/
 ## 📜 ライセンス
 
 - MIT © 原作者：Jason Young
-- CLI フォークのメンテナー：saladday
+- 上流 CLI フォークのメンテナー：saladday
+- CC-Switch TUI フォークへの貢献：zydo
