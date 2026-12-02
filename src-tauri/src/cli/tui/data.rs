@@ -3968,15 +3968,38 @@ mod tests {
 
     #[test]
     fn daily_model_buckets_match_usage_detail_source_and_ignore_rollups() -> Result<(), AppError> {
+        for (hour, minute, second) in [(0, 0, 0), (0, 25, 0), (1, 59, 59), (12, 0, 0), (23, 59, 59)]
+        {
+            assert_daily_model_detail_buckets_at(hour, minute, second)?;
+        }
+        Ok(())
+    }
+
+    fn assert_daily_model_detail_buckets_at(
+        hour: u32,
+        minute: u32,
+        second: u32,
+    ) -> Result<(), AppError> {
         let db = crate::Database::memory()?;
         let conn = db.conn.lock().expect("lock memory db");
 
-        let today = Local::now().date_naive();
-        let start = usage_range_start(UsageRangePreset::ThirtyDays);
-        let now = Local::now().timestamp();
+        let at = Local
+            .with_ymd_and_hms(2026, 1, 15, hour, minute, second)
+            .single()
+            .expect("fixed local fixture time");
+        let today = at.date_naive();
+        let start = local_midnight_timestamp(today.checked_sub_days(Days::new(29)).unwrap());
+        let now = at.timestamp();
 
         let yesterday = today.checked_sub_days(Days::new(1)).expect("yesterday");
         let archived_day = today.checked_sub_days(Days::new(10)).expect("archived day");
+        // Calendar dates, not elapsed hours, determine the chart's day buckets.
+        let today_timestamp = local_midnight_timestamp(today);
+        let yesterday_timestamp = Local
+            .from_local_datetime(&yesterday.and_hms_opt(12, 0, 0).unwrap())
+            .single()
+            .expect("fixed local yesterday noon")
+            .timestamp();
 
         // Detail rows for the retained days.
         insert_usage_log_with_source(
@@ -3984,7 +4007,7 @@ mod tests {
             "log-today-a",
             "claude",
             "claude-opus",
-            now - 60,
+            today_timestamp,
             100,
             50,
             "0.10",
@@ -3995,7 +4018,7 @@ mod tests {
             "log-today-b",
             "claude",
             "claude-haiku",
-            now - 120,
+            today_timestamp,
             10,
             5,
             "0.01",
@@ -4006,7 +4029,7 @@ mod tests {
             "log-yesterday",
             "claude",
             "claude-opus",
-            now - 26 * 60 * 60,
+            yesterday_timestamp,
             7,
             3,
             "0.02",
@@ -4018,7 +4041,7 @@ mod tests {
             "log-codex",
             "codex",
             "gpt-5.4",
-            now - 60,
+            today_timestamp,
             999,
             999,
             "9.99",
