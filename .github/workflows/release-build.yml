@@ -100,7 +100,7 @@ jobs:
           tar -xzf x64/cc-switch-tui-darwin-x64.tar.gz -C x64 cc-switch-tui
           lipo -create arm64/cc-switch-tui x64/cc-switch-tui -output cc-switch-tui
           chmod 755 cc-switch-tui
-          lipo -verify_arch arm64 x86_64 cc-switch-tui
+          lipo cc-switch-tui -verify_arch arm64 x86_64
           codesign --force --sign - cc-switch-tui
           codesign --verify --strict cc-switch-tui
           python3 scripts/release.py package cc-switch-tui darwin-universal dist
