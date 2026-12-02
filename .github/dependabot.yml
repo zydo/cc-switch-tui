@@ -7,6 +7,10 @@ updates:
     open-pull-requests-limit: 2
     groups:
       actions:
+        applies-to: version-updates
+        patterns: ['*']
+      security-fixes:
+        applies-to: security-updates
         patterns: ['*']
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -16,4 +20,8 @@ updates:
     open-pull-requests-limit: 1
     groups:
       compatible-lockfile:
+        applies-to: version-updates
+        patterns: ['*']
+      security-fixes:
+        applies-to: security-updates
         patterns: ['*']

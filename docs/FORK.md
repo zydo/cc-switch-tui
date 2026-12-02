@@ -78,6 +78,18 @@ x64, and a macOS universal binary on both Intel and Apple Silicon are checked.
 Each installation uses a new HOME and verifies version, completions, and that a
 corrupt checksum cannot replace an installed binary. No live app config is used.
 
+A newer commit cancels the same PR's superseded running workflow. Running main
+and tag workflows are not cancelled; GitHub may still replace an older pending
+run in the same concurrency group. Version updates and security updates have
+separate Dependabot groups, reducing per-dependency security-update matrices.
+Formatting does not restore an unused Cargo cache. Dependency caches are saved
+only by main pushes or manual main runs. Release and benchmark builds also use a
+pinned, content-addressed compiler cache; PR and tag runs read it without writing.
+The compiler cache keys source/compiler inputs rather than relying on checkout
+mtimes, and it does not replace any build, installer, signing or release gate.
+Cache hits and misses are reported by the cache action; cold builds and hosted
+runner queues can still dominate latency.
+
 Trusted main/manual runs rehearse signing but never create tags or releases.
 PR jobs never receive the signing key. A tag must exactly match the Cargo version,
 point to an ancestor of main and have `docs/releases/<tag>.md` notes. Only after

@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: rust-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fmt:
@@ -26,12 +26,6 @@ jobs:
         with:
           toolchain: 1.91.1
           components: rustfmt
-
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: fmt-check
 
       - name: Check formatting
         working-directory: src-tauri
@@ -63,6 +57,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: library-without-cli
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Check and compile-test library without CLI dependencies
         env:
@@ -145,6 +140,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: unit-tests
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Library unit tests
         working-directory: src-tauri
@@ -197,6 +193,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: integration-tests
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Failover
         working-directory: src-tauri

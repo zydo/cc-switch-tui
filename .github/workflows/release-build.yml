@@ -19,6 +19,10 @@ jobs:
           - {os: windows-2022, platform: windows-x64, target: x86_64-pc-windows-msvc}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'READ_WRITE' || 'READ_ONLY' }}
+      SCCACHE_GHA_VERSION: release-v1-${{ matrix.os }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -27,10 +31,6 @@ jobs:
         with:
           toolchain: 1.91.1
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: release-${{ matrix.target }}
       - name: Install native musl compiler
         if: endsWith(matrix.target, '-musl')
         shell: bash
@@ -56,7 +56,18 @@ jobs:
           test -x "$linker"
           echo "CARGO_TARGET_${upper}_LINKER=$linker" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=-C linker-flavor=ld.lld -C link-self-contained=yes" >> "$GITHUB_ENV"
+      - name: Set up content-addressed compiler cache
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.20.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: release-${{ matrix.os }}-${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
       - name: Build locked release binary
+        env:
+          RUSTC_WRAPPER: sccache
         working-directory: src-tauri
         run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Package and smoke-test real installer

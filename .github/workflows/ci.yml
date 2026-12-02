@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: pipeline-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   metadata:
     runs-on: ubuntu-22.04
