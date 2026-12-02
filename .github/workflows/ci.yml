@@ -53,6 +53,7 @@ jobs:
       - name: Test packaging and signed-manifest tooling
         working-directory: src-tauri
         run: |
+          python3 ../scripts/test_homebrew_handoff.py
           python3 ../scripts/test_release.py
           python3 ../scripts/test_dependabot_policy.py
   required-ci:
@@ -124,3 +125,23 @@ jobs:
             promote="$(python3 scripts/release.py promote "$TAG")"
             gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease=false --latest="$promote"
           fi
+  homebrew:
+    name: Request stable Homebrew update
+    needs: publish
+    if: github.repository == 'zydo/cc-switch-tui' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - name: Send the verified published release to the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          HOMEBREW_TAP_REQUEST_KEY: ${{ secrets.HOMEBREW_TAP_REQUEST_KEY }}
+        run: |
+          set -euo pipefail
+          release_id="$(gh release view "$TAG" --json databaseId --jq .databaseId)"
+          python3 scripts/homebrew_handoff.py "$TAG" "$GITHUB_SHA" "$release_id"
