@@ -114,6 +114,25 @@ impl ProxyServerState {
             return;
         }
 
+        #[cfg(unix)]
+        let _mutation_guard =
+            if std::env::var_os(crate::daemon::supervisor::DAEMON_SOCKET_ENV).is_some() {
+                let Ok(guard) =
+                    crate::services::state_coordination::acquire_restore_mutation_guard().await
+                else {
+                    return;
+                };
+                if !self
+                    .can_promote_managed_failover(app_type, provider, current_provider_id_at_start)
+                    .await
+                {
+                    return;
+                }
+                Some(guard)
+            } else {
+                None
+            };
+
         let takeover_enabled = self
             .db
             .get_proxy_config_for_app(app_type.as_str())
@@ -135,6 +154,35 @@ impl ProxyServerState {
 
         let mut status = self.status.write().await;
         status.failover_count = status.failover_count.saturating_add(1);
+    }
+
+    #[cfg(unix)]
+    async fn can_promote_managed_failover(
+        &self,
+        app_type: &AppType,
+        provider: &Provider,
+        original_current: &str,
+    ) -> bool {
+        let app_key = app_type.as_str();
+        if crate::settings::reload_settings().is_err()
+            || crate::settings::get_effective_current_provider(&self.db, app_type)
+                .ok()
+                .flatten()
+                .as_deref()
+                .unwrap_or_default()
+                != original_current
+            || !ProxyService::new(self.db.clone()).detect_takeover_in_live_config_for_app(app_type)
+        {
+            return false;
+        }
+        self.db
+            .get_proxy_config_for_app(app_key)
+            .await
+            .is_ok_and(|config| config.enabled && config.auto_failover_enabled)
+            && self
+                .db
+                .get_failover_queue(app_key)
+                .is_ok_and(|queue| queue.iter().any(|entry| entry.provider_id == provider.id))
     }
 
     pub async fn record_request_success(&self) {
@@ -674,6 +722,59 @@ model = "gpt-5.4"
         assert_eq!(user_owned_pointer_body, empty_catalog);
         assert_eq!(missing_catalog_body, empty_catalog);
         assert_eq!(malformed_catalog_body, empty_catalog);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial(home_settings)]
+    async fn managed_promotion_rechecks_selection_after_waiting_for_activation() {
+        use crate::services::state_coordination::acquire_restore_mutation_guard;
+
+        let home = TempDir::new().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let db = Arc::new(Database::memory().unwrap());
+        let head = test_provider("head", "Head");
+        let previous = test_provider("previous", "Previous");
+        let completed = test_provider("completed", "Completed");
+        for provider in [&head, &previous, &completed] {
+            db.save_provider("claude", provider).unwrap();
+            db.add_to_failover_queue("claude", &provider.id).unwrap();
+        }
+        let config = crate::config::get_claude_settings_path();
+        crate::config::write_json_file(&config, &json!({
+            "env": {"ANTHROPIC_BASE_URL":"http://127.0.0.1:15821", "ANTHROPIC_AUTH_TOKEN":crate::proxy::types::TAKEOVER_TOKEN_PLACEHOLDER}
+        })).unwrap();
+        let app = AppType::Claude;
+        db.set_current_provider("claude", &previous.id).unwrap();
+        crate::settings::set_current_provider(&app, Some(&previous.id)).unwrap();
+        let mut proxy = db.get_proxy_config_for_app("claude").await.unwrap();
+        proxy.enabled = true;
+        proxy.auto_failover_enabled = true;
+        db.update_proxy_config_for_app(proxy).await.unwrap();
+
+        let env_key = crate::daemon::supervisor::DAEMON_SOCKET_ENV;
+        let old_env = std::env::var_os(env_key);
+        std::env::set_var(env_key, home.path().join("daemon.sock"));
+        let guard = acquire_restore_mutation_guard().await.unwrap();
+        let state = test_state(db.clone());
+        let task = tokio::spawn(async move {
+            state
+                .sync_successful_provider_selection(&app, &completed, &previous.id)
+                .await;
+        });
+        tokio::task::yield_now().await;
+        let waited = !task.is_finished();
+        db.set_current_provider("claude", &head.id).unwrap();
+        crate::settings::set_current_provider(&AppType::Claude, Some(&head.id)).unwrap();
+        drop(guard);
+        let result = task.await;
+        crate::test_support::restore_env(env_key, &old_env);
+        result.unwrap();
+        assert!(waited, "promotion must wait for activation");
+        assert_eq!(
+            db.get_current_provider("claude").unwrap().as_deref(),
+            Some(head.id.as_str())
+        );
     }
 
     #[tokio::test]

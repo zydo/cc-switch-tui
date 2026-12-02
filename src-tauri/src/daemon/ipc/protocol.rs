@@ -16,6 +16,8 @@ pub enum Request {
         #[serde(default)]
         fallback_provider_id: Option<String>,
     },
+    /// Start the app worker and activate the failover queue head as one operation.
+    EnsureWorkerWithFailover { app_type: String },
     /// Foreground asks the daemon to disable takeover for the named app. The
     /// daemon stops that app's worker and may exit if no workers remain.
     DropTakeover { app_type: String },

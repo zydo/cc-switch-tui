@@ -500,7 +500,7 @@ mod tests {
 
         let mut archive = zip_test_dir(&source, &temp.path().join("s.zip"));
         assert_eq!(archive.len(), 1);
-        assert_eq!(archive.by_index(0).unwrap().name(), "inside.md");
+        assert_eq!(archive.by_index(0).unwrap().name().unwrap(), "inside.md");
     }
 
     #[cfg(unix)]

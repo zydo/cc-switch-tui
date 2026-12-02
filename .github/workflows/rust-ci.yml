@@ -195,24 +195,10 @@ jobs:
           key: integration-tests
           save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
-      - name: Failover
-        working-directory: src-tauri
-        run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test proxy_claude_forwarder_alignment proxy_claude_auto_failover_uses_activated_queue_providers -- --exact --nocapture
+      - name: Install native shell verifier
+        run: sudo apt-get update && sudo apt-get install -y zsh
 
-      - name: Proxy daemon
+      - name: All integration tests, including identity and coexistence
         working-directory: src-tauri
         run: |
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
@@ -227,38 +213,4 @@ jobs:
           export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
           export XDG_STATE_HOME="$sandbox_home/.state"
           export RUST_TEST_THREADS=1
-          cargo test --test proxy_daemon proxy_enable_and_disable_cli_manage_daemon_worker -- --exact --nocapture
-
-      - name: Proxy database
-        working-directory: src-tauri
-        run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test proxy_database -- --nocapture
-
-      - name: Terminal hangup
-        working-directory: src-tauri
-        run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test tui_terminal_hangup -- --nocapture
+          cargo test --locked --no-fail-fast --test '*' -- --test-threads=1 --nocapture

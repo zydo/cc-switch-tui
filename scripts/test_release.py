@@ -30,6 +30,14 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.prepare(Path(tmp))
 
+    def test_zip_dependency_excludes_known_vulnerable_versions(self):
+        lock = release.tomllib.loads((release.ROOT / 'src-tauri/Cargo.lock').read_text())
+        versions = [p['version'] for p in lock['package'] if p['name'] == 'zip']
+        self.assertTrue(versions)
+        for version in versions:
+            self.assertGreaterEqual(tuple(map(int, version.split('.'))), (9, 0, 5),
+                                    'ZIP must include fixes for GHSA-m665-v7pm-7grj and related advisories')
+
     def test_latest_selection_is_monotonic(self):
         self.assertTrue(release.should_promote('v0.1.0', ''))
         self.assertTrue(release.should_promote('v0.10.0', 'v0.9.0'))

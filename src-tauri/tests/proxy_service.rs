@@ -1047,7 +1047,7 @@ async fn proxy_service_stop_preserves_takeover_state_until_explicit_restore() {
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "stop should not restore the original Claude token"
     );
     assert!(live_after_stop.pointer("/env/ANTHROPIC_API_KEY").is_none());
@@ -1151,7 +1151,8 @@ async fn managed_session_keeps_runtime_alive_while_another_supported_app_is_atta
 #[cfg(unix)]
 #[tokio::test]
 #[serial]
-async fn managed_session_disable_last_app_does_not_terminate_when_status_probe_fails() {
+async fn managed_session_disable_last_app_uses_authenticated_daemon_ownership_when_status_probe_fails(
+) {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
@@ -1216,8 +1217,8 @@ async fn managed_session_disable_last_app_does_not_terminate_when_status_probe_f
         .expect("disable final managed app and clear runtime marker");
 
     assert!(
-        is_process_alive(runtime_pid),
-        "unreachable status must not terminate a process based only on stale persisted metadata"
+        !is_process_alive(runtime_pid),
+        "the authenticated daemon must stop its own worker even if an obsolete HTTP status marker is unreachable"
     );
 
     assert!(

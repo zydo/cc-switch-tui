@@ -30,7 +30,7 @@ use crate::{
 #[cfg(test)]
 use crate::claude_model_config::CLAUDE_CONTEXT_WINDOW_ENV_KEYS;
 
-const PROXY_TOKEN_PLACEHOLDER: &str = "PROXY_MANAGED";
+const PROXY_TOKEN_PLACEHOLDER: &str = crate::proxy::types::TAKEOVER_TOKEN_PLACEHOLDER;
 const PROXY_RUNTIME_SESSION_KEY: &str = "proxy_runtime_session";
 const PROXY_RUNTIME_KIND_ENV_KEY: &str = "CC_SWITCH_TUI_PROXY_RUNTIME_KIND";
 const PROXY_RUNTIME_SESSION_TOKEN_ENV_KEY: &str = "CC_SWITCH_TUI_PROXY_SESSION_TOKEN";
@@ -134,12 +134,135 @@ enum ExternalProxyStatusProbe {
     Unreachable,
 }
 
-struct AutoFailoverActivation {
-    app_type: AppType,
-    previous_db_current_provider: Option<String>,
-    previous_local_current_provider: Option<String>,
-    previous_live_backup: Option<String>,
-    rollback_live_backup: String,
+#[cfg(unix)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+enum FailoverLiveFile {
+    Missing,
+    File { bytes: Vec<u8>, mode: u32 },
+    Link(std::path::PathBuf),
+}
+
+#[cfg(unix)]
+impl FailoverLiveFile {
+    fn read(path: &std::path::Path) -> Result<Self, AppError> {
+        use std::os::unix::fs::PermissionsExt;
+
+        match std::fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_file() => Ok(Self::File {
+                bytes: std::fs::read(path).map_err(|error| AppError::io(path, error))?,
+                mode: metadata.permissions().mode(),
+            }),
+            Ok(metadata) if metadata.is_symlink() => std::fs::read_link(path)
+                .map(Self::Link)
+                .map_err(|error| AppError::io(path, error)),
+            Ok(_) => Err(AppError::Config(format!(
+                "Unsupported live file type: {}",
+                path.display()
+            ))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::Missing),
+            Err(error) => Err(AppError::io(path, error)),
+        }
+    }
+
+    fn restore(self, path: &std::path::Path) -> Result<(), AppError> {
+        if Self::read(path)? == self {
+            return Ok(());
+        }
+        match self {
+            Self::Missing => crate::config::delete_file(path),
+            Self::File { bytes, mode } => {
+                crate::config::stage_write(path, &bytes, Some(mode), true)?.commit()
+            }
+            Self::Link(target) => {
+                let parent = path
+                    .parent()
+                    .ok_or_else(|| AppError::Config("Missing live file parent".into()))?;
+                let temp =
+                    tempfile::tempdir_in(parent).map_err(|error| AppError::io(parent, error))?;
+                let link = temp.path().join("link");
+                std::os::unix::fs::symlink(target, &link)
+                    .map_err(|error| AppError::io(&link, error))?;
+                std::fs::rename(&link, path).map_err(|error| AppError::io(path, error))
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Serialize, Deserialize)]
+struct FailoverActivationCheckpoint {
+    new_worker: Option<PersistedProxyRuntimeSession>,
+    expected: Vec<Vec<FailoverLiveFile>>,
+    proxy_config: crate::proxy::types::AppProxyConfig,
+    db_current: Option<String>,
+    local_current: Option<String>,
+    backup: Option<crate::proxy::types::LiveBackup>,
+    snapshots: Vec<crate::proxy::types::FailoverLiveSnapshot>,
+    files: Vec<std::path::PathBuf>,
+    checkpoint: Vec<FailoverLiveFile>,
+}
+
+#[cfg(unix)]
+type ActivationRecorder = Option<(Arc<Database>, String)>;
+
+#[cfg(unix)]
+fn activation_recorder() -> &'static StdMutex<ActivationRecorder> {
+    static RECORDER: OnceLock<StdMutex<ActivationRecorder>> = OnceLock::new();
+    RECORDER.get_or_init(|| StdMutex::new(None))
+}
+
+#[cfg(unix)]
+struct ActivationRecording;
+
+#[cfg(unix)]
+impl Drop for ActivationRecording {
+    fn drop(&mut self) {
+        *activation_recorder()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+    }
+}
+
+/// Record the precise replacement before publishing it so crash recovery can
+/// distinguish our writes from subsequent edits made by the client or another manager.
+#[cfg(unix)]
+pub(crate) fn record_activation_write(
+    path: &std::path::Path,
+    staged: Option<&std::path::Path>,
+) -> Result<(), AppError> {
+    let recorder = activation_recorder()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some((db, key)) = recorder.as_ref() else {
+        return Ok(());
+    };
+    let Some(raw) = db.get_setting(key)? else {
+        return Ok(());
+    };
+    let mut saved: FailoverActivationCheckpoint =
+        serde_json::from_str(&raw).map_err(|error| AppError::Config(error.to_string()))?;
+    let Some(index) = saved.files.iter().position(|candidate| candidate == path) else {
+        return Ok(());
+    };
+    let current = FailoverLiveFile::read(path)?;
+    if current != saved.checkpoint[index] && !saved.expected[index].contains(&current) {
+        return Err(AppError::Message(format!(
+            "Client configuration changed during activation: {}",
+            path.display()
+        )));
+    }
+    let replacement = match staged {
+        Some(staged) => FailoverLiveFile::read(staged)?,
+        None => FailoverLiveFile::Missing,
+    };
+    if !saved.expected[index].contains(&replacement) {
+        saved.expected[index].push(replacement);
+        db.set_setting(
+            key,
+            &serde_json::to_string(&saved).map_err(|error| AppError::Config(error.to_string()))?,
+        )?;
+    }
+    Ok(())
 }
 
 fn proxy_runtime_registry() -> &'static StdMutex<HashMap<String, Weak<ProxyRuntimeState>>> {
@@ -373,6 +496,16 @@ impl ProxyService {
         app_type: &str,
         fallback_provider_id: Option<&str>,
     ) -> Result<ProxyServerInfo, String> {
+        self.daemon_ensure_worker_with_options(app_type, fallback_provider_id, false)
+            .await
+    }
+
+    async fn daemon_ensure_worker_with_options(
+        &self,
+        app_type: &str,
+        fallback_provider_id: Option<&str>,
+        auto_failover: bool,
+    ) -> Result<ProxyServerInfo, String> {
         #[cfg(unix)]
         {
             use crate::daemon::ipc::client;
@@ -386,13 +519,15 @@ impl ProxyService {
                         .map_err(client::ClientError::NoDaemon)?;
                     Ok(bin)
                 })?;
-                client::exchange(
-                    &mut stream,
-                    &Request::EnsureWorker {
+                let request = if auto_failover {
+                    Request::EnsureWorkerWithFailover { app_type }
+                } else {
+                    Request::EnsureWorker {
                         app_type,
                         fallback_provider_id,
-                    },
-                )
+                    }
+                };
+                client::exchange(&mut stream, &request)
             })
             .await
             .map_err(|err| format!("daemon ensure worker task panicked: {err}"))?
@@ -418,7 +553,7 @@ impl ProxyService {
 
         #[cfg(not(unix))]
         {
-            let _ = app_type;
+            let _ = (app_type, fallback_provider_id, auto_failover);
             Err("managed sessions are only supported on unix".to_string())
         }
     }
@@ -610,28 +745,7 @@ impl ProxyService {
         let app_type_enum = Self::takeover_app_from_str(app_type)?;
 
         if enabled {
-            if self.has_running_foreground_runtime().await {
-                return Err(
-                    "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
-                        .to_string(),
-                );
-            }
-
-            self.cleanup_legacy_managed_runtime_session_before_daemon_start()
-                .await?;
-
-            let status = self.get_status().await;
-            if status.running
-                && status.active_workers.is_empty()
-                && self.load_persisted_runtime_sessions().is_empty()
-            {
-                return Err(
-                    "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
-                        .to_string(),
-                );
-            }
-
-            // Daemon-driven path: ensure worker is up + takeover is on for this app.
+            self.prepare_managed_worker_start().await?;
             let fallback_provider_id = self.current_provider_fallback_for_app(&app_type_enum)?;
             self.daemon_ensure_worker(app_type_enum.as_str(), fallback_provider_id.as_deref())
                 .await?;
@@ -645,6 +759,31 @@ impl ProxyService {
         } else {
             self.local_disable_takeover(app_type_enum.as_str()).await
         }
+    }
+
+    async fn prepare_managed_worker_start(&self) -> Result<(), String> {
+        if self.has_running_foreground_runtime().await {
+            return Err(
+                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                    .to_string(),
+            );
+        }
+
+        self.cleanup_legacy_managed_runtime_session_before_daemon_start()
+            .await?;
+
+        let status = self.get_status().await;
+        if status.running
+            && status.active_workers.is_empty()
+            && self.load_persisted_runtime_sessions().is_empty()
+        {
+            return Err(
+                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                    .to_string(),
+            );
+        }
+
+        Ok(())
     }
 
     async fn cleanup_legacy_managed_runtime_session_before_daemon_start(
@@ -681,7 +820,9 @@ impl ProxyService {
         &self,
         config: ProxyConfig,
     ) -> Result<ProxyServerInfo, String> {
-        self.sync_persisted_global_proxy_enabled(true).await?;
+        if !Self::defer_runtime_session_publish() {
+            self.sync_persisted_global_proxy_enabled(true).await?;
+        }
 
         if let Some(server) = self.runtime.server.read().await.as_ref() {
             let status = server.get_status().await;
@@ -734,6 +875,17 @@ impl ProxyService {
     pub async fn recover_takeovers_on_startup(&self) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
         for app_type in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+            if !self.detect_takeover_in_live_config_for_app(&app_type) {
+                // Keep the private backup available, but do not replay it over
+                // a shared client configuration that no longer belongs to us.
+                let config = self
+                    .db
+                    .get_proxy_config_for_app(app_type.as_str())
+                    .await
+                    .map_err(|error| error.to_string())?;
+                self.clear_app_proxy_routing_flags(config).await?;
+                continue;
+            }
             if self.has_managed_worker_for_app(&app_type).await {
                 self.reconcile_takeover_for_live_managed_worker(&app_type)
                     .await?;
@@ -1426,7 +1578,7 @@ impl ProxyService {
         })
     }
 
-    fn first_failover_provider_id(&self, app_type: &str) -> Result<String, String> {
+    pub(crate) fn first_failover_provider_id(&self, app_type: &str) -> Result<String, String> {
         self.db
             .get_failover_queue(app_type)
             .map_err(|error| format!("load failover queue for {app_type} failed: {error}"))?
@@ -1464,10 +1616,12 @@ impl ProxyService {
     ) -> Result<Value, String> {
         let app_key = app_type.as_str();
         if let Some(existing) = self.load_live_backup_value(app_type).await? {
-            return Ok(existing);
+            if !Self::live_has_proxy_placeholder_for_app(app_type, &existing) {
+                return Ok(existing);
+            }
         }
 
-        let (live, sync_live_token_to_current, _) = self
+        let (live, _) = self
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
         let backup = serde_json::to_string(&live)
@@ -1476,10 +1630,6 @@ impl ProxyService {
             .save_live_backup(app_key, &backup)
             .await
             .map_err(|error| format!("save {app_key} live backup failed: {error}"))?;
-        if sync_live_token_to_current {
-            self.sync_live_config_to_current_provider(app_type, &live)
-                .await?;
-        }
 
         Ok(live)
     }
@@ -1757,66 +1907,308 @@ impl ProxyService {
         self.persist_auto_failover_for_app(app_key, true).await
     }
 
-    async fn prepare_proxy_and_auto_failover_activation(
+    pub async fn enable_proxy_and_auto_failover_for_app(
         &self,
         app_type: &str,
-    ) -> Result<AutoFailoverActivation, String> {
-        let first_provider_id = self.first_failover_provider_id(app_type)?;
+    ) -> Result<(), String> {
         let app_type = Self::takeover_app_from_str(app_type)?;
+        self.first_failover_provider_id(app_type.as_str())?;
+        self.prepare_managed_worker_start().await?;
+        self.daemon_ensure_worker_with_options(app_type.as_str(), None, true)
+            .await?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    pub(crate) async fn enable_failover_for_daemon_worker(
+        &self,
+        app_type: &AppType,
+        worker: Option<(u32, bool)>,
+    ) -> Result<(), String> {
+        let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
+        crate::settings::reload_settings().map_err(|error| error.to_string())?;
         let app_key = app_type.as_str();
-        let previous_db_current_provider = self
+        let provider_id = self.first_failover_provider_id(app_key)?;
+        self.db
+            .delete_setting(&format!("failover_activation_conflict_{app_key}"))
+            .map_err(|error| error.to_string())?;
+        if self.detect_any_proxy_in_live_config_for_app(app_type)
+            && !self.detect_takeover_in_live_config_for_app(app_type)
+        {
+            return Err(
+                "Disable the other manager's proxy before enabling automatic failover.".into(),
+            );
+        }
+        {
+            // Settle an earlier live edit before recording the activation's rollback point.
+            let _write = crate::mode::operation::AppWrite::begin(&self.db, app_key)
+                .map_err(|error| error.to_string())?;
+        }
+        let proxy_config = self
+            .db
+            .get_proxy_config_for_app(app_key)
+            .await
+            .map_err(|error| error.to_string())?;
+        let db_current = self
             .db
             .get_current_provider(app_key)
-            .map_err(|error| format!("load current provider for {app_key} failed: {error}"))?;
-        let previous_local_current_provider = crate::settings::get_current_provider(&app_type);
-        let previous_live_backup = self
+            .map_err(|error| error.to_string())?;
+        let local_current = crate::settings::get_current_provider(app_type);
+        let backup = self
             .db
             .get_live_backup(app_key)
             .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
-            .map(|backup| backup.original_config);
-        self.regenerate_failover_live_snapshots_for_app(&app_type, Some(&first_provider_id))
-            .await?;
-        let rollback_live_backup = self
+            .map_err(|error| error.to_string())?;
+        let snapshots = self
             .db
-            .get_live_backup(app_key)
+            .list_failover_live_snapshots(app_key)
             .await
-            .map_err(|error| format!("load rollback backup for {app_key} failed: {error}"))?
-            .map(|backup| backup.original_config)
-            .ok_or_else(|| format!("missing rollback backup for {app_key}"))?;
-        self.switch_proxy_target(app_key, &first_provider_id)
-            .await?;
-        Ok(AutoFailoverActivation {
-            app_type,
-            previous_db_current_provider,
-            previous_local_current_provider,
-            previous_live_backup,
-            rollback_live_backup,
-        })
-    }
+            .map_err(|error| error.to_string())?;
+        let files = Self::failover_activation_paths(app_type)?;
+        let checkpoint = files
+            .iter()
+            .map(|path| FailoverLiveFile::read(path))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string())?;
 
-    fn restore_current_provider_after_activation_failure(
-        &self,
-        activation: &AutoFailoverActivation,
-    ) -> Result<(), String> {
-        let app_key = activation.app_type.as_str();
-        match activation.previous_db_current_provider.as_deref() {
-            Some(provider_id) => {
-                self.db
-                    .set_current_provider(app_key, provider_id)
-                    .map_err(|error| {
-                        format!("restore current provider for {app_key} failed: {error}")
-                    })?
+        let checkpoint = FailoverActivationCheckpoint {
+            new_worker: if worker.is_some_and(|(_, created)| created) {
+                self.load_persisted_runtime_session_for_app(app_type)
+            } else {
+                None
+            },
+            expected: vec![Vec::new(); files.len()],
+            proxy_config,
+            db_current,
+            local_current,
+            backup,
+            snapshots,
+            files,
+            checkpoint,
+        };
+        self.db
+            .set_setting(
+                &format!("failover_activation_{app_key}"),
+                &serde_json::to_string(&checkpoint).map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| error.to_string())?;
+
+        *activation_recorder()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some((self.db.clone(), format!("failover_activation_{app_key}")));
+        let recording = ActivationRecording;
+        let activation = async {
+            self.enable_takeover_for_app_unlocked_with_options(
+                app_type,
+                Some(&provider_id),
+                EnableTakeoverOptions {
+                    runtime_already_known: true,
+                    ..Default::default()
+                },
+            )
+            .await?;
+            self.regenerate_failover_live_snapshots_for_app(app_type, Some(&provider_id))
+                .await?;
+            self.switch_proxy_target(app_key, &provider_id).await?;
+            #[cfg(test)]
+            if std::env::var_os("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION").is_some() {
+                std::process::exit(91);
             }
-            None => self.clear_database_current_provider_for_app(app_key)?,
+            if worker.is_some_and(|(pid, _)| !Self::is_process_alive(pid)) {
+                return Err("Worker exited before activation committed.".into());
+            }
+            self.db
+                .commit_failover_activation(app_key, &provider_id)
+                .map_err(|error| error.to_string())
         }
-        crate::settings::set_current_provider(
-            &activation.app_type,
-            activation.previous_local_current_provider.as_deref(),
-        )
-        .map_err(|error| format!("restore local current provider for {app_key} failed: {error}"))
+        .await;
+        drop(recording);
+        let Err(error) = activation else {
+            return Ok(());
+        };
+
+        let raw = self
+            .db
+            .get_setting(&format!("failover_activation_{app_key}"))
+            .map_err(|error| error.to_string())?
+            .ok_or("Missing activation checkpoint")?;
+        let checkpoint = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
+        self.restore_failover_activation(app_type, checkpoint)
+            .await
+            .map_err(|rollback| format!("{error}; rollback failed: {rollback}"))?;
+        Err(error)
     }
 
+    #[cfg(unix)]
+    fn failover_activation_paths(app_type: &AppType) -> Result<Vec<std::path::PathBuf>, String> {
+        let app_key = app_type.as_str();
+        let store = crate::live::engine::DeviceStore::for_device();
+        let files = match app_type {
+            AppType::Claude => vec![get_claude_settings_path()],
+            AppType::Codex => vec![
+                get_codex_auth_path(),
+                get_codex_config_path(),
+                crate::codex_config::get_codex_model_catalog_path(),
+                crate::codex_config::get_codex_managed_oauth_live_auth_marker_path(),
+                crate::services::provider::codex_live::stash_path(),
+            ],
+            AppType::Gemini => vec![
+                get_gemini_env_path(),
+                crate::gemini_config::get_gemini_settings_path(),
+            ],
+            _ => return Err(format!("proxy takeover not supported for {app_key}")),
+        };
+        let backup_paths = files
+            .iter()
+            .flat_map(|path| crate::live::engine::first_write_backup_paths(&store, path))
+            .collect::<Vec<_>>();
+        let files = files.into_iter().chain(backup_paths).collect::<Vec<_>>();
+        Ok(files)
+    }
+
+    #[cfg(unix)]
+    async fn restore_failover_activation(
+        &self,
+        app_type: &AppType,
+        saved: FailoverActivationCheckpoint,
+    ) -> Result<(), String> {
+        use crate::live::engine::{lock_app, DeviceStore};
+        let app_key = app_type.as_str();
+        let store = DeviceStore::for_device();
+        if saved.files != Self::failover_activation_paths(app_type)?
+            || saved.files.len() != saved.checkpoint.len()
+            || saved.files.len() != saved.expected.len()
+            || saved.proxy_config.app_type != app_key
+        {
+            return Err("Activation checkpoint does not match this device and app.".into());
+        }
+        let FailoverActivationCheckpoint {
+            new_worker: _,
+            expected,
+            proxy_config,
+            db_current,
+            local_current,
+            backup,
+            snapshots,
+            files,
+            checkpoint,
+        } = saved;
+        let mut rollback_errors = Vec::new();
+        {
+            let write_guard = lock_app(app_key);
+            if let Err(error) = crate::mode::operation::cancel_pending(&store, &write_guard) {
+                rollback_errors.push(error.to_string());
+            } else {
+                for ((path, original), written) in files.iter().zip(checkpoint).zip(expected) {
+                    let current =
+                        FailoverLiveFile::read(path).map_err(|error| error.to_string())?;
+                    if current != original && !written.contains(&current) {
+                        self.db
+                            .set_setting(&format!("failover_activation_conflict_{app_key}"), "true")
+                            .map_err(|error| error.to_string())?;
+                        log::warn!(
+                            "Preserving external edit during activation recovery: {}",
+                            path.display()
+                        );
+                        continue;
+                    }
+                    rollback_errors
+                        .extend(original.restore(path).err().map(|error| error.to_string()));
+                }
+            }
+        }
+        rollback_errors.extend(
+            self.db
+                .update_proxy_config_for_app(proxy_config)
+                .await
+                .err()
+                .map(|error| error.to_string()),
+        );
+        rollback_errors.extend(
+            match db_current {
+                Some(id) => self
+                    .db
+                    .set_current_provider(app_key, &id)
+                    .map_err(|error| error.to_string()),
+                None => self.clear_database_current_provider_for_app(app_key),
+            }
+            .err(),
+        );
+        rollback_errors.extend(
+            crate::settings::set_current_provider(app_type, local_current.as_deref())
+                .err()
+                .map(|error| error.to_string()),
+        );
+        rollback_errors.extend(
+            match backup {
+                Some(backup) => {
+                    self.db
+                        .save_live_backup(app_key, &backup.original_config)
+                        .await
+                }
+                None => self.db.delete_live_backup(app_key).await,
+            }
+            .err()
+            .map(|error| error.to_string()),
+        );
+        let restored_snapshots = async {
+            self.db
+                .delete_failover_live_snapshots_for_app(app_key)
+                .await?;
+            for snapshot in snapshots {
+                self.db
+                    .save_failover_live_snapshot(
+                        app_key,
+                        &snapshot.provider_id,
+                        &snapshot.config_json,
+                    )
+                    .await?;
+            }
+            Ok::<(), AppError>(())
+        }
+        .await;
+        rollback_errors.extend(restored_snapshots.err().map(|error| error.to_string()));
+
+        if !rollback_errors.is_empty() {
+            return Err(rollback_errors.join(", "));
+        }
+        self.db
+            .delete_setting(&format!("failover_activation_{app_key}"))
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(unix)]
+    pub(crate) async fn recover_failover_activations(&self) -> Result<(), String> {
+        let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
+        for app in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+            let key = format!("failover_activation_{}", app.as_str());
+            if let Some(raw) = self
+                .db
+                .get_setting(&key)
+                .map_err(|error| error.to_string())?
+            {
+                let saved = serde_json::from_str(&raw)
+                    .map_err(|error| format!("Invalid activation checkpoint: {error}"))?;
+                let saved: FailoverActivationCheckpoint = saved;
+                if let Some(worker) = saved.new_worker.as_ref() {
+                    if worker.pid != std::process::id()
+                        && matches!(
+                            Self::probe_external_proxy_status(worker).await,
+                            ExternalProxyStatusProbe::Matched(_)
+                        )
+                    {
+                        Self::terminate_external_process(worker.pid).await?;
+                        self.clear_persisted_runtime_session_for_app(&app)?;
+                    }
+                }
+                self.restore_failover_activation(&app, saved).await?;
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
     fn clear_database_current_provider_for_app(&self, app_type: &str) -> Result<(), String> {
         let conn = self.db.conn.lock().map_err(|error| {
             format!("lock database to clear current provider for {app_type} failed: {error}")
@@ -1826,65 +2218,6 @@ impl ProxyService {
             rusqlite::params![app_type],
         )
         .map_err(|error| format!("clear current provider for {app_type} failed: {error}"))?;
-        Ok(())
-    }
-
-    pub async fn enable_proxy_and_auto_failover_for_app(
-        &self,
-        app_type: &str,
-    ) -> Result<(), String> {
-        let activation = {
-            let _guard =
-                crate::services::state_coordination::acquire_restore_mutation_guard().await?;
-            self.prepare_proxy_and_auto_failover_activation(app_type)
-                .await?
-        };
-        let app_key = activation.app_type.as_str();
-        if let Err(start_error) = self.set_managed_session_for_app(app_key, true).await {
-            {
-                let _guard =
-                    crate::services::state_coordination::acquire_restore_mutation_guard().await?;
-                self.db
-                    .save_live_backup(app_key, &activation.rollback_live_backup)
-                    .await
-                    .map_err(|rollback_error| {
-                        format!(
-                            "enable proxy and auto failover failed: {start_error}; rollback failed: restore live backup for {app_key} failed: {rollback_error}"
-                        )
-                    })?;
-                if let Err(rollback_error) = self
-                    .disable_takeover_for_app_unlocked(&activation.app_type, false)
-                    .await
-                {
-                    return Err(format!(
-                        "enable proxy and auto failover failed: {start_error}; rollback failed: {rollback_error}"
-                    ));
-                }
-                let restore_backup_result = match activation.previous_live_backup.as_deref() {
-                    Some(previous_live_backup) => {
-                        self.db
-                            .save_live_backup(app_key, previous_live_backup)
-                            .await
-                    }
-                    None => self.db.delete_live_backup(app_key).await,
-                };
-                if let Err(rollback_error) = restore_backup_result {
-                    return Err(format!(
-                        "enable proxy and auto failover failed: {start_error}; rollback failed: restore prior live backup for {app_key} failed: {rollback_error}"
-                    ));
-                }
-                if let Err(rollback_error) =
-                    self.restore_current_provider_after_activation_failure(&activation)
-                {
-                    return Err(format!(
-                        "enable proxy and auto failover failed: {start_error}; rollback failed: {rollback_error}"
-                    ));
-                }
-            }
-            return Err(start_error);
-        }
-        self.persist_auto_failover_for_app(app_key, true).await?;
-
         Ok(())
     }
 
@@ -1923,14 +2256,38 @@ impl ProxyService {
         }
     }
 
-    pub(crate) async fn clear_daemon_takeover_for_app(&self, app_type: &str) -> Result<(), String> {
+    pub(crate) async fn clear_daemon_takeover_for_app(
+        &self,
+        app_type: &str,
+        allow_missing: bool,
+    ) -> Result<(), String> {
         let app_type = Self::takeover_app_from_str(app_type)?;
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
-        self.disable_takeover_for_app_unlocked(&app_type, false)
+        self.disable_takeover_for_app_with_restore_policy(&app_type, false, allow_missing)
             .await
     }
 
+    #[cfg(unix)]
+    pub(crate) async fn resume_daemon_takeover(&self, app_type: &AppType) -> Result<(), String> {
+        let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
+        if !self.detect_takeover_in_live_config_for_app(app_type) {
+            return Err("Proxy ownership changed before the worker restarted.".into());
+        }
+        self.enable_takeover_for_app_unlocked_with_options(
+            app_type,
+            None,
+            EnableTakeoverOptions {
+                runtime_already_known: true,
+                restore_existing_backup_before_takeover: true,
+            },
+        )
+        .await
+    }
+
     pub async fn is_app_takeover_active(&self, app_type: &AppType) -> Result<bool, String> {
+        if !self.detect_takeover_in_live_config_for_app(app_type) {
+            return Ok(false);
+        }
         let app_key = app_type.as_str();
         let app_proxy = self
             .db
@@ -1955,19 +2312,80 @@ impl ProxyService {
     }
 
     pub fn detect_takeover_in_live_config_for_app(&self, app_type: &AppType) -> bool {
+        if self
+            .db
+            .get_setting(&format!(
+                "failover_activation_conflict_{}",
+                app_type.as_str()
+            ))
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            return false;
+        }
+
+        self.read_live_config_for_app(app_type)
+            .ok()
+            .is_some_and(|live| Self::live_takeover_is_owned(app_type, &live))
+    }
+
+    fn may_restore_owned_live_config(&self, app_type: &AppType) -> bool {
+        if self.detect_takeover_in_live_config_for_app(app_type) {
+            return true;
+        }
+        let paths = match app_type {
+            AppType::Claude => vec![get_claude_settings_path()],
+            AppType::Codex => vec![get_codex_auth_path(), get_codex_config_path()],
+            AppType::Gemini => vec![
+                get_gemini_env_path(),
+                crate::gemini_config::get_gemini_settings_path(),
+            ],
+            _ => return false,
+        };
+        // Explicit restore may create entirely missing files, never replace an
+        // existing direct/foreign profile merely because a private backup exists.
+        paths.iter().all(|path| {
+            std::fs::symlink_metadata(path)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
+    }
+
+    pub fn detect_any_proxy_in_live_config_for_app(&self, app_type: &AppType) -> bool {
+        self.read_live_config_for_app(app_type)
+            .ok()
+            .is_some_and(|live| Self::live_has_proxy_placeholder_for_app(app_type, &live))
+    }
+
+    fn live_takeover_is_owned(app_type: &AppType, live: &Value) -> bool {
         match app_type {
-            AppType::Claude => self
-                .read_claude_live()
-                .ok()
-                .is_some_and(|live| Self::is_claude_live_taken_over(&live)),
-            AppType::Codex => self
-                .read_codex_live()
-                .ok()
-                .is_some_and(|live| Self::is_codex_live_taken_over(&live)),
-            AppType::Gemini => self
-                .read_gemini_live()
-                .ok()
-                .is_some_and(|live| Self::is_gemini_live_taken_over(&live)),
+            AppType::Claude => [
+                "ANTHROPIC_AUTH_TOKEN",
+                "ANTHROPIC_API_KEY",
+                "OPENROUTER_API_KEY",
+                "OPENAI_API_KEY",
+            ]
+            .iter()
+            .any(|key| {
+                live.get("env")
+                    .and_then(|env| env.get(key))
+                    .and_then(Value::as_str)
+                    == Some(PROXY_TOKEN_PLACEHOLDER)
+            }),
+            AppType::Codex => {
+                live.pointer("/auth/OPENAI_API_KEY").and_then(Value::as_str)
+                    == Some(PROXY_TOKEN_PLACEHOLDER)
+                    || live
+                        .get("config")
+                        .and_then(Value::as_str)
+                        .and_then(crate::codex_config::extract_codex_experimental_bearer_token)
+                        .as_deref()
+                        == Some(PROXY_TOKEN_PLACEHOLDER)
+            }
+            AppType::Gemini => {
+                live.pointer("/env/GEMINI_API_KEY").and_then(Value::as_str)
+                    == Some(PROXY_TOKEN_PLACEHOLDER)
+            }
             _ => false,
         }
     }
@@ -1987,7 +2405,7 @@ impl ProxyService {
         .any(|key| {
             env.get(*key)
                 .and_then(Value::as_str)
-                .is_some_and(|value| value == PROXY_TOKEN_PLACEHOLDER)
+                .is_some_and(|value| crate::proxy::types::is_proxy_placeholder(value))
         })
     }
 
@@ -1996,7 +2414,7 @@ impl ProxyService {
             .get("auth")
             .and_then(|auth| auth.get("OPENAI_API_KEY"))
             .and_then(Value::as_str)
-            .is_some_and(|value| value == PROXY_TOKEN_PLACEHOLDER)
+            .is_some_and(|value| crate::proxy::types::is_proxy_placeholder(value))
         {
             return true;
         }
@@ -2006,7 +2424,7 @@ impl ProxyService {
             .and_then(Value::as_str)
             .and_then(crate::codex_config::extract_codex_experimental_bearer_token)
             .as_deref()
-            == Some(PROXY_TOKEN_PLACEHOLDER)
+            .is_some_and(crate::proxy::types::is_proxy_placeholder)
     }
 
     fn codex_live_base_url(config: &Value) -> Option<String> {
@@ -2049,7 +2467,9 @@ impl ProxyService {
     }
 
     fn codex_auth_has_proxy_placeholder(auth: &Value) -> bool {
-        auth.get("OPENAI_API_KEY").and_then(Value::as_str) == Some(PROXY_TOKEN_PLACEHOLDER)
+        auth.get("OPENAI_API_KEY")
+            .and_then(Value::as_str)
+            .is_some_and(crate::proxy::types::is_proxy_placeholder)
     }
 
     fn is_gemini_live_taken_over(config: &Value) -> bool {
@@ -2057,7 +2477,7 @@ impl ProxyService {
             .get("env")
             .and_then(|env| env.get("GEMINI_API_KEY"))
             .and_then(Value::as_str)
-            .is_some_and(|value| value == PROXY_TOKEN_PLACEHOLDER)
+            .is_some_and(|value| crate::proxy::types::is_proxy_placeholder(value))
     }
 
     fn live_has_proxy_placeholder_for_app(app_type: &AppType, config: &Value) -> bool {
@@ -2464,14 +2884,13 @@ impl ProxyService {
                     .flatten()
             });
 
-        let has_backup = self
+        let should_sync_live = self.detect_takeover_in_live_config_for_app(&app_type_enum);
+        let has_private_backup = self
             .db
-            .get_live_backup(app_type_enum.as_str())
+            .get_live_backup(app_type)
             .await
-            .map_err(|e| format!("读取 {app_type} 备份失败: {e}"))?
+            .map_err(|error| error.to_string())?
             .is_some();
-        let live_taken_over = self.detect_takeover_in_live_config_for_app(&app_type_enum);
-        let should_sync_live = has_backup || live_taken_over;
 
         self.db
             .set_current_provider(app_type_enum.as_str(), provider_id)
@@ -2479,7 +2898,7 @@ impl ProxyService {
         crate::settings::set_current_provider(&app_type_enum, Some(provider_id))
             .map_err(|e| format!("更新本地当前供应商失败: {e}"))?;
 
-        if should_sync_live {
+        if should_sync_live || has_private_backup {
             let backup_snapshot = self
                 .prepare_live_backup_from_provider(
                     app_type_enum.as_str(),
@@ -2489,12 +2908,17 @@ impl ProxyService {
                 .await?;
             self.save_live_backup_snapshot(app_type_enum.as_str(), &backup_snapshot)
                 .await?;
-            self.write_failover_live_snapshot_for_provider(
-                &app_type_enum,
-                &provider,
-                previous_provider.as_ref(),
-            )
-            .await?;
+            if should_sync_live {
+                self.write_failover_live_snapshot_for_provider(
+                    &app_type_enum,
+                    &provider,
+                    previous_provider.as_ref(),
+                )
+                .await?;
+            } else {
+                self.failover_live_snapshot_for_provider(&app_type_enum, &provider)
+                    .await?;
+            }
         }
 
         if let Some(server) = self.runtime.server.read().await.as_ref() {
@@ -2513,6 +2937,9 @@ impl ProxyService {
         provider: &Provider,
         previous: Option<&Provider>,
     ) -> Result<(), String> {
+        if !self.detect_takeover_in_live_config_for_app(&AppType::Claude) {
+            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+        }
         let mut effective_provider = provider.clone();
         effective_provider.settings_config =
             self.build_live_snapshot_from_provider(&AppType::Claude, provider)?;
@@ -2531,6 +2958,9 @@ impl ProxyService {
         &self,
         provider: &Provider,
     ) -> Result<(), String> {
+        if !self.detect_takeover_in_live_config_for_app(&AppType::Gemini) {
+            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+        }
         let mut live = self.build_live_snapshot_from_provider(&AppType::Gemini, provider)?;
         let (proxy_url, proxy_codex_base_url) =
             self.build_proxy_urls_for_app(&AppType::Gemini).await?;
@@ -2548,6 +2978,9 @@ impl ProxyService {
         &self,
         provider: &Provider,
     ) -> Result<(), String> {
+        if !self.detect_takeover_in_live_config_for_app(&AppType::Codex) {
+            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+        }
         let existing_live = self.read_codex_live().ok();
         let mut effective_settings =
             self.build_live_snapshot_from_provider(&AppType::Codex, provider)?;
@@ -2673,7 +3106,7 @@ impl ProxyService {
 
     async fn restore_active_takeovers_on_shutdown_unlocked(&self) -> Result<(), String> {
         for app_type in [AppType::Claude, AppType::Codex, AppType::Gemini] {
-            self.disable_takeover_for_app_unlocked(&app_type, false)
+            self.disable_takeover_for_app_with_restore_policy(&app_type, false, false)
                 .await?;
         }
 
@@ -2723,6 +3156,17 @@ impl ProxyService {
         options: EnableTakeoverOptions,
     ) -> Result<(), String> {
         let _switch_guard = self.switch_locks.lock_for_app(app_type.as_str()).await;
+        self.db
+            .delete_setting(&format!(
+                "failover_activation_conflict_{}",
+                app_type.as_str()
+            ))
+            .map_err(|error| error.to_string())?;
+        if self.detect_any_proxy_in_live_config_for_app(app_type)
+            && !self.detect_takeover_in_live_config_for_app(app_type)
+        {
+            return Err("Another manager's proxy configuration is present. Disable it in that manager or explicitly switch a cc-switch-tui provider before enabling this proxy.".into());
+        }
         self.validate_app_proxy_activation(app_type, fallback_provider_id)
             .await?;
 
@@ -2747,6 +3191,13 @@ impl ProxyService {
             .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
             .is_some();
         let live_taken_over = self.detect_takeover_in_live_config_for_app(app_type);
+        if has_backup && !live_taken_over {
+            self.db
+                .delete_live_backup(app_key)
+                .await
+                .map_err(|error| error.to_string())?;
+            has_backup = false;
+        }
         let live_matches_current_proxy = if matches!(app_type, AppType::Codex) && live_taken_over {
             let live = self.read_codex_live()?;
             self.codex_live_takeover_matches_current_proxy(&live)
@@ -2776,7 +3227,7 @@ impl ProxyService {
             self.restore_live_from_current_provider(app_type).await?;
         }
 
-        let (live, sync_live_token_to_current, provider_for_write) = self
+        let (live, provider_for_write) = self
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
         if !has_backup {
@@ -2786,10 +3237,6 @@ impl ProxyService {
                 .save_live_backup(app_key, &backup)
                 .await
                 .map_err(|error| format!("save {app_key} live backup failed: {error}"))?;
-        }
-        if sync_live_token_to_current && !restore_existing_backup_before_takeover {
-            self.sync_live_config_to_current_provider(app_type, &live)
-                .await?;
         }
 
         let (proxy_url, proxy_codex_base_url) = self.build_proxy_urls_for_app(app_type).await?;
@@ -2824,6 +3271,16 @@ impl ProxyService {
         app_type: &AppType,
         stop_server_when_last: bool,
     ) -> Result<(), String> {
+        self.disable_takeover_for_app_with_restore_policy(app_type, stop_server_when_last, true)
+            .await
+    }
+
+    async fn disable_takeover_for_app_with_restore_policy(
+        &self,
+        app_type: &AppType,
+        stop_server_when_last: bool,
+        allow_missing: bool,
+    ) -> Result<(), String> {
         let _switch_guard = self.switch_locks.lock_for_app(app_type.as_str()).await;
         let app_key = app_type.as_str();
         let app_proxy = self
@@ -2839,25 +3296,22 @@ impl ProxyService {
             .is_some();
         let live_taken_over = self.detect_takeover_in_live_config_for_app(app_type);
 
-        if !app_proxy.enabled && !has_backup && !live_taken_over {
-            self.clear_app_proxy_routing_flags(app_proxy).await?;
-            self.delete_failover_live_snapshots_for_app(app_type)
-                .await?;
-            return Ok(());
-        }
-
-        let restored_from_backup = if has_backup {
-            let restored = self.restore_live_config_for_app(app_type).await?;
-            self.db
-                .delete_live_backup(app_key)
-                .await
-                .map_err(|error| format!("delete live backup for {app_key} failed: {error}"))?;
-            restored
-        } else {
-            false
-        };
-        if !restored_from_backup && live_taken_over {
-            self.restore_live_from_current_provider(app_type).await?;
+        if (live_taken_over || has_backup || app_proxy.enabled)
+            && (live_taken_over || (allow_missing && self.may_restore_owned_live_config(app_type)))
+        {
+            let restored_from_backup = if has_backup {
+                let restored = self.restore_live_config_for_app(app_type).await?;
+                self.db
+                    .delete_live_backup(app_key)
+                    .await
+                    .map_err(|error| format!("delete live backup for {app_key} failed: {error}"))?;
+                restored
+            } else {
+                false
+            };
+            if !restored_from_backup {
+                self.restore_live_from_current_provider(app_type).await?;
+            }
         }
 
         self.clear_app_proxy_routing_flags(app_proxy).await?;
@@ -2904,6 +3358,9 @@ impl ProxyService {
     }
 
     async fn restore_live_config_for_app(&self, app_type: &AppType) -> Result<bool, String> {
+        if !self.may_restore_owned_live_config(app_type) {
+            return Ok(false);
+        }
         let app_key = app_type.as_str();
         let Some(backup) = self
             .db
@@ -2936,6 +3393,9 @@ impl ProxyService {
     }
 
     async fn restore_live_from_current_provider(&self, app_type: &AppType) -> Result<(), String> {
+        if !self.may_restore_owned_live_config(app_type) {
+            return Ok(());
+        }
         let Some((settings, provider)) = self.current_provider_settings(app_type).await? else {
             return self.clear_stale_takeover_from_live_config(app_type);
         };
@@ -3050,199 +3510,23 @@ impl ProxyService {
         })
     }
 
-    async fn sync_live_config_to_current_provider(
-        &self,
-        app_type: &AppType,
-        live_config: &Value,
-    ) -> Result<(), String> {
-        enum LiveTokenSync {
-            Claude(&'static str, String),
-            Codex(String),
-            Gemini(String),
-        }
-
-        let Some(token_sync) = (match app_type {
-            AppType::Claude => live_config
-                .get("env")
-                .and_then(Value::as_object)
-                .and_then(|env| {
-                    [
-                        "ANTHROPIC_AUTH_TOKEN",
-                        "ANTHROPIC_API_KEY",
-                        "OPENROUTER_API_KEY",
-                        "OPENAI_API_KEY",
-                    ]
-                    .into_iter()
-                    .find_map(|key| {
-                        env.get(key)
-                            .and_then(Value::as_str)
-                            .map(|value| (key, value.trim().to_string()))
-                    })
-                })
-                .filter(|(_, token)| !token.is_empty() && token != PROXY_TOKEN_PLACEHOLDER)
-                .map(|(key, token)| LiveTokenSync::Claude(key, token)),
-            AppType::Codex => live_config
-                .get("auth")
-                .and_then(|auth| auth.get("OPENAI_API_KEY"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|token| !token.is_empty() && *token != PROXY_TOKEN_PLACEHOLDER)
-                .map(|token| LiveTokenSync::Codex(token.to_string())),
-            AppType::Gemini => live_config
-                .get("env")
-                .and_then(|env| env.get("GEMINI_API_KEY"))
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|token| !token.is_empty() && *token != PROXY_TOKEN_PLACEHOLDER)
-                .map(|token| LiveTokenSync::Gemini(token.to_string())),
-            _ => None,
-        }) else {
-            return Ok(());
-        };
-
-        let Some(provider_id) =
-            crate::settings::get_effective_current_provider(self.db.as_ref(), app_type).map_err(
-                |error| {
-                    format!(
-                        "load effective current provider for {} failed: {error}",
-                        app_type.as_str()
-                    )
-                },
-            )?
-        else {
-            return Ok(());
-        };
-
-        let Some(mut provider) = self
-            .db
-            .get_provider_by_id(&provider_id, app_type.as_str())
-            .map_err(|error| {
-                format!(
-                    "load provider {} for {} failed: {error}",
-                    provider_id,
-                    app_type.as_str()
-                )
-            })?
-        else {
-            return Ok(());
-        };
-
-        if matches!(app_type, AppType::Claude) && provider.uses_managed_account_auth() {
-            return Ok(());
-        }
-
-        let Some(root) = (match &mut provider.settings_config {
-            Value::Object(root) => Some(root),
-            Value::Null => {
-                provider.settings_config = json!({});
-                provider.settings_config.as_object_mut()
-            }
-            _ => None,
-        }) else {
-            log::warn!(
-                "skip syncing {} live token because provider {} settings root is not an object",
-                app_type.as_str(),
-                provider_id
-            );
-            return Ok(());
-        };
-
-        match token_sync {
-            LiveTokenSync::Claude(token_key, token) => {
-                let env_value = root.entry("env".to_string()).or_insert_with(|| json!({}));
-                if !env_value.is_object() {
-                    *env_value = json!({});
-                }
-
-                let Some(env) = env_value.as_object_mut() else {
-                    log::warn!(
-                        "skip syncing {} live token because provider {} env is not an object",
-                        app_type.as_str(),
-                        provider_id
-                    );
-                    return Ok(());
-                };
-
-                if matches!(token_key, "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY") {
-                    let mut updated = false;
-                    if env.contains_key("ANTHROPIC_AUTH_TOKEN") {
-                        env.insert("ANTHROPIC_AUTH_TOKEN".to_string(), json!(token));
-                        updated = true;
-                    }
-                    if env.contains_key("ANTHROPIC_API_KEY") {
-                        env.insert("ANTHROPIC_API_KEY".to_string(), json!(token));
-                        updated = true;
-                    }
-                    if !updated {
-                        env.insert(token_key.to_string(), json!(token));
-                    }
-                } else {
-                    env.insert(token_key.to_string(), json!(token));
-                }
-            }
-            LiveTokenSync::Codex(token) => {
-                let auth_value = root.entry("auth".to_string()).or_insert_with(|| json!({}));
-                if !auth_value.is_object() {
-                    *auth_value = json!({});
-                }
-
-                let Some(auth) = auth_value.as_object_mut() else {
-                    log::warn!(
-                        "skip syncing {} live token because provider {} auth is not an object",
-                        app_type.as_str(),
-                        provider_id
-                    );
-                    return Ok(());
-                };
-
-                auth.insert("OPENAI_API_KEY".to_string(), json!(token));
-            }
-            LiveTokenSync::Gemini(token) => {
-                let env_value = root.entry("env".to_string()).or_insert_with(|| json!({}));
-                if !env_value.is_object() {
-                    *env_value = json!({});
-                }
-
-                let Some(env) = env_value.as_object_mut() else {
-                    log::warn!(
-                        "skip syncing {} live token because provider {} env is not an object",
-                        app_type.as_str(),
-                        provider_id
-                    );
-                    return Ok(());
-                };
-
-                env.insert("GEMINI_API_KEY".to_string(), json!(token));
-            }
-        }
-
-        if let Err(error) = self.db.update_provider_settings_config(
-            app_type.as_str(),
-            &provider_id,
-            &provider.settings_config,
-        ) {
-            log::warn!(
-                "sync {} live token to provider {} failed: {error}",
-                app_type.as_str(),
-                provider_id
-            );
-        }
-
-        Ok(())
-    }
-
     async fn read_takeover_source_live(
         &self,
         app_type: &AppType,
         fallback_provider_id: Option<&str>,
-    ) -> Result<(Value, bool, Option<Provider>), String> {
+    ) -> Result<(Value, Option<Provider>), String> {
         if let Ok(live) = self.read_live_config_for_app(app_type) {
+            if Self::live_has_proxy_placeholder_for_app(app_type, &live)
+                && !Self::live_takeover_is_owned(app_type, &live)
+            {
+                return Err("Cannot capture another manager's proxy as a direct restore point; explicitly switch a cc-switch-tui provider first.".into());
+            }
             let provider = if matches!(app_type, AppType::Claude | AppType::Codex) {
                 self.current_provider_for_app(app_type).ok().flatten()
             } else {
                 None
             };
-            return Ok((live, true, provider));
+            return Ok((live, provider));
         }
 
         if let Some(provider_id) = fallback_provider_id {
@@ -3259,7 +3543,7 @@ impl ProxyService {
                 .ok_or_else(|| format!("provider does not exist: {provider_id}"))?;
             return self
                 .build_current_provider_restore_snapshot(app_type, &provider)
-                .map(|snapshot| (snapshot, false, Some(provider)));
+                .map(|snapshot| (snapshot, Some(provider)));
         }
 
         self.current_provider_settings(app_type)
@@ -3270,7 +3554,6 @@ impl ProxyService {
                     app_type.as_str()
                 )
             })
-            .map(|(live, provider)| (live, false, provider))
     }
 
     pub(crate) async fn build_proxy_urls_for_app(
@@ -3442,6 +3725,9 @@ impl ProxyService {
     }
 
     fn clear_stale_takeover_from_live_config(&self, app_type: &AppType) -> Result<(), String> {
+        if !self.detect_takeover_in_live_config_for_app(app_type) {
+            return Ok(());
+        }
         if matches!(app_type, AppType::Claude | AppType::Gemini) {
             return crate::services::provider::ProviderService::clear_key_fields(
                 &self.db, app_type,
@@ -4712,7 +4998,7 @@ mod tests {
 
 [model_providers.custom]
 base_url = "http://127.0.0.1:15821/v1"
-experimental_bearer_token = "PROXY_MANAGED"
+experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
 "#
         })));
     }
@@ -5444,6 +5730,222 @@ experimental_bearer_token = "PROXY_MANAGED"
         );
     }
 
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn activation_process_death_recovers_and_preserves_external_edits() {
+        if let Some(path) = std::env::var_os("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION") {
+            let _env = TestHomeEnvGuard::set(Path::new(&path));
+            let db = Arc::new(Database::init().unwrap());
+            let provider = Provider::with_id(
+                "queued".into(),
+                "Queued".into(),
+                json!({"env":{"ANTHROPIC_AUTH_TOKEN":"queued-key","ANTHROPIC_BASE_URL":"https://queued.example"}}),
+                None,
+            );
+            db.save_provider("claude", &provider).unwrap();
+            db.add_to_failover_queue("claude", &provider.id).unwrap();
+            let service = ProxyService::new(db);
+            service
+                .enable_failover_for_daemon_worker(&AppType::Claude, None)
+                .await
+                .unwrap();
+            panic!("child must exit before commit");
+        }
+        for external_edit in [0, 1, 2] {
+            let home = TempDir::new().unwrap();
+            let _env = TestHomeEnvGuard::set(home.path());
+            let path = get_claude_settings_path();
+            let original = r#"{ "env": {"ANTHROPIC_AUTH_TOKEN":"original","ANTHROPIC_BASE_URL":"https://original.example"} }"#;
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, original).unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "services::proxy::tests::activation_process_death_recovers_and_preserves_external_edits", "--test-threads=1"])
+                .env("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION", home.path())
+                .status().unwrap();
+            assert_eq!(status.code(), Some(91));
+            let external = r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"external","ANTHROPIC_BASE_URL":"https://external.example"}}"#;
+            let owned_external = json!({"env":{
+                "ANTHROPIC_AUTH_TOKEN": PROXY_TOKEN_PLACEHOLDER,
+                "ANTHROPIC_BASE_URL":"https://external.example"
+            }})
+            .to_string();
+            let external = if external_edit == 2 {
+                owned_external.as_str()
+            } else {
+                external
+            };
+            if external_edit != 0 {
+                std::fs::write(&path, external).unwrap();
+            }
+            let db = Arc::new(Database::init().unwrap());
+            assert!(db
+                .get_setting("failover_activation_claude")
+                .unwrap()
+                .is_some());
+            let service = ProxyService::new(db.clone());
+            service.recover_failover_activations().await.unwrap();
+            service.recover_takeovers_on_startup().await.unwrap();
+            assert_eq!(
+                std::fs::read_to_string(&path).unwrap(),
+                if external_edit != 0 {
+                    external
+                } else {
+                    original
+                }
+            );
+            assert!(db.get_current_provider("claude").unwrap().is_none());
+            assert!(db.get_live_backup("claude").await.unwrap().is_none());
+            assert!(db
+                .get_setting("failover_activation_claude")
+                .unwrap()
+                .is_none());
+            service.recover_failover_activations().await.unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn combined_failover_activation_projects_queue_head_and_rolls_back_actual_live_files() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let app = AppType::Gemini;
+        let db = Arc::new(Database::memory().expect("create database"));
+        let service = ProxyService::new(db.clone());
+        for id in ["direct", "queued"] {
+            let provider = Provider::with_id(
+                id.into(),
+                id.into(),
+                json!({
+                    "env": {"GEMINI_API_KEY": format!("key-{id}"), "GEMINI_MODEL": format!("model-{id}")},
+                    "config": {"model": {"name": format!("model-{id}")}}
+                }),
+                None,
+            );
+            db.save_provider("gemini", &provider)
+                .expect("save provider");
+        }
+        db.set_current_provider("gemini", "direct").unwrap();
+        crate::settings::set_current_provider(&app, Some("direct")).unwrap();
+        db.add_to_failover_queue("gemini", "queued").unwrap();
+        let stale = r#"{"env":{"GEMINI_API_KEY":"old-key"}}"#;
+        db.save_live_backup("gemini", stale).await.unwrap();
+        std::fs::create_dir_all(crate::gemini_config::get_gemini_dir()).unwrap();
+        let env_path = get_gemini_env_path();
+        let env = "# keep this comment\nGEMINI_API_KEY=key-direct\nGEMINI_MODEL=model-direct\n";
+        std::fs::write(&env_path, env).unwrap();
+        let settings_path = crate::gemini_config::get_gemini_settings_path();
+        let settings = r#"{ "model": { "name": "model-direct" }, "theme": "custom" }"#;
+        std::fs::write(&settings_path, settings).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&settings_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        crate::mode::operation::failpoint::crash_at(Some("published:0"));
+        let partial = service.enable_failover_for_daemon_worker(&app, None).await;
+        crate::mode::operation::failpoint::crash_at(None);
+        assert!(partial
+            .unwrap_err()
+            .contains("injected crash at published:0"));
+        let recovered = crate::mode::operation::recover_all(
+            &crate::live::engine::DeviceStore::for_device(),
+            &|_, _| panic!("failed activation should not leave a recoverable live write"),
+        );
+        assert!(recovered.is_empty());
+        for path in [&env_path, &settings_path] {
+            let store = crate::live::engine::DeviceStore::for_device();
+            for backup in crate::live::engine::first_write_backup_paths(&store, path) {
+                assert!(
+                    !backup.exists(),
+                    "failed activation must preserve first-write state"
+                );
+            }
+        }
+
+        assert_eq!(std::fs::read_to_string(&env_path).unwrap(), env);
+        assert_eq!(std::fs::read_to_string(&settings_path).unwrap(), settings);
+
+        let edited_path = settings_path.clone();
+        let edited = r#"{ "model": { "name": "external-model" }, "theme": "external" }"#;
+        crate::mode::operation::failpoint::on_before_publish(Some(Box::new(move |_, _| {
+            std::fs::write(&edited_path, edited).unwrap();
+        })));
+        let conflict = service.enable_failover_for_daemon_worker(&app, None).await;
+        crate::mode::operation::failpoint::on_before_publish(None);
+        assert!(conflict.unwrap_err().contains("changed during activation"));
+        service.recover_takeovers_on_startup().await.unwrap();
+        assert_eq!(std::fs::read_to_string(&settings_path).unwrap(), edited);
+        std::fs::write(&settings_path, settings).unwrap();
+
+        db.conn.lock().unwrap().execute_batch(
+            "CREATE TRIGGER reject_failover BEFORE UPDATE OF auto_failover_enabled ON proxy_config
+             WHEN NEW.auto_failover_enabled = 1 BEGIN SELECT RAISE(ABORT, 'reject failover'); END;",
+        ).unwrap();
+        let error = service
+            .enable_failover_for_daemon_worker(&app, None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("reject failover"), "{error}");
+        assert_eq!(std::fs::read_to_string(&env_path).unwrap(), env);
+        assert_eq!(std::fs::read_to_string(&settings_path).unwrap(), settings);
+        assert_eq!(
+            std::fs::metadata(&settings_path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644
+        );
+
+        assert_eq!(
+            db.get_current_provider("gemini").unwrap().as_deref(),
+            Some("direct")
+        );
+        assert_eq!(
+            crate::settings::get_current_provider(&app).as_deref(),
+            Some("direct")
+        );
+        assert_eq!(
+            db.get_live_backup("gemini")
+                .await
+                .unwrap()
+                .unwrap()
+                .original_config,
+            stale
+        );
+        assert!(db
+            .list_failover_live_snapshots("gemini")
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(!db.get_proxy_config_for_app("gemini").await.unwrap().enabled);
+
+        db.conn
+            .lock()
+            .unwrap()
+            .execute_batch("DROP TRIGGER reject_failover;")
+            .unwrap();
+        service
+            .enable_failover_for_daemon_worker(&app, None)
+            .await
+            .unwrap();
+        let live = service.read_gemini_live().unwrap();
+        assert_eq!(live["env"]["GEMINI_API_KEY"], PROXY_TOKEN_PLACEHOLDER);
+        assert_eq!(live["env"]["GEMINI_MODEL"], "model-queued");
+        assert_eq!(live["config"]["model"]["name"], "model-queued");
+        assert_eq!(live["config"]["theme"], "custom");
+        assert_eq!(
+            db.get_current_provider("gemini").unwrap().as_deref(),
+            Some("queued")
+        );
+        assert!(
+            db.get_proxy_config_for_app("gemini")
+                .await
+                .unwrap()
+                .auto_failover_enabled
+        );
+    }
+
     #[tokio::test]
     #[serial]
     async fn disable_takeover_for_app_clears_auto_failover_without_stopping_other_takeovers() {
@@ -5610,7 +6112,7 @@ model_provider = "custom"
 name = "Stale Proxy"
 base_url = "http://127.0.0.1:{stale_port}/v1"
 wire_api = "responses"
-experimental_bearer_token = "PROXY_MANAGED"
+experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
 "#
             ),
         )
@@ -5752,7 +6254,7 @@ model_provider = "custom"
 name = "Legacy Proxy"
 base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
-experimental_bearer_token = "PROXY_MANAGED"
+experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
 "#;
         write_json_file(
             &get_codex_auth_path(),
@@ -5838,10 +6340,10 @@ wire_api = "responses"
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     #[serial]
-    async fn prepare_proxy_and_auto_failover_activation_uses_queue_head_without_existing_current_provider(
-    ) {
+    async fn daemon_failover_activation_uses_queue_head_without_existing_current_provider() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestHomeEnvGuard::set(temp_home.path());
 
@@ -5863,12 +6365,11 @@ wire_api = "responses"
         db.add_to_failover_queue("claude", &provider.id)
             .expect("queue provider");
 
-        let activation = service
-            .prepare_proxy_and_auto_failover_activation("claude")
+        service
+            .enable_failover_for_daemon_worker(&AppType::Claude, None)
             .await
-            .expect("prepare proxy and auto failover activation");
+            .expect("activate proxy and auto failover");
 
-        assert_eq!(activation.app_type, AppType::Claude);
         assert_eq!(
             crate::settings::get_effective_current_provider(db.as_ref(), &AppType::Claude)
                 .expect("load effective current provider")
@@ -6189,7 +6690,7 @@ wire_api = "responses"
 
     #[tokio::test]
     #[serial]
-    async fn enabling_claude_takeover_syncs_live_token_back_to_current_provider() {
+    async fn enabling_claude_takeover_preserves_private_token() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestHomeEnvGuard::set(temp_home.path());
         std::fs::create_dir_all(
@@ -6249,7 +6750,7 @@ wire_api = "responses"
 
         assert_eq!(
             env.get("ANTHROPIC_AUTH_TOKEN").and_then(Value::as_str),
-            Some("fresh-live-token"),
+            Some("stale-provider-token"),
             "enabling takeover should sync the live Claude token back to the current provider before takeover rewrites it"
         );
         assert!(
@@ -6341,7 +6842,7 @@ wire_api = "responses"
 
     #[tokio::test]
     #[serial]
-    async fn enabling_codex_takeover_syncs_live_token_back_to_current_provider() {
+    async fn enabling_codex_takeover_preserves_private_token() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestHomeEnvGuard::set(temp_home.path());
         std::fs::create_dir_all(
@@ -6411,14 +6912,14 @@ base_url = "https://api.openai.com/v1"
 
         assert_eq!(
             auth.get("OPENAI_API_KEY").and_then(Value::as_str),
-            Some("fresh-live-token"),
-            "enabling takeover should sync the live Codex token back to the current provider before takeover rewrites it"
+            Some("stale-provider-token"),
+            "shared live credentials must not overwrite the selected private provider"
         );
     }
 
     #[tokio::test]
     #[serial]
-    async fn enabling_codex_takeover_syncs_live_token_to_effective_current_provider() {
+    async fn enabling_codex_takeover_preserves_effective_private_token() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestHomeEnvGuard::set(temp_home.path());
         std::fs::create_dir_all(
@@ -6506,8 +7007,8 @@ base_url = "https://api.openai.com/v1"
             .expect("local-current provider auth should exist");
         assert_eq!(
             local_auth.get("OPENAI_API_KEY").and_then(Value::as_str),
-            Some("fresh-live-token"),
-            "takeover sync should follow the effective current provider from local settings"
+            Some("local-current-token"),
+            "the effective selected provider must retain its own credentials"
         );
 
         let unchanged_db = db
@@ -6528,7 +7029,7 @@ base_url = "https://api.openai.com/v1"
 
     #[tokio::test]
     #[serial]
-    async fn enabling_gemini_takeover_syncs_live_token_to_effective_current_provider() {
+    async fn enabling_gemini_takeover_preserves_effective_private_token() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestHomeEnvGuard::set(temp_home.path());
 
@@ -6586,8 +7087,8 @@ base_url = "https://api.openai.com/v1"
             .expect("local-current provider env should exist");
         assert_eq!(
             local_env.get("GEMINI_API_KEY").and_then(Value::as_str),
-            Some("fresh-live-token"),
-            "takeover sync should follow the effective current provider from local settings"
+            Some("local-current-token"),
+            "the effective selected provider must retain its own credentials"
         );
 
         let unchanged_db = db
@@ -8518,7 +9019,7 @@ model = "gpt-5.4"
 name = "RightCode"
 base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
-experimental_bearer_token = "PROXY_MANAGED"
+experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
 "#
         });
 
@@ -8552,7 +9053,7 @@ model = "gpt-5.4"
 name = "RightCode"
 base_url = "http://127.0.0.1:15821/v1"
 wire_api = "responses"
-experimental_bearer_token = "PROXY_MANAGED"
+experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
 "#,
             ),
         )
@@ -9444,15 +9945,10 @@ requires_openai_auth = true
         );
 
         let live = service.read_claude_live().expect("read Claude live config");
-        let env = env_object(&live);
-        assert_env_str(
-            env,
-            "ANTHROPIC_BASE_URL",
-            Some(format!("http://127.0.0.1:{preferred_port}").as_str()),
+        assert_eq!(
+            live, original_live,
+            "ordinary target switch must preserve unowned live settings"
         );
-        assert_env_str(env, "ANTHROPIC_AUTH_TOKEN", Some(PROXY_TOKEN_PLACEHOLDER));
-        assert_env_str(env, "ANTHROPIC_API_KEY", None);
-        assert_env_str(env, "LOCAL_ONLY", Some("kept"));
     }
 
     #[tokio::test]
@@ -9691,7 +10187,7 @@ base_url = "https://api.example/v1"
             let home = TempDir::new().unwrap();
             let _env = TestHomeEnvGuard::set(home.path());
             std::fs::create_dir_all(crate::gemini_config::get_gemini_dir()).unwrap();
-            std::fs::write(get_gemini_env_path(), "# user\nUSER_ENV=keep\nGEMINI_API_KEY=PROXY_MANAGED\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:15823\nGEMINI_MODEL=old\n").unwrap();
+            std::fs::write(get_gemini_env_path(), "# user\nUSER_ENV=keep\nGEMINI_API_KEY=PROXY_MANAGED_CC_SWITCH_TUI\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:15823\nGEMINI_MODEL=old\n").unwrap();
             let settings = crate::gemini_config::get_gemini_settings_path();
             write_json_file(
                 &settings,
@@ -9734,7 +10230,7 @@ base_url = "https://api.example/v1"
         let home = TempDir::new().unwrap();
         let _env = TestHomeEnvGuard::set(home.path());
         write_json_file(&get_claude_settings_path(), &json!({
-            "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821", "ANTHROPIC_DEFAULT_SONNET_MODEL":"claude-sonnet-5", "USER_ENV":"keep"},
+            "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED_CC_SWITCH_TUI", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821", "ANTHROPIC_DEFAULT_SONNET_MODEL":"claude-sonnet-5", "USER_ENV":"keep"},
             "permissions":{"allow":["Read"]}
         })).unwrap();
         let service = ProxyService::new(Arc::new(Database::memory().unwrap()));
@@ -9749,7 +10245,7 @@ base_url = "https://api.example/v1"
             "polluted".into(),
             "Polluted".into(),
             json!({
-                "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821"}
+                "env":{"ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED_CC_SWITCH_TUI", "ANTHROPIC_BASE_URL":"http://127.0.0.1:15821"}
             }),
             None,
         );

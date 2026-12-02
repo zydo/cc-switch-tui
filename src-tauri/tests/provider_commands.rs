@@ -128,7 +128,8 @@ fn provider_usage_query_set_writes_upstream_defaults_and_preserves_meta() {
             "Demo".to_string(),
             json!({
                 "env": {
-                    "ANTHROPIC_API_KEY": "sk-provider"
+                    "ANTHROPIC_API_KEY": "sk-provider",
+                    "ANTHROPIC_BASE_URL": "https://provider.example.invalid"
                 }
             }),
             None,
@@ -197,7 +198,8 @@ fn provider_usage_query_set_newapi_clears_general_credentials() {
             "Demo".to_string(),
             json!({
                 "env": {
-                    "ANTHROPIC_API_KEY": "sk-provider"
+                    "ANTHROPIC_API_KEY": "sk-provider",
+                    "ANTHROPIC_BASE_URL": "https://provider.example.invalid"
                 }
             }),
             None,
@@ -261,7 +263,8 @@ fn provider_usage_query_clear_removes_only_usage_script() {
             "Demo".to_string(),
             json!({
                 "env": {
-                    "ANTHROPIC_API_KEY": "sk-provider"
+                    "ANTHROPIC_API_KEY": "sk-provider",
+                    "ANTHROPIC_BASE_URL": "https://provider.example.invalid"
                 }
             }),
             None,
@@ -314,6 +317,7 @@ fn provider_usage_query_set_defaults_to_balance_template_from_provider_url() {
                 json!({
                     "env": {
                         "ANTHROPIC_API_KEY": "sk-provider",
+                    "ANTHROPIC_BASE_URL": "https://provider.example.invalid",
                         "ANTHROPIC_BASE_URL": "https://openrouter.ai/api/v1"
                     }
                 }),
@@ -370,7 +374,8 @@ fn provider_usage_query_set_rejects_enabled_script_without_return() {
                 "Demo".to_string(),
                 json!({
                     "env": {
-                        "ANTHROPIC_API_KEY": "sk-provider"
+                        "ANTHROPIC_API_KEY": "sk-provider",
+                    "ANTHROPIC_BASE_URL": "https://provider.example.invalid"
                     }
                 }),
                 None,
@@ -1908,7 +1913,7 @@ async fn switch_provider_under_takeover_refreshes_claude_restore_backup_to_selec
             .get("env")
             .and_then(|env| env.get("ANTHROPIC_AUTH_TOKEN"))
             .and_then(|value| value.as_str()),
-        Some("PROXY_MANAGED"),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI"),
         "provider switch under takeover should keep the managed placeholder in Claude live config"
     );
     assert!(live_during_takeover

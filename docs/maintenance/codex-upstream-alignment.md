@@ -25,7 +25,7 @@ CLI integration details:
 - Direct switches defer the current-provider pointer until the durable file operation commits. Guarded authentication is published before route changes, matching upstream. Interrupted operations recover using the upstream pending journal; the older CLI file rollback is bypassed for Codex, including unpublished conflicts, so external token rotations and config edits survive.
 - Like upstream, direct Codex switching does not resynchronize MCP servers or refresh provider snapshots from live files. Explicit MCP management remains available through its own commands.
 - Switching keeps stored provider templates instead of backfilling live routes or credentials. Config restore also keeps an official provider’s stored auth template. The CLI's separate temporary-home launch/capture feature is unchanged.
-- Login stash, pending state and first-write backups live in the device's `~/.cc-switch`, independently of `CC_SWITCH_CONFIG_DIR`, matching upstream. Login-containing files are private and are not added to WebDAV state.
+- Login stash, pending state and first-write backups live in the device's `~/.cc-switch-tui`, independently of `CC_SWITCH_TUI_CONFIG_DIR`; this device-local recovery state is not the configurable database/settings root. Login-containing files are private and are not added to WebDAV state.
 
 Third-party API keys belong in the selected provider's
 `experimental_bearer_token`, not `auth.json`. Disabling preservation temporarily

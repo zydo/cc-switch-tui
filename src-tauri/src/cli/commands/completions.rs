@@ -70,6 +70,7 @@ struct CompletionPaths {
     completion_file: PathBuf,
     completion_dir: PathBuf,
     rc_file: PathBuf,
+    activation_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,8 +115,17 @@ fn execute_install(args: CompletionsInstallCommand) -> Result<(), AppError> {
     let home = require_home_dir()?;
     let paths = completion_paths(shell, &home);
     let script = generated_completion_script(shell)?;
+    if args.activate {
+        validate_activation_block(&read_optional_text_file(&paths.rc_file)?)?;
+    }
+    if let Some(path) = &paths.activation_file {
+        write_text_file(path, &zsh_activation_script())?;
+    }
 
     write_text_file(&paths.completion_file, &script)?;
+    if shell == ManagedShell::Zsh {
+        invalidate_generated_zsh_dumps(&home);
+    }
 
     println!("{shell_message}");
     println!(
@@ -199,6 +209,7 @@ fn execute_status(args: CompletionLifecycleCommand) -> Result<(), AppError> {
 
 fn execute_uninstall(args: CompletionLifecycleCommand) -> Result<(), AppError> {
     let snapshot = completion_status(args.shell)?;
+    validate_activation_block(&read_optional_text_file(&snapshot.paths.rc_file)?)?;
 
     if snapshot.completion_file_exists {
         fs::remove_file(&snapshot.paths.completion_file)
@@ -206,7 +217,19 @@ fn execute_uninstall(args: CompletionLifecycleCommand) -> Result<(), AppError> {
     }
 
     let activation_removed = remove_activation_block(&snapshot.paths)?;
+    if let Some(path) = &snapshot.paths.activation_file {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(AppError::io(path, error)),
+        }
+    }
 
+    if snapshot.shell == ManagedShell::Zsh {
+        if let Some(home) = snapshot.paths.rc_file.parent() {
+            invalidate_generated_zsh_dumps(home);
+        }
+    }
     println!("{}", snapshot.shell_message);
     println!(
         "Removed completion file: {}",
@@ -239,7 +262,11 @@ fn completion_status(selection: ManagedShellSelection) -> Result<StatusSnapshot,
     let home = require_home_dir()?;
     let paths = completion_paths(shell, &home);
     let rc_content = read_optional_text_file(&paths.rc_file)?;
-    let activation_managed = managed_block_range(&rc_content).is_some();
+    let activation_managed = managed_block_range(&rc_content).is_some()
+        && paths
+            .activation_file
+            .as_ref()
+            .is_none_or(|path| path.is_file());
     let completion_file_exists = paths.completion_file.exists();
 
     Ok(StatusSnapshot {
@@ -340,6 +367,7 @@ fn completion_paths(shell: ManagedShell, home: &Path) -> CompletionPaths {
                 .join(COMMAND_NAME),
             completion_dir: home.join(".local/share/bash-completion/completions"),
             rc_file: home.join(".bashrc"),
+            activation_file: None,
         },
         ManagedShell::Zsh => CompletionPaths {
             completion_file: home
@@ -347,6 +375,7 @@ fn completion_paths(shell: ManagedShell, home: &Path) -> CompletionPaths {
                 .join(format!("_{COMMAND_NAME}")),
             completion_dir: home.join(".local/share/zsh/site-functions"),
             rc_file: home.join(".zshrc"),
+            activation_file: Some(home.join(".local/share/cc-switch-tui/shell/activate.zsh")),
         },
     }
 }
@@ -363,13 +392,10 @@ fn upsert_activation_block(
     paths: &CompletionPaths,
 ) -> Result<ActivationChange, AppError> {
     let existing = read_optional_text_file(&paths.rc_file)?;
+    validate_activation_block(&existing)?;
     let (stripped, had_block) = remove_managed_block(&existing);
-    let insert_before = match shell {
-        ManagedShell::Zsh => find_compinit_insert_offset(&stripped),
-        ManagedShell::Bash => None,
-    };
-    let block = activation_block(shell, insert_before.is_none());
-    let updated = insert_block(&stripped, &block, insert_before);
+    let block = activation_block(shell);
+    let updated = append_block(&stripped, &block);
 
     if updated != existing {
         write_text_file(&paths.rc_file, &updated)?;
@@ -402,17 +428,19 @@ fn read_optional_text_file(path: &Path) -> Result<String, AppError> {
 }
 
 fn managed_block_range(content: &str) -> Option<(usize, usize)> {
-    let start = content.find(MANAGED_BLOCK_START)?;
-    let end_start = content[start..].find(MANAGED_BLOCK_END)? + start;
-    let mut end = end_start + MANAGED_BLOCK_END.len();
-
-    if content[end..].starts_with("\r\n") {
-        end += 2;
-    } else if content[end..].starts_with('\n') {
-        end += 1;
+    let mut offset = 0;
+    let mut start = None;
+    for line in content.split_inclusive('\n') {
+        if line.trim() == MANAGED_BLOCK_START && start.is_none() {
+            start = Some(offset);
+        } else if line.trim() == MANAGED_BLOCK_END {
+            if let Some(start) = start {
+                return Some((start, offset + line.len()));
+            }
+        }
+        offset += line.len();
     }
-
-    Some((start, end))
+    None
 }
 
 fn remove_managed_block(content: &str) -> (String, bool) {
@@ -427,64 +455,110 @@ fn remove_managed_block(content: &str) -> (String, bool) {
     (updated, true)
 }
 
-fn find_compinit_insert_offset(content: &str) -> Option<usize> {
-    let mut offset = 0usize;
-
-    for line in content.split_inclusive('\n') {
-        let trimmed = line.trim_start();
-        if !trimmed.starts_with('#') && trimmed.contains("compinit") {
-            return Some(offset);
-        }
-        offset += line.len();
+fn validate_activation_block(content: &str) -> Result<(), AppError> {
+    let starts = content
+        .lines()
+        .filter(|line| line.trim() == MANAGED_BLOCK_START)
+        .count();
+    let ends = content
+        .lines()
+        .filter(|line| line.trim() == MANAGED_BLOCK_END)
+        .count();
+    if (starts != 0 || ends != 0)
+        && (starts != 1 || ends != 1 || managed_block_range(content).is_none())
+    {
+        return Err(AppError::InvalidInput(
+            "Malformed cc-switch-tui activation markers; repair them before retrying. No shell configuration was removed.".into(),
+        ));
     }
-
-    None
+    if let Some((start, end)) = managed_block_range(content) {
+        if content[start..end].lines().any(|line| {
+            let line = line.trim();
+            (line.starts_with("# >>> ") || line.starts_with("# <<< "))
+                && line != MANAGED_BLOCK_START
+                && line != MANAGED_BLOCK_END
+        }) {
+            return Err(AppError::InvalidInput(
+                "Nested shell activation blocks detected. Move the other manager's block outside the cc-switch-tui block before retrying; no shell configuration was removed.".into(),
+            ));
+        }
+    }
+    Ok(())
 }
 
-fn insert_block(content: &str, block: &str, before: Option<usize>) -> String {
-    let mut updated = String::new();
-
-    match before {
-        Some(index) => {
-            updated.push_str(&content[..index]);
-            if !updated.is_empty() && !updated.ends_with('\n') {
-                updated.push('\n');
-            }
-            updated.push_str(block);
-            if !updated.ends_with('\n') {
-                updated.push('\n');
-            }
-            if !content[index..].is_empty() && !content[index..].starts_with('\n') {
-                updated.push('\n');
-            }
-            updated.push_str(&content[index..]);
-        }
-        None => {
-            updated.push_str(content);
-            if !updated.is_empty() && !updated.ends_with('\n') {
-                updated.push('\n');
-            }
-            updated.push_str(block);
-            if !updated.ends_with('\n') {
-                updated.push('\n');
-            }
-        }
+fn append_block(content: &str, block: &str) -> String {
+    let mut updated = content.to_string();
+    if !updated.is_empty() && !updated.ends_with('\n') {
+        updated.push('\n');
     }
-
+    updated.push_str(block);
+    if !updated.ends_with('\n') {
+        updated.push('\n');
+    }
     updated
 }
 
-fn activation_block(shell: ManagedShell, bootstrap_compinit: bool) -> String {
+fn activation_block(shell: ManagedShell) -> String {
     match shell {
         ManagedShell::Bash => format!(
             "{MANAGED_BLOCK_START}\nif [ -f \"$HOME/.local/share/bash-completion/completions/{COMMAND_NAME}\" ]; then\n  . \"$HOME/.local/share/bash-completion/completions/{COMMAND_NAME}\"\nfi\n{MANAGED_BLOCK_END}\n"
         ),
-        ManagedShell::Zsh if bootstrap_compinit => format!(
-            "{MANAGED_BLOCK_START}\nif [ -d \"$HOME/.local/share/zsh/site-functions\" ]; then\n  fpath=(\"$HOME/.local/share/zsh/site-functions\" $fpath)\nfi\nautoload -Uz compinit\ncompinit\n{MANAGED_BLOCK_END}\n"
-        ),
         ManagedShell::Zsh => format!(
-            "{MANAGED_BLOCK_START}\nif [ -d \"$HOME/.local/share/zsh/site-functions\" ]; then\n  fpath=(\"$HOME/.local/share/zsh/site-functions\" $fpath)\nfi\n{MANAGED_BLOCK_END}\n"
+            "{MANAGED_BLOCK_START}\nif [ -f \"$HOME/.local/share/cc-switch-tui/shell/activate.zsh\" ]; then\n  . \"$HOME/.local/share/cc-switch-tui/shell/activate.zsh\"\nfi\n{MANAGED_BLOCK_END}\n"
         ),
+    }
+}
+
+fn zsh_activation_script() -> String {
+    format!(
+        r#"() {{
+  local completion_dir="$HOME/.local/share/zsh/site-functions"
+  if (( ! ${{fpath[(Ie)$completion_dir]}} )); then
+    fpath=("$completion_dir" "${{fpath[@]}}")
+  fi
+  if (( $+functions[compdef] )); then
+    autoload -Uz _{COMMAND_NAME}
+    compdef _{COMMAND_NAME} {COMMAND_NAME}
+  else
+    autoload -Uz compinit
+    compinit -d /dev/null -D
+  fi
+}}
+"#
+    )
+}
+
+fn invalidate_generated_zsh_dumps(home: &Path) {
+    let Ok(entries) = fs::read_dir(home) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".zcompdump")
+        {
+            continue;
+        }
+        let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
+            continue;
+        };
+        if !metadata.is_file() || metadata.len() > 4 * 1024 * 1024 {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        // Only zsh's generated cache, not arbitrary user shell configuration.
+        if content
+            .lines()
+            .next()
+            .is_some_and(|line| line.starts_with("#files:") && line.contains("version:"))
+        {
+            if let Err(error) = fs::remove_file(entry.path()) {
+                eprintln!("Could not refresh zsh completion cache {}: {error}; rerun compinit after reloading the shell.", entry.path().display());
+            }
+        }
     }
 }
 
@@ -711,7 +785,7 @@ mod tests {
 
     #[test]
     #[serial(home_settings)]
-    fn zsh_activate_inserts_managed_block_before_existing_compinit() {
+    fn zsh_activate_keeps_existing_compinit_and_sources_owned_helper() {
         let temp = tempfile::tempdir().expect("create temp home");
         let _guard = TestHomeGuard::new(temp.path(), Some("/bin/zsh"));
         let paths = completion_paths(ManagedShell::Zsh, temp.path());
@@ -730,8 +804,10 @@ mod tests {
         let rc = fs::read_to_string(&paths.rc_file).expect("read zshrc");
         let block_pos = rc.find(MANAGED_BLOCK_START).expect("managed block exists");
         let compinit_pos = rc.find("autoload -Uz compinit").expect("compinit exists");
-        assert!(block_pos < compinit_pos);
-        assert!(!rc[block_pos..compinit_pos].contains("compinit\ncompinit"));
+        assert!(block_pos > compinit_pos);
+        assert!(rc[block_pos..].contains("cc-switch-tui/shell/activate.zsh"));
+        assert!(!rc[block_pos..].contains("compinit"));
+        assert!(paths.activation_file.as_ref().unwrap().is_file());
     }
 
     #[test]
@@ -748,8 +824,11 @@ mod tests {
 
         let paths = completion_paths(ManagedShell::Zsh, temp.path());
         let rc = fs::read_to_string(&paths.rc_file).expect("read zshrc");
-        assert!(rc.contains("autoload -Uz compinit"));
-        assert!(rc.contains("\ncompinit\n"));
+        assert!(rc.contains("cc-switch-tui/shell/activate.zsh"));
+        assert!(!rc.contains("compinit"));
+        let helper = fs::read_to_string(paths.activation_file.unwrap()).unwrap();
+        assert!(helper.contains("autoload -Uz compinit"));
+        assert!(helper.contains("    compinit -d /dev/null -D\n"));
     }
 
     #[test]

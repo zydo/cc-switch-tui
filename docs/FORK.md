@@ -42,7 +42,7 @@ user-owned provider data is performed.
 | Runtime environment variables | `CC_SWITCH_TUI_*` |
 | Default proxy ports | Claude 15821; Codex 15822; Gemini 15823; other apps 15824 |
 | Default remote sync root | `cc-switch-tui-sync` |
-| Registered deep-link scheme | `ccswitch-tui://` |
+| Explicit-import deep-link scheme | `ccswitch-tui://` |
 
 The daemon retains its existing private-directory fallback when XDG paths are unset.
 Old `CC_SWITCH_*` variables are not aliases. No automatic import, database copy or
@@ -57,6 +57,30 @@ Do not concurrently switch or proxy-take-over the same assistant with both editi
 Manually choosing an upstream directory, remote sync root, or proxy port overrides
 isolation deliberately. Explicit import/restore still requires format compatibility;
 sharing a schema version is not a promise that every newer upstream snapshot works.
+
+### Sequential handoff and shared files
+
+Only one manager may actively control an assistant at a time; this includes its
+background daemon/proxy workers, not just an open TUI or GUI window. Disable the
+old manager's takeover before quitting it. Then explicitly select the provider
+in the new manager before enabling its proxy. The fork uses a distinct reserved
+proxy marker; generic upstream placeholders are not proof of ownership.
+Read-only startup must not restore a private backup over a foreign/direct live
+configuration. Shared client API keys are not silently copied into an existing
+private provider merely when enabling takeover; edit/import credentials explicitly.
+
+Managed zsh activation sources a fork-owned helper under
+`~/.local/share/cc-switch-tui/shell/activate.zsh`. It does not put initialization
+inside upstream activation blocks. Lifecycle changes invalidate only recognizable
+generated `.zcompdump*` caches, not user shell configuration. Unsafe nested or
+malformed markers left by pre-release builds are rejected without removing
+content; move the foreign block outside the fork block before retrying.
+
+The explicit import schemes do not imply OS URL-handler registration: bare-binary
+installers do not register or replace upstream desktop handlers. Assistant-owned
+variables such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and API/base-URL variables keep
+their native meanings. Do not deliberately point the fork's configurable manager
+root at an upstream manager's directory.
 
 ## Build and Homebrew
 

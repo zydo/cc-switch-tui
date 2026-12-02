@@ -392,6 +392,8 @@ fn atomic_write_with_privacy(
         }
     }
 
+    #[cfg(unix)]
+    crate::services::proxy::record_activation_write(path, Some(&tmp))?;
     #[cfg(windows)]
     {
         // Windows 上 rename 目标存在会失败，先移除再重命名（尽量接近原子性）
@@ -1326,6 +1328,8 @@ pub fn copy_file(from: &Path, to: &Path) -> Result<(), AppError> {
 
 /// 删除文件
 pub fn delete_file(path: &Path) -> Result<(), AppError> {
+    #[cfg(unix)]
+    crate::services::proxy::record_activation_write(path, None)?;
     if path.exists() {
         fs::remove_file(path).map_err(|e| AppError::io(path, e))?;
     }
@@ -1464,6 +1468,8 @@ pub(crate) fn stage_write(
 /// 失败时临时文件留在原处：写入引擎的 pending 指着它，下次恢复要靠它前滚（目标文件被
 /// 占用、只读这类失败，过后多半能补完）。只做一次性原子写的调用方自己删。
 pub(crate) fn commit_staged(tmp: &Path, path: &Path) -> Result<(), AppError> {
+    #[cfg(unix)]
+    crate::services::proxy::record_activation_write(path, Some(tmp))?;
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
