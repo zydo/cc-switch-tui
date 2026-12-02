@@ -125,4 +125,5 @@ When adding integration tests that touch HOME, app config directories, or live c
 - **NEVER** change the host configuration in `$CLAUDE_CONFIG_DIR/`.
 - **NEVER** change the host configuration in `$CODEX_HOME/`.
 - Create a sandbox before executing test cases or commands that write app configuration.
+- Container/VM tests must receive only Git-tracked or explicitly allowlisted source snapshots, never the entire checkout with ignored credentials or signing keys. Read-only mounts and host UID/mode mappings do not provide read isolation. Verify secret directories and real user state are absent before running test code.
 - Prefer temporary directories and explicit environment overrides for tests that exercise live config sync/import paths.

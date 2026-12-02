@@ -42,7 +42,7 @@ user-owned provider data is performed.
 | Runtime environment variables | `CC_SWITCH_TUI_*` |
 | Default proxy ports | Claude 15821; Codex 15822; Gemini 15823; other apps 15824 |
 | Default remote sync root | `cc-switch-tui-sync` |
-| Registered deep-link scheme | `ccswitch-tui://` |
+| Explicit-import deep-link scheme | `ccswitch-tui://` |
 
 The daemon retains its existing private-directory fallback when XDG paths are unset.
 Old `CC_SWITCH_*` variables are not aliases. No automatic import, database copy or
@@ -58,60 +58,101 @@ Manually choosing an upstream directory, remote sync root, or proxy port overrid
 isolation deliberately. Explicit import/restore still requires format compatibility;
 sharing a schema version is not a promise that every newer upstream snapshot works.
 
-## Local build and Homebrew
+### Sequential handoff and shared files
 
-From this checkout:
+Only one manager may actively control an assistant at a time; this includes its
+background daemon/proxy workers, not just an open TUI or GUI window. Disable the
+old manager's takeover before quitting it. Then explicitly select the provider
+in the new manager before enabling its proxy. The fork uses a distinct reserved
+proxy marker; generic upstream placeholders are not proof of ownership.
+Read-only startup must not restore a private backup over a foreign/direct live
+configuration. Shared client API keys are not silently copied into an existing
+private provider merely when enabling takeover; edit/import credentials explicitly.
 
-```sh
-cd src-tauri
-cargo build --locked --release
-# target/release/cc-switch-tui
-```
+Managed zsh activation sources a fork-owned helper under
+`~/.local/share/cc-switch-tui/shell/activate.zsh`. It does not put initialization
+inside upstream activation blocks. Lifecycle changes invalidate only recognizable
+generated `.zcompdump*` caches, not user shell configuration. Unsafe nested or
+malformed markers left by pre-release builds are rejected without removing
+content; move the foreign block outside the fork block before retrying.
 
-`Formula/cc-switch-tui.rb` is initially **HEAD-only**: it does not invent a release URL
-or checksum before a release exists. After the independent repository is published,
-use the source repository itself as an explicitly named tap:
+The explicit import schemes do not imply OS URL-handler registration: bare-binary
+installers do not register or replace upstream desktop handlers. Assistant-owned
+variables such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and API/base-URL variables keep
+their native meanings. Do not deliberately point the fork's configurable manager
+root at an upstream manager's directory.
 
-```sh
-brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
-brew install --HEAD zydo/tui/cc-switch-tui
-brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
-```
+## Build and Homebrew
 
-The explicit Git URL lets `zydo/tui` use the source repository's `Formula/` directory;
-it does not require a separately named `homebrew-tui` repository. The formula fetches
-the published fork's main, not uncommitted local changes. Current Homebrew does not
-load arbitrary local Ruby formula paths through `brew install`, so use the tap-qualified
-name above. A separate tap repository can be introduced later if desired. After the
-first release, add its immutable source URL and verified SHA-256 to the formula for
-stable installs. No `cc-switch` executable or completion alias is installed.
-Homebrew installations must update through Homebrew, not self-replacement.
+Use `cargo build --locked --release` under `src-tauri/`. Runtime validation on the
+maintainer's Mac must stay inside isolated Linux Docker containers; native macOS
+and Windows acceptance runs on disposable GitHub runners, never real user homes.
 
-## Future release setup (not enabled)
+The authoritative formula is in [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap).
+`brew install --HEAD zydo/tap/cc-switch-tui` builds source before the first release.
+Stable installs use prebuilt release archives once the tap update workflow has run.
+There is deliberately no second formula maintained in the application repository.
 
-The fork must use its own updater signing key. The tracked public key is
-`src-tauri/updater/minisign.pub`. Private signing material must never be tracked,
-printed in logs, included in archives, or copied into documentation.
+## CI and tag-triggered release
 
-For the initial local setup, private material may be kept in the ignored
-`.release-keys/` directory with directory mode 0700 and file mode 0600. Back it up
-securely outside this checkout before removing or relocating the checkout. It is
-not application state and is never installed with the binary.
+`CI and release` runs on main pushes, PRs, manual dispatch, and `v*` tag pushes.
+It reuses all Rust and benchmark checks, builds native platform packages, and gates
+collection on real installer acceptance. Linux x64/ARM64 musl and glibc, Windows
+x64, and a macOS universal binary on both Intel and Apple Silicon are checked.
+Each installation uses a new HOME and verifies version, completions, and that a
+corrupt checksum cannot replace an installed binary. No live app config is used.
 
-The code version is **0.1.0**, unreleased. There is currently no release-publishing
-workflow, release-note directory or generated release manifest tooling. Main-branch
-pushes publish source and run CI only; they must not create a version tag or Release.
-Inherited upstream version tags are removed, while `upstream-base/v5.11.4` remains a
-fixed branch on both the local checkout and GitHub. Upstream automatic tag following
-is disabled locally to avoid restoring the removed tags during ordinary fetches.
+A newer commit cancels the same PR's superseded running workflow. Running main
+and tag workflows are not cancelled; GitHub may still replace an older pending
+run in the same concurrency group. Version updates and security updates have
+separate Dependabot groups, reducing per-dependency security-update matrices.
+Formatting does not restore an unused Cargo cache. Dependency caches are saved
+only by main pushes or manual main runs. Release and benchmark builds also use a
+pinned, content-addressed compiler cache; PR and tag runs read it without writing.
+The compiler cache keys source/compiler inputs rather than relying on checkout
+mtimes, and it does not replace any build, installer, signing or release gate.
+Cache hits and misses are reported by the cache action; cold builds and hosted
+runner queues can still dominate latency.
 
-Before the first intentional release, add this project's own release notes and
-publishing workflow. That future workflow must package the `cc-switch-tui` executable,
-use this fork's signing key, verify its signatures, and publish manifests/download
-URLs from this repository. Configure signing secrets only as part of that setup.
-The installer and updater implementations remain available for future releases and
-must never fall back to upstream release assets.
+Trusted main/manual runs rehearse signing but never create tags or releases.
+PR jobs never receive the signing key. A tag must exactly match the Cargo version,
+point to an ancestor of main and have `docs/releases/<tag>.md` notes. Only after
+all checks, all platform installations and signing succeed can that tag's run
+publish a draft's verified assets. macOS updates use only the universal package
+accepted on both architectures; thin intermediates are not published. Existing
+public releases are not overwritten. Publication is serialized across version tags,
+and only a greater stable semantic version may become latest.
+Pre-release tags publish as pre-releases, not as the latest stable version.
 
-Do not rotate the public key after users install without an explicit updater-key
-transition plan. Do not push inherited upstream tags or publish a 0.1.0 release as
-part of the initial source-only push.
+The release includes all archives, LICENSE inside each package, `install.sh`,
+`install.ps1`, `checksums.txt`, detached minisign signatures and `latest.json`.
+Installer hashes detect corruption over HTTPS; built-in updates additionally
+verify the embedded public key. `CC_SWITCH_TUI_RELEASES_URL` permits HTTPS mirrors
+or a loopback HTTP test server; it must only point to a trusted release source.
+
+The approved `CC_SWITCH_TUI_MINISIGN_SECRET_KEY` Actions secret signs releases and
+is checked against `src-tauri/updater/minisign.pub`. Its local ignored copy in
+`.release-keys/` must remain mode 0600 inside a mode-0700 directory and be backed up
+securely. Never track or log it. Do not rotate it after users install without a
+key-transition plan.
+
+For the first release, finish a green main rehearsal, then deliberately push
+`v0.1.0` at the intended main commit. This setup work itself does not create that
+tag or publish 0.1.0. The fixed `upstream-base/v5.11.4` branch remains unchanged.
+
+After publication, manually dispatch `Update cc-switch-tui formula` in the tap,
+selecting the published version. It generates from validated checksum data, tests
+Linux x64/ARM64 and both macOS architectures and proposes only the tested formula
+in a PR requiring human approval. Its required CI is dispatched explicitly.
+If main changes while a candidate is being tested, the update fails rather than
+overwriting that newer work. No
+cross-repository write token is stored. Dependabot checks Actions and compatible Cargo.lock updates weekly in grouped PRs.
+Only genuine Dependabot PRs limited to immutable action pins (same positions,
+identities, structure and modes) or the app Cargo.lock can receive dependency-scope
+approval and be queued for native GitHub auto-merge. Scope approval may precede CI;
+it is not a CI-success attestation. GitHub's protected-branch rules are the sole
+merge-readiness authority, not a client-side reconstruction of CI timing. Both main
+branches require protected aggregate CI and a review; no automated workflow bypasses
+those checks. Cargo manifests, ordinary PRs and Grok Build changes are not eligible.
+The first Dependabot update check must run before intentionally releasing v0.1.0.
+Release display titles use `CC Switch TUI v<version>`, separate from the Git tag.

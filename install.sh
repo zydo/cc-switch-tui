@@ -5,11 +5,15 @@ REPO="zydo/cc-switch-tui"
 BIN_NAME="cc-switch-tui"
 INSTALL_DIR="${CC_SWITCH_TUI_INSTALL_DIR:-$HOME/.local/bin}"
 TARGET="${INSTALL_DIR}/${BIN_NAME}"
-RELEASES_URL="https://github.com/${REPO}/releases"
+RELEASES_URL="${CC_SWITCH_TUI_RELEASES_URL:-https://github.com/${REPO}/releases}"
 FORCE_OVERWRITE="${CC_SWITCH_TUI_FORCE:-0}"
 LINUX_LIBC="${CC_SWITCH_TUI_LINUX_LIBC:-auto}"
 VERSION="${1:-latest}"
 [[ "${VERSION}" == "latest" || "${VERSION}" =~ ^v ]] || VERSION="v${VERSION}"
+if [[ "${VERSION}" != "latest" && ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]; then
+  printf 'Invalid release version.\n' >&2
+  exit 1
+fi
 
 TMP_DIR=""
 ASSET_NAME=""
@@ -227,11 +231,58 @@ download() {
   exit 1
 }
 
-extract() {
-  info "Extracting archive"
-  LC_ALL=C tar -xzf "${TMP_DIR}/${ASSET_NAME}" -C "${TMP_DIR}"
+verify_download() {
+  local expected actual checksum_url
+  if [[ "${VERSION}" == "latest" ]]; then
+    checksum_url="${RELEASES_URL}/latest/download/checksums.txt"
+  else
+    checksum_url="${RELEASES_URL}/download/${VERSION}/checksums.txt"
+  fi
+  download_asset "${checksum_url}" "${TMP_DIR}/checksums.txt"
+  expected="$(awk -v asset="${ASSET_NAME}" '$2 == asset { print $1 }' "${TMP_DIR}/checksums.txt")"
+  if [[ ! "${expected}" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    err "Missing or ambiguous SHA-256 for ${ASSET_NAME}; nothing was installed."
+    exit 1
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(sha256sum "${TMP_DIR}/${ASSET_NAME}")"
+  elif command -v shasum >/dev/null 2>&1; then
+    actual="$(shasum -a 256 "${TMP_DIR}/${ASSET_NAME}")"
+  else
+    err "SHA-256 verification requires sha256sum or shasum; nothing was installed."
+    exit 1
+  fi
+  actual="${actual%% *}"
+  if [[ "${actual}" != "${expected}" ]]; then
+    err "SHA-256 verification failed; nothing was installed or replaced."
+    exit 1
+  fi
+}
 
-  if [[ ! -f "${TMP_DIR}/${BIN_NAME}" ]]; then
+extract() {
+  info "Extracting verified binary"
+  local names details mode
+  # List the whole archive: some tar implementations stop listing after the first
+  # requested-name match even though -xO would concatenate duplicate members.
+  names="$(LC_ALL=C tar -tzf "${TMP_DIR}/${ASSET_NAME}")"
+  if ! printf '%s\n' "${names}" | awk -v binary="${BIN_NAME}" '
+      $0 == binary { binaries++; next }
+      $0 == "LICENSE" { licenses++; next }
+      { bad = 1 }
+      END { exit !(binaries == 1 && licenses <= 1 && !bad) }'; then
+    err "Archive must contain exactly one root regular executable ${BIN_NAME}; nothing replaced."
+    exit 1
+  fi
+  details="$(LC_ALL=C tar -tvzf "${TMP_DIR}/${ASSET_NAME}" "${BIN_NAME}")"
+  mode="${details%% *}"
+  if [[ "${mode}" != -??x* ]]; then
+    err "Archive must contain exactly one root regular executable ${BIN_NAME}; nothing replaced."
+    exit 1
+  fi
+  # Stream only the validated regular entry; never extract archive paths or links.
+  LC_ALL=C tar -xOzf "${TMP_DIR}/${ASSET_NAME}" "${BIN_NAME}" > "${TMP_DIR}/${BIN_NAME}"
+
+  if [[ ! -s "${TMP_DIR}/${BIN_NAME}" ]]; then
     err "Binary '${BIN_NAME}' not found in archive."
     exit 1
   fi
@@ -331,12 +382,17 @@ main() {
   need_cmd tar
   need_cmd mktemp
 
+  case "${RELEASES_URL}" in
+    https://*|http://127.0.0.1:*|http://localhost:*) ;;
+    *) err "Release URLs require HTTPS (or a loopback test server)."; exit 1 ;;
+  esac
   detect_asset
   confirm_overwrite_if_needed
 
   TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cc-switch-tui-install.XXXXXX")"
 
   download
+  verify_download
   extract
   install_binary
 

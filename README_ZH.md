@@ -31,7 +31,7 @@
 
 **两版仍可能修改同一套编码工具的实际配置文件，不要同时对同一个工具执行切换或代理接管。** 显式导入仍需满足数据格式兼容要求；独立存储不等于自动迁移。
 
-**发布状态：**当前版本 **0.1.0** 尚未发布，不创建版本 tag 或 GitHub Release，并已移除继承的上游发布自动化。目前请从源码构建；以后再添加我们自己的 Homebrew 分发和发布流程。维护细节见[分叉维护说明](docs/FORK.md)。
+**发布状态：**当前版本 **0.1.0** 尚未发布，尚未创建版本 tag 或 GitHub Release。独立 CI、tag 触发的发布和 Homebrew tap 正在准备；首发前请从源码或 HEAD 公式构建。维护细节见[分叉维护说明](docs/FORK.md)。
 
 **更新日志：** [CC-Switch TUI 的改动](CHANGELOG.md) · [上游历史](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
 
@@ -109,7 +109,7 @@ cc-switch-tui --app pi provider list        # 管理 Pi 供应商
 
 ## 📥 安装
 
-当前版本 **0.1.0** 尚未发布，不创建版本 tag、独立二进制包或 GitHub Release。目前请从源码构建；以后发布我们自己的版本时，再添加发布自动化和二进制安装说明。
+当前版本 **0.1.0** 尚未发布，不创建版本 tag、独立二进制包或 GitHub Release。目前请从源码或 HEAD 公式构建；首发后脚本下载地址才会生效。
 
 ### 从源码构建
 
@@ -134,20 +134,46 @@ sudo cp target/release/cc-switch-tui /usr/local/bin/
 copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
 
-### Homebrew（即将提供）
+### Homebrew
 
-**独立的 `cc-switch-tui` formula 尚未发布。** 计划通过本分支自己的 tap 提供，完整名称为 `zydo/tui/cc-switch-tui`。这不是对上游 formula 的重命名、替换或接管。
+权威 formula 位于 [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap)。首个 release 发布前可安装开发源码：
 
-| | 上游 CC-Switch CLI | 本分支 |
-| --- | --- | --- |
-| Formula | `cc-switch-cli` | `cc-switch-tui`（待发布） |
-| 可执行命令 | `cc-switch` | `cc-switch-tui` |
-| 默认数据目录 | `~/.cc-switch/` | `~/.cc-switch-tui/` |
-| 发布与更新来源 | 上游仓库 | 本分支仓库 |
+```sh
+brew install --HEAD zydo/tap/cc-switch-tui
+```
 
-`brew install cc-switch-cli` 安装的是上游版本，不是本分支；`brew upgrade cc-switch-cli` 也不会切换到本分支或获得本分支新增的改动。两个软件包的目标是可并行安装，不覆盖彼此的命令和管理器数据，但仍需注意前述实际工具配置可能共享的边界。
+正式 release 发布、稳定版公式生成后：
 
-formula 发布后会在此补充 tap 安装命令。初期 HEAD-only formula 和后续稳定版本的发布安排见[分发说明](docs/FORK.md#local-build-and-homebrew)。通过 Homebrew 安装的版本应由 Homebrew 更新，不使用内置自更新替换文件。
+```sh
+brew install zydo/tap/cc-switch-tui
+brew upgrade zydo/tap/cc-switch-tui
+```
+
+上游 `cc-switch-cli` 是另一个软件包，安装的命令是 `cc-switch`。
+Homebrew 安装的版本应通过 Homebrew 更新，不使用内置自更新替换文件。
+
+### 脚本安装（首个 release 发布后）
+
+macOS / Linux：
+
+```sh
+curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
+```
+
+Windows PowerShell：
+
+```powershell
+irm https://github.com/zydo/cc-switch-tui/releases/latest/download/install.ps1 | iex
+```
+
+脚本在替换二进制前使用 `checksums.txt` 验证压缩包 SHA-256。
+`CC_SWITCH_TUI_INSTALL_DIR` 修改安装目录；显式覆盖使用 `CC_SWITCH_TUI_FORCE=1`。
+Unix 脚本支持 `CC_SWITCH_TUI_LINUX_LIBC=glibc`。固定版本时先下载脚本，再执行
+`bash install.sh v0.1.0` 或 `pwsh -File install.ps1 -Version v0.1.0`。
+首次下载依赖 HTTPS，校验和不能证明已被攻破的发布服务器可信；内置自更新还会验证 minisign 签名。
+
+tag 发布前，各支持平台必须在隔离 CI 中通过真实包安装、版本和补全执行、损坏更新拒绝测试。
+main/PR/手动 CI 不创建 tag 或 Release。详见[发布说明](docs/FORK.md)。
 
 ---
 

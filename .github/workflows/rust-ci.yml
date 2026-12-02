@@ -1,23 +1,15 @@
 name: Rust CI
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "src-tauri/**"
-      - ".github/workflows/rust-ci.yml"
-  pull_request:
-    paths:
-      - "src-tauri/**"
-      - ".github/workflows/rust-ci.yml"
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: rust-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fmt:
@@ -25,21 +17,15 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
           components: rustfmt
-
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: fmt-check
 
       - name: Check formatting
         working-directory: src-tauri
@@ -57,20 +43,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: library-without-cli
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Check and compile-test library without CLI dependencies
         env:
@@ -139,24 +126,27 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: unit-tests
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Library unit tests
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -172,6 +162,8 @@ jobs:
       - name: Binary unit tests
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -189,22 +181,28 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.91.1
 
       - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           key: integration-tests
+          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
-      - name: Failover
+      - name: Install native shell verifier
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: All integration tests, including identity and coexistence
         working-directory: src-tauri
         run: |
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           sandbox_home="$(mktemp -d)"
           export HOME="$sandbox_home"
           export USERPROFILE="$sandbox_home"
@@ -215,49 +213,4 @@ jobs:
           export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
           export XDG_STATE_HOME="$sandbox_home/.state"
           export RUST_TEST_THREADS=1
-          cargo test --test proxy_claude_forwarder_alignment proxy_claude_auto_failover_uses_activated_queue_providers -- --exact --nocapture
-
-      - name: Proxy daemon
-        working-directory: src-tauri
-        run: |
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test proxy_daemon proxy_enable_and_disable_cli_manage_daemon_worker -- --exact --nocapture
-
-      - name: Proxy database
-        working-directory: src-tauri
-        run: |
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test proxy_database -- --nocapture
-
-      - name: Terminal hangup
-        working-directory: src-tauri
-        run: |
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --test tui_terminal_hangup -- --nocapture
+          cargo test --locked --no-fail-fast --test '*' -- --test-threads=1 --nocapture

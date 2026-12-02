@@ -26,6 +26,8 @@ vitest-report.json
 *.bak
 skill.md
 scripts/*
+!scripts/homebrew_handoff.py
+!scripts/test_homebrew_handoff.py
 !scripts/benchmark_cc_switch.py
 !scripts/check_benchmark_thresholds.py
 !scripts/test_benchmark_cc_switch.py
@@ -42,3 +44,9 @@ skills-lock.json
 
 /.localonly/
 /.release-keys/
+
+!scripts/release.py
+!scripts/test_release.py
+!scripts/smoke_install.py
+
+!scripts/test_dependabot_policy.py
