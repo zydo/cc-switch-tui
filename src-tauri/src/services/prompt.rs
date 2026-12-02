@@ -495,7 +495,7 @@ fn upsert_pi_prompt(state: &AppState, id: &str, prompt: Prompt) -> Result<(), Ap
 
     if requested_active && !was_active {
         return Err(AppError::Conflict(
-            "Pi AGENTS.md changed outside CC Switch; reload before editing it".to_string(),
+            "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it".to_string(),
         ));
     }
 
@@ -545,7 +545,7 @@ fn rename_pi_prompt(state: &AppState, old_id: &str, prompt: Prompt) -> Result<()
         pi_active_prompt_id(&prompts, snapshot.content.as_deref()).as_deref() == Some(old_id);
     if prompt.enabled && !was_active {
         return Err(AppError::Conflict(
-            "Pi AGENTS.md changed outside CC Switch; reload before editing it".to_string(),
+            "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it".to_string(),
         ));
     }
 
@@ -659,11 +659,14 @@ mod tests {
             let lock = crate::test_support::lock_test_home_and_settings();
             let old_home = std::env::var_os("HOME");
             let old_userprofile = std::env::var_os("USERPROFILE");
-            let old_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+            let old_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
 
             std::env::set_var("HOME", dir.path());
             std::env::set_var("USERPROFILE", dir.path());
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", dir.path().join(".cc-switch"));
+            std::env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                dir.path().join(".cc-switch-tui"),
+            );
             crate::test_support::set_test_home_override(Some(dir.path()));
             crate::settings::reload_test_settings();
 
@@ -688,8 +691,8 @@ mod tests {
                 None => std::env::remove_var("USERPROFILE"),
             }
             match &self.old_config_dir {
-                Some(value) => std::env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => std::env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
             crate::test_support::set_test_home_override(self.old_home.as_deref().map(Path::new));
             crate::settings::reload_test_settings();

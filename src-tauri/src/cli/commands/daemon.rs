@@ -98,7 +98,7 @@ fn status_daemon() -> Result<(), AppError> {
             last_restart_at,
             workers,
         } => {
-            println!("{}", highlight("cc-switch daemon"));
+            println!("{}", highlight("cc-switch-tui daemon"));
             println!(
                 "  worker:        {}",
                 if running {
@@ -143,7 +143,7 @@ fn show_log_path() -> Result<(), AppError> {
 }
 
 fn current_executable() -> Result<PathBuf, AppError> {
-    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cc-switch") {
+    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cc-switch-tui") {
         return Ok(PathBuf::from(path));
     }
     std::env::current_exe()

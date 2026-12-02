@@ -342,13 +342,13 @@ mod tests {
 
     #[test]
     fn wrap_breaks_at_word_boundaries() {
-        let message = "CC Switch can show installed apps and hide apps that are not installed.";
+        let message = "CC Switch TUI can show installed apps and hide apps that are not installed.";
         let lines = wrap_message_lines(message, 58);
         assert_eq!(
             lines,
             vec![
-                "CC Switch can show installed apps and hide apps that are".to_string(),
-                "not installed.".to_string(),
+                "CC Switch TUI can show installed apps and hide apps that".to_string(),
+                "are not installed.".to_string(),
             ]
         );
     }

@@ -59,12 +59,12 @@ fn start_tui() -> (RunningTui, File, File) {
         0
     );
 
-    let mut command = Command::new(env!("CARGO_BIN_EXE_cc-switch"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_cc-switch-tui"));
     command
         .arg("interactive")
         .env("TERM", "xterm-256color")
-        .env_remove("CC_SWITCH_DAEMON_SOCKET")
-        .env_remove("CC_SWITCH_LEGACY_TUI")
+        .env_remove("CC_SWITCH_TUI_DAEMON_SOCKET")
+        .env_remove("CC_SWITCH_TUI_LEGACY_TUI")
         .stdin(slave.try_clone().unwrap())
         .stdout(slave.try_clone().unwrap())
         .stderr(slave.try_clone().unwrap());

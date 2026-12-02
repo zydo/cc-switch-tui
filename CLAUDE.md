@@ -9,12 +9,12 @@ The Rust crate lives in `src-tauri/`. Run Cargo commands from that directory unl
 ```bash
 cd src-tauri
 
-cargo run                                  # Run cc-switch in interactive mode
+cargo run                                  # Run cc-switch-tui in interactive mode
 cargo run -- provider list                 # Run a specific CLI command
 cargo run -- --app codex provider list     # Run a command for a specific app
 cargo run -- proxy show                    # Inspect proxy state
 cargo run -- env tools                     # Check local CLI tools
-cargo build --release                      # Build release binary at target/release/cc-switch
+cargo build --release                      # Build release binary at target/release/cc-switch-tui
 
 cargo fmt                                  # Format Rust code
 cargo fmt --check                          # Check formatting, matching CI
@@ -29,7 +29,7 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Project overview
 
-CC-Switch CLI is a Rust command-line management tool for Claude Code, Codex, Gemini, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
+CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
 
 The main crate is `src-tauri/`; the repository root contains docs, assets, install/update scripts, packaging metadata, and Nix files.
 
@@ -51,11 +51,11 @@ Key Rust entry points:
 
 ## State and configuration model
 
-CC-Switch stores core state in SQLite at `~/.cc-switch/cc-switch.db` by default, or under `$CC_SWITCH_CONFIG_DIR/cc-switch.db` when `CC_SWITCH_CONFIG_DIR` is set. `~/.cc-switch/settings.json` stores app settings, `~/.cc-switch/skills/` stores installed skill source files, and `~/.cc-switch/backups/` holds rotating backups.
+CC-Switch TUI stores core state in SQLite at `~/.cc-switch-tui/cc-switch-tui.db` by default, or under `$CC_SWITCH_TUI_CONFIG_DIR/cc-switch-tui.db` when `CC_SWITCH_TUI_CONFIG_DIR` is set. `~/.cc-switch-tui/settings.json` stores app settings, `~/.cc-switch-tui/skills/` stores installed skill source files, and `~/.cc-switch-tui/backups/` holds rotating backups.
 
 Legacy `config.json` and `skills.json` are migration/import sources only. `AppState::try_new()` validates and migrates legacy files into SQLite when needed, exports database state into a `MultiAppConfig` snapshot, seeds defaults, migrates old common-config semantics, and constructs `ProxyService`. `AppState::try_new_with_startup_recovery()` also imports live provider configs and recovers proxy takeovers when needed. `AppState::save()` persists the in-memory snapshot back to SQLite.
 
-Live config files are separate from CC-Switch storage and are only synced or imported for initialized apps:
+Live config files are separate from CC-Switch TUI storage and are only synced or imported for initialized apps:
 
 - Claude: `~/.claude/settings.json`, `~/.claude.json`, `~/.claude/CLAUDE.md`
 - Codex: `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`
@@ -64,7 +64,7 @@ Live config files are separate from CC-Switch storage and are only synced or imp
 - Hermes: Hermes config directory from settings or default app location, with app-specific provider/prompt/MCP handling
 - OpenClaw: `~/.openclaw/openclaw.json`, `~/.openclaw/AGENTS.md`
 
-Environment overrides matter when testing or running commands: `CC_SWITCH_CONFIG_DIR` controls CC-Switch storage, `CLAUDE_CONFIG_DIR` controls Claude config directory, and `CODEX_HOME` controls Codex config. Tests also commonly set `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, and `XDG_STATE_HOME`.
+Environment overrides matter when testing or running commands: `CC_SWITCH_TUI_CONFIG_DIR` controls CC-Switch TUI storage, `CLAUDE_CONFIG_DIR` controls Claude config directory, and `CODEX_HOME` controls Codex config. Tests also commonly set `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, and `XDG_STATE_HOME`.
 
 ## CLI architecture
 
@@ -121,7 +121,7 @@ When adding integration tests that touch HOME, app config directories, or live c
 
 ### IMPORTANT
 
-- **NEVER** change the host configuration in `$CC_SWITCH_CONFIG_DIR/`.
+- **NEVER** change the host configuration in `$CC_SWITCH_TUI_CONFIG_DIR/` or the upstream `$CC_SWITCH_CONFIG_DIR/`.
 - **NEVER** change the host configuration in `$CLAUDE_CONFIG_DIR/`.
 - **NEVER** change the host configuration in `$CODEX_HOME/`.
 - Create a sandbox before executing test cases or commands that write app configuration.

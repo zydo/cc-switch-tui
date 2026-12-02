@@ -13,7 +13,7 @@ pub(crate) fn home_dir() -> Option<PathBuf> {
         return Some(home);
     }
 
-    if let Some(home) = env::var_os("CC_SWITCH_TEST_HOME") {
+    if let Some(home) = env::var_os("CC_SWITCH_TUI_TEST_HOME") {
         let home = PathBuf::from(home);
         if !home.as_os_str().is_empty() && !home.to_string_lossy().trim().is_empty() {
             return Some(home);
@@ -33,7 +33,7 @@ pub fn get_home_dir() -> PathBuf {
 
 /// 获取 Claude Code 配置目录路径
 ///
-/// Priority: `CLAUDE_CONFIG_DIR` env var > cc-switch settings override > `$HOME/.claude`
+/// Priority: `CLAUDE_CONFIG_DIR` env var > cc-switch-tui settings override > `$HOME/.claude`
 pub fn get_claude_config_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("CLAUDE_CONFIG_DIR") {
         let dir = PathBuf::from(dir);
@@ -92,12 +92,14 @@ pub fn get_claude_settings_path() -> PathBuf {
     settings
 }
 
-/// 获取应用配置目录路径（默认 $HOME/.cc-switch，可由 CC_SWITCH_CONFIG_DIR 覆盖）
+/// 获取应用配置目录路径（默认 $HOME/.cc-switch-tui，可由 CC_SWITCH_TUI_CONFIG_DIR 覆盖）
 pub fn get_app_config_dir() -> PathBuf {
-    if let Some(custom) = env::var_os("CC_SWITCH_CONFIG_DIR") {
+    if let Some(custom) = env::var_os("CC_SWITCH_TUI_CONFIG_DIR") {
         let custom = PathBuf::from(custom);
         if custom.to_string_lossy().trim().is_empty() {
-            return home_dir().expect("无法获取用户主目录").join(".cc-switch");
+            return home_dir()
+                .expect("无法获取用户主目录")
+                .join(".cc-switch-tui");
         }
         return custom;
     }
@@ -107,10 +109,12 @@ pub fn get_app_config_dir() -> PathBuf {
     //     return custom;
     // }
 
-    home_dir().expect("无法获取用户主目录").join(".cc-switch")
+    home_dir()
+        .expect("无法获取用户主目录")
+        .join(".cc-switch-tui")
 }
 
-/// 校验 CC_SWITCH_CONFIG_DIR 是否为安全的应用专属目录
+/// 校验 CC_SWITCH_TUI_CONFIG_DIR 是否为安全的应用专属目录
 ///
 /// 拒绝系统关键目录（如 `/`、`/etc`、`/usr` 等），防止下游权限操作破坏系统。
 /// 父目录可包含符号链接；配置目录本身及其内部仍受独立的写入保护。
@@ -833,12 +837,12 @@ mod tests {
     #[test]
     fn get_app_config_dir_defaults_to_home_dot_cc_switch() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", None);
-        set_test_home_override(Some(Path::new("/tmp/cc-switch-home-default")));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", None);
+        set_test_home_override(Some(Path::new("/tmp/cc-switch-tui-home-default")));
 
         assert_eq!(
             get_app_config_dir(),
-            PathBuf::from("/tmp/cc-switch-home-default").join(".cc-switch")
+            PathBuf::from("/tmp/cc-switch-tui-home-default").join(".cc-switch-tui")
         );
 
         set_test_home_override(None);
@@ -848,14 +852,14 @@ mod tests {
     fn get_app_config_dir_uses_env_override_when_set() {
         let _guard = lock_test_home_and_settings();
         let _env = ConfigDirEnvGuard::new(
-            "CC_SWITCH_CONFIG_DIR",
-            Some("/tmp/cc-switch-config-override"),
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some("/tmp/cc-switch-tui-config-override"),
         );
-        set_test_home_override(Some(Path::new("/tmp/cc-switch-home-ignored")));
+        set_test_home_override(Some(Path::new("/tmp/cc-switch-tui-home-ignored")));
 
         assert_eq!(
             get_app_config_dir(),
-            PathBuf::from("/tmp/cc-switch-config-override")
+            PathBuf::from("/tmp/cc-switch-tui-config-override")
         );
 
         set_test_home_override(None);
@@ -864,12 +868,12 @@ mod tests {
     #[test]
     fn get_app_config_dir_ignores_blank_env_override() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("   "));
-        set_test_home_override(Some(Path::new("/tmp/cc-switch-home-blank")));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("   "));
+        set_test_home_override(Some(Path::new("/tmp/cc-switch-tui-home-blank")));
 
         assert_eq!(
             get_app_config_dir(),
-            PathBuf::from("/tmp/cc-switch-home-blank").join(".cc-switch")
+            PathBuf::from("/tmp/cc-switch-tui-home-blank").join(".cc-switch-tui")
         );
 
         set_test_home_override(None);
@@ -946,7 +950,7 @@ mod tests {
     #[test]
     fn validate_config_dir_ok_when_not_set() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", None);
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", None);
         assert!(validate_config_dir().is_ok());
     }
 
@@ -954,8 +958,8 @@ mod tests {
     fn validate_config_dir_ok_for_normal_path() {
         let _guard = lock_test_home_and_settings();
         let _env = ConfigDirEnvGuard::new(
-            "CC_SWITCH_CONFIG_DIR",
-            Some("/tmp/cc-switch-config-override"),
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some("/tmp/cc-switch-tui-config-override"),
         );
         assert!(validate_config_dir().is_ok());
     }
@@ -963,28 +967,28 @@ mod tests {
     #[test]
     fn validate_config_dir_rejects_root() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/"));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("/"));
         assert!(validate_config_dir().is_err());
     }
 
     #[test]
     fn validate_config_dir_rejects_etc() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/etc"));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("/etc"));
         assert!(validate_config_dir().is_err());
     }
 
     #[test]
     fn validate_config_dir_rejects_usr() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/usr"));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("/usr"));
         assert!(validate_config_dir().is_err());
     }
 
     #[test]
     fn validate_config_dir_rejects_tmp() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/tmp"));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("/tmp"));
         assert!(validate_config_dir().is_err());
     }
 
@@ -993,9 +997,9 @@ mod tests {
         let _guard = lock_test_home_and_settings();
         let temp = tempfile::tempdir().expect("create temp dir");
         std::fs::create_dir(temp.path().join("child")).expect("create child dir");
-        let config_dir = temp.path().join("child").join("..").join("cc-switch");
+        let config_dir = temp.path().join("child").join("..").join("cc-switch-tui");
         let _env = ConfigDirEnvGuard::new(
-            "CC_SWITCH_CONFIG_DIR",
+            "CC_SWITCH_TUI_CONFIG_DIR",
             Some(config_dir.to_str().expect("utf8 temp path")),
         );
 
@@ -1012,8 +1016,10 @@ mod tests {
     #[test]
     fn validate_config_dir_rejects_parent_dir_components_when_parent_does_not_resolve() {
         let _guard = lock_test_home_and_settings();
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/tmp/cc-switch-new-child/.."));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some("/tmp/cc-switch-tui-new-child/.."),
+        );
 
         assert!(validate_config_dir().is_err());
     }
@@ -1021,7 +1027,7 @@ mod tests {
     #[test]
     fn validate_config_dir_rejects_parent_dir_components_when_resolved_to_system_dir() {
         let _guard = lock_test_home_and_settings();
-        let _env = ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some("/usr/bin/.."));
+        let _env = ConfigDirEnvGuard::new("CC_SWITCH_TUI_CONFIG_DIR", Some("/usr/bin/.."));
 
         assert!(
             validate_config_dir().is_err(),
@@ -1037,7 +1043,7 @@ mod tests {
         let _guard = lock_test_home_and_settings();
         let temp = tempfile::tempdir().expect("create temp dir");
         let external_parent = temp.path().join("external");
-        let external_config = external_parent.join(".cc-switch");
+        let external_config = external_parent.join(".cc-switch-tui");
         let link_parent = temp.path().join("link");
         std::fs::create_dir(&external_parent).expect("create external parent");
         std::fs::create_dir(&external_config).expect("create external config");
@@ -1045,9 +1051,11 @@ mod tests {
             .expect("set insecure external config perms");
         symlink(&external_parent, &link_parent).expect("create symlink parent");
 
-        let raw_config = link_parent.join(".cc-switch");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(raw_config.to_str().unwrap()));
+        let raw_config = link_parent.join(".cc-switch-tui");
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(raw_config.to_str().unwrap()),
+        );
 
         assert!(
             validate_config_dir().is_ok(),
@@ -1068,8 +1076,10 @@ mod tests {
 
         let _guard = lock_test_home_and_settings();
         let temp = tempfile::tempdir().expect("create temp dir");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(temp.path().to_str().unwrap()));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(temp.path().to_str().unwrap()),
+        );
         std::fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o755))
             .expect("set config dir perms");
 
@@ -1097,7 +1107,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
 
         let temp = tempfile::tempdir().expect("create temp dir");
-        let dir = temp.path().join("cc-switch");
+        let dir = temp.path().join("cc-switch-tui");
         std::fs::create_dir(&dir).expect("create dir");
         std::fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).expect("set dir perms");
 
@@ -1134,8 +1144,10 @@ mod tests {
 
         let _guard = lock_test_home_and_settings();
         let temp = tempfile::tempdir().expect("create temp dir");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(temp.path().to_str().unwrap()));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(temp.path().to_str().unwrap()),
+        );
         std::fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o777))
             .expect("set config dir perms");
 
@@ -1160,12 +1172,14 @@ mod tests {
 
         let _guard = lock_test_home_and_settings();
         let temp = tempfile::tempdir_in("/tmp").expect("create /tmp temp dir");
-        let config_dir = temp.path().join("cc-switch");
+        let config_dir = temp.path().join("cc-switch-tui");
         std::fs::create_dir(&config_dir).expect("create config dir");
         std::fs::set_permissions(&config_dir, fs::Permissions::from_mode(0o700))
             .expect("set config dir perms");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(config_dir.to_str().unwrap()));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(config_dir.to_str().unwrap()),
+        );
 
         let path = get_app_config_dir().join("settings.json");
         write_json_file(&path, &serde_json::json!({ "token": "secret" }))
@@ -1186,7 +1200,7 @@ mod tests {
 
         let _guard = lock_test_home_and_settings();
         let root = tempfile::tempdir().expect("create temp dir");
-        let config_dir = root.path().join("cc-switch");
+        let config_dir = root.path().join("cc-switch-tui");
         let external_dir = root.path().join("external-backups");
         std::fs::create_dir(&config_dir).expect("create config dir");
         std::fs::create_dir(&external_dir).expect("create external dir");
@@ -1196,8 +1210,10 @@ mod tests {
             .expect("set external dir perms");
         symlink(&external_dir, config_dir.join("backups")).expect("create backups symlink");
 
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(config_dir.to_str().unwrap()));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(config_dir.to_str().unwrap()),
+        );
         let err = write_json_file(
             &config_dir.join("backups").join("secret.json"),
             &serde_json::json!({ "token": "secret" }),
@@ -1233,8 +1249,10 @@ mod tests {
         std::fs::set_permissions(root.path(), fs::Permissions::from_mode(0o755))
             .expect("set root perms");
         let config_dir = root.path().join("child").join("..");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(config_dir.to_str().unwrap()));
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(config_dir.to_str().unwrap()),
+        );
 
         write_json_file(
             &get_app_config_dir().join("settings.json"),
@@ -1270,9 +1288,11 @@ mod tests {
         std::fs::create_dir(&external_parent).expect("create external parent");
         symlink(&external_parent, real_parent.join("link")).expect("create symlink parent");
 
-        let config_dir = real_parent.join("link").join("..").join("cc-switch");
-        let _env =
-            ConfigDirEnvGuard::new("CC_SWITCH_CONFIG_DIR", Some(config_dir.to_str().unwrap()));
+        let config_dir = real_parent.join("link").join("..").join("cc-switch-tui");
+        let _env = ConfigDirEnvGuard::new(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            Some(config_dir.to_str().unwrap()),
+        );
 
         let err = write_json_file(
             &get_app_config_dir().join("settings.json"),
@@ -1285,11 +1305,11 @@ mod tests {
             "unexpected error: {err}"
         );
         assert!(
-            !real_parent.join("cc-switch/settings.json").exists(),
+            !real_parent.join("cc-switch-tui/settings.json").exists(),
             "rejected write must not create the normalized target"
         );
         assert!(
-            !external_parent.join("cc-switch/settings.json").exists(),
+            !external_parent.join("cc-switch-tui/settings.json").exists(),
             "write must not follow the symlinked parent from the raw path"
         );
     }

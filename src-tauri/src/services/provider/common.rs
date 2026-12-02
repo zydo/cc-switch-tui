@@ -51,7 +51,7 @@ pub fn migrate_legacy_codex_config(cfg_text: &str, provider: &Provider) -> Optio
         provider.name.trim()
     };
     let provider_name = if provider_name.is_empty() {
-        crate::codex_config::CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+        crate::codex_config::CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
     } else {
         provider_name
     };
@@ -80,14 +80,14 @@ pub fn migrate_legacy_codex_config(cfg_text: &str, provider: &Provider) -> Optio
     let mut lines = Vec::new();
     lines.push(format!(
         "model_provider = \"{}\"",
-        crate::codex_config::CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+        crate::codex_config::CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
     ));
     lines.push(format!("model = {}", toml_edit::Value::from(model)));
     lines.extend(extra_root_lines);
     lines.push(String::new());
     lines.push(format!(
         "[model_providers.{}]",
-        crate::codex_config::CC_SWITCH_CODEX_MODEL_PROVIDER_ID
+        crate::codex_config::CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
     ));
     lines.push(format!("name = {}", toml_edit::Value::from(provider_name)));
     if !base_url.is_empty() {

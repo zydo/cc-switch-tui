@@ -21,7 +21,7 @@ const DEFAULT_USAGE_GENERAL_PRESET: &str = r#"({
     method: "GET",
     headers: {
       "Authorization": "Bearer {{apiKey}}",
-      "User-Agent": "cc-switch/1.0"
+      "User-Agent": "cc-switch-tui/1.0"
     }
   },
   extractor: function(response) {
@@ -52,7 +52,7 @@ const DEFAULT_USAGE_NEWAPI_PRESET: &str = r#"({
     headers: {
       "Content-Type": "application/json",
       "Authorization": "Bearer {{accessToken}}",
-      "User-Agent": "cc-switch/1.0",
+      "User-Agent": "cc-switch-tui/1.0",
       "New-Api-User": "{{userId}}"
     },
   },

@@ -70,25 +70,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          binary="src-tauri/target/aarch64-linux-android/release/cc-switch"
+          binary="src-tauri/target/aarch64-linux-android/release/cc-switch-tui"
           test -x "${binary}"
           file "${binary}"
           llvm-readelf --file-header --program-headers "${binary}"
 
           mkdir -p dist staging
-          cp "${binary}" staging/cc-switch
-          chmod 755 staging/cc-switch
-          tar -C staging -czf dist/cc-switch-cli-android-arm64-ring.tar.gz cc-switch
+          cp "${binary}" staging/cc-switch-tui
+          chmod 755 staging/cc-switch-tui
+          tar -C staging -czf dist/cc-switch-tui-android-arm64-ring.tar.gz cc-switch-tui
           (
             cd dist
-            sha256sum cc-switch-cli-android-arm64-ring.tar.gz \
-              > cc-switch-cli-android-arm64-ring.tar.gz.sha256
+            sha256sum cc-switch-tui-android-arm64-ring.tar.gz \
+              > cc-switch-tui-android-arm64-ring.tar.gz.sha256
           )
 
       - name: Upload experimental artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cc-switch-cli-android-arm64-ring-${{ github.sha }}
+          name: cc-switch-tui-android-arm64-ring-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14

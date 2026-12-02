@@ -135,9 +135,9 @@ pub(crate) fn build_handoff_command(
 ) -> std::process::Command {
     let mut command = std::process::Command::new("/bin/sh");
     command.arg("-c").arg(
-        "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\"",
+        "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\"",
     );
-    command.arg("cc-switch-claude-handoff");
+    command.arg("cc-switch-tui-claude-handoff");
     command.arg(&prepared.executable);
     command.arg(&prepared.settings_path);
     command.args(native_args);
@@ -227,7 +227,7 @@ fn temp_settings_path(temp_dir: &Path, provider_id: &str) -> PathBuf {
         .unwrap_or_default()
         .as_nanos();
     let filename = format!(
-        "cc-switch-claude-{}-{}-{timestamp}.json",
+        "cc-switch-tui-claude-{}-{}-{timestamp}.json",
         sanitize_filename_fragment(provider_id),
         std::process::id()
     );
@@ -339,7 +339,7 @@ mod tests {
     fn unix_handoff_command_wraps_claude_and_cleans_up_temp_settings() {
         let prepared = PreparedClaudeLaunch {
             executable: PathBuf::from("/usr/local/bin/claude"),
-            settings_path: PathBuf::from("/tmp/cc-switch-claude-settings.json"),
+            settings_path: PathBuf::from("/tmp/cc-switch-tui-claude-settings.json"),
         };
         let native_args = vec![
             OsString::from("--dangerously-skip-permissions"),
@@ -356,11 +356,11 @@ mod tests {
             vec![
                 OsString::from("-c"),
                 OsString::from(
-                    "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\""
+                    "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\""
                 ),
-                OsString::from("cc-switch-claude-handoff"),
+                OsString::from("cc-switch-tui-claude-handoff"),
                 OsString::from("/usr/local/bin/claude"),
-                OsString::from("/tmp/cc-switch-claude-settings.json"),
+                OsString::from("/tmp/cc-switch-tui-claude-settings.json"),
                 OsString::from("--dangerously-skip-permissions"),
                 OsString::from("--model"),
                 OsString::from("sonnet"),
@@ -381,7 +381,7 @@ mod tests {
                 ready_path
             ),
         );
-        let settings_path = temp_dir.path().join("cc-switch-claude-settings.json");
+        let settings_path = temp_dir.path().join("cc-switch-tui-claude-settings.json");
         std::fs::write(&settings_path, "{}").expect("seed temp settings");
 
         let prepared = PreparedClaudeLaunch {

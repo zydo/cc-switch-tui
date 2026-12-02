@@ -141,7 +141,7 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
 pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
     if matches!(app_type, AppType::Pi) {
         return Err(AppError::InvalidInput(
-            "Pi owns the current/default provider; CC Switch only manages explicit models.json entries"
+            "Pi owns the current/default provider; CC Switch TUI only manages explicit models.json entries"
                 .to_string(),
         ));
     }
@@ -1700,7 +1700,7 @@ base_url = "https://current.example.com/v1"
             None,
         );
         provider.meta = Some(ProviderMeta {
-            custom_user_agent: Some("cc-switch-model-fetch/test".to_string()),
+            custom_user_agent: Some("cc-switch-tui-model-fetch/test".to_string()),
             is_full_url: Some(true),
             ..Default::default()
         });
@@ -1710,7 +1710,7 @@ base_url = "https://current.example.com/v1"
 
         assert_eq!(
             target.custom_user_agent.as_deref(),
-            Some("cc-switch-model-fetch/test")
+            Some("cc-switch-tui-model-fetch/test")
         );
         assert!(target.is_full_url);
     }
@@ -1724,7 +1724,7 @@ base_url = "https://current.example.com/v1"
                 "baseUrl": "https://pi.example.com/v1",
                 "api": "anthropic-messages",
                 "apiKey": "pi-secret",
-                "headers": { "x-client": "cc-switch" },
+                "headers": { "x-client": "cc-switch-tui" },
                 "models": [{ "id": "model-a" }]
             }),
             None,
@@ -1738,7 +1738,7 @@ base_url = "https://current.example.com/v1"
             target.request_headers,
             Some(BTreeMap::from([
                 ("x-api-key".to_string(), "pi-secret".to_string()),
-                ("x-client".to_string(), "cc-switch".to_string()),
+                ("x-client".to_string(), "cc-switch-tui".to_string()),
             ]))
         );
     }

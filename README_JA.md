@@ -1,17 +1,15 @@
-![CC-Switch CLI — すべての AI CLI をまとめて管理](assets/screenshots/hero.png)
+![CC-Switch TUI — すべての AI CLI をまとめて管理](assets/screenshots/hero.png)
 
 <div align="center">
 
-## CC-Switch CLI
+## CC-Switch TUI
 
 **対話型 TUI またはスクリプトで利用できる CLI から、Claude Code、Codex、Gemini、OpenCode、Hermes、OpenClaw、Pi を一元管理できます。**
 
-[![バージョン](https://img.shields.io/badge/version-5.11.4-blue.svg)](https://github.com/saladday/cc-switch-cli/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/saladday/cc-switch-cli/releases)
+[![バージョン](https://img.shields.io/badge/version-0.1.0-blue.svg)](https://github.com/zydo/cc-switch-tui/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui/releases)
 [![Rust 製](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
 [![ライセンス](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-
-<a href="https://trendshift.io/repositories/22544" target="_blank"><img src="https://trendshift.io/api/badge/repositories/22544" alt="SaladDay%2Fcc-switch-cli | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
 
 [English](README.md) | [中文](README_ZH.md) | 日本語
 
@@ -21,15 +19,19 @@
 
 ## 📖 このプロジェクトについて
 
-このプロジェクトは [CC-Switch](https://github.com/farion1231/cc-switch) の **CLI フォーク**です。
+**CC-Switch TUI** は [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) の **v5.11.4**（`9a2bdf5a`）から分岐した独立管理の下流版です。元のデスクトップ版は [CC-Switch](https://github.com/farion1231/cc-switch) です。上流の公式リリースではありません。
 
-🔄 WebDAV 同期機能は、上流プロジェクトと完全に互換性があります。
+コマンドは `cc-switch-tui`、独自データの保存先は `~/.cc-switch-tui/`（変更用変数: `CC_SWITCH_TUI_CONFIG_DIR`）です。`~/.cc-switch` の自動読み込み・移行や旧変数 `CC_SWITCH_CONFIG_DIR` へのフォールバックは行いません。daemon と既定のプロキシポート（15821–15824）は分離されています。**両方の版が同じアシスタントの設定を書き換える可能性があるため、同時に切り替えやプロキシ接管を行わないでください。** 同期の既定ルートは `cc-switch-tui-sync` です。上流データの利用は明示的な操作であり、自動移行ではありません。
+
+**初回リリース準備中:** 公開インストール URL は本 fork の公開後に利用できます。[フォークの管理・公開手順](docs/FORK.md)を参照してください。
 
 **変更履歴：** [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
 ## ❤️ スポンサー
+
+以下のスポンサー情報は上流から継承したもので、この独立版への支援や承認を示すものではありません。
 
 <table>
   <tr>
@@ -39,7 +41,7 @@
       </a>
     </td>
     <td>
-      本プロジェクトをご支援いただいているトークン集約プラットフォーム 88API に感謝します！88API は、香港の企業が運営する、開発者、クリエイター、AI アプリのユーザーを主な対象としたワンストップのマルチモデル API プラットフォームです。統一されたインターフェースからテキスト、画像、音声、動画のモデルを利用でき、AI コーディング、機械翻訳、コンテンツ制作、ナレーション、画像生成、動画生成などの幅広いワークフローに対応しています。CC-Switch CLI から直接プロバイダーとして追加し、切り替えることができます。国際的な主要決済方法、請求書発行に対応し、企業向けの安定したサービスを提供しています。<a href="https://88api.ai/sign-up?aff=TeNl">こちらのリンク</a>から登録すると、限定のボーナスクレジットを受け取れます！
+      本プロジェクトをご支援いただいているトークン集約プラットフォーム 88API に感謝します！88API は、香港の企業が運営する、開発者、クリエイター、AI アプリのユーザーを主な対象としたワンストップのマルチモデル API プラットフォームです。統一されたインターフェースからテキスト、画像、音声、動画のモデルを利用でき、AI コーディング、機械翻訳、コンテンツ制作、ナレーション、画像生成、動画生成などの幅広いワークフローに対応しています。CC-Switch TUI から直接プロバイダーとして追加し、切り替えることができます。国際的な主要決済方法、請求書発行に対応し、企業向けの安定したサービスを提供しています。<a href="https://88api.ai/sign-up?aff=TeNl">こちらのリンク</a>から登録すると、限定のボーナスクレジットを受け取れます！
     </td>
   </tr>
   <tr>
@@ -74,7 +76,7 @@
     </td>
     <td>
       本プロジェクトをご支援いただいている <b>PackyCode</b> に感謝します！PackyCode は、Claude Code、Codex、Gemini などに対応する、信頼性と効率性に優れた API 中継サービスです。<br/>
-      CC-Switch CLI ユーザー向けの割引として、<a href="https://www.packyapi.com/register?aff=cc-switch-cli">こちらのリンク</a>から登録し、チャージ時にクーポンコード <code>cc-switch-cli</code> を入力すると、<b>10% オフ</b>になります。
+      CC-Switch TUI ユーザー向けの割引として、<a href="https://www.packyapi.com/register?aff=cc-switch-cli">こちらのリンク</a>から登録し、チャージ時にクーポンコード <code>cc-switch-cli</code> を入力すると、<b>10% オフ</b>になります。
     </td>
   </tr>
   <tr>
@@ -97,7 +99,7 @@
     </td>
     <td>
       本プロジェクトをご支援いただいている <b>DDS</b> に感謝します！DDS Hub は、信頼性と性能に優れた Claude API プロキシサービスです。中国国内の個人・法人ユーザー向けに、費用対効果の高い Claude への直接接続・高速化サービスを提供しています。安定した低遅延の Claude Max アカウントプールを備え、<b>Claude Haiku、Opus、Sonnet</b> などの主要モデルに対応しています。1,000 人民元以上のチャージで請求書を発行できます。法人のお客様には、専用のグループ設定と技術サポートも提供しています。<br/>
-      CC-Switch CLI ユーザー向けの特典として、<a href="https://ddshub.short.gy/ccscli">こちらのリンク</a>から登録すると、初回チャージ時に<b>追加で 10% 分のクレジット</b>を受け取れます（チャージ後、グループ管理者にお問い合わせください）。
+      CC-Switch TUI ユーザー向けの特典として、<a href="https://ddshub.short.gy/ccscli">こちらのリンク</a>から登録すると、初回チャージ時に<b>追加で 10% 分のクレジット</b>を受け取れます（チャージ後、グループ管理者にお問い合わせください）。
     </td>
   </tr>
 </table>
@@ -129,7 +131,7 @@
 **TUI モード（推奨）**
 
 ```bash
-cc-switch
+cc-switch-tui
 ```
 
 全画面のインターフェースで、プロバイダーの切り替え、アカウント管理、セッションの確認、プロキシの状態確認を行えます。
@@ -137,37 +139,37 @@ cc-switch
 **コマンドラインモード**
 
 ```bash
-cc-switch provider list              # プロバイダーを一覧表示
-cc-switch provider switch <id>       # プロバイダーを切り替え
-cc-switch use <id>                   # プロバイダーを切り替え（ショートカット）
-cc-switch provider export <id>       # Claude プロバイダーを単独の設定ファイルにエクスポート
-cc-switch provider stream-check <id> # プロバイダーのストリームの正常性を確認
-cc-switch start claude <id>          # グローバル設定を切り替えずに、このプロバイダーで Claude を起動
-cc-switch start codex <id>           # グローバル設定を切り替えずに、このプロバイダーで Codex を起動
-cc-switch start codex <id> --shared-sessions # プロバイダー間で永続的な Codex 履歴を共有
-cc-switch start claude <id> --dry-run # Claude を起動せずに起動内容をプレビュー
-cc-switch auth list                  # 管理中の ChatGPT/Codex OAuth アカウントを一覧表示
-cc-switch sessions list --all        # 保存済みのアシスタントセッションを確認
-cc-switch sessions sync-usage --all  # ローカルセッションのトークン使用量・コストを取り込み
-cc-switch config webdav show         # WebDAV 同期設定を確認
-cc-switch env tools                  # ローカルの CLI ツールを確認
-cc-switch mcp sync                   # MCP サーバーを同期
-cc-switch proxy show                 # プロキシのルートと状態を確認
+cc-switch-tui provider list              # プロバイダーを一覧表示
+cc-switch-tui provider switch <id>       # プロバイダーを切り替え
+cc-switch-tui use <id>                   # プロバイダーを切り替え（ショートカット）
+cc-switch-tui provider export <id>       # Claude プロバイダーを単独の設定ファイルにエクスポート
+cc-switch-tui provider stream-check <id> # プロバイダーのストリームの正常性を確認
+cc-switch-tui start claude <id>          # グローバル設定を切り替えずに、このプロバイダーで Claude を起動
+cc-switch-tui start codex <id>           # グローバル設定を切り替えずに、このプロバイダーで Codex を起動
+cc-switch-tui start codex <id> --shared-sessions # プロバイダー間で永続的な Codex 履歴を共有
+cc-switch-tui start claude <id> --dry-run # Claude を起動せずに起動内容をプレビュー
+cc-switch-tui auth list                  # 管理中の ChatGPT/Codex OAuth アカウントを一覧表示
+cc-switch-tui sessions list --all        # 保存済みのアシスタントセッションを確認
+cc-switch-tui sessions sync-usage --all  # ローカルセッションのトークン使用量・コストを取り込み
+cc-switch-tui config webdav show         # WebDAV 同期設定を確認
+cc-switch-tui env tools                  # ローカルの CLI ツールを確認
+cc-switch-tui mcp sync                   # MCP サーバーを同期
+cc-switch-tui proxy show                 # プロキシのルートと状態を確認
 
 # グローバルの `--app` フラグで対象アプリを指定：
-cc-switch --app claude provider list    # Claude のプロバイダーを管理
-cc-switch --app codex mcp sync          # Codex の MCP サーバーを同期
-cc-switch --app gemini prompts list     # Gemini のプロンプトを一覧表示
-cc-switch --app hermes provider list    # Hermes のプロバイダーを管理
-cc-switch --app openclaw provider list  # OpenClaw のプロバイダーを管理
-cc-switch --app pi provider list        # Pi のプロバイダーを管理
+cc-switch-tui --app claude provider list    # Claude のプロバイダーを管理
+cc-switch-tui --app codex mcp sync          # Codex の MCP サーバーを同期
+cc-switch-tui --app gemini prompts list     # Gemini のプロンプトを一覧表示
+cc-switch-tui --app hermes provider list    # Hermes のプロバイダーを管理
+cc-switch-tui --app openclaw provider list  # OpenClaw のプロバイダーを管理
+cc-switch-tui --app pi provider list        # Pi のプロバイダーを管理
 
 # 対応アプリ：`claude`（デフォルト）、`codex`、`gemini`、`opencode`、`hermes`、`openclaw`、`pi`
 ```
 
-複数のターミナルで異なるプロバイダーを使いたい場合は、`cc-switch start` を使用します。このコマンドが影響するのは、そのコマンドで起動した Claude または Codex のセッションだけです。`provider switch` と `use` は引き続きグローバルのプロバイダーを変更します。TUI では、Providers ページでプロバイダーを選択し、`o` を押すと同じ動作になります。
+複数のターミナルで異なるプロバイダーを使いたい場合は、`cc-switch-tui start` を使用します。このコマンドが影響するのは、そのコマンドで起動した Claude または Codex のセッションだけです。`provider switch` と `use` は引き続きグローバルのプロバイダーを変更します。TUI では、Providers ページでプロバイダーを選択し、`o` を押すと同じ動作になります。
 
-macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、設定された Codex ホームのセッション、アーカイブ済みセッション、SQLite 履歴インデックスを共有できます。各プロバイダーは、そのホームの `.cc-switch-launches/` 配下にある専用の永続ディレクトリを使用します。Codex はこれらのディレクトリを経由するセッションパスを記録するため、ディレクトリは削除せずに残してください。異なるプロバイダーは同時に実行できますが、同じプロバイダーの共有起動は、先に起動したプロセスの実行中には拒否されます。Codex のスレッドごとの書き込みロックも共有されるため、別のプロバイダーから再開する前に、実行中のセッションを閉じてください。ログイン情報の変更はそのプロバイダーに保存されますが、起動時のみの設定は保存済みのプロバイダー設定に含まれません。ネイティブの `--model`、`resume`、`fork` 引数に対応しています。共有モードでは `--config`、`--profile`、`--oss` による上書きは利用できません。
+macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、設定された Codex ホームのセッション、アーカイブ済みセッション、SQLite 履歴インデックスを共有できます。各プロバイダーは、そのホームの `.cc-switch-tui-launches/` 配下にある専用の永続ディレクトリを使用します。Codex はこれらのディレクトリを経由するセッションパスを記録するため、ディレクトリは削除せずに残してください。異なるプロバイダーは同時に実行できますが、同じプロバイダーの共有起動は、先に起動したプロセスの実行中には拒否されます。Codex のスレッドごとの書き込みロックも共有されるため、別のプロバイダーから再開する前に、実行中のセッションを閉じてください。ログイン情報の変更はそのプロバイダーに保存されますが、起動時のみの設定は保存済みのプロバイダー設定に含まれません。ネイティブの `--model`、`resume`、`fork` 引数に対応しています。共有モードでは `--config`、`--profile`、`--oss` による上書きは利用できません。
 
 共有起動では、グローバルの履歴設定を変更せずに、既存の統一された `custom` プロバイダー識別子を使用します。過去の公式プロバイダーのセッションも含めるには、既存の **Unified Codex session history** 設定と任意の移行機能を使用してください。プロバイダーをまたいで会話を継続できるかどうかは、暗号化された推論を含む過去の会話内容を接続先が受け付けるかどうかに依存します。デフォルトの一時起動と TUI の `o` ショートカットの動作は変わりません。
 
@@ -182,13 +184,13 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 > Windows ユーザーは、以下の「手動インストール」をご覧ください。
 
 ```bash
-curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/install.sh | bash
+curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
 ```
 
-`cc-switch` は `~/.local/bin` にインストールされます。インストール先を変更するには、`CC_SWITCH_INSTALL_DIR` を設定してください。
+`cc-switch-tui` は `~/.local/bin` にインストールされます。インストール先を変更するには、`CC_SWITCH_TUI_INSTALL_DIR` を設定してください。
 
-- インストール先にファイルが存在する場合、TTY では確認を求めます。非対話型シェルでは、`CC_SWITCH_FORCE=1` が設定されていない限り上書きしません。
-- Linux の自動モードは静的リンクされた musl ビルドを使用し、glibc にはフォールバックしません。互換性のある glibc ビルドが明示的に必要な場合のみ、`CC_SWITCH_LINUX_LIBC=glibc` を設定してください。
+- インストール先にファイルが存在する場合、TTY では確認を求めます。非対話型シェルでは、`CC_SWITCH_TUI_FORCE=1` が設定されていない限り上書きしません。
+- Linux の自動モードは静的リンクされた musl ビルドを使用し、glibc にはフォールバックしません。互換性のある glibc ビルドが明示的に必要な場合のみ、`CC_SWITCH_TUI_LINUX_LIBC=glibc` を設定してください。
 
 <details>
 <summary>手動インストール</summary>
@@ -197,74 +199,75 @@ curl -fsSL https://github.com/SaladDay/cc-switch-cli/releases/latest/download/in
 
 ```bash
 # Universal Binary をダウンロード（推奨、Apple Silicon と Intel に対応）
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-darwin-universal.tar.gz
+curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-darwin-universal.tar.gz
 
 # 展開
-tar -xzf cc-switch-cli-darwin-universal.tar.gz
+tar -xzf cc-switch-tui-darwin-universal.tar.gz
 
 # 実行権限を付与
-chmod +x cc-switch
+chmod +x cc-switch-tui
 
 # PATH に含まれるディレクトリへ移動
-sudo mv cc-switch /usr/local/bin/
+sudo mv cc-switch-tui /usr/local/bin/
 
 # 「開発元を検証できません」という警告が表示される場合
-xattr -cr /usr/local/bin/cc-switch
+xattr -cr /usr/local/bin/cc-switch-tui
 ```
 
 #### Linux（x64）
 
 ```bash
 # ダウンロード
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-x64-musl.tar.gz
+curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-x64-musl.tar.gz
 
 # 展開
-tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
+tar -xzf cc-switch-tui-linux-x64-musl.tar.gz
 
 # 実行権限を付与
-chmod +x cc-switch
+chmod +x cc-switch-tui
 
 # PATH に含まれるディレクトリへ移動
-sudo mv cc-switch /usr/local/bin/
+sudo mv cc-switch-tui /usr/local/bin/
 ```
 
 #### Linux（ARM64）
 
 ```bash
 # Raspberry Pi または ARM サーバー向け
-curl -LO https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-linux-arm64-musl.tar.gz
-tar -xzf cc-switch-cli-linux-arm64-musl.tar.gz
-chmod +x cc-switch
-sudo mv cc-switch /usr/local/bin/
+curl -LO https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-linux-arm64-musl.tar.gz
+tar -xzf cc-switch-tui-linux-arm64-musl.tar.gz
+chmod +x cc-switch-tui
+sudo mv cc-switch-tui /usr/local/bin/
 ```
 
 #### Windows
 
 ```powershell
 # ZIP ファイルをダウンロード
-# https://github.com/saladday/cc-switch-cli/releases/latest/download/cc-switch-cli-windows-x64.zip
+# https://github.com/zydo/cc-switch-tui/releases/latest/download/cc-switch-tui-windows-x64.zip
 
-# 展開後、cc-switch.exe を PATH に含まれるディレクトリへ移動（例）：
-move cc-switch.exe C:\Windows\System32\
+# 展開後、cc-switch-tui.exe を PATH に含まれるディレクトリへ移動（例）：
+move cc-switch-tui.exe C:\Windows\System32\
 
 # または直接実行
-.\cc-switch.exe
+.\cc-switch-tui.exe
 ```
 
 </details>
 
 ### 方法 2：Homebrew でインストール
 
-Homebrew を使用している場合は、次のコマンドで cc-switch をインストールできます。
+Homebrew を使用している場合は、次のコマンドで cc-switch-tui をインストールできます。
 
 ```bash
-brew install cc-switch-cli
+brew tap zydo/tui https://github.com/zydo/cc-switch-tui.git
+brew install --HEAD zydo/tui/cc-switch-tui
 ```
 
 更新：
 
 ```bash
-brew upgrade cc-switch-cli
+brew upgrade --fetch-HEAD zydo/tui/cc-switch-tui
 ```
 
 Homebrew でインストールした場合は、更新も Homebrew で行ってください。組み込みの更新機能を使うと、Homebrew の Formula が管理する更新処理に支障が出ます。
@@ -273,26 +276,26 @@ Homebrew でインストールした場合は、更新も Homebrew で行って�
 
 **前提条件：**
 
-- Rust 1.85 以降（[rustup でインストール](https://rustup.rs/)）
+- Rust 1.91.1 以降（[rustup でインストール](https://rustup.rs/)）
 
 **ビルド：**
 
 ```bash
-git clone https://github.com/saladday/cc-switch-cli.git
-cd cc-switch-cli/src-tauri
+git clone https://github.com/zydo/cc-switch-tui.git
+cd cc-switch-tui/src-tauri
 cargo build --release
 
-# バイナリの場所：./target/release/cc-switch
+# バイナリの場所：./target/release/cc-switch-tui
 ```
 
 **システムにインストール：**
 
 ```bash
 # macOS/Linux
-sudo cp target/release/cc-switch /usr/local/bin/
+sudo cp target/release/cc-switch-tui /usr/local/bin/
 
 # Windows
-copy target\release\cc-switch.exe C:\Windows\System32\
+copy target\release\cc-switch-tui.exe C:\Windows\System32\
 ```
 
 ---
@@ -303,25 +306,25 @@ copy target\release\cc-switch.exe C:\Windows\System32\
 
 **Claude Code**、**Codex**、**Gemini**、**OpenCode**、**Hermes**、**OpenClaw**、**Pi** の API 設定を管理します。
 
-Pi のプロバイダー管理は、Pi 本来の追加型の構成モデルに従い、`models.json.providers` の登録内容を基準にします。CC-Switch は、Pi のログイン認証情報やグローバルのデフォルトプロバイダー・モデルを変更しません。
+Pi のプロバイダー管理は、Pi 本来の追加型の構成モデルに従い、`models.json.providers` の登録内容を基準にします。CC-Switch TUI は、Pi のログイン認証情報やグローバルのデフォルトプロバイダー・モデルを変更しません。
 Pi の TUI は、他のアプリと同じテーブル、フォーム、ショートカットの操作体系を採用し、Presets、System Prompts、Prompt Templates をそれぞれ独立したページとして提供します。
 
 **主な機能：** ワンクリックでの切り替え、Claude の設定を単独ファイルにエクスポート、複数エンドポイントへの対応、API キー管理、リモートのモデル検出、対応アプリでの速度テストやストリームの正常性確認など。
 
 ```bash
-cc-switch provider list              # すべてのプロバイダーを一覧表示
-cc-switch provider current           # 現在のプロバイダーを表示
-cc-switch provider switch <id>       # プロバイダーを切り替え
-cc-switch use <id>                   # プロバイダーを切り替え（ショートカット）
-cc-switch provider add               # プロバイダーを追加
-cc-switch provider edit <id>         # 既存のプロバイダーを編集
-cc-switch provider duplicate <id>    # プロバイダーを複製
-cc-switch provider delete <id>       # プロバイダーを削除
-cc-switch provider export <id>       # Claude が自動読み込みする ./.claude/settings.local.json にエクスポート
-cc-switch provider speedtest <id>    # API のレイテンシを測定
-cc-switch provider stream-check <id> # ストリームの正常性を確認
-cc-switch provider fetch-models <id> # リモートのモデル一覧を取得
-cc-switch provider export <id> --output ~/.claude/settings-demo.json # 設定ファイルの出力先を指定
+cc-switch-tui provider list              # すべてのプロバイダーを一覧表示
+cc-switch-tui provider current           # 現在のプロバイダーを表示
+cc-switch-tui provider switch <id>       # プロバイダーを切り替え
+cc-switch-tui use <id>                   # プロバイダーを切り替え（ショートカット）
+cc-switch-tui provider add               # プロバイダーを追加
+cc-switch-tui provider edit <id>         # 既存のプロバイダーを編集
+cc-switch-tui provider duplicate <id>    # プロバイダーを複製
+cc-switch-tui provider delete <id>       # プロバイダーを削除
+cc-switch-tui provider export <id>       # Claude が自動読み込みする ./.claude/settings.local.json にエクスポート
+cc-switch-tui provider speedtest <id>    # API のレイテンシを測定
+cc-switch-tui provider stream-check <id> # ストリームの正常性を確認
+cc-switch-tui provider fetch-models <id> # リモートのモデル一覧を取得
+cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # 設定ファイルの出力先を指定
 ```
 
 ### 🔐 アカウント管理
@@ -331,15 +334,15 @@ ChatGPT/Codex の OAuth アカウントをローカルで管理し、複数の�
 **主な機能：** デバイスフローによるログイン、アカウント一覧、デフォルトアカウントの選択、アカウント削除、長期有効なトークンを各プロバイダーにコピーせずに行えるアカウントの紐付け。
 
 ```bash
-cc-switch auth status                # 管理中のアカウントの状態を表示
-cc-switch auth login                 # ChatGPT/Codex OAuth でログイン
-cc-switch auth login --account-id <id> # 既存のアカウントを再認証し、プロバイダーの紐付けを維持
-cc-switch auth list                  # ログイン済みアカウントを一覧表示
-cc-switch auth default <account-id>  # デフォルトアカウントを設定
-cc-switch auth remove <account-id>   # アカウントを削除
+cc-switch-tui auth status                # 管理中のアカウントの状態を表示
+cc-switch-tui auth login                 # ChatGPT/Codex OAuth でログイン
+cc-switch-tui auth login --account-id <id> # 既存のアカウントを再認証し、プロバイダーの紐付けを維持
+cc-switch-tui auth list                  # ログイン済みアカウントを一覧表示
+cc-switch-tui auth default <account-id>  # デフォルトアカウントを設定
+cc-switch-tui auth remove <account-id>   # アカウントを削除
 ```
 
-同じ ChatGPT ワークスペースのメンバーにも、それぞれ独立したローカルアカウント ID が割り当てられます。旧バージョンで保存された管理対象アカウントは再認証が必要です。`cc-switch auth list` で ID を確認し、`cc-switch auth login --account-id <id>` を実行するか、TUI のアカウントメニューで **Reauthenticate（再認証）** を選択してください。既存のプロバイダーの紐付けを維持するには、元のユーザーとして同じワークスペースにサインインしてください。
+同じ ChatGPT ワークスペースのメンバーにも、それぞれ独立したローカルアカウント ID が割り当てられます。旧バージョンで保存された管理対象アカウントは再認証が必要です。`cc-switch-tui auth list` で ID を確認し、`cc-switch-tui auth login --account-id <id>` を実行するか、TUI のアカウントメニューで **Reauthenticate（再認証）** を選択してください。既存のプロバイダーの紐付けを維持するには、元のユーザーとして同じワークスペースにサインインしてください。
 
 ### 🛠️ MCP サーバー管理
 
@@ -348,15 +351,15 @@ Claude、Codex、Gemini、OpenCode、Hermes の Model Context Protocol サーバ
 **主な機能：** 一元管理、複数アプリへの対応、stdio/http/sse トランスポート、リモートサーバー認証用ヘッダー、自動同期、TOML/JSON 形式の実設定ファイルへの対応。
 
 ```bash
-cc-switch mcp list                   # すべての MCP サーバーを一覧表示
-cc-switch mcp add                    # MCP サーバーを追加（対話式）
-cc-switch mcp edit <id>              # MCP サーバーを編集
-cc-switch mcp delete <id>            # MCP サーバーを削除
-cc-switch mcp enable <id> --app claude   # 指定したアプリで有効化
-cc-switch mcp disable <id> --app claude  # 指定したアプリで無効化
-cc-switch mcp validate <command>     # PATH 内のコマンドを検証
-cc-switch mcp sync                   # 実設定ファイルに同期
-cc-switch mcp import --app claude    # 実設定ファイルからインポート
+cc-switch-tui mcp list                   # すべての MCP サーバーを一覧表示
+cc-switch-tui mcp add                    # MCP サーバーを追加（対話式）
+cc-switch-tui mcp edit <id>              # MCP サーバーを編集
+cc-switch-tui mcp delete <id>            # MCP サーバーを削除
+cc-switch-tui mcp enable <id> --app claude   # 指定したアプリで有効化
+cc-switch-tui mcp disable <id> --app claude  # 指定したアプリで無効化
+cc-switch-tui mcp validate <command>     # PATH 内のコマンドを検証
+cc-switch-tui mcp sync                   # 実設定ファイルに同期
+cc-switch-tui mcp import --app claude    # 実設定ファイルからインポート
 ```
 
 ### 💬 プロンプト管理
@@ -366,17 +369,17 @@ AI コーディングアシスタントのシステムプロンプトのプリ�
 **対応アプリ：** Claude（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini（`GEMINI.md`）、OpenCode（`AGENTS.md`）、Hermes（`AGENTS.md`）、OpenClaw（`AGENTS.md`）、Pi（`AGENTS.md`、ネイティブのシステムプロンプト、プロンプトテンプレート）。
 
 ```bash
-cc-switch prompts list               # プロンプトのプリセットを一覧表示
-cc-switch prompts current            # 現在有効なプロンプトを表示
-cc-switch prompts activate <id>      # プロンプトを有効化
-cc-switch prompts deactivate         # 現在有効なプロンプトを無効化
-cc-switch prompts create [name]      # プリセットを作成（名前は任意で指定可能）
-cc-switch prompts rename <id> [name] # プリセットの名前を変更（名前省略時は対話式）
-cc-switch prompts edit <id>          # プリセットを編集
-cc-switch prompts show <id>          # 内容を全文表示
-cc-switch prompts delete <id>        # プロンプトを削除
-cc-switch --app pi prompts system edit append # APPEND_SYSTEM.md を編集
-cc-switch --app pi prompts templates list     # Pi のプロンプトテンプレートを一覧表示
+cc-switch-tui prompts list               # プロンプトのプリセットを一覧表示
+cc-switch-tui prompts current            # 現在有効なプロンプトを表示
+cc-switch-tui prompts activate <id>      # プロンプトを有効化
+cc-switch-tui prompts deactivate         # 現在有効なプロンプトを無効化
+cc-switch-tui prompts create [name]      # プリセットを作成（名前は任意で指定可能）
+cc-switch-tui prompts rename <id> [name] # プリセットの名前を変更（名前省略時は対話式）
+cc-switch-tui prompts edit <id>          # プリセットを編集
+cc-switch-tui prompts show <id>          # 内容を全文表示
+cc-switch-tui prompts delete <id>        # プロンプトを削除
+cc-switch-tui --app pi prompts system edit append # APPEND_SYSTEM.md を編集
+cc-switch-tui --app pi prompts templates list     # Pi のプロンプトテンプレートを一覧表示
 ```
 
 ### 🎯 スキル管理
@@ -386,26 +389,26 @@ cc-switch --app pi prompts templates list     # Pi のプロンプトテンプ�
 **主な機能：** 単一の管理元（SSOT）を持つスキルストア、アプリごとの有効化・無効化、アプリのディレクトリへの同期、手動での更新確認と更新、未管理スキルの検出・インポート、リポジトリ内のスキル検索、skills.sh マーケットプレイス検索。
 
 ```bash
-cc-switch skills list                # インストール済みスキルを一覧表示
-cc-switch skills discover <query>      # 利用可能なスキルを検索（別名：search）
-cc-switch skills market <query>      # skills.sh マーケットプレイスを検索
-cc-switch skills install <name>      # スキルをインストール
-cc-switch skills check-updates       # 更新の有無を手動で確認
-cc-switch skills update <name>       # リポジトリ由来のスキルを 1 件更新
-cc-switch skills update --all        # 検出された更新をすべて適用
-cc-switch skills uninstall <name>    # スキルをアンインストール
-cc-switch skills enable <name>       # 現在のアプリ（--app）で有効化
-cc-switch skills disable <name>      # 現在のアプリ（--app）で無効化
-cc-switch skills info <name>         # スキルの情報を表示
-cc-switch skills sync                # 有効なスキルをアプリのディレクトリに同期
-cc-switch skills sync-method [m]     # 同期方式を表示・設定（auto|symlink|copy）
-cc-switch skills scan-unmanaged      # アプリのディレクトリにある未管理スキルを検出
-cc-switch skills import-from-apps    # 未管理スキルを SSOT にインポート
-cc-switch skills repos list          # スキルリポジトリを一覧表示
-cc-switch skills repos add <repo>    # リポジトリを追加（owner/name[@branch] または GitHub URL）
-cc-switch skills repos remove <repo> # リポジトリを削除（owner/name または GitHub URL）
-cc-switch skills repos enable <repo> # ブランチを変えずにリポジトリを有効化
-cc-switch skills repos disable <repo> # ブランチを変えずにリポジトリを無効化
+cc-switch-tui skills list                # インストール済みスキルを一覧表示
+cc-switch-tui skills discover <query>      # 利用可能なスキルを検索（別名：search）
+cc-switch-tui skills market <query>      # skills.sh マーケットプレイスを検索
+cc-switch-tui skills install <name>      # スキルをインストール
+cc-switch-tui skills check-updates       # 更新の有無を手動で確認
+cc-switch-tui skills update <name>       # リポジトリ由来のスキルを 1 件更新
+cc-switch-tui skills update --all        # 検出された更新をすべて適用
+cc-switch-tui skills uninstall <name>    # スキルをアンインストール
+cc-switch-tui skills enable <name>       # 現在のアプリ（--app）で有効化
+cc-switch-tui skills disable <name>      # 現在のアプリ（--app）で無効化
+cc-switch-tui skills info <name>         # スキルの情報を表示
+cc-switch-tui skills sync                # 有効なスキルをアプリのディレクトリに同期
+cc-switch-tui skills sync-method [m]     # 同期方式を表示・設定（auto|symlink|copy）
+cc-switch-tui skills scan-unmanaged      # アプリのディレクトリにある未管理スキルを検出
+cc-switch-tui skills import-from-apps    # 未管理スキルを SSOT にインポート
+cc-switch-tui skills repos list          # スキルリポジトリを一覧表示
+cc-switch-tui skills repos add <repo>    # リポジトリを追加（owner/name[@branch] または GitHub URL）
+cc-switch-tui skills repos remove <repo> # リポジトリを削除（owner/name または GitHub URL）
+cc-switch-tui skills repos enable <repo> # ブランチを変えずにリポジトリを有効化
+cc-switch-tui skills repos disable <repo> # ブランチを変えずにリポジトリを無効化
 ```
 
 ### 📊 使用状況の概要
@@ -419,11 +422,11 @@ TUI のホーム画面では、アプリ別・モデル別の過去 30 日間の
 **主な機能：** 全履歴のページ送り表示、アプリ横断のスキャン、メッセージのプレビュー、再開コマンドのコピー、安全な削除、JSON 出力、表示中のページのトークン使用量・コスト詳細、Claude、Codex、Gemini、OpenCode、Pi の使用量同期。Hermes のコストは、情報を取得できる場合に表示されます。
 
 ```bash
-cc-switch sessions list --all        # 対応アプリの保存済みセッションをまとめて一覧表示
-cc-switch sessions show <id>         # セッションのメタデータとメッセージを表示
-cc-switch sessions resume <id>       # 保存済みセッションを再開
-cc-switch sessions delete <id>       # 保存済みセッションを削除
-cc-switch sessions sync-usage --all  # ローカルログを使用統計に同期
+cc-switch-tui sessions list --all        # 対応アプリの保存済みセッションをまとめて一覧表示
+cc-switch-tui sessions show <id>         # セッションのメタデータとメッセージを表示
+cc-switch-tui sessions resume <id>       # 保存済みセッションを再開
+cc-switch-tui sessions delete <id>       # 保存済みセッションを削除
+cc-switch-tui sessions sync-usage --all  # ローカルログを使用統計に同期
 ```
 
 ### ⚙️ 設定管理
@@ -433,39 +436,39 @@ cc-switch sessions sync-usage --all  # ローカルログを使用統計に同�
 **主な機能：** バックアップ名の指定、対話式のバックアップ選択、自動ローテーション（10 件保持）、インポート・エクスポート、共通設定スニペット、WebDAV 同期。
 
 ```bash
-cc-switch config show                # 設定を表示
-cc-switch config path                # 設定ファイルのパスを表示
-cc-switch config validate            # 設定ファイルを検証
+cc-switch-tui config show                # 設定を表示
+cc-switch-tui config path                # 設定ファイルのパスを表示
+cc-switch-tui config validate            # 設定ファイルを検証
 
 # 共通スニペット（プロバイダー間で共有する設定）
 # 適用可能な場合は実設定の更新を試みる（`--apply` は互換性のためだけに残されているフラグ）
-cc-switch --app claude config common show
-cc-switch --app claude config common set --snippet '{"env":{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":1},"includeCoAuthoredBy":false}'
-cc-switch --app claude config common clear
+cc-switch-tui --app claude config common show
+cc-switch-tui --app claude config common set --snippet '{"env":{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":1},"includeCoAuthoredBy":false}'
+cc-switch-tui --app claude config common clear
 
 # バックアップ
-cc-switch config backup              # バックアップを作成（自動命名）
-cc-switch config backup --name my-backup  # 名前を指定してバックアップを作成
+cc-switch-tui config backup              # バックアップを作成（自動命名）
+cc-switch-tui config backup --name my-backup  # 名前を指定してバックアップを作成
 
 # 復元
-cc-switch config restore             # 対話式：バックアップ一覧から選択
-cc-switch config restore --backup <id>    # ID を指定してバックアップから復元
-cc-switch config restore --file <path>    # 外部ファイルから復元
+cc-switch-tui config restore             # 対話式：バックアップ一覧から選択
+cc-switch-tui config restore --backup <id>    # ID を指定してバックアップから復元
+cc-switch-tui config restore --file <path>    # 外部ファイルから復元
 
 # インポート・エクスポート
-cc-switch config export <path>       # 外部ファイルにエクスポート
-cc-switch config import <path>       # 外部ファイルからインポート
+cc-switch-tui config export <path>       # 外部ファイルにエクスポート
+cc-switch-tui config import <path>       # 外部ファイルからインポート
 
 # WebDAV 同期
-cc-switch config webdav show
-cc-switch config webdav set --base-url <url> --username <user> --password <password> --enable
-cc-switch config webdav jianguoyun --username <user> --password <password>
-cc-switch config webdav check-connection
-cc-switch config webdav upload
-cc-switch config webdav download
-cc-switch config webdav migrate-v1-to-v2
+cc-switch-tui config webdav show
+cc-switch-tui config webdav set --base-url <url> --username <user> --password <password> --enable
+cc-switch-tui config webdav jianguoyun --username <user> --password <password>
+cc-switch-tui config webdav check-connection
+cc-switch-tui config webdav upload
+cc-switch-tui config webdav download
+cc-switch-tui config webdav migrate-v1-to-v2
 
-cc-switch config reset               # 設定を初期状態にリセット
+cc-switch-tui config reset               # 設定を初期状態にリセット
 ```
 
 ### 🌉 プロキシ管理とモデル中継
@@ -474,16 +477,16 @@ cc-switch config reset               # 設定を初期状態にリセット
 
 **主な機能：** アプリ単位での有効化・無効化、アプリごとの待受ポート、デーモンが管理するワーカー、現在のルート確認、ダッシュボードのテレメトリ、トークン使用量の集計、デバッグ用のフォアグラウンド実行モード。
 
-ローカルプロキシは、Claude Code、Codex、Gemini の通信を CC-Switch 経由にできます。OpenAI Responses API と Chat Completions のプロバイダーに対応し、Codex から Anthropic Messages 互換のプロバイダーを使うこともできます。また、対応する構成では DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral などの主要な OpenAI 互換モデルに接続できます。
+ローカルプロキシは、Claude Code、Codex、Gemini の通信を CC-Switch TUI 経由にできます。OpenAI Responses API と Chat Completions のプロバイダーに対応し、Codex から Anthropic Messages 互換のプロバイダーを使うこともできます。また、対応する構成では DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral などの主要な OpenAI 互換モデルに接続できます。
 
 ```bash
-cc-switch proxy show                              # プロキシ設定、ルート、デーモンのワーカー状態を表示
-cc-switch proxy enable                            # Claude のプロキシルートを有効化（デフォルトのアプリ）
-cc-switch --app codex proxy enable                # Codex のプロキシルートを有効化
-cc-switch --app gemini proxy disable              # Gemini のプロキシルートを無効化
-cc-switch --app claude proxy config --listen-port 15721
-cc-switch --app codex proxy config --listen-port 15722
-cc-switch proxy serve --takeover claude           # フォアグラウンドのデバッグモード（デーモン管理のルートが有効な間は実行不可）
+cc-switch-tui proxy show                              # プロキシ設定、ルート、デーモンのワーカー状態を表示
+cc-switch-tui proxy enable                            # Claude のプロキシルートを有効化（デフォルトのアプリ）
+cc-switch-tui --app codex proxy enable                # Codex のプロキシルートを有効化
+cc-switch-tui --app gemini proxy disable              # Gemini のプロキシルートを無効化
+cc-switch-tui --app claude proxy config --listen-port 15821
+cc-switch-tui --app codex proxy config --listen-port 15822
+cc-switch-tui proxy serve --takeover claude           # フォアグラウンドのデバッグモード（デーモン管理のルートが有効な間は実行不可）
 ```
 
 通常の CLI/TUI からのプロキシの有効化・無効化は、デーモンを通じて実行されます。最初のアプリのプロキシルートを有効にするとデーモンが自動起動し、有効な対応アプリ（Claude、Codex、Gemini）ごとに 1 つのワーカーを実行します。有効なプロキシルートがなくなると、自動的に終了します。
@@ -491,19 +494,19 @@ cc-switch proxy serve --takeover claude           # フォアグラウンドの�
 > **対応プラットフォーム：** デーモン管理のプロキシは Unix ドメインソケットを使うスーパーバイザーに依存しており、**macOS と Linux でのみ利用可能**です。Windows では、`proxy enable` / `proxy disable` と `daemon` サブコマンドは利用できず、`managed sessions are only supported on unix` というエラーになります。Windows でローカルプロキシを動かすには、スーパーバイザーなしで中継を開始するフォアグラウンドモードを使用してください。
 >
 > ```bash
-> cc-switch proxy serve --takeover claude
+> cc-switch-tui proxy serve --takeover claude
 > ```
 >
-> `proxy show` と `proxy config` はすべてのプラットフォームで利用できます。[#294](https://github.com/SaladDay/cc-switch-cli/issues/294) もご覧ください。
+> `proxy show` と `proxy config` はすべてのプラットフォームで利用できます。[#294](https://github.com/zydo/cc-switch-tui/issues/294) もご覧ください。
 
 ### 🧪 環境とローカルツール
 
 環境設定の競合や、必要なローカル CLI のインストール状況を確認します。
 
 ```bash
-cc-switch env check                  # 環境設定の競合を確認
-cc-switch env list                   # 関連する環境変数を一覧表示
-cc-switch env tools                  # Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi の CLI を確認
+cc-switch-tui env check                  # 環境設定の競合を確認
+cc-switch-tui env list                   # 関連する環境変数を一覧表示
+cc-switch-tui env tools                  # Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi の CLI を確認
 ```
 
 ### 🌐 多言語対応
@@ -519,23 +522,23 @@ cc-switch env tools                  # Claude/Codex/Gemini/OpenCode/Hermes/OpenC
 
 ```bash
 # シェル補完
-cc-switch completions install --activate   # 推奨：bash/zsh 向けにインストールして有効化
-cc-switch completions install              # インストールのみ（rc ファイルは変更しない）
-cc-switch completions status               # 管理中の補完設定の状態を確認
-cc-switch completions uninstall            # 管理中の補完ファイルを削除
-cc-switch completions bash                 # 互換性のための補完スクリプト直接生成
-cc-switch completions fish                 # 管理対象外のシェルでも直接生成可能
+cc-switch-tui completions install --activate   # 推奨：bash/zsh 向けにインストールして有効化
+cc-switch-tui completions install              # インストールのみ（rc ファイルは変更しない）
+cc-switch-tui completions status               # 管理中の補完設定の状態を確認
+cc-switch-tui completions uninstall            # 管理中の補完ファイルを削除
+cc-switch-tui completions bash                 # 互換性のための補完スクリプト直接生成
+cc-switch-tui completions fish                 # 管理対象外のシェルでも直接生成可能
 
 # 環境管理
-cc-switch env check                  # 環境設定の競合を確認
-cc-switch env list                   # 環境変数を一覧表示
+cc-switch-tui env check                  # 環境設定の競合を確認
+cc-switch-tui env list                   # 環境変数を一覧表示
 
 # 自己更新
-cc-switch update                     # 最新リリースに更新
-cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
+cc-switch-tui update                     # 最新リリースに更新
+cc-switch-tui update --version vX.Y.Z    # 指定したバージョンに更新
 ```
 
-自動インストールと有効化は、現在 `bash` と `zsh` のみに対応しています。他のシェル向けには、`cc-switch completions fish` のように補完スクリプトを直接生成できます。
+自動インストールと有効化は、現在 `bash` と `zsh` のみに対応しています。他のシェル向けには、`cc-switch-tui completions fish` のように補完スクリプトを直接生成できます。
 
 ---
 
@@ -543,8 +546,8 @@ cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
 
 ### 基本設計
 
-- **SQLite による状態管理**：主要データはデフォルトで `~/.cc-switch/cc-switch.db` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/` 配下）。従来の `config.json` は、旧形式のインポートと移行のためにのみ保持されます
-- **スキルの SSOT**：スキルのソースファイルはデフォルトで `~/.cc-switch/skills/` に保存されます（`CC_SWITCH_CONFIG_DIR` を設定した場合は `$CC_SWITCH_CONFIG_DIR/skills/`）。インストール状態とアプリごとの有効化状態はデータベースで管理します
+- **SQLite による状態管理**：主要データはデフォルトで `~/.cc-switch-tui/cc-switch-tui.db` に保存されます（`CC_SWITCH_TUI_CONFIG_DIR` を設定した場合は `$CC_SWITCH_TUI_CONFIG_DIR/` 配下）。従来の `config.json` は、旧形式のインポートと移行のためにのみ保持されます
+- **スキルの SSOT**：スキルのソースファイルはデフォルトで `~/.cc-switch-tui/skills/` に保存されます（`CC_SWITCH_TUI_CONFIG_DIR` を設定した場合は `$CC_SWITCH_TUI_CONFIG_DIR/skills/`）。インストール状態とアプリごとの有効化状態はデータベースで管理します
 - **安全な実設定ファイルへの同期（デフォルト）**：まだ初期化されていないアプリの実設定ファイルへの書き込みをスキップします（`~/.claude`、`~/.codex`、`~/.gemini`、`~/.config/opencode`、`~/.hermes`、`~/.openclaw` が意図せず作成されるのを防ぎます）
 - **アトミックな書き込み**：一時ファイルを作成してから名前を変更する方式で、ファイルの破損を防ぎます
 - **サービス層の再利用**：元の GUI 版のサービス層を 100% 再利用しています
@@ -552,24 +555,24 @@ cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
 
 ### 設定ファイル
 
-**CC-Switch の保存先**（デフォルト：`~/.cc-switch`、変更用環境変数：`CC_SWITCH_CONFIG_DIR`）：
+**CC-Switch TUI の保存先**（デフォルト：`~/.cc-switch-tui`、変更用環境変数：`CC_SWITCH_TUI_CONFIG_DIR`）：
 
-- `~/.cc-switch/cc-switch.db` — プロバイダー、MCP、プロンプト、アプリの状態を保存するメインデータベース
-- `~/.cc-switch/settings.json` — 設定
-- `~/.cc-switch/skills/` — インストール済みスキルのソース（SSOT）
-- `~/.cc-switch/backups/` — 自動ローテーションされるバックアップ（10 件保持）
-- `~/.cc-switch/config.json` — 互換性とインポート処理のために保持される従来の JSON
+- `~/.cc-switch-tui/cc-switch-tui.db` — プロバイダー、MCP、プロンプト、アプリの状態を保存するメインデータベース
+- `~/.cc-switch-tui/settings.json` — 設定
+- `~/.cc-switch-tui/skills/` — インストール済みスキルのソース（SSOT）
+- `~/.cc-switch-tui/backups/` — 自動ローテーションされるバックアップ（10 件保持）
+- `~/.cc-switch-tui/config.json` — 互換性とインポート処理のために保持される従来の JSON
 
-`CC_SWITCH_CONFIG_DIR` を設定すると、そのディレクトリを設定のルートとして使用します。`~/.cc-switch` にある既存データは自動的には移行されません。
+`CC_SWITCH_TUI_CONFIG_DIR` を設定すると、そのディレクトリを設定のルートとして使用します。`~/.cc-switch-tui` にある既存データは自動的には移行されません。
 
 **各アプリの実設定ファイル：**
 
 - Claude：`~/.claude/settings.json`（プロバイダー・共通設定）、`~/.claude.json`（MCP）、`~/.claude/CLAUDE.md`（プロンプト）
 - Codex：`~/.codex/auth.json`（認証状態）、`~/.codex/config.toml`（プロバイダー・共通設定・MCP）、`~/.codex/AGENTS.md`（プロンプト）
-  - Codex の設定ディレクトリは、CC-Switch で手動指定したパスを優先します。指定がなければ、Codex の `$CODEX_HOME` が既存のディレクトリを指している場合はその場所を使用し、それ以外は `$HOME/.codex` を使用します。
+  - Codex の設定ディレクトリは、CC-Switch TUI で手動指定したパスを優先します。指定がなければ、Codex の `$CODEX_HOME` が既存のディレクトリを指している場合はその場所を使用し、それ以外は `$HOME/.codex` を使用します。
 - Gemini：`~/.gemini/.env`（プロバイダーの環境変数）、`~/.gemini/settings.json`（設定・MCP）、`~/.gemini/GEMINI.md`（プロンプト）
 - OpenCode：`~/.config/opencode/opencode.json`（プロバイダー・MCP・実行時設定）、`~/.config/opencode/AGENTS.md`（プロンプト）
-- Hermes：`<Hermes home>/config.yaml`（プロバイダー・MCP・メモリ設定）、`AGENTS.md`（プロンプト）、`skills/`、`memories/`。ディレクトリは、CC-Switch 設定内の `hermesConfigDir`、空でない `HERMES_HOME`、プラットフォームのデフォルト（macOS/Linux では `~/.hermes`、Windows では `%LOCALAPPDATA%\hermes`）の順に優先します。Hermes と同じ `HERMES_HOME` をエクスポートした環境から CC-Switch を起動してください。
+- Hermes：`<Hermes home>/config.yaml`（プロバイダー・MCP・メモリ設定）、`AGENTS.md`（プロンプト）、`skills/`、`memories/`。ディレクトリは、CC-Switch TUI 設定内の `hermesConfigDir`、空でない `HERMES_HOME`、プラットフォームのデフォルト（macOS/Linux では `~/.hermes`、Windows では `%LOCALAPPDATA%\hermes`）の順に優先します。Hermes と同じ `HERMES_HOME` をエクスポートした環境から CC-Switch TUI を起動してください。
 - OpenClaw：`~/.openclaw/openclaw.json`（プロバイダー・環境変数・ツール・エージェントのデフォルト設定）、`~/.openclaw/AGENTS.md`（プロンプト）
 - Pi：`~/.pi/agent/models.json`（追加型のプロバイダー設定）、`~/.pi/agent/settings.json`（デフォルト設定とセッションの場所。読み取りのみ）、`~/.pi/agent/AGENTS.md`、`SYSTEM.md`、`APPEND_SYSTEM.md`、`prompts/`、`skills/`、`sessions/`
 
@@ -582,22 +585,22 @@ cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
 
 <br>
 
-まず、対象の CLI が少なくとも一度初期化されていること（設定ディレクトリが存在すること）を確認してください。未初期化のアプリでは、CC-Switch が実設定ファイルへの同期をスキップし、警告を表示する場合があります。対象 CLI を一度実行する（例：`claude --help`、`codex --help`、`gemini --help`、`opencode --help`、`openclaw --help`）か、Hermes の場合は `~/.hermes` を作成してから、もう一度切り替えてください。
+まず、対象の CLI が少なくとも一度初期化されていること（設定ディレクトリが存在すること）を確認してください。未初期化のアプリでは、CC-Switch TUI が実設定ファイルへの同期をスキップし、警告を表示する場合があります。対象 CLI を一度実行する（例：`claude --help`、`codex --help`、`gemini --help`、`opencode --help`、`openclaw --help`）か、Hermes の場合は `~/.hermes` を作成してから、もう一度切り替えてください。
 
-この問題は、多くの場合 **環境変数の競合**が原因です。システムの環境変数に API キー（`ANTHROPIC_API_KEY`、`OPENAI_API_KEY` など）が設定されていると、CC-Switch の設定よりも優先されます。
+この問題は、多くの場合 **環境変数の競合**が原因です。システムの環境変数に API キー（`ANTHROPIC_API_KEY`、`OPENAI_API_KEY` など）が設定されていると、CC-Switch TUI の設定よりも優先されます。
 
 **解決方法：**
 
 1. 競合を確認します。
 
    ```bash
-   cc-switch env check --app claude
+   cc-switch-tui env check --app claude
    ```
 
 2. 関連する環境変数をすべて表示します。
 
    ```bash
-   cc-switch env list --app claude
+   cc-switch-tui env list --app claude
    ```
 
 3. 競合が見つかった場合は、手動で削除します。
@@ -620,21 +623,21 @@ cc-switch update --version vX.Y.Z    # 指定したバージョンに更新
 
 <br>
 
-別のプロセスが、すでにそのプロキシポートで待ち受けていることを意味します。更新やデバッグの後に、古い `cc-switch daemon` / `cc-switch proxy serve` プロセスがバックグラウンドで動き続け、新しいプロセスがそれに接続できていない場合によく起こります。
+別のプロセスが、すでにそのプロキシポートで待ち受けていることを意味します。更新やデバッグの後に、古い `cc-switch-tui daemon` / `cc-switch-tui proxy serve` プロセスがバックグラウンドで動き続け、新しいプロセスがそれに接続できていない場合によく起こります。
 
-まず `cc-switch proxy show` で現在のプロキシポートを確認してください。例えば `configured 15722` と表示されます。
+まず `cc-switch-tui proxy show` で現在のプロキシポートを確認してください。例えば `configured 15822` と表示されます。
 
 **macOS / Linux：**
 
 ```bash
-# ポートを使用しているプロセスを確認。15722 は自分のプロキシポートに置き換える
-lsof -nP -iTCP:15722 -sTCP:LISTEN
+# ポートを使用しているプロセスを確認。15822 は自分のプロキシポートに置き換える
+lsof -nP -iTCP:15822 -sTCP:LISTEN
 
-# cc-switch のプロセスを一覧表示し、デーモンとプロキシワーカーを特定
+# cc-switch-tui のプロセスを一覧表示し、デーモンとプロキシワーカーを特定
 ps -axo pid,ppid,stat,command | grep '[c]c-switch'
 
 # デーモンに接続できる場合は、まず通常の方法で停止
-cc-switch daemon stop
+cc-switch-tui daemon stop
 
 # デーモンに接続できず、ポートが占有されたままの場合は、該当 PID を終了
 kill <worker-pid> <daemon-pid>
@@ -643,20 +646,20 @@ kill <worker-pid> <daemon-pid>
 kill -9 <worker-pid> <daemon-pid>
 ```
 
-終了するのは、`cc-switch daemon start` または `cc-switch proxy serve` と明確に確認できたプロセスだけにしてください。近い番号のポートを使っているという理由で、無関係なアプリを終了しないでください。
+終了するのは、`cc-switch-tui daemon start` または `cc-switch-tui proxy serve` と明確に確認できたプロセスだけにしてください。近い番号のポートを使っているという理由で、無関係なアプリを終了しないでください。
 
 **Windows：**
 
 ```powershell
-netstat -ano | findstr :15722
+netstat -ano | findstr :15822
 taskkill /PID <pid> /F
 ```
 
 その後、再起動します。
 
 ```bash
-cc-switch proxy show
-cc-switch
+cc-switch-tui proxy show
+cc-switch-tui
 ```
 
 </details>
@@ -666,7 +669,7 @@ cc-switch
 
 <br>
 
-CC-Switch は現在、7 つの AI コーディングアシスタントに対応しています。
+CC-Switch TUI は現在、7 つの AI コーディングアシスタントに対応しています。
 
 - **Claude Code**（`--app claude`、デフォルト）
 - **Codex**（`--app codex`）
@@ -679,7 +682,7 @@ CC-Switch は現在、7 つの AI コーディングアシスタントに対応�
 グローバルの `--app` フラグで、管理するアプリを指定します。
 
 ```bash
-cc-switch --app codex provider list
+cc-switch-tui --app codex provider list
 ```
 
 </details>
@@ -689,7 +692,7 @@ cc-switch --app codex provider list
 
 <br>
 
-[GitHub Issues](https://github.com/saladday/cc-switch-cli/issues) に、以下の情報を添えて投稿してください。
+[GitHub Issues](https://github.com/zydo/cc-switch-tui/issues) に、以下の情報を添えて投稿してください。
 
 - 問題または機能リクエストの詳しい説明
 - 再現手順（バグの場合）
@@ -726,10 +729,10 @@ cargo test                           # テストを実行
 ライブラリとして組み込む場合は、CLI/TUI の依存関係を除外できます。
 
 ```toml
-cc-switch = { git = "https://github.com/SaladDay/cc-switch-cli.git", default-features = false }
+cc-switch-tui = { git = "https://github.com/zydo/cc-switch-tui.git", default-features = false }
 ```
 
-`cli` フィーチャーはデフォルトで有効になっており、`cc-switch` バイナリのビルドに必要です。
+`cli` フィーチャーはデフォルトで有効になっており、`cc-switch-tui` バイナリのビルドに必要です。
 
 ### コード構成
 

@@ -83,7 +83,7 @@ pub(crate) fn session_sync_mutex() -> &'static Mutex<()> {
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
-/// Serializes session imports across both threads and cc-switch processes.
+/// Serializes session imports across both threads and cc-switch-tui processes.
 ///
 /// The file lock lives beside the database so the TUI, daemon, and one-shot
 /// CLI commands all rendezvous on the same inode. In-memory test databases do
@@ -1477,7 +1477,7 @@ mod tests {
         let db = Database::memory()?;
         assert!(db.session_usage_lock_path().is_none());
         let _guard = acquire_session_sync_guard(&db)?;
-        assert!(!home.path().join(".cc-switch").exists());
+        assert!(!home.path().join(".cc-switch-tui").exists());
         Ok(())
     }
 
@@ -1502,7 +1502,7 @@ mod tests {
 
     #[test]
     fn session_sync_guard_blocks_another_process_and_keeps_lock_inode() -> Result<(), AppError> {
-        const CHILD_ENV: &str = "CC_SWITCH_TEST_SESSION_LOCK_CHILD";
+        const CHILD_ENV: &str = "CC_SWITCH_TUI_TEST_SESSION_LOCK_CHILD";
         const TEST_NAME: &str = "services::session_usage::tests::session_sync_guard_blocks_another_process_and_keeps_lock_inode";
 
         if let Some(home) = std::env::var_os(CHILD_ENV) {
@@ -1650,7 +1650,7 @@ mod tests {
             )?;
         }
 
-        let backup_dir = home.path().join(".cc-switch/backups");
+        let backup_dir = home.path().join(".cc-switch-tui/backups");
         if backup_dir.exists() {
             fs::remove_dir_all(&backup_dir).expect("remove existing backup directory");
         }
@@ -1808,7 +1808,7 @@ mod tests {
 
     #[test]
     fn test_collect_jsonl_files_includes_subagents() {
-        let tmp = std::env::temp_dir().join(format!("cc-switch-test-{}", uuid::Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!("cc-switch-tui-test-{}", uuid::Uuid::new_v4()));
         let project = tmp.join("project");
         let session_dir = project.join("test-session");
         let subagents_dir = session_dir.join("subagents");

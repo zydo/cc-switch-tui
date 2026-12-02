@@ -805,7 +805,7 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
     Ok(changed)
 }
 
-/// OpenCode MCP: CC Switch 统一格式 → OpenCode 格式
+/// OpenCode MCP: CC Switch TUI 统一格式 → OpenCode 格式
 fn convert_to_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
     let obj = spec
         .as_object()
@@ -855,7 +855,7 @@ fn convert_to_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
     Ok(Value::Object(result))
 }
 
-/// OpenCode MCP: OpenCode 格式 → CC Switch 统一格式
+/// OpenCode MCP: OpenCode 格式 → CC Switch TUI 统一格式
 fn convert_from_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
     let obj = spec
         .as_object()
@@ -1457,7 +1457,7 @@ fn should_sync_hermes_mcp() -> bool {
     crate::hermes_config::get_hermes_dir().exists()
 }
 
-/// Convert CC Switch's unified MCP format to the Hermes YAML shape.
+/// Convert CC Switch TUI's unified MCP format to the Hermes YAML shape.
 fn convert_to_hermes_mcp_spec(spec: &Value) -> Result<Value, AppError> {
     let obj = spec
         .as_object()
@@ -1506,7 +1506,7 @@ fn convert_to_hermes_mcp_spec(spec: &Value) -> Result<Value, AppError> {
     Ok(Value::Object(result))
 }
 
-/// Convert Hermes YAML shape back to CC Switch's unified format, stripping
+/// Convert Hermes YAML shape back to CC Switch TUI's unified format, stripping
 /// Hermes-private fields on the import path.
 fn convert_from_hermes_mcp_spec(id: &str, spec: &Value) -> Result<Value, AppError> {
     let obj = spec

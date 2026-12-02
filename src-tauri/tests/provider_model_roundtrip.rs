@@ -13,7 +13,7 @@ fn provider_model_roundtrip_preserves_phase2_fields() {
     reset_test_fs();
     let home = ensure_test_home();
 
-    let config_dir = home.join(".cc-switch");
+    let config_dir = home.join(".cc-switch-tui");
     fs::create_dir_all(&config_dir).expect("create config dir");
     let config_path = config_dir.join("config.json");
 

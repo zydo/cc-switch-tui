@@ -98,7 +98,7 @@ fn list_servers(app_type: AppType) -> Result<(), AppError> {
 
     if servers.is_empty() {
         println!("{}", info("No MCP servers found."));
-        println!("Use 'cc-switch mcp add' or 'cc-switch mcp import' to add servers.");
+        println!("Use 'cc-switch-tui mcp add' or 'cc-switch-tui mcp import' to add servers.");
         return Ok(());
     }
 
@@ -390,7 +390,7 @@ fn add_server(_app_type: AppType) -> Result<(), AppError> {
     println!("{}", success("✓ MCP server saved"));
     println!(
         "{}",
-        info("Tip: Use 'cc-switch mcp list' to view all servers.")
+        info("Tip: Use 'cc-switch-tui mcp list' to view all servers.")
     );
     Ok(())
 }

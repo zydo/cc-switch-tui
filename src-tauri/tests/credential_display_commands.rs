@@ -7,10 +7,10 @@ mod support;
 use support::{ensure_test_home, lock_test_mutex, reset_test_fs};
 
 fn run_cc_switch(home: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_cc-switch"))
+    Command::new(env!("CARGO_BIN_EXE_cc-switch-tui"))
         .args(args)
         .env("HOME", home)
-        .env("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"))
+        .env("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"))
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
         .env("CODEX_HOME", home.join(".codex"))
         .env("XDG_CONFIG_HOME", home.join(".config"))
@@ -18,7 +18,7 @@ fn run_cc_switch(home: &Path, args: &[&str]) -> Output {
         .env("XDG_STATE_HOME", home.join(".state"))
         .env("NO_COLOR", "1")
         .output()
-        .expect("run cc-switch")
+        .expect("run cc-switch-tui")
 }
 
 fn assert_success(output: &Output) -> String {

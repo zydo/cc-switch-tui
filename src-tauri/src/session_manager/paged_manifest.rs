@@ -15,7 +15,7 @@
 //!   leave tombstones that an older build cannot publish over.
 //!
 //! This is a local, disposable JSON/JSONL cache. It deliberately does not add a
-//! table, index, migration, or any other schema to either CC-Switch's database
+//! table, index, migration, or any other schema to either CC-Switch TUI's database
 //! or a provider-owned database.
 
 use std::cmp::Ordering;
@@ -2631,7 +2631,7 @@ fn quarantine_into_batch(
 
 fn remove_artifact_in_background(path: PathBuf) {
     let _ = std::thread::Builder::new()
-        .name("cc-switch-session-page-gc".to_string())
+        .name("cc-switch-tui-session-page-gc".to_string())
         .spawn(move || {
             let _ = fs::remove_dir_all(path);
         });
@@ -2648,7 +2648,7 @@ fn remove_namespace_artifact_in_background(
     barriers: Option<(Arc<std::sync::Barrier>, Arc<std::sync::Barrier>)>,
 ) {
     let _ = std::thread::Builder::new()
-        .name("cc-switch-session-cli-page-gc".to_string())
+        .name("cc-switch-tui-session-cli-page-gc".to_string())
         .spawn(move || {
             if let Some((started, resume)) = barriers {
                 started.wait();

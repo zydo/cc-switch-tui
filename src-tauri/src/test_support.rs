@@ -50,8 +50,8 @@ impl TestEnvGuard {
         let lock = lock_test_home_and_settings();
         let old_home = std::env::var_os("HOME");
         let old_userprofile = std::env::var_os("USERPROFILE");
-        let old_test_home = std::env::var_os("CC_SWITCH_TEST_HOME");
-        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let old_test_home = std::env::var_os("CC_SWITCH_TUI_TEST_HOME");
+        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         let old_claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR");
         let old_codex_home = std::env::var_os("CODEX_HOME");
         let old_hermes_home = std::env::var_os("HERMES_HOME");
@@ -60,8 +60,8 @@ impl TestEnvGuard {
 
         std::env::set_var("HOME", home);
         std::env::set_var("USERPROFILE", home);
-        std::env::set_var("CC_SWITCH_TEST_HOME", home);
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+        std::env::set_var("CC_SWITCH_TUI_TEST_HOME", home);
+        std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
         std::env::set_var("CLAUDE_CONFIG_DIR", home.join(".claude"));
         std::env::set_var("CODEX_HOME", home.join(".codex"));
         std::env::remove_var("HERMES_HOME");
@@ -95,8 +95,8 @@ impl Drop for TestEnvGuard {
         cleanup_test_processes_under(&self.home);
         restore_env("HOME", &self.old_home);
         restore_env("USERPROFILE", &self.old_userprofile);
-        restore_env("CC_SWITCH_TEST_HOME", &self.old_test_home);
-        restore_env("CC_SWITCH_CONFIG_DIR", &self.old_cc_switch_config_dir);
+        restore_env("CC_SWITCH_TUI_TEST_HOME", &self.old_test_home);
+        restore_env("CC_SWITCH_TUI_CONFIG_DIR", &self.old_cc_switch_config_dir);
         restore_env("CLAUDE_CONFIG_DIR", &self.old_claude_config_dir);
         restore_env("CODEX_HOME", &self.old_codex_home);
         restore_env("HERMES_HOME", &self.old_hermes_home);
@@ -119,8 +119,14 @@ pub(crate) fn cleanup_test_processes_under(root: &Path) {
     {
         cleanup_daemon_at_paths(
             root,
-            &root.join(".runtime").join("cc-switch").join("daemon.sock"),
-            &root.join(".runtime").join("cc-switch").join("daemon.pid"),
+            &root
+                .join(".runtime")
+                .join("cc-switch-tui")
+                .join("daemon.sock"),
+            &root
+                .join(".runtime")
+                .join("cc-switch-tui")
+                .join("daemon.pid"),
         );
     }
 

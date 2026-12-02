@@ -371,15 +371,15 @@ fn help_for_target(target: HelpTarget, app: &App, data: &UiData) -> HelpContent 
         HelpTarget::PreferredEditor => HelpContent::new(
             texts::tui_settings_preferred_editor_label(),
             help_lines(
-                "打开设置项时，cc-switch 才会检测当前系统中可执行的常见编辑器；检测不会启动任何程序，也不影响启动速度。检测结果只作为候选，必须按 Enter 明确选择后才会保存，不会自动替你选择。有效的 VISUAL 和 EDITOR 命令也会出现在候选中。\n自定义命令会按参数直接执行，不经过 shell，临时文件路径会追加为最后一个参数。带空格的路径或参数需要加引号；自定义输入留空可清除当前选择。\n图形编辑器必须使用等待参数（例如 code --wait），否则进程提前退出后临时文件会被回收。已配置的命令如果启动失败会直接报错，不会静默换用其他编辑器。",
-                "cc-switch detects executable common editors only when you open this setting; detection launches nothing and does not affect startup time. Results are choices only: nothing is saved until you explicitly press Enter, and no editor is selected automatically. Valid VISUAL and EDITOR commands also appear in the list.\nCustom commands are executed directly without a shell, with the temporary file path appended as the final argument. Quote paths or arguments that contain spaces; leave custom input empty to clear the selection.\nGUI editors need a wait flag, such as code --wait, or the temporary file could be removed when the launcher exits early. A configured command reports launch failures instead of silently switching editors.",
+                "打开设置项时，cc-switch-tui 才会检测当前系统中可执行的常见编辑器；检测不会启动任何程序，也不影响启动速度。检测结果只作为候选，必须按 Enter 明确选择后才会保存，不会自动替你选择。有效的 VISUAL 和 EDITOR 命令也会出现在候选中。\n自定义命令会按参数直接执行，不经过 shell，临时文件路径会追加为最后一个参数。带空格的路径或参数需要加引号；自定义输入留空可清除当前选择。\n图形编辑器必须使用等待参数（例如 code --wait），否则进程提前退出后临时文件会被回收。已配置的命令如果启动失败会直接报错，不会静默换用其他编辑器。",
+                "cc-switch-tui detects executable common editors only when you open this setting; detection launches nothing and does not affect startup time. Results are choices only: nothing is saved until you explicitly press Enter, and no editor is selected automatically. Valid VISUAL and EDITOR commands also appear in the list.\nCustom commands are executed directly without a shell, with the temporary file path appended as the final argument. Quote paths or arguments that contain spaces; leave custom input empty to clear the selection.\nGUI editors need a wait flag, such as code --wait, or the temporary file could be removed when the launcher exits early. A configured command reports launch failures instead of silently switching editors.",
             ),
         ),
         HelpTarget::SkillStorageLocation => HelpContent::new(
             texts::tui_settings_skills_storage_location_label(),
             help_lines(
-                "选择 CC Switch 管理目录或通用的 ~/.agents/skills 目录作为已管理技能的唯一主存储。切换时只迁移数据库中记录的技能，并刷新已启用应用的链接或副本；不会导入、认领或移动未管理目录。Unified 中存在未管理目录时，云同步会拒绝替换整个目录，请先显式导入或切回 CC Switch 存储。\n如果目标位置已有同名目录（即使内容相同），迁移也会停止并保留当前设置；只有带有本次迁移凭据的中断副本可以自动续跑。应用刷新失败时会保留旧副本；再次选择当前存储位置可重试修复。迁移期间请勿同时运行其他技能安装或更新命令。",
-                "Choose either CC Switch's managed directory or the shared ~/.agents/skills directory as the single source of truth for managed Skills. Switching moves only Skills recorded in the database and refreshes links or copies for enabled apps; unmanaged directories are not imported, claimed, or moved. If Unified contains unmanaged directories, cloud sync refuses to replace the root; import them explicitly or switch back to CC Switch storage first.\nMigration stops and keeps the current setting when the target already has a same-named directory, even with identical content; only an interrupted copy carrying this migration's receipt can resume automatically. If app refresh is partial, the old copy is retained; select the current location again to retry reconciliation. Do not run another Skill install or update command while migration is active.",
+                "选择 CC Switch TUI 管理目录或通用的 ~/.agents/skills 目录作为已管理技能的唯一主存储。切换时只迁移数据库中记录的技能，并刷新已启用应用的链接或副本；不会导入、认领或移动未管理目录。Unified 中存在未管理目录时，云同步会拒绝替换整个目录，请先显式导入或切回 CC Switch TUI 存储。\n如果目标位置已有同名目录（即使内容相同），迁移也会停止并保留当前设置；只有带有本次迁移凭据的中断副本可以自动续跑。应用刷新失败时会保留旧副本；再次选择当前存储位置可重试修复。迁移期间请勿同时运行其他技能安装或更新命令。",
+                "Choose either CC Switch TUI's managed directory or the shared ~/.agents/skills directory as the single source of truth for managed Skills. Switching moves only Skills recorded in the database and refreshes links or copies for enabled apps; unmanaged directories are not imported, claimed, or moved. If Unified contains unmanaged directories, cloud sync refuses to replace the root; import them explicitly or switch back to CC Switch TUI storage first.\nMigration stops and keeps the current setting when the target already has a same-named directory, even with identical content; only an interrupted copy carrying this migration's receipt can resume automatically. If app refresh is partial, the old copy is retained; select the current location again to retry reconciliation. Do not run another Skill install or update command while migration is active.",
             ),
         ),
         HelpTarget::SkillSyncMethod => HelpContent::new(
@@ -392,15 +392,15 @@ fn help_for_target(target: HelpTarget, app: &App, data: &UiData) -> HelpContent 
         HelpTarget::GlobalOutboundProxy => HelpContent::new(
             crate::t!("Global Outbound Proxy", "全局出站代理"),
             help_lines(
-                "为 CC Switch 自身访问外部 API、Skills 下载、WebDAV、更新等请求配置统一代理。开启本地路由时，应用经 CC Switch 转发的请求也使用它；未开启本地路由的外部应用请求不受影响。\n支持 http、https、socks5 和 socks5h。用户名与密码会明文显示，但不会写入日志、错误、daemon 状态或崩溃诊断。\n编辑字段后按 Enter 会校验并保存；代理 URL 留空会清除手动配置并重新使用环境变量。已保存的配置优先于 HTTP_PROXY、HTTPS_PROXY 和 ALL_PROXY。",
-                "Configures one proxy for CC Switch's own outbound requests, including external APIs, Skills downloads, WebDAV, and updates. With local routing enabled, app requests forwarded by CC Switch use it too; direct requests from external apps are unaffected.\nSupported schemes are http, https, socks5, and socks5h. Username and password are shown in plaintext, but are excluded from logs, errors, daemon status, and crash diagnostics.\nPress Enter after editing a field to validate and save it; leaving the proxy URL blank clears the manual configuration and falls back to environment variables. Saved configuration takes precedence over HTTP_PROXY, HTTPS_PROXY, and ALL_PROXY.",
+                "为 CC Switch TUI 自身访问外部 API、Skills 下载、WebDAV、更新等请求配置统一代理。开启本地路由时，应用经 CC Switch TUI 转发的请求也使用它；未开启本地路由的外部应用请求不受影响。\n支持 http、https、socks5 和 socks5h。用户名与密码会明文显示，但不会写入日志、错误、daemon 状态或崩溃诊断。\n编辑字段后按 Enter 会校验并保存；代理 URL 留空会清除手动配置并重新使用环境变量。已保存的配置优先于 HTTP_PROXY、HTTPS_PROXY 和 ALL_PROXY。",
+                "Configures one proxy for CC Switch TUI's own outbound requests, including external APIs, Skills downloads, WebDAV, and updates. With local routing enabled, app requests forwarded by CC Switch TUI use it too; direct requests from external apps are unaffected.\nSupported schemes are http, https, socks5, and socks5h. Username and password are shown in plaintext, but are excluded from logs, errors, daemon status, and crash diagnostics.\nPress Enter after editing a field to validate and save it; leaving the proxy URL blank clears the manual configuration and falls back to environment variables. Saved configuration takes precedence over HTTP_PROXY, HTTPS_PROXY, and ALL_PROXY.",
             ),
         ),
         HelpTarget::CodexOfficialAuthPreservation => HelpContent::new(
             texts::codex_preserve_official_auth_label(),
             help_lines(
-                "控制未开启路由接管时切换第三方供应商是否保留 Codex 官方登录；路由接管期间始终保留\n开启后，非接管切换会将第三方密钥写入 config.toml，而不覆盖现有的官方 ChatGPT 登录。此开关不会替你登录，也不会恢复此前被覆盖的凭据。\nCodex Desktop 的 SSH 项目读取远端用户的 CODEX_HOME、凭据和代理。请在远端 cc-switch-cli 开启本项；切换供应商后重新连接远程项目，使远端 app-server 重新加载配置和模型目录。",
-                "Controls third-party switches when local routing is off. Takeover routing always preserves the Codex official login.\nWhen enabled, direct third-party switches write the third-party key to config.toml without overwriting the existing official ChatGPT login. This setting does not sign you in or recover credentials that were already overwritten.\nCodex Desktop SSH projects use the remote user's CODEX_HOME, credentials, and proxy. Enable this setting in the remote cc-switch-cli, then reconnect the remote project after switching providers so its app-server reloads the config and model catalog.",
+                "控制未开启路由接管时切换第三方供应商是否保留 Codex 官方登录；路由接管期间始终保留\n开启后，非接管切换会将第三方密钥写入 config.toml，而不覆盖现有的官方 ChatGPT 登录。此开关不会替你登录，也不会恢复此前被覆盖的凭据。\nCodex Desktop 的 SSH 项目读取远端用户的 CODEX_HOME、凭据和代理。请在远端 cc-switch-tui 开启本项；切换供应商后重新连接远程项目，使远端 app-server 重新加载配置和模型目录。",
+                "Controls third-party switches when local routing is off. Takeover routing always preserves the Codex official login.\nWhen enabled, direct third-party switches write the third-party key to config.toml without overwriting the existing official ChatGPT login. This setting does not sign you in or recover credentials that were already overwritten.\nCodex Desktop SSH projects use the remote user's CODEX_HOME, credentials, and proxy. Enable this setting in the remote cc-switch-tui, then reconnect the remote project after switching providers so its app-server reloads the config and model catalog.",
             ),
         ),
         HelpTarget::CodexUnifiedSessionHistory => HelpContent::new(
@@ -437,8 +437,8 @@ fn mcp_field_help(field: McpAddField) -> HelpContent {
         McpAddField::Headers => HelpContent::new(
             texts::tui_label_headers(),
             help_lines(
-                "为 HTTP/SSE MCP 请求配置静态 HTTP Headers，例如 `Authorization: Bearer <token>` 或 `X-API-Key`。\nHeaders 保存在 cc-switch 的统一 MCP 配置中，并投影到所选应用。Codex 使用 `http_headers`，其余受支持应用使用 `headers`。",
-                "Configure static HTTP headers for HTTP/SSE MCP requests, such as `Authorization: Bearer <token>` or `X-API-Key`.\nHeaders are stored in cc-switch's unified MCP config and projected to selected apps. Codex uses `http_headers`; other supported apps use `headers`.",
+                "为 HTTP/SSE MCP 请求配置静态 HTTP Headers，例如 `Authorization: Bearer <token>` 或 `X-API-Key`。\nHeaders 保存在 cc-switch-tui 的统一 MCP 配置中，并投影到所选应用。Codex 使用 `http_headers`，其余受支持应用使用 `headers`。",
+                "Configure static HTTP headers for HTTP/SSE MCP requests, such as `Authorization: Bearer <token>` or `X-API-Key`.\nHeaders are stored in cc-switch-tui's unified MCP config and projected to selected apps. Codex uses `http_headers`; other supported apps use `headers`.",
             ),
         ),
         McpAddField::Env => HelpContent::new(
@@ -471,8 +471,8 @@ fn s3_field_help(field: S3SyncField) -> HelpContent {
         S3SyncField::Bucket => HelpContent::new(
             texts::tui_s3_bucket(),
             help_lines(
-                "用于保存 cc-switch 快照的现有存储桶名称。程序不会自动创建存储桶；凭据需要读取、写入和查询对象的权限。",
-                "Name of an existing bucket used for cc-switch snapshots. The app does not create buckets; the credentials need permission to read, write, and inspect objects.",
+                "用于保存 cc-switch-tui 快照的现有存储桶名称。程序不会自动创建存储桶；凭据需要读取、写入和查询对象的权限。",
+                "Name of an existing bucket used for cc-switch-tui snapshots. The app does not create buckets; the credentials need permission to read, write, and inspect objects.",
             ),
         ),
         S3SyncField::AccessKeyId => HelpContent::new(
@@ -499,8 +499,8 @@ fn s3_field_help(field: S3SyncField) -> HelpContent {
         S3SyncField::RemoteRoot => HelpContent::new(
             texts::tui_s3_remote_root(),
             help_lines(
-                "远端对象的根前缀，默认 `cc-switch-sync`。不同产品或环境需要完全隔离时可更改；留空保存时会恢复默认值。",
-                "Root prefix for remote objects, defaulting to `cc-switch-sync`. Change it to isolate products or environments completely; an empty value is normalized back to the default when saved.",
+                "远端对象的根前缀，默认 `cc-switch-tui-sync`。不同产品或环境需要完全隔离时可更改；留空保存时会恢复默认值。",
+                "Root prefix for remote objects, defaulting to `cc-switch-tui-sync`. Change it to isolate products or environments completely; an empty value is normalized back to the default when saved.",
             ),
         ),
         S3SyncField::Profile => HelpContent::new(
@@ -539,8 +539,8 @@ fn webdav_field_help(field: WebDavSyncField) -> HelpContent {
         WebDavSyncField::RemoteRoot => HelpContent::new(
             texts::tui_s3_remote_root(),
             help_lines(
-                "WebDAV 目录内的同步根目录，默认 `cc-switch-sync`。留空保存时恢复默认值。",
-                "Sync root inside the WebDAV directory, defaulting to `cc-switch-sync`. An empty value is normalized back to the default when saved.",
+                "WebDAV 目录内的同步根目录，默认 `cc-switch-tui-sync`。留空保存时恢复默认值。",
+                "Sync root inside the WebDAV directory, defaulting to `cc-switch-tui-sync`. An empty value is normalized back to the default when saved.",
             ),
         ),
         WebDavSyncField::Profile => HelpContent::new(
@@ -652,8 +652,8 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
         | ProviderAddField::HermesBaseUrl => {
             let body = if matches!(field, ProviderAddField::CodexBaseUrl) {
                 help_lines(
-                    "Codex 原生只支持 OpenAI Responses API 与 GPT 系列模型。\n如果供应商使用 Chat Completions 协议，或模型不是 GPT 系列（如 DeepSeek、Kimi），需要保持本地路由开启，让 cc-switch 做协议和模型路由转换。\n\n聚焦此项时按 f 可切换完整 URL 模式。开启后，本地代理会直接使用这里填写的请求地址，不再拼接请求路径；该模式必须通过本地代理使用。",
-                    "Codex natively supports OpenAI Responses API and GPT-series models.\nIf this provider uses Chat Completions, or the model is not GPT-series, such as DeepSeek or Kimi, keep local routing enabled so cc-switch can translate protocol and model routing.\n\nPress f while this field is focused to toggle Full URL mode. When enabled, the local proxy uses this exact request URL without appending a request path; this mode requires the local proxy.",
+                    "Codex 原生只支持 OpenAI Responses API 与 GPT 系列模型。\n如果供应商使用 Chat Completions 协议，或模型不是 GPT 系列（如 DeepSeek、Kimi），需要保持本地路由开启，让 cc-switch-tui 做协议和模型路由转换。\n\n聚焦此项时按 f 可切换完整 URL 模式。开启后，本地代理会直接使用这里填写的请求地址，不再拼接请求路径；该模式必须通过本地代理使用。",
+                    "Codex natively supports OpenAI Responses API and GPT-series models.\nIf this provider uses Chat Completions, or the model is not GPT-series, such as DeepSeek or Kimi, keep local routing enabled so cc-switch-tui can translate protocol and model routing.\n\nPress f while this field is focused to toggle Full URL mode. When enabled, the local proxy uses this exact request URL without appending a request path; this mode requires the local proxy.",
                 )
             } else if matches!(field, ProviderAddField::ClaudeBaseUrl) {
                 help_lines(
@@ -1066,8 +1066,8 @@ fn provider_preview_help(app_type: AppType, section: Option<CodexPreviewSection>
         (AppType::Codex, Some(CodexPreviewSection::Auth)) => HelpContent::new(
             texts::tui_codex_auth_json_title(),
             help_lines(
-                "这里预览保存在 CC Switch 中的认证配置，不是运行中的 auth.json。第三方 API Key 在切换时写入 config.toml；auth.json 用于官方登录。",
-                "This previews the auth config stored in CC Switch, not the live auth.json. Third-party API keys are written to config.toml on switch; auth.json is used for official login.",
+                "这里预览保存在 CC Switch TUI 中的认证配置，不是运行中的 auth.json。第三方 API Key 在切换时写入 config.toml；auth.json 用于官方登录。",
+                "This previews the auth config stored in CC Switch TUI, not the live auth.json. Third-party API keys are written to config.toml on switch; auth.json is used for official login.",
             ),
         ),
         (AppType::Codex, Some(CodexPreviewSection::Config)) => HelpContent::new(
@@ -1099,8 +1099,8 @@ fn usage_query_field_help(template: UsageQueryTemplate, field: UsageQueryField) 
         UsageQueryField::Enabled => HelpContent::new(
             texts::tui_usage_query_enable(),
             help_lines(
-                "启用后 cc-switch 会按当前模板查询供应商余额或额度。未启用时不会自动查询。",
-                "When enabled, cc-switch queries provider balance or quota using the selected template. When disabled, no automatic query runs.",
+                "启用后 cc-switch-tui 会按当前模板查询供应商余额或额度。未启用时不会自动查询。",
+                "When enabled, cc-switch-tui queries provider balance or quota using the selected template. When disabled, no automatic query runs.",
             ),
         ),
         UsageQueryField::Template => {

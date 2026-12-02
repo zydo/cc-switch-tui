@@ -76,7 +76,7 @@ impl SkillService {
             .extend(["repos", owner, repo]);
         let response = crate::proxy::http_client::get()
             .get(url)
-            .header(reqwest::header::USER_AGENT, "cc-switch")
+            .header(reqwest::header::USER_AGENT, "cc-switch-tui")
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await
@@ -409,7 +409,7 @@ impl SkillService {
     ) -> Result<(), AppError> {
         let response = crate::proxy::http_client::get()
             .get(url)
-            .header(reqwest::header::USER_AGENT, "cc-switch")
+            .header(reqwest::header::USER_AGENT, "cc-switch-tui")
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await

@@ -75,7 +75,7 @@ fn check_conflicts(app_type: AppType) -> Result<(), AppError> {
         println!();
         println!(
             "{}",
-            info("These environment variables may override CC-Switch's configuration.")
+            info("These environment variables may override CC-Switch TUI's configuration.")
         );
         println!(
             "{}",

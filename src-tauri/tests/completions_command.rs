@@ -6,7 +6,7 @@ use tempfile::TempDir;
 
 fn seed_future_schema_database(config_dir: &Path) {
     fs::create_dir_all(config_dir).expect("create config dir");
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
     let conn = rusqlite::Connection::open(&db_path).expect("open sqlite db");
     conn.execute("PRAGMA user_version = 999;", [])
         .expect("set future schema version");
@@ -18,22 +18,24 @@ fn run_cc_switch(
     shell: &str,
     args: &[&str],
 ) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_cc-switch"))
+    Command::new(env!("CARGO_BIN_EXE_cc-switch-tui"))
         .args(args)
         .env("HOME", home)
         .env("SHELL", shell)
-        .env("CC_SWITCH_CONFIG_DIR", config_dir)
+        .env("CC_SWITCH_TUI_CONFIG_DIR", config_dir)
         .env("NO_COLOR", "1")
         .output()
-        .expect("run cc-switch")
+        .expect("run cc-switch-tui")
 }
 
 fn marker_count(content: &str) -> usize {
-    content.matches("# >>> cc-switch completions >>>").count()
+    content
+        .matches("# >>> cc-switch-tui completions >>>")
+        .count()
 }
 
 fn bash_completion_file(home: &Path) -> PathBuf {
-    home.join(".local/share/bash-completion/completions/cc-switch")
+    home.join(".local/share/bash-completion/completions/cc-switch-tui")
 }
 
 fn bash_rc_file(home: &Path) -> PathBuf {
@@ -61,7 +63,7 @@ fn raw_generator_path_still_supports_non_automated_shells_without_startup_state(
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(
-        String::from_utf8_lossy(&output.stdout).contains("complete -c cc-switch"),
+        String::from_utf8_lossy(&output.stdout).contains("complete -c cc-switch-tui"),
         "unexpected stdout: {}",
         String::from_utf8_lossy(&output.stdout)
     );
@@ -143,7 +145,7 @@ fn bash_lifecycle_commands_work_end_to_end_without_startup_state() {
     assert!(!bash_completion_file(home.path()).exists());
     let rc_after_uninstall =
         fs::read_to_string(bash_rc_file(home.path())).expect("read bashrc after uninstall");
-    assert!(!rc_after_uninstall.contains("# >>> cc-switch completions >>>"));
+    assert!(!rc_after_uninstall.contains("# >>> cc-switch-tui completions >>>"));
     assert!(rc_after_uninstall.contains("alias ll='ls -al'"));
 }
 

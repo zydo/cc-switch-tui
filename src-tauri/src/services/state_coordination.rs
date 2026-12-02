@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 
 use tokio::sync::{Mutex, MutexGuard};
 
-pub(crate) const RESTORE_GUARD_BYPASS_ENV_KEY: &str = "CC_SWITCH_RESTORE_GUARD_BYPASS";
+pub(crate) const RESTORE_GUARD_BYPASS_ENV_KEY: &str = "CC_SWITCH_TUI_RESTORE_GUARD_BYPASS";
 
 fn process_mutex() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();

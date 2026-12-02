@@ -2992,7 +2992,7 @@ experimental_bearer_token = "provider-secret"
 [model_providers.relay.http_headers]
 Authorization = "Bearer header-secret"
 X-Custom-Auth = "custom-header-secret"
-User-Agent = "cc-switch-test"
+User-Agent = "cc-switch-tui-test"
 
 [mcp_servers.demo.env]
 PRIVATE_KEY = "private-env-secret"
@@ -3046,7 +3046,7 @@ primary = "auth-token-container-secret"
     assert!(!preview.contains("[redacted]"), "{preview}");
     assert!(preview.contains("max_tokens = 8192"), "{preview}");
     assert!(preview.contains("token_limit = 12345"), "{preview}");
-    assert!(preview.contains("cc-switch-test"), "{preview}");
+    assert!(preview.contains("cc-switch-tui-test"), "{preview}");
     assert!(preview.contains("env_http_headers"), "{preview}");
 }
 
@@ -3624,7 +3624,7 @@ fn settings_local_proxy_row_shows_address_without_enabled_badge() {
 
     let mut data = minimal_data(&app.app_type);
     data.proxy.configured_listen_address = "127.0.0.1".to_string();
-    data.proxy.configured_listen_port = 15722;
+    data.proxy.configured_listen_port = 15822;
     data.proxy.enabled = true;
 
     let buf = render(&app, &data);
@@ -3633,7 +3633,7 @@ fn settings_local_proxy_row_shows_address_without_enabled_badge() {
         .find(|line| line.contains("Local Proxy"))
         .expect("settings view should render Local Proxy row");
 
-    assert!(proxy_line.contains("127.0.0.1:15722"));
+    assert!(proxy_line.contains("127.0.0.1:15822"));
     assert!(!proxy_line.contains("Enabled"));
     assert!(!proxy_line.contains("Disabled"));
 }
@@ -3724,7 +3724,7 @@ fn settings_proxy_route_hides_edit_key_when_proxy_is_running() {
     data.proxy.active_worker_apps =
         std::collections::HashSet::from([AppType::Claude.as_str().to_string()]);
     data.proxy.configured_listen_address = "127.0.0.1".to_string();
-    data.proxy.configured_listen_port = 15722;
+    data.proxy.configured_listen_port = 15822;
 
     let buf = render(&app, &data);
     let all = all_text(&buf);
@@ -3751,7 +3751,7 @@ fn settings_proxy_shows_edit_key_when_running_but_app_not_routed() {
     data.proxy.running = true;
     data.proxy.claude_takeover = false;
     data.proxy.configured_listen_address = "127.0.0.1".to_string();
-    data.proxy.configured_listen_port = 15722;
+    data.proxy.configured_listen_port = 15822;
 
     let buf = render(&app, &data);
     let all = all_text(&buf);
@@ -3787,10 +3787,10 @@ impl SettingsEnvGuard {
         let lock = lock_test_home_and_settings();
         let old_home = std::env::var_os("HOME");
         let old_userprofile = std::env::var_os("USERPROFILE");
-        let old_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let old_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         std::env::set_var("HOME", home);
         std::env::set_var("USERPROFILE", home);
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+        std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
         set_test_home_override(Some(home));
         crate::settings::reload_test_settings();
         Self {
@@ -3813,8 +3813,8 @@ impl Drop for SettingsEnvGuard {
             None => std::env::remove_var("USERPROFILE"),
         }
         match &self.old_config_dir {
-            Some(value) => std::env::set_var("CC_SWITCH_CONFIG_DIR", value),
-            None => std::env::remove_var("CC_SWITCH_CONFIG_DIR"),
+            Some(value) => std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+            None => std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
         }
         set_test_home_override(self.old_home.as_deref().map(Path::new));
         crate::settings::reload_test_settings();
@@ -5795,7 +5795,7 @@ fn nav_icons_have_left_padding_from_border() {
     let _no_color = EnvGuard::remove("NO_COLOR");
     // This test is specifically about the emoji icon column, so pin emoji
     // mode rather than depend on the ambient locale (auto-detection).
-    let _icons = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _icons = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
 
     let app = App::new(Some(AppType::Claude));
     let data = minimal_data(&app.app_type);
@@ -5892,7 +5892,7 @@ fn focused_pane_border_keeps_v500_bold_style_in_ansi256_mode() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _colorterm = EnvGuard::remove("COLORTERM");
-    let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+    let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
     let _term = EnvGuard::remove("TERM");
 
     let mut app = App::new(Some(AppType::Claude));
@@ -5908,7 +5908,7 @@ fn inactive_pane_border_keeps_v500_dim_color_in_ansi256_mode() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _colorterm = EnvGuard::remove("COLORTERM");
-    let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+    let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
     let _term = EnvGuard::remove("TERM");
 
     let mut app = App::new(Some(AppType::Claude));
@@ -5924,7 +5924,7 @@ fn informational_overlay_border_keeps_v500_dim_color_in_ansi256_mode() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _colorterm = EnvGuard::remove("COLORTERM");
-    let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+    let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
     let _term = EnvGuard::remove("TERM");
 
     let theme = theme_for(&AppType::Claude);
@@ -5938,7 +5938,7 @@ fn focused_form_border_keeps_v500_bold_style_in_ansi256_mode() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _colorterm = EnvGuard::remove("COLORTERM");
-    let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+    let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
     let _term = EnvGuard::remove("TERM");
 
     let theme = theme_for(&AppType::Claude);
@@ -6154,7 +6154,7 @@ fn home_replaces_the_logo_hero_with_the_usage_chart() {
     assert!(all.contains("Connection Details"));
     assert_eq!(
         line_index(&all, "Connection Details"),
-        line_index(&all, "CC-Switch") + 1,
+        line_index(&all, "CC-Switch TUI") + 1,
         "connection details should start directly below the home title"
     );
 }
@@ -6248,7 +6248,7 @@ fn home_does_not_repeat_welcome_title_in_body() {
     let all = all_text(&buf);
 
     assert!(!all.contains("Interactive Mode"), "{all}");
-    let needle = "CC-Switch";
+    let needle = "CC-Switch TUI";
     let count = all.matches(needle).count();
     assert_eq!(count, 1, "expected welcome title once, got {count}");
 }
@@ -6378,7 +6378,7 @@ fn home_hides_proxy_dashboard_when_proxy_is_off() {
 
     let mut data = minimal_data(&app.app_type);
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
     data.proxy.default_cost_multiplier = Some("1".to_string());
 
     let buf = render(&app, &data);
@@ -6389,7 +6389,7 @@ fn home_hides_proxy_dashboard_when_proxy_is_off() {
     assert!(all.contains("Usage · 30d"), "{all}");
     assert!(footer.contains("proxy on"), "{footer}");
     assert!(!all.contains("Proxy Dashboard"), "{all}");
-    assert!(!all.contains("127.0.0.1:15721"), "{all}");
+    assert!(!all.contains("127.0.0.1:15821"), "{all}");
     assert!(!all.contains("x1.00"), "{all}");
 }
 
@@ -6497,7 +6497,7 @@ fn home_footer_shows_proxy_on_shortcut_when_stopped() {
 
     let mut data = minimal_data(&app.app_type);
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
 
     let buf = render(&app, &data);
     let all = all_text(&buf);
@@ -6568,7 +6568,7 @@ fn home_proxy_dashboard_keeps_current_app_off_semantics_when_another_app_is_acti
     data.proxy.managed_runtime = true;
     data.proxy.codex_takeover = true;
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
     data.proxy.default_cost_multiplier = Some("1".to_string());
 
     let buf = render(&app, &data);
@@ -6601,7 +6601,7 @@ fn home_proxy_dashboard_stays_off_for_current_worker_without_takeover() {
     data.proxy.claude_takeover = false;
     data.proxy.codex_takeover = false;
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
 
     let buf = render(&app, &data);
     let all = all_text(&buf);
@@ -6632,7 +6632,7 @@ fn home_proxy_dashboard_hides_attach_cta_for_foreground_runtime_owned_elsewhere(
     data.proxy.managed_runtime = false;
     data.proxy.codex_takeover = true;
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
 
     let buf = render(&app, &data);
     let all = all_text(&buf);
@@ -6821,7 +6821,7 @@ fn home_proxy_dashboard_marks_unsupported_apps_without_proxy_cta() {
 
     let mut data = minimal_data(&app.app_type);
     data.proxy.listen_address = "127.0.0.1".to_string();
-    data.proxy.listen_port = 15721;
+    data.proxy.listen_port = 15821;
     data.proxy.default_cost_multiplier = Some("1.25".to_string());
     data.proxy.running = true;
     data.proxy.managed_runtime = true;
@@ -7614,14 +7614,14 @@ fn page_key_bar_stays_visible_while_nav_has_focus() {
 #[test]
 fn breadcrumb_title_strips_leading_emoji_in_ascii_mode() {
     let _env_lock = lock_env();
-    // Share the crate-wide lock with the other CC_SWITCH_ICONS tests so env
+    // Share the crate-wide lock with the other CC_SWITCH_TUI_ICONS tests so env
     // mutations don't race across modules.
     let _icons_lock = lock_test_home_and_settings();
 
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     assert!(super::breadcrumb_title(&["🔧 Settings", "Proxy"]).contains('🔧'));
 
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
     let ascii = super::breadcrumb_title(&["🔧 Settings", "Proxy"]);
     assert!(!ascii.contains('🔧'), "{ascii}");
     assert!(ascii.contains("Settings › Proxy"), "{ascii}");
@@ -7636,7 +7636,7 @@ fn nav_respects_icon_mode_and_home_title_stays_plain() {
     let app = App::new(Some(AppType::Claude));
     let data = minimal_data(&app.app_type);
 
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let emoji_view = all_text(&render(&app, &data));
     assert!(
         emoji_view.contains('🔑'),
@@ -7647,7 +7647,7 @@ fn nav_respects_icon_mode_and_home_title_stays_plain() {
         "the home title should stay plain in emoji mode: {emoji_view}"
     );
 
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
     let ascii_view = all_text(&render(&app, &data));
     assert!(
         !ascii_view.contains('🔑'),
@@ -7659,7 +7659,7 @@ fn nav_respects_icon_mode_and_home_title_stays_plain() {
     );
     // The label text still renders — only the decorative glyph is gone.
     assert!(ascii_view.contains("Providers"), "{ascii_view}");
-    assert!(ascii_view.contains("CC-Switch"), "{ascii_view}");
+    assert!(ascii_view.contains("CC-Switch TUI"), "{ascii_view}");
 }
 
 #[test]
@@ -8275,7 +8275,7 @@ fn local_proxy_settings_page_is_compact_and_scannable_at_narrow_width() {
     form.local_proxy_header_overrides
         .insert("user-agent".to_string(), "relay-agent".to_string());
     form.local_proxy_header_overrides
-        .insert("x-provider".to_string(), "cc-switch".to_string());
+        .insert("x-provider".to_string(), "cc-switch-tui".to_string());
     form.local_proxy_body_override = Some(json!({ "store": false }));
     form.open_local_proxy_settings_page();
     app.form = Some(FormState::ProviderAdd(form));
@@ -8492,7 +8492,7 @@ fn footer_uses_terminal_palette_in_ansi256_mode() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _colorterm = EnvGuard::remove("COLORTERM");
-    let _color_mode = EnvGuard::set("CC_SWITCH_COLOR_MODE", "ansi256");
+    let _color_mode = EnvGuard::set("CC_SWITCH_TUI_COLOR_MODE", "ansi256");
     let _term = EnvGuard::remove("TERM");
 
     let app = App::new(Some(AppType::Claude));
@@ -13840,7 +13840,7 @@ fn home_usage_chart_spins_while_the_first_aggregate_loads() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::Main;
@@ -13916,7 +13916,7 @@ fn home_usage_chart_keeps_the_chart_region_ascii_in_ascii_icon_mode() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::Main;
@@ -14038,7 +14038,7 @@ fn home_connection_card_carries_the_webdav_status_line() {
     data.config.webdav_sync = Some(crate::settings::WebDavSyncSettings {
         enabled: true,
         base_url: "https://dav.example.com".to_string(),
-        remote_root: "cc-switch-sync".to_string(),
+        remote_root: "cc-switch-tui-sync".to_string(),
         profile: "default".to_string(),
         username: "user".to_string(),
         password: "secret".to_string(),
@@ -14162,7 +14162,7 @@ fn home_keeps_webdav_visible_below_a_long_quota_on_narrow_terminals() {
     let mut webdav = crate::settings::WebDavSyncSettings {
         enabled: true,
         base_url: "https://dav.example.com".to_string(),
-        remote_root: "cc-switch-sync".to_string(),
+        remote_root: "cc-switch-tui-sync".to_string(),
         profile: "default".to_string(),
         username: "user".to_string(),
         password: "secret".to_string(),
@@ -14296,11 +14296,11 @@ fn spinner_frame_cycles_four_frames_per_alphabet() {
     let _lock = lock_env();
     let _icons_lock = lock_test_home_and_settings();
 
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let unicode = (0..5).map(super::spinner_frame).collect::<Vec<_>>();
     assert_eq!(unicode, vec!["⠋", "⠙", "⠹", "⠸", "⠋"]);
 
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
     let ascii = (0..5).map(super::spinner_frame).collect::<Vec<_>>();
     assert_eq!(ascii, vec!["|", "/", "-", "\\", "|"]);
     assert!(
@@ -14315,7 +14315,7 @@ fn refresh_indicator_carries_the_accent_and_the_shared_label() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let theme = theme_for(&AppType::Claude);
 
     let spans = super::refresh_indicator_spans(1, &theme, None);
@@ -14349,7 +14349,7 @@ fn inline_refresh_indicator_follows_the_summary_and_keeps_its_full_label() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let theme = theme_for(&AppType::Claude);
 
     let spans =
@@ -14374,7 +14374,7 @@ fn refresh_indicator_reuses_the_chinese_refresh_wording() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::Chinese);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let theme = theme_for(&AppType::Claude);
 
     let text = super::refresh_indicator_spans(2, &theme, Some(42))
@@ -14390,7 +14390,7 @@ fn refresh_indicator_drops_its_hue_under_no_color() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::set("NO_COLOR", "1");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let theme = theme_for(&AppType::Claude);
 
     let spans = super::refresh_indicator_spans(0, &theme, None);
@@ -14504,7 +14504,7 @@ fn home_usage_card_rail_spins_without_a_counter_while_syncing() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     let mut app = App::new(Some(AppType::Claude));
@@ -14542,7 +14542,7 @@ fn home_usage_card_rail_spins_while_existing_data_refreshes() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::Main;
@@ -14573,7 +14573,7 @@ fn home_usage_card_rail_earns_a_percentage_after_ten_seconds() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     let mut app = App::new(Some(AppType::Claude));
@@ -14603,7 +14603,7 @@ fn home_usage_card_shows_one_indicator_across_its_rail_and_body() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     // An import round *and* the card's own first aggregate, both in flight.
@@ -14641,7 +14641,7 @@ fn home_usage_card_rail_keeps_its_spinner_ascii_in_ascii_icon_mode() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     let mut app = App::new(Some(AppType::Claude));
@@ -14670,7 +14670,7 @@ fn usage_summary_bar_merges_a_manual_refresh_and_a_background_import() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     // Both pipelines live at once: this bar used to animate twice.
@@ -14727,7 +14727,7 @@ fn usage_summary_bar_spins_for_a_background_import_alone() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((21, 50)));
 
     // No manual refresh: the import alone still earns the bar's indicator.
@@ -14767,7 +14767,7 @@ fn usage_summary_bar_keeps_its_spinner_ascii_in_ascii_icon_mode() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     let mut app = App::new(Some(AppType::Claude));
@@ -14792,7 +14792,7 @@ fn sessions_scope_line_spins_while_a_scan_is_in_flight() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::Sessions;
@@ -14830,7 +14830,7 @@ fn sessions_scope_line_keeps_its_spinner_ascii_in_ascii_icon_mode() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::Sessions;
@@ -14856,7 +14856,7 @@ fn pagination_footer_busy_state_uses_the_shared_spinner_glyph() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::UsageLogs;
@@ -14908,7 +14908,7 @@ fn pagination_footer_keeps_its_spinner_ascii_in_ascii_icon_mode() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _ascii = EnvGuard::set("CC_SWITCH_ICONS", "ascii");
+    let _ascii = EnvGuard::set("CC_SWITCH_TUI_ICONS", "ascii");
 
     let mut app = App::new(Some(AppType::Claude));
     app.route = Route::UsageLogs;
@@ -14954,7 +14954,7 @@ fn home_usage_card_rail_falls_back_to_the_glyph_when_the_label_will_not_fit() {
     let _icons_lock = lock_test_home_and_settings();
     let _lang = use_test_language(Language::English);
     let _no_color = EnvGuard::remove("NO_COLOR");
-    let _emoji = EnvGuard::set("CC_SWITCH_ICONS", "emoji");
+    let _emoji = EnvGuard::set("CC_SWITCH_TUI_ICONS", "emoji");
     let _override = super::SyncProgressOverride::set(Some((1_234, 18_704)));
 
     let mut app = App::new(Some(AppType::Claude));

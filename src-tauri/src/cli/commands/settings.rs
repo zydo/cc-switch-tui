@@ -8,7 +8,7 @@ use crate::error::AppError;
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum SettingsCommand {
-    /// Show persisted cc-switch settings
+    /// Show persisted cc-switch-tui settings
     Show {
         /// Print machine-readable JSON
         #[arg(long)]

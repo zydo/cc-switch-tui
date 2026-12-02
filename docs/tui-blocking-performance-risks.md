@@ -1,6 +1,6 @@
 # TUI Blocking Performance Risks
 
-This note tracks the blocking paths found while benchmarking `cc-switch` with
+This note tracks the blocking paths found while benchmarking `cc-switch-tui` with
 generated provider, usage, session, MCP, and skill data. The focus here is not
 raw page-load time, but work that can occupy the TUI event loop or delay the
 first frame enough to feel frozen.
@@ -54,8 +54,8 @@ throttle snapshot reads so ticks only consume already-available data.
 Sessions and usage pages have the largest raw benchmark numbers, but their heavy
 work already runs through worker threads:
 
-- session scan/message load: `cc-switch-sessions`
-- usage/pricing aggregation: `cc-switch-usage-pricing`
+- session scan/message load: `cc-switch-tui-sessions`
+- usage/pricing aggregation: `cc-switch-tui-usage-pricing`
 
 Those paths should still be optimized for large histories, but they are less
 likely to freeze the whole TUI than the three paths above.

@@ -843,7 +843,7 @@ mod tests {
 
     #[test]
     fn missing_configured_editor_is_reported_without_fallback() {
-        let command = "cc-switch-editor-that-does-not-exist-7f2bd3";
+        let command = "cc-switch-tui-editor-that-does-not-exist-7f2bd3";
         let error = open_external_editor_with_preference("before", Some(command))
             .expect_err("missing configured editor should fail");
         assert!(error.to_string().contains(command));

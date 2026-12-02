@@ -58,14 +58,16 @@ mod config {
     }
 
     pub(crate) fn get_app_config_dir() -> PathBuf {
-        if let Some(custom) = std::env::var_os("CC_SWITCH_CONFIG_DIR") {
+        if let Some(custom) = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR") {
             let custom = PathBuf::from(custom);
             if !custom.to_string_lossy().trim().is_empty() {
                 return custom;
             }
         }
 
-        home_dir().expect("无法获取用户主目录").join(".cc-switch")
+        home_dir()
+            .expect("无法获取用户主目录")
+            .join(".cc-switch-tui")
     }
 
     pub(crate) fn write_json_file<T: Serialize>(path: &Path, data: &T) -> Result<(), AppError> {
@@ -263,10 +265,10 @@ mod test_support {
             let lock = lock_test_env();
             let old_home = std::env::var_os("HOME");
             let old_userprofile = std::env::var_os("USERPROFILE");
-            let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+            let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
             std::env::set_var("HOME", home);
             std::env::set_var("USERPROFILE", home);
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
             crate::settings_impl::reload_test_settings();
             Self {
                 _lock: lock,
@@ -281,7 +283,7 @@ mod test_support {
         fn drop(&mut self) {
             restore("HOME", &self.old_home);
             restore("USERPROFILE", &self.old_userprofile);
-            restore("CC_SWITCH_CONFIG_DIR", &self.old_cc_switch_config_dir);
+            restore("CC_SWITCH_TUI_CONFIG_DIR", &self.old_cc_switch_config_dir);
             crate::settings_impl::reload_test_settings();
         }
     }
@@ -318,10 +320,13 @@ impl HomeGuard {
         let temp = tempfile::tempdir().expect("create tempdir");
         let old_home = std::env::var_os("HOME");
         let old_userprofile = std::env::var_os("USERPROFILE");
-        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let old_cc_switch_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         std::env::set_var("HOME", temp.path());
         std::env::set_var("USERPROFILE", temp.path());
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", temp.path().join(".cc-switch"));
+        std::env::set_var(
+            "CC_SWITCH_TUI_CONFIG_DIR",
+            temp.path().join(".cc-switch-tui"),
+        );
         reload_test_settings();
 
         Self {
@@ -353,9 +358,9 @@ impl Drop for HomeGuard {
         }
 
         if let Some(value) = self.old_cc_switch_config_dir.take() {
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", value);
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value);
         } else {
-            std::env::remove_var("CC_SWITCH_CONFIG_DIR");
+            std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR");
         }
 
         reload_test_settings();
@@ -363,7 +368,7 @@ impl Drop for HomeGuard {
 }
 
 fn settings_path(home: &HomeGuard) -> PathBuf {
-    home.path().join(".cc-switch").join("settings.json")
+    home.path().join(".cc-switch-tui").join("settings.json")
 }
 
 fn write_settings_json(home: &HomeGuard, value: serde_json::Value) {

@@ -58,7 +58,7 @@ jobs:
       - name: Run blocking benchmarks
         run: |
           python3 scripts/benchmark_cc_switch.py \
-            --binary src-tauri/target/release/cc-switch \
+            --binary src-tauri/target/release/cc-switch-tui \
             --operation-set ci-blocking \
             --iterations 5 \
             --warmup 1 \

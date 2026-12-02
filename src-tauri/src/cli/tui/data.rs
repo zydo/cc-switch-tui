@@ -1919,7 +1919,7 @@ fn load_prompt_import_candidate(app_type: &AppType) -> Option<PromptImportCandid
 
 fn load_config_snapshot(state: &AppState, app_type: &AppType) -> Result<ConfigSnapshot, AppError> {
     let config_dir = crate::config::get_app_config_dir();
-    let config_path = config_dir.join("cc-switch.db");
+    let config_path = config_dir.join("cc-switch-tui.db");
     let backups = ConfigService::list_backups(&config_path)?;
     let (common_snippet, common_snippets) = {
         let guard = state.config.read().map_err(AppError::from)?;
@@ -3745,10 +3745,10 @@ mod tests {
         fn set(home: &Path) -> Self {
             let old_home = std::env::var_os("HOME");
             let old_userprofile = std::env::var_os("USERPROFILE");
-            let old_config_dir = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+            let old_config_dir = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
             std::env::set_var("HOME", home);
             std::env::set_var("USERPROFILE", home);
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", home.join(".cc-switch"));
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", home.join(".cc-switch-tui"));
             set_test_home_override(Some(home));
             crate::settings::reload_test_settings();
             Self {
@@ -3770,8 +3770,8 @@ mod tests {
                 None => std::env::remove_var("USERPROFILE"),
             }
             match &self.old_config_dir {
-                Some(value) => std::env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => std::env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
             set_test_home_override(self.old_home.as_deref().map(Path::new));
             crate::settings::reload_test_settings();
@@ -6060,7 +6060,7 @@ base_url = "https://current.example.com/v1"
             managed_runtime: true,
             default_cost_multiplier: Some("1.5".to_string()),
             listen_address: "127.0.0.1".to_string(),
-            listen_port: 15721,
+            listen_port: 15821,
             uptime_seconds: 42,
             total_requests: 7,
             estimated_input_tokens_total: 420,
@@ -6079,7 +6079,7 @@ base_url = "https://current.example.com/v1"
         assert!(snapshot.managed_runtime);
         assert_eq!(snapshot.default_cost_multiplier.as_deref(), Some("1.5"));
         assert_eq!(snapshot.listen_address, "127.0.0.1");
-        assert_eq!(snapshot.listen_port, 15721);
+        assert_eq!(snapshot.listen_port, 15821);
         assert_eq!(snapshot.estimated_input_tokens_total, 420);
         assert_eq!(snapshot.estimated_output_tokens_total, 960);
         assert_eq!(snapshot.success_rate, Some(85.7));

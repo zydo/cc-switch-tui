@@ -25,7 +25,7 @@ use super::{
     types::{ActiveTarget, ProxyConfig, ProxyServerInfo, ProxyStatus},
 };
 
-const PROXY_RUNTIME_SESSION_TOKEN_ENV_KEY: &str = "CC_SWITCH_PROXY_SESSION_TOKEN";
+const PROXY_RUNTIME_SESSION_TOKEN_ENV_KEY: &str = "CC_SWITCH_TUI_PROXY_SESSION_TOKEN";
 
 #[derive(Clone)]
 pub struct ProxyServerState {
@@ -409,14 +409,17 @@ mod tests {
             let dir = TempDir::new().expect("create temp home");
             let original_home = env::var("HOME").ok();
             let original_userprofile = env::var("USERPROFILE").ok();
-            let original_config_dir = env::var("CC_SWITCH_CONFIG_DIR").ok();
+            let original_config_dir = env::var("CC_SWITCH_TUI_CONFIG_DIR").ok();
             let original_codex_home = env::var("CODEX_HOME").ok();
             let codex_home = dir.path().join(".codex");
             std::fs::create_dir_all(&codex_home).expect("create temporary Codex home");
 
             env::set_var("HOME", dir.path());
             env::set_var("USERPROFILE", dir.path());
-            env::set_var("CC_SWITCH_CONFIG_DIR", dir.path().join(".cc-switch"));
+            env::set_var(
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                dir.path().join(".cc-switch-tui"),
+            );
             env::set_var("CODEX_HOME", codex_home);
             crate::settings::reload_test_settings();
 
@@ -443,8 +446,8 @@ mod tests {
             }
 
             match &self.original_config_dir {
-                Some(value) => env::set_var("CC_SWITCH_CONFIG_DIR", value),
-                None => env::remove_var("CC_SWITCH_CONFIG_DIR"),
+                Some(value) => env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value),
+                None => env::remove_var("CC_SWITCH_TUI_CONFIG_DIR"),
             }
 
             match &self.original_codex_home {
@@ -548,7 +551,7 @@ mod tests {
         let _home = TempHome::new();
         crate::config::write_text_file(
             &crate::codex_config::get_codex_config_path(),
-            r#"model_catalog_json = "cc-switch-model-catalog.json"
+            r#"model_catalog_json = "cc-switch-tui-model-catalog.json"
 model = "deepseek-v4-flash"
 "#,
         )
@@ -623,7 +626,7 @@ model = "deepseek-v4-flash"
 
         crate::config::write_text_file(
             &crate::codex_config::get_codex_config_path(),
-            r#"# model_catalog_json = "cc-switch-model-catalog.json"
+            r#"# model_catalog_json = "cc-switch-tui-model-catalog.json"
 model = "gpt-5.4"
 "#,
         )
@@ -643,7 +646,7 @@ model = "gpt-5.4"
 
         crate::config::write_text_file(
             &crate::codex_config::get_codex_config_path(),
-            r#"model_catalog_json = "cc-switch-model-catalog.json"
+            r#"model_catalog_json = "cc-switch-tui-model-catalog.json"
 model = "gpt-5.4"
 "#,
         )

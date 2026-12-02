@@ -159,13 +159,13 @@ async fn spawn_update_manifest_server(
         "version": version,
         "platforms": {
             platform_key: {
-                "url": "https://example.com/cc-switch.tar.gz",
+                "url": "https://example.com/cc-switch-tui.tar.gz",
                 "signature": "fake-signature"
             }
         }
     });
     let app = Router::new().route(
-        "/team/cc-switch-cli/releases/latest/download/latest.json",
+        "/team/cc-switch-tui/releases/latest/download/latest.json",
         get(move || {
             let manifest = manifest.clone();
             async move { axum::Json(manifest) }
@@ -180,7 +180,7 @@ async fn spawn_update_manifest_server(
         axum::serve(listener, app).await.expect("server should run");
     });
 
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     (repo_url, server)
 }
 
@@ -192,12 +192,12 @@ fn linux_update_manifest(platform_key: &str, asset_arch: &str, base_url: &str) -
         platforms: BTreeMap::from([(
             platform_key.to_string(),
             UpdatePlatformEntry {
-                url: format!("{base_url}/cc-switch-cli-linux-{asset_arch}-musl.tar.gz"),
+                url: format!("{base_url}/cc-switch-tui-linux-{asset_arch}-musl.tar.gz"),
                 signature: "musl-signature".to_string(),
                 variants: BTreeMap::from([(
                     "glibc".to_string(),
                     UpdatePlatformVariant {
-                        url: format!("{base_url}/cc-switch-cli-linux-{asset_arch}.tar.gz"),
+                        url: format!("{base_url}/cc-switch-tui-linux-{asset_arch}.tar.gz"),
                         signature: "glibc-signature".to_string(),
                     },
                 )]),
@@ -219,8 +219,8 @@ fn normalize_tag_keeps_existing_prefix() {
 #[test]
 fn parse_checksum_for_asset_finds_plain_filename() {
     let checksums =
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  cc-switch-cli-linux-x64-musl.tar.gz\n";
-    let got = parse_checksum_for_asset(checksums, "cc-switch-cli-linux-x64-musl.tar.gz")
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  cc-switch-tui-linux-x64-musl.tar.gz\n";
+    let got = parse_checksum_for_asset(checksums, "cc-switch-tui-linux-x64-musl.tar.gz")
         .expect("checksum should exist");
     assert_eq!(
         got,
@@ -231,8 +231,8 @@ fn parse_checksum_for_asset_finds_plain_filename() {
 #[test]
 fn parse_checksum_for_asset_supports_star_prefix() {
     let checksums =
-        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB *cc-switch-cli-linux-x64-musl.tar.gz\n";
-    let got = parse_checksum_for_asset(checksums, "cc-switch-cli-linux-x64-musl.tar.gz")
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB *cc-switch-tui-linux-x64-musl.tar.gz\n";
+    let got = parse_checksum_for_asset(checksums, "cc-switch-tui-linux-x64-musl.tar.gz")
         .expect("checksum should exist");
     assert_eq!(
         got,
@@ -254,52 +254,52 @@ fn parse_checksum_for_asset_supports_spaces_in_filename() {
 
 #[test]
 fn release_page_url_for_github_com() {
-    let url = release_page_url("https://github.com/saladday/cc-switch-cli", "latest")
+    let url = release_page_url("https://github.com/zydo/cc-switch-tui", "latest")
         .expect("release page url should be built");
     assert_eq!(
         url.as_str(),
-        "https://github.com/saladday/cc-switch-cli/releases/latest"
+        "https://github.com/zydo/cc-switch-tui/releases/latest"
     );
 }
 
 #[test]
 fn release_page_url_for_github_enterprise() {
     let url = release_page_url(
-        "https://github.enterprise.local/team/cc-switch-cli.git",
+        "https://github.enterprise.local/team/cc-switch-tui.git",
         "tag/v4.6.2",
     )
     .expect("release page url should be built");
     assert_eq!(
         url.as_str(),
-        "https://github.enterprise.local/team/cc-switch-cli/releases/tag/v4.6.2"
+        "https://github.enterprise.local/team/cc-switch-tui/releases/tag/v4.6.2"
     );
 }
 
 #[test]
 fn release_asset_names_prefer_plain_then_tagged_variant() {
-    let names = release_asset_names("v4.6.2", "cc-switch-cli-linux-x64-musl.tar.gz");
+    let names = release_asset_names("v4.6.2", "cc-switch-tui-linux-x64-musl.tar.gz");
     assert_eq!(
         names,
         vec![
-            "cc-switch-cli-linux-x64-musl.tar.gz".to_string(),
-            "cc-switch-cli-v4.6.2-linux-x64-musl.tar.gz".to_string(),
+            "cc-switch-tui-linux-x64-musl.tar.gz".to_string(),
+            "cc-switch-tui-v4.6.2-linux-x64-musl.tar.gz".to_string(),
         ]
     );
 }
 
 #[test]
 fn release_api_url_for_github_com() {
-    let url = release_api_url("https://github.com/saladday/cc-switch-cli", "latest")
+    let url = release_api_url("https://github.com/zydo/cc-switch-tui", "latest")
         .expect("api url should be built");
     assert_eq!(
         url.as_str(),
-        "https://api.github.com/repos/saladday/cc-switch-cli/releases/latest"
+        "https://api.github.com/repos/zydo/cc-switch-tui/releases/latest"
     );
 }
 
 #[test]
 fn extract_release_tag_from_url_reads_release_tag_page() {
-    let url = Url::parse("https://github.com/saladday/cc-switch-cli/releases/tag/v4.6.2")
+    let url = Url::parse("https://github.com/zydo/cc-switch-tui/releases/tag/v4.6.2")
         .expect("url should parse");
     let tag = extract_release_tag_from_url(&url).expect("tag should be extracted");
     assert_eq!(tag, "v4.6.2");
@@ -309,15 +309,15 @@ fn extract_release_tag_from_url_reads_release_tag_page() {
 async fn fetch_latest_release_tag_prefers_release_api_when_available() {
     let app = Router::new()
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/latest",
+            "/api/v3/repos/team/cc-switch-tui/releases/latest",
             get(|| async { axum::Json(serde_json::json!({ "tag_name": "v4.6.3" })) }),
         )
         .route(
-            "/team/cc-switch-cli/releases/latest",
-            get(|| async { Redirect::temporary("/team/cc-switch-cli/releases/tag/v4.6.2") }),
+            "/team/cc-switch-tui/releases/latest",
+            get(|| async { Redirect::temporary("/team/cc-switch-tui/releases/tag/v4.6.2") }),
         )
         .route(
-            "/team/cc-switch-cli/releases/tag/v4.6.2",
+            "/team/cc-switch-tui/releases/tag/v4.6.2",
             get(|| async { "ok" }),
         );
 
@@ -330,7 +330,7 @@ async fn fetch_latest_release_tag_prefers_release_api_when_available() {
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let tag = fetch_latest_release_tag(&client, &repo_url)
         .await
         .expect("latest tag should resolve from release api");
@@ -343,15 +343,15 @@ async fn fetch_latest_release_tag_prefers_release_api_when_available() {
 async fn fetch_latest_release_tag_falls_back_to_release_page_after_rate_limit() {
     let app = Router::new()
         .route(
-            "/team/cc-switch-cli/releases/latest",
-            get(|| async { Redirect::temporary("/team/cc-switch-cli/releases/tag/v4.6.2") }),
+            "/team/cc-switch-tui/releases/latest",
+            get(|| async { Redirect::temporary("/team/cc-switch-tui/releases/tag/v4.6.2") }),
         )
         .route(
-            "/team/cc-switch-cli/releases/tag/v4.6.2",
+            "/team/cc-switch-tui/releases/tag/v4.6.2",
             get(|| async { "ok" }),
         )
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/latest",
+            "/api/v3/repos/team/cc-switch-tui/releases/latest",
             get(|| async { axum::http::StatusCode::FORBIDDEN }),
         );
 
@@ -364,7 +364,7 @@ async fn fetch_latest_release_tag_falls_back_to_release_page_after_rate_limit() 
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let tag = fetch_latest_release_tag(&client, &repo_url)
         .await
         .expect("latest tag should resolve from redirect");
@@ -377,17 +377,17 @@ async fn fetch_latest_release_tag_falls_back_to_release_page_after_rate_limit() 
 fn select_release_asset_prefers_unprefixed_name() {
     let assets = vec![
         ReleaseAsset {
-            name: "cc-switch-cli-v4.6.2-linux-x64-musl.tar.gz".to_string(),
+            name: "cc-switch-tui-v4.6.2-linux-x64-musl.tar.gz".to_string(),
             browser_download_url: "https://example.com/tagged".to_string(),
             digest: None,
         },
         ReleaseAsset {
-            name: "cc-switch-cli-linux-x64-musl.tar.gz".to_string(),
+            name: "cc-switch-tui-linux-x64-musl.tar.gz".to_string(),
             browser_download_url: "https://example.com/plain".to_string(),
             digest: None,
         },
     ];
-    let selected = select_release_asset(&assets, "v4.6.2", "cc-switch-cli-linux-x64-musl.tar.gz")
+    let selected = select_release_asset(&assets, "v4.6.2", "cc-switch-tui-linux-x64-musl.tar.gz")
         .expect("asset should be selected");
     assert_eq!(selected.browser_download_url, "https://example.com/plain");
 }
@@ -395,11 +395,11 @@ fn select_release_asset_prefers_unprefixed_name() {
 #[test]
 fn select_release_asset_falls_back_to_tagged_variant() {
     let assets = vec![ReleaseAsset {
-        name: "cc-switch-cli-v4.6.2-linux-x64-musl.tar.gz".to_string(),
+        name: "cc-switch-tui-v4.6.2-linux-x64-musl.tar.gz".to_string(),
         browser_download_url: "https://example.com/tagged".to_string(),
         digest: None,
     }];
-    let selected = select_release_asset(&assets, "v4.6.2", "cc-switch-cli-linux-x64-musl.tar.gz")
+    let selected = select_release_asset(&assets, "v4.6.2", "cc-switch-tui-linux-x64-musl.tar.gz")
         .expect("asset should be selected");
     assert_eq!(selected.browser_download_url, "https://example.com/tagged");
 }
@@ -436,9 +436,9 @@ fn should_not_skip_when_version_explicitly_requested() {
 
 #[test]
 fn sanitized_asset_file_name_strips_path_segments() {
-    let name = sanitized_asset_file_name("nested/path/cc-switch-cli-linux-x64-musl.tar.gz")
+    let name = sanitized_asset_file_name("nested/path/cc-switch-tui-linux-x64-musl.tar.gz")
         .expect("file name should be extracted");
-    assert_eq!(name, "cc-switch-cli-linux-x64-musl.tar.gz");
+    assert_eq!(name, "cc-switch-tui-linux-x64-musl.tar.gz");
 }
 
 #[test]
@@ -462,7 +462,7 @@ fn validate_target_tag_rejects_path_content() {
 fn validate_download_size_limit_accepts_limit_boundary() {
     validate_download_size_limit(
         MAX_RELEASE_ASSET_SIZE_BYTES,
-        "cc-switch-cli-linux-x64-musl.tar.gz",
+        "cc-switch-tui-linux-x64-musl.tar.gz",
     )
     .expect("size at limit should pass");
 }
@@ -471,7 +471,7 @@ fn validate_download_size_limit_accepts_limit_boundary() {
 fn validate_download_size_limit_rejects_oversized_asset() {
     let err = validate_download_size_limit(
         MAX_RELEASE_ASSET_SIZE_BYTES + 1,
-        "cc-switch-cli-linux-x64-musl.tar.gz",
+        "cc-switch-tui-linux-x64-musl.tar.gz",
     )
     .expect_err("size over limit should fail");
     assert!(err.to_string().contains("too large"));
@@ -513,7 +513,7 @@ fn select_manifest_asset_accepts_glibc_primary_entry_without_variant() {
         platforms: BTreeMap::from([(
             "linux-x86_64".to_string(),
             UpdatePlatformEntry {
-                url: "https://example.com/cc-switch-cli-linux-x64.tar.gz".to_string(),
+                url: "https://example.com/cc-switch-tui-linux-x64.tar.gz".to_string(),
                 signature: "glibc-signature".to_string(),
                 variants: BTreeMap::new(),
             },
@@ -523,7 +523,7 @@ fn select_manifest_asset_accepts_glibc_primary_entry_without_variant() {
     let asset = select_manifest_asset(&manifest, "linux-x86_64", LinuxLibcPreference::Glibc)
         .expect("glibc primary entry should be accepted");
 
-    assert!(asset.url.ends_with("cc-switch-cli-linux-x64.tar.gz"));
+    assert!(asset.url.ends_with("cc-switch-tui-linux-x64.tar.gz"));
 }
 
 #[test]
@@ -535,7 +535,7 @@ fn manifest_linux_auto_rejects_glibc_only_entry() {
         platforms: BTreeMap::from([(
             "linux-x86_64".to_string(),
             UpdatePlatformEntry {
-                url: "https://example.com/releases/v4.6.3-musl-fix/cc-switch-cli-linux-x64.tar.gz"
+                url: "https://example.com/releases/v4.6.3-musl-fix/cc-switch-tui-linux-x64.tar.gz"
                     .to_string(),
                 signature: "glibc-signature".to_string(),
                 variants: BTreeMap::new(),
@@ -548,11 +548,11 @@ fn manifest_linux_auto_rejects_glibc_only_entry() {
 
     let message = err.to_string();
     assert!(message.contains("unexpected asset"));
-    assert!(message.contains("cc-switch-cli-linux-x64-musl.tar.gz"));
+    assert!(message.contains("cc-switch-tui-linux-x64-musl.tar.gz"));
 
     let glibc_asset = select_manifest_asset(&manifest, "linux-x86_64", LinuxLibcPreference::Glibc)
         .expect("explicit glibc mode should inspect only the asset filename");
-    assert!(glibc_asset.url.ends_with("cc-switch-cli-linux-x64.tar.gz"));
+    assert!(glibc_asset.url.ends_with("cc-switch-tui-linux-x64.tar.gz"));
 }
 
 #[tokio::test]
@@ -565,7 +565,7 @@ async fn manifest_linux_auto_does_not_request_glibc_after_musl_download_failure(
     let glibc_requests = Arc::new(AtomicUsize::new(0));
     let app = Router::new()
         .route(
-            "/cc-switch-cli-linux-x64-musl.tar.gz",
+            "/cc-switch-tui-linux-x64-musl.tar.gz",
             get({
                 let requests = Arc::clone(&musl_requests);
                 move || {
@@ -578,7 +578,7 @@ async fn manifest_linux_auto_does_not_request_glibc_after_musl_download_failure(
             }),
         )
         .route(
-            "/cc-switch-cli-linux-x64.tar.gz",
+            "/cc-switch-tui-linux-x64.tar.gz",
             get({
                 let requests = Arc::clone(&glibc_requests);
                 move || {
@@ -629,7 +629,7 @@ fn legacy_linux_asset_selection_is_strict_for_supported_architectures() {
             assert_eq!(
                 candidates,
                 vec![format!(
-                    "cc-switch-cli-linux-{asset_arch}{libc_suffix}.tar.gz"
+                    "cc-switch-tui-linux-{asset_arch}{libc_suffix}.tar.gz"
                 )],
                 "unexpected legacy asset for {rust_arch}/{preference:?}"
             );
@@ -646,14 +646,14 @@ async fn fetch_update_manifest_reads_latest_json_without_release_api() {
         "pub_date": "2026-03-14T00:00:00Z",
         "platforms": {
             platform_key: {
-                "url": "https://example.com/cc-switch.tar.gz",
+                "url": "https://example.com/cc-switch-tui.tar.gz",
                 "signature": "fake-signature"
             }
         }
     });
 
     let app = Router::new().route(
-        "/team/cc-switch-cli/releases/latest/download/latest.json",
+        "/team/cc-switch-tui/releases/latest/download/latest.json",
         get(move || {
             let manifest = manifest.clone();
             async move { axum::Json(manifest) }
@@ -669,7 +669,7 @@ async fn fetch_update_manifest_reads_latest_json_without_release_api() {
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let manifest = fetch_update_manifest(&client, &repo_url, None)
         .await
         .expect("latest manifest should resolve");
@@ -685,14 +685,14 @@ async fn resolve_target_release_rejects_manifest_version_mismatch_for_explicit_v
         "version": "v4.6.4",
         "platforms": {
             platform_key: {
-                "url": "https://example.com/cc-switch.tar.gz",
+                "url": "https://example.com/cc-switch-tui.tar.gz",
                 "signature": "fake-signature"
             }
         }
     });
 
     let app = Router::new().route(
-        "/team/cc-switch-cli/releases/download/v4.6.3/latest.json",
+        "/team/cc-switch-tui/releases/download/v4.6.3/latest.json",
         get(move || {
             let manifest = manifest.clone();
             async move { axum::Json(manifest) }
@@ -708,7 +708,7 @@ async fn resolve_target_release_rejects_manifest_version_mismatch_for_explicit_v
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let err = resolve_target_release(&client, &repo_url, Some("v4.6.3"))
         .await
         .expect_err("mismatched manifest version must fail");
@@ -721,11 +721,11 @@ async fn resolve_target_release_rejects_manifest_version_mismatch_for_explicit_v
 async fn resolve_target_release_falls_back_only_when_manifest_is_missing() {
     let app = Router::new()
         .route(
-            "/team/cc-switch-cli/releases/latest/download/latest.json",
+            "/team/cc-switch-tui/releases/latest/download/latest.json",
             get(|| async { axum::http::StatusCode::NOT_FOUND }),
         )
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/latest",
+            "/api/v3/repos/team/cc-switch-tui/releases/latest",
             get(|| async {
                 axum::Json(serde_json::json!({
                     "tag_name": "v4.6.3",
@@ -734,7 +734,7 @@ async fn resolve_target_release_falls_back_only_when_manifest_is_missing() {
             }),
         )
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/tags/v4.6.3",
+            "/api/v3/repos/team/cc-switch-tui/releases/tags/v4.6.3",
             get(|| async {
                 axum::Json(serde_json::json!({
                     "tag_name": "v4.6.3",
@@ -752,7 +752,7 @@ async fn resolve_target_release_falls_back_only_when_manifest_is_missing() {
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let release = resolve_target_release(&client, &repo_url, None)
         .await
         .expect("404 manifest should fall back to legacy release");
@@ -768,11 +768,11 @@ async fn resolve_target_release_falls_back_only_when_manifest_is_missing() {
 async fn resolve_target_release_does_not_fallback_when_manifest_is_invalid() {
     let app = Router::new()
         .route(
-            "/team/cc-switch-cli/releases/latest/download/latest.json",
+            "/team/cc-switch-tui/releases/latest/download/latest.json",
             get(|| async { "not-json" }),
         )
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/latest",
+            "/api/v3/repos/team/cc-switch-tui/releases/latest",
             get(|| async {
                 axum::Json(serde_json::json!({
                     "tag_name": "v4.6.3",
@@ -781,7 +781,7 @@ async fn resolve_target_release_does_not_fallback_when_manifest_is_invalid() {
             }),
         )
         .route(
-            "/api/v3/repos/team/cc-switch-cli/releases/tags/v4.6.3",
+            "/api/v3/repos/team/cc-switch-tui/releases/tags/v4.6.3",
             get(|| async {
                 axum::Json(serde_json::json!({
                     "tag_name": "v4.6.3",
@@ -799,7 +799,7 @@ async fn resolve_target_release_does_not_fallback_when_manifest_is_invalid() {
     });
 
     let client = create_http_client().expect("http client should initialize");
-    let repo_url = format!("http://{addr}/team/cc-switch-cli");
+    let repo_url = format!("http://{addr}/team/cc-switch-tui");
     let err = resolve_target_release(&client, &repo_url, None)
         .await
         .expect_err("invalid manifest should not fall back to legacy release");
@@ -819,4 +819,14 @@ fn verify_minisign_signature_accepts_valid_signature() {
     let public_key = pk.to_box().expect("public key box").to_string();
 
     verify_minisign_signature(payload, &signature, &public_key).expect("signature should verify");
+}
+
+#[test]
+fn fork_updater_identity_is_independent() {
+    assert_eq!(REPO_URL, "https://github.com/zydo/cc-switch-tui");
+    assert_eq!(BINARY_NAME, "cc-switch-tui");
+    parse_public_key(UPDATER_PUBLIC_KEY).expect("fork updater key should be valid");
+    assert!(
+        !UPDATER_PUBLIC_KEY.contains("RWQjbl+dz0AtG/FqYv8ipDCraaCRLPMS9YQB6QKcQMfx+w9KkaHiogyr")
+    );
 }

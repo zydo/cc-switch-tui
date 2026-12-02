@@ -82,7 +82,7 @@ mod config {
     pub fn get_app_config_dir() -> PathBuf {
         home_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join(".cc-switch")
+            .join(".cc-switch-tui")
     }
 
     pub(crate) fn create_managed_config_dir_all(path: &Path) -> Result<(), AppError> {
@@ -309,11 +309,11 @@ impl FixtureGuard {
         fs::write(openclaw_dir.join("openclaw.json"), source).expect("seed openclaw config");
 
         let old_home = std::env::var_os("HOME");
-        let old_test_home = std::env::var_os("CC_SWITCH_TEST_HOME");
+        let old_test_home = std::env::var_os("CC_SWITCH_TUI_TEST_HOME");
         let old_settings = get_settings();
 
         std::env::set_var("HOME", temp.path());
-        std::env::set_var("CC_SWITCH_TEST_HOME", temp.path());
+        std::env::set_var("CC_SWITCH_TUI_TEST_HOME", temp.path());
 
         update_settings(AppSettings {
             openclaw_config_dir: Some(openclaw_dir.display().to_string()),
@@ -339,9 +339,9 @@ impl Drop for FixtureGuard {
         }
 
         if let Some(value) = self.old_test_home.take() {
-            std::env::set_var("CC_SWITCH_TEST_HOME", value);
+            std::env::set_var("CC_SWITCH_TUI_TEST_HOME", value);
         } else {
-            std::env::remove_var("CC_SWITCH_TEST_HOME");
+            std::env::remove_var("CC_SWITCH_TUI_TEST_HOME");
         }
 
         update_settings(self.old_settings.clone()).expect("restore settings");

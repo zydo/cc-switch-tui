@@ -73,12 +73,12 @@ struct ConfigDirEnvGuard {
 
 impl ConfigDirEnvGuard {
     fn set(path: &Path) -> Self {
-        let original = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let original = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         let original_xdg_runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
         let original_xdg_state_home = std::env::var_os("XDG_STATE_HOME");
         let runtime = tempfile::tempdir().expect("create isolated daemon runtime");
         unsafe {
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", path);
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", path);
             std::env::set_var("XDG_RUNTIME_DIR", runtime.path());
             std::env::set_var("XDG_STATE_HOME", runtime.path());
         }
@@ -94,8 +94,8 @@ impl ConfigDirEnvGuard {
 impl Drop for ConfigDirEnvGuard {
     fn drop(&mut self) {
         match self.original.as_ref() {
-            Some(value) => unsafe { std::env::set_var("CC_SWITCH_CONFIG_DIR", value) },
-            None => unsafe { std::env::remove_var("CC_SWITCH_CONFIG_DIR") },
+            Some(value) => unsafe { std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value) },
+            None => unsafe { std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR") },
         }
         match self.original_xdg_runtime_dir.as_ref() {
             Some(value) => unsafe { std::env::set_var("XDG_RUNTIME_DIR", value) },
@@ -516,10 +516,10 @@ fn schema_create_tables_matches_upstream_v26_flags() {
 fn init_and_sync_import_accept_upstream_v18_through_v26() {
     let home = tempfile::tempdir().unwrap();
     let _env = crate::test_support::TestEnvGuard::isolated(home.path());
-    let config_dir = home.path().join(".cc-switch");
+    let config_dir = home.path().join(".cc-switch-tui");
     std::fs::create_dir_all(&config_dir).unwrap();
     for version in 18..=26 {
-        let conn = Connection::open(config_dir.join("cc-switch.db")).unwrap();
+        let conn = Connection::open(config_dir.join("cc-switch-tui.db")).unwrap();
         Database::create_tables_on_conn(&conn).unwrap();
         seed_upstream_mcp_skills(&conn, version);
         drop(conn);
@@ -586,11 +586,11 @@ fn schema_migration_rejects_future_version() {
     let err =
         Database::apply_schema_migrations_on_conn(&conn).expect_err("should reject higher version");
     let message = err.to_string();
-    assert!(message.contains("由较新版本的 CC Switch 创建"));
+    assert!(message.contains("由较新版本的 CC Switch TUI 创建"));
     assert!(message.contains(&format!("数据库版本: {}", SCHEMA_VERSION + 1)));
     assert!(message.contains(&format!("最高支持数据库版本: {SCHEMA_VERSION}")));
-    assert!(message.contains("cc-switch update"));
-    assert!(message.contains("brew upgrade cc-switch-cli"));
+    assert!(message.contains("cc-switch-tui update"));
+    assert!(message.contains("brew upgrade cc-switch-tui"));
 }
 
 #[test]
@@ -599,7 +599,7 @@ fn init_rejects_future_schema_before_creating_tables() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
     let conn = Connection::open(&db_path).expect("open db");
     Database::set_user_version(&conn, SCHEMA_VERSION + 1).expect("set future version");
     drop(conn);
@@ -609,7 +609,7 @@ fn init_rejects_future_schema_before_creating_tables() {
         Err(err) => err,
     };
     assert!(
-        err.to_string().contains("由较新版本的 CC Switch 创建"),
+        err.to_string().contains("由较新版本的 CC Switch TUI 创建"),
         "unexpected error: {err}"
     );
 
@@ -626,7 +626,7 @@ fn compatible_global_proxy_read_allows_future_schema() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
     let conn = Connection::open(&db_path).expect("open db");
     conn.execute_batch(
         "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -649,7 +649,7 @@ fn init_aborts_migration_when_pre_migration_backup_fails() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
 
     let db = Database::init().expect("initialize current database");
     Database::set_user_version(
@@ -686,9 +686,9 @@ fn init_aborts_migration_when_pre_migration_backup_fails() {
 fn daemon_owned_pidfile_can_initialize_and_run_v16_migration_without_self_deadlock() {
     let home = tempfile::tempdir().expect("isolated daemon home");
     let _env = crate::test_support::TestEnvGuard::isolated(home.path());
-    let config_dir = home.path().join(".cc-switch");
+    let config_dir = home.path().join(".cc-switch-tui");
     std::fs::create_dir_all(&config_dir).expect("create config dir");
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
     let conn = Connection::open(&db_path).expect("seed database");
     Database::create_tables_on_conn(&conn).expect("create current tables");
     conn.execute_batch(
@@ -733,7 +733,7 @@ fn init_refuses_v16_migration_while_an_external_process_holds_the_database() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create isolated config dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
 
     let db = Database::init().expect("initialize current database");
     Database::set_user_version(&db.conn.lock().expect("database lock"), 15)
@@ -744,7 +744,7 @@ fn init_refuses_v16_migration_while_an_external_process_holds_the_database() {
         .args([
             "-c",
             "exec 9<\"$1\"; printf 'ready\\n'; read -r _",
-            "cc-switch-holder",
+            "cc-switch-tui-holder",
         ])
         .arg(&db_path)
         .stdin(Stdio::piped())
@@ -800,7 +800,7 @@ fn init_rejects_unsafe_config_dir() {
         Err(err) => err,
     };
     assert!(
-        err.to_string().contains("CC_SWITCH_CONFIG_DIR"),
+        err.to_string().contains("CC_SWITCH_TUI_CONFIG_DIR"),
         "unexpected error: {err}"
     );
 }
@@ -810,7 +810,7 @@ fn readonly_snapshot_rejects_missing_database_without_creating_file() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
 
     let err = match Database::open_readonly_current_schema() {
         Ok(_) => panic!("missing database should not open as a snapshot"),
@@ -833,7 +833,7 @@ fn readonly_snapshot_rejects_old_schema_without_migrating() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
     let conn = Connection::open(&db_path).expect("open db");
     Database::set_user_version(&conn, SCHEMA_VERSION - 1).expect("set old version");
     drop(conn);
@@ -3075,7 +3075,7 @@ fn init_creates_db_file_with_restrictive_permissions() {
 
     let _db = Database::init().expect("init db");
 
-    let db_perms = std::fs::metadata(temp.path().join("cc-switch.db"))
+    let db_perms = std::fs::metadata(temp.path().join("cc-switch-tui.db"))
         .expect("metadata db")
         .permissions()
         .mode()
@@ -3137,11 +3137,11 @@ fn concurrent_init_on_fresh_config_dir_all_succeeds() {
     }
 
     let conn =
-        Connection::open(config_dir.join("cc-switch.db")).expect("open initialized database");
+        Connection::open(config_dir.join("cc-switch-tui.db")).expect("open initialized database");
     let version = Database::get_user_version(&conn).expect("read schema version");
     assert_eq!(version, SCHEMA_VERSION);
 
-    let lock_path = config_dir.join("cc-switch.db.init.lock");
+    let lock_path = config_dir.join("cc-switch-tui.db.init.lock");
     let lock_mode = std::fs::metadata(&lock_path)
         .expect("metadata init lock")
         .permissions()
@@ -3159,7 +3159,7 @@ fn init_rejects_symlinked_config_dir_without_writing_target() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let external_dir = temp.path().join("external");
-    let config_link = temp.path().join("cc-switch-link");
+    let config_link = temp.path().join("cc-switch-tui-link");
     std::fs::create_dir(&external_dir).expect("create external dir");
     symlink(&external_dir, &config_link).expect("create config symlink");
 
@@ -3174,8 +3174,8 @@ fn init_rejects_symlinked_config_dir_without_writing_target() {
         "unexpected error: {err}"
     );
     assert!(
-        !external_dir.join("cc-switch.db").exists(),
-        "init should not follow the config-dir symlink and create the database outside cc-switch"
+        !external_dir.join("cc-switch-tui.db").exists(),
+        "init should not follow the config-dir symlink and create the database outside cc-switch-tui"
     );
 }
 
@@ -3187,11 +3187,11 @@ fn init_rejects_symlinked_db_file_without_opening_target() {
 
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
-    let config_dir = temp.path().join("cc-switch");
+    let config_dir = temp.path().join("cc-switch-tui");
     let external_db = temp.path().join("external.db");
     std::fs::create_dir(&config_dir).expect("create config dir");
     std::fs::write(&external_db, b"not sqlite").expect("write external db");
-    symlink(&external_db, config_dir.join("cc-switch.db")).expect("create db symlink");
+    symlink(&external_db, config_dir.join("cc-switch-tui.db")).expect("create db symlink");
 
     let _guard = ConfigDirEnvGuard::set(&config_dir);
     let err = match Database::init() {
@@ -3218,9 +3218,9 @@ fn init_rejects_hardlinked_db_file_without_opening_target() {
 
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
-    let config_dir = temp.path().join("cc-switch");
+    let config_dir = temp.path().join("cc-switch-tui");
     let external_db = temp.path().join("external.db");
-    let linked_db = config_dir.join("cc-switch.db");
+    let linked_db = config_dir.join("cc-switch-tui.db");
     std::fs::create_dir(&config_dir).expect("create config dir");
     std::fs::write(&external_db, b"not sqlite").expect("write external db");
     std::fs::hard_link(&external_db, &linked_db).expect("create db hardlink");
@@ -3298,7 +3298,7 @@ fn init_rejects_parent_dir_config_path_even_when_child_exists() {
     }
 
     assert!(
-        !parent.join("cc-switch.db").exists(),
+        !parent.join("cc-switch-tui.db").exists(),
         "init must not normalize child/.. and create the database in the parent"
     );
 }
@@ -3409,7 +3409,7 @@ fn init_rejects_other_user_writable_config_dir_without_changing_permissions() {
 
     assert!(err.to_string().contains("不能允许组或其他用户写入"));
     assert!(
-        !temp.path().join("cc-switch.db").exists(),
+        !temp.path().join("cc-switch-tui.db").exists(),
         "rejected initialization must not create the database"
     );
     let mode = std::fs::metadata(temp.path())
@@ -3422,7 +3422,7 @@ fn init_rejects_other_user_writable_config_dir_without_changing_permissions() {
 
 #[test]
 fn readonly_database_error_has_actionable_context() {
-    let path = Path::new("/example/cc-switch.db");
+    let path = Path::new("/example/cc-switch-tui.db");
     for sqlite_message in [
         "attempt to write a readonly database",
         "unable to open database file",
@@ -3455,7 +3455,7 @@ fn init_reports_readonly_database_without_changing_permissions() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
 
     drop(Database::init().expect("initialize database"));
     std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o400))
@@ -3492,7 +3492,7 @@ fn init_preserves_existing_writable_database_permissions() {
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
-    let db_path = temp.path().join("cc-switch.db");
+    let db_path = temp.path().join("cc-switch-tui.db");
 
     drop(Database::init().expect("initialize database"));
     std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o644))
@@ -4239,9 +4239,9 @@ fn init_and_backup_work_under_symlinked_home_parent() {
     std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o750)).unwrap();
     let alias = temp.path().join("homes");
     symlink(&homes, &alias).unwrap();
-    let config = alias.join("user/.cc-switch");
+    let config = alias.join("user/.cc-switch-tui");
     let _env = crate::test_support::TestEnvGuard::isolated(&alias.join("user"));
-    std::env::remove_var("CC_SWITCH_CONFIG_DIR");
+    std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR");
     assert_eq!(crate::config::get_app_config_dir(), config);
 
     let db = Database::init().expect("initialize through a NAS home alias");
@@ -4249,7 +4249,7 @@ fn init_and_backup_work_under_symlinked_home_parent() {
     crate::config::write_json_file(&config.join("settings.json"), &json!({"test": true})).unwrap();
     let backup = db.backup_database_file().unwrap().expect("backup file");
     assert!(backup.is_file());
-    assert!(home.join(".cc-switch/cc-switch.db").is_file());
+    assert!(home.join(".cc-switch-tui/cc-switch-tui.db").is_file());
     assert_eq!(
         crate::config::read_json_file::<serde_json::Value>(&config.join("settings.json")).unwrap(),
         json!({"test": true})

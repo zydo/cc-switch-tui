@@ -22,16 +22,16 @@ use crate::store::AppState;
 const CLAUDE_RESERVED_NATIVE_ARGS: &[&str] = &["--settings"];
 const CLAUDE_START_AFTER_LONG_HELP: &str = "\
 Examples:
-  cc-switch start claude demo
-  cc-switch start claude demo --dry-run
-  cc-switch start claude demo -- --dangerously-skip-permissions";
+  cc-switch-tui start claude demo
+  cc-switch-tui start claude demo --dry-run
+  cc-switch-tui start claude demo -- --dangerously-skip-permissions";
 
 const CODEX_START_AFTER_LONG_HELP: &str = "\
 Examples:
-  cc-switch start codex demo
-  cc-switch start codex demo --shared-sessions
-  cc-switch start codex demo --dry-run
-  cc-switch start codex demo -- --model gpt-5.4";
+  cc-switch-tui start codex demo
+  cc-switch-tui start codex demo --shared-sessions
+  cc-switch-tui start codex demo --dry-run
+  cc-switch-tui start codex demo -- --model gpt-5.4";
 
 #[derive(Subcommand)]
 pub enum StartCommand {
@@ -162,10 +162,10 @@ fn reject_reserved_native_args(
     Err(AppError::localized(
         "cli.start.reserved_native_arg",
         format!(
-            "`{conflicting_arg}` 不能通过 `cc-switch start {app_slug}` 透传，因为该参数由 cc-switch 管理。"
+            "`{conflicting_arg}` 不能通过 `cc-switch-tui start {app_slug}` 透传，因为该参数由 cc-switch-tui 管理。"
         ),
         format!(
-            "`{conflicting_arg}` cannot be passed through `cc-switch start {app_slug}` because this flag is managed by cc-switch."
+            "`{conflicting_arg}` cannot be passed through `cc-switch-tui start {app_slug}` because this flag is managed by cc-switch-tui."
         ),
     ))
 }
@@ -512,7 +512,7 @@ mod tests {
         .expect_err("reserved Claude args should be rejected");
 
         assert!(err.to_string().contains("--settings"));
-        assert!(err.to_string().contains("cc-switch start claude"));
+        assert!(err.to_string().contains("cc-switch-tui start claude"));
     }
 
     #[test]

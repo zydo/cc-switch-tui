@@ -107,7 +107,7 @@ fn show_config() -> Result<(), AppError> {
 
 fn show_path() -> Result<(), AppError> {
     let config_dir = crate::config::get_app_config_dir();
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
     let legacy_config_path = config_dir.join("config.json");
 
     println!("{}", highlight("Configuration Paths"));
@@ -126,7 +126,7 @@ fn show_path() -> Result<(), AppError> {
         }
     } else {
         println!("\n{} Database file does not exist", error("✗"));
-        println!("{}", info("Run cc-switch once to create the database."));
+        println!("{}", info("Run cc-switch-tui once to create the database."));
     }
 
     // Show backup directory
@@ -445,7 +445,7 @@ fn print_post_restore_warning(error: Option<&str>) {
 
 fn validate_config() -> Result<(), AppError> {
     let config_dir = crate::config::get_app_config_dir();
-    let db_path = config_dir.join("cc-switch.db");
+    let db_path = config_dir.join("cc-switch-tui.db");
 
     println!("{}", info("Validating database..."));
     println!();
@@ -492,7 +492,7 @@ fn reset_config() -> Result<(), AppError> {
     println!("All your providers, MCP servers, and settings will be lost.");
     println!();
     println!("{}", info("Consider creating a backup first:"));
-    println!("  cc-switch config backup");
+    println!("  cc-switch-tui config backup");
     println!();
 
     let confirm = inquire::Confirm::new("Are you sure you want to reset to default configuration?")
@@ -510,7 +510,7 @@ fn reset_config() -> Result<(), AppError> {
     let backup_id = ConfigService::create_backup(&config_path, None)?;
 
     // Delete the database file
-    let db_path = crate::config::get_app_config_dir().join("cc-switch.db");
+    let db_path = crate::config::get_app_config_dir().join("cc-switch-tui.db");
     if db_path.exists() {
         fs::remove_file(&db_path).map_err(|e| AppError::io(&db_path, e))?;
     }
@@ -523,7 +523,7 @@ fn reset_config() -> Result<(), AppError> {
         println!("{}", info(&format!("  Backup created: {}", backup_id)));
         println!(
             "{}",
-            info("  You can restore it later using: cc-switch config restore")
+            info("  You can restore it later using: cc-switch-tui config restore")
         );
     }
 

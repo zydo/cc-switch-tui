@@ -23,8 +23,8 @@ const LINUX_LIBC_MODES: [&str; 3] = ["auto", "musl", "glibc"];
 
 fn linux_asset_name(asset_arch: &str, mode: &str) -> String {
     match mode {
-        "auto" | "musl" => format!("cc-switch-cli-linux-{asset_arch}-musl.tar.gz"),
-        "glibc" => format!("cc-switch-cli-linux-{asset_arch}.tar.gz"),
+        "auto" | "musl" => format!("cc-switch-tui-linux-{asset_arch}-musl.tar.gz"),
+        "glibc" => format!("cc-switch-tui-linux-{asset_arch}.tar.gz"),
         _ => unreachable!("test matrix contains only supported libc modes"),
     }
 }
@@ -59,7 +59,7 @@ impl Harness {
         let install_dir = temp.path().join("install");
         let logs_dir = temp.path().join("logs");
         let payload_dir = temp.path().join("payload");
-        let archive_path = temp.path().join("cc-switch.tar.gz");
+        let archive_path = temp.path().join("cc-switch-tui.tar.gz");
 
         fs::create_dir_all(&home).expect("home should exist");
         fs::create_dir_all(&fakebin).expect("fakebin should exist");
@@ -68,7 +68,7 @@ impl Harness {
         fs::create_dir_all(&payload_dir).expect("payload dir should exist");
 
         write_executable(
-            &payload_dir.join("cc-switch"),
+            &payload_dir.join("cc-switch-tui"),
             "#!/usr/bin/env bash\necho new build\n",
         );
 
@@ -77,7 +77,7 @@ impl Harness {
             .arg(&archive_path)
             .arg("-C")
             .arg(&payload_dir)
-            .arg("cc-switch")
+            .arg("cc-switch-tui")
             .status()
             .expect("tar should run");
         assert!(status.success(), "tar should create archive");
@@ -115,13 +115,13 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-printf '%s' "$url" > "${CC_SWITCH_TEST_LOG_DIR}/last-url"
-printf '%s\n' "$url" >> "${CC_SWITCH_TEST_LOG_DIR}/requested-urls"
+printf '%s' "$url" > "${CC_SWITCH_TUI_TEST_LOG_DIR}/last-url"
+printf '%s\n' "$url" >> "${CC_SWITCH_TUI_TEST_LOG_DIR}/requested-urls"
 asset_name="${url##*/}"
-if [ "${CC_SWITCH_TEST_FAIL_MUSL:-0}" = "1" ] && [[ "${asset_name}" == *-musl.tar.gz ]]; then
+if [ "${CC_SWITCH_TUI_TEST_FAIL_MUSL:-0}" = "1" ] && [[ "${asset_name}" == *-musl.tar.gz ]]; then
   exit 22
 fi
-cp "${CC_SWITCH_TEST_ARCHIVE_PATH}" "$output"
+cp "${CC_SWITCH_TUI_TEST_ARCHIVE_PATH}" "$output"
 "#,
         );
 
@@ -146,9 +146,9 @@ cp "${CC_SWITCH_TEST_ARCHIVE_PATH}" "$output"
         command
             .arg(install_script_path())
             .env("HOME", &self.home)
-            .env("CC_SWITCH_INSTALL_DIR", &self.install_dir)
-            .env("CC_SWITCH_TEST_ARCHIVE_PATH", &self.archive_path)
-            .env("CC_SWITCH_TEST_LOG_DIR", &self.logs_dir)
+            .env("CC_SWITCH_TUI_INSTALL_DIR", &self.install_dir)
+            .env("CC_SWITCH_TUI_TEST_ARCHIVE_PATH", &self.archive_path)
+            .env("CC_SWITCH_TUI_TEST_LOG_DIR", &self.logs_dir)
             .env("PATH", path_parts.join(":"));
 
         for (key, value) in extra_envs {
@@ -164,7 +164,7 @@ cp "${CC_SWITCH_TEST_ARCHIVE_PATH}" "$output"
 fn install_script_requires_force_for_non_tty_overwrite() {
     let harness = Harness::new();
     write_executable(
-        &harness.install_dir.join("cc-switch"),
+        &harness.install_dir.join("cc-switch-tui"),
         "#!/usr/bin/env bash\necho old build\n",
     );
 
@@ -175,7 +175,10 @@ fn install_script_requires_force_for_non_tty_overwrite() {
     );
 
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("CC_SWITCH_FORCE=1"), "stderr was: {stderr}");
+    assert!(
+        stderr.contains("CC_SWITCH_TUI_FORCE=1"),
+        "stderr was: {stderr}"
+    );
 }
 
 #[test]
@@ -185,21 +188,21 @@ fn install_script_force_overwrites_and_warns_about_shadowed_path() {
     let shadow_dir = harness.home.join("shadow-bin");
     fs::create_dir_all(&shadow_dir).expect("shadow dir should exist");
     write_executable(
-        &shadow_dir.join("cc-switch"),
+        &shadow_dir.join("cc-switch-tui"),
         "#!/usr/bin/env bash\necho shadow build\n",
     );
     write_executable(
-        &harness.install_dir.join("cc-switch"),
+        &harness.install_dir.join("cc-switch-tui"),
         "#!/usr/bin/env bash\necho old build\n",
     );
 
-    let output = harness.run(&[("CC_SWITCH_FORCE", "1")], Some(&shadow_dir));
+    let output = harness.run(&[("CC_SWITCH_TUI_FORCE", "1")], Some(&shadow_dir));
     assert!(output.status.success(), "force overwrite should succeed");
 
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("shadow"), "stderr was: {stderr}");
 
-    let installed = fs::read_to_string(harness.install_dir.join("cc-switch"))
+    let installed = fs::read_to_string(harness.install_dir.join("cc-switch-tui"))
         .expect("installed file should exist");
     assert!(installed.contains("new build"));
 }
@@ -211,7 +214,7 @@ fn install_script_selects_exact_linux_libc_asset_for_supported_architectures() {
         for mode in LINUX_LIBC_MODES {
             let expected_asset = linux_asset_name(asset_arch, mode);
             let harness = Harness::new_with_arch(uname_arch);
-            let output = harness.run(&[("CC_SWITCH_LINUX_LIBC", mode)], None);
+            let output = harness.run(&[("CC_SWITCH_TUI_LINUX_LIBC", mode)], None);
             assert!(
                 output.status.success(),
                 "{mode} install should succeed on {uname_arch}"
@@ -231,11 +234,14 @@ fn install_script_selects_exact_linux_libc_asset_for_supported_architectures() {
 #[serial]
 fn install_script_keeps_existing_binary_when_auto_musl_download_fails() {
     let harness = Harness::new();
-    let installed_path = harness.install_dir.join("cc-switch");
+    let installed_path = harness.install_dir.join("cc-switch-tui");
     write_executable(&installed_path, "#!/usr/bin/env bash\necho old build\n");
 
     let output = harness.run(
-        &[("CC_SWITCH_TEST_FAIL_MUSL", "1"), ("CC_SWITCH_FORCE", "1")],
+        &[
+            ("CC_SWITCH_TUI_TEST_FAIL_MUSL", "1"),
+            ("CC_SWITCH_TUI_FORCE", "1"),
+        ],
         None,
     );
     assert!(!output.status.success());
@@ -247,7 +253,7 @@ fn install_script_keeps_existing_binary_when_auto_musl_download_fails() {
         1,
         "regression for #398: auto mode must make exactly one request"
     );
-    assert!(requested_urls.ends_with("cc-switch-cli-linux-x64-musl.tar.gz\n"));
+    assert!(requested_urls.ends_with("cc-switch-tui-linux-x64-musl.tar.gz\n"));
 
     let installed =
         fs::read_to_string(installed_path).expect("existing binary should remain readable");

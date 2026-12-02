@@ -216,7 +216,7 @@ fn search_market(query: &str, limit: usize, offset: usize) -> Result<(), AppErro
     println!(
         "{}",
         info(&format!(
-            "Showing skills.sh results {}-{} of {}. Install with: cc-switch skills install <key>",
+            "Showing skills.sh results {}-{} of {}. Install with: cc-switch-tui skills install <key>",
             offset + 1,
             offset + limit.min(result.total_count.saturating_sub(offset)),
             result.total_count
@@ -625,7 +625,7 @@ fn storage_location(location: Option<SkillStorageLocation>) -> Result<(), AppErr
         println!(
             "{}",
             match crate::settings::get_skill_storage_location() {
-                SkillStorageLocation::CcSwitch => "cc-switch",
+                SkillStorageLocation::CcSwitch => "cc-switch-tui",
                 SkillStorageLocation::Unified => "unified",
             }
         );

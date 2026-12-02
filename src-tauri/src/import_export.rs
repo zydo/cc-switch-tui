@@ -3,7 +3,7 @@ use crate::Database;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// Export the SQLite database to a CC Switch compatible SQL file.
+/// Export the SQLite database to a CC Switch TUI compatible SQL file.
 ///
 /// This mirrors the upstream command signature style (`Result<Value, String>`).
 pub async fn export_config_to_file(file_path: String) -> Result<Value, String> {

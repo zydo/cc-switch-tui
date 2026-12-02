@@ -1,6 +1,6 @@
 //! 会话扫描元数据的 sidecar 缓存库。
 //!
-//! 主库 cc-switch.db 的 schema 与上游项目同步（WebDAV 亦会整库同步到其他
+//! 主库 cc-switch-tui.db 的 schema 与上游项目同步（WebDAV 亦会整库同步到其他
 //! 机器），本仓库不得自行加表；而本缓存存的是机器本地的绝对路径且完全可
 //! 重建，因此放在独立的 `session-scan-cache.db` 文件里：不参与任何同步，
 //! 也无需版本化迁移——打开时幂等建表，结构不兼容时靠 `cache_version` 列

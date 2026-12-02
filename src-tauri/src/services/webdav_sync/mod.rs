@@ -967,11 +967,11 @@ mod tests {
 
         let db_target = temp.path().join("external.db");
         std::fs::write(&db_target, b"not sqlite").expect("write external db");
-        let db_link = temp.path().join(".cc-switch").join("cc-switch.db");
+        let db_link = temp.path().join(".cc-switch-tui").join("cc-switch-tui.db");
         symlink(&db_target, &db_link).expect("create db symlink");
 
         apply_snapshot(
-            b"-- CC Switch SQLite export\nPRAGMA user_version=0;\n",
+            b"-- CC Switch TUI SQLite export\nPRAGMA user_version=0;\n",
             &skills_zip,
         )
         .expect_err("db init failure should fail the restore");
@@ -1001,8 +1001,8 @@ mod tests {
         symlink(&external_parent, real_parent.join("link")).expect("create symlink parent");
         unsafe {
             std::env::set_var(
-                "CC_SWITCH_CONFIG_DIR",
-                real_parent.join("link").join("..").join("cc-switch"),
+                "CC_SWITCH_TUI_CONFIG_DIR",
+                real_parent.join("link").join("..").join("cc-switch-tui"),
             );
         }
 
@@ -1025,7 +1025,7 @@ mod tests {
         let skills_zip = std::fs::read(&zip_path).expect("read replacement zip");
 
         let err = apply_snapshot(
-            b"-- CC Switch SQLite export\nPRAGMA user_version=0;\n",
+            b"-- CC Switch TUI SQLite export\nPRAGMA user_version=0;\n",
             &skills_zip,
         )
         .expect_err("parent traversal should fail before restoring skills");
@@ -1035,11 +1035,11 @@ mod tests {
             "unexpected error: {err}"
         );
         assert!(
-            !real_parent.join("cc-switch/skills").exists(),
+            !real_parent.join("cc-switch-tui/skills").exists(),
             "restore must not create the normalized skills directory"
         );
         assert!(
-            !external_parent.join("cc-switch/skills").exists(),
+            !external_parent.join("cc-switch-tui/skills").exists(),
             "restore must not follow the symlinked parent into external storage"
         );
     }
@@ -1083,9 +1083,9 @@ mod tests {
 
     #[test]
     fn detect_system_device_name_returns_env_name() {
-        std::env::set_var("CC_SWITCH_DEVICE_NAME", "test-device");
+        std::env::set_var("CC_SWITCH_TUI_DEVICE_NAME", "test-device");
         let name = detect_system_device_name();
-        std::env::remove_var("CC_SWITCH_DEVICE_NAME");
+        std::env::remove_var("CC_SWITCH_TUI_DEVICE_NAME");
         assert_eq!(name.as_deref(), Some("test-device"));
     }
 

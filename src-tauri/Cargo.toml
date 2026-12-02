@@ -1,10 +1,10 @@
 [package]
-name = "cc-switch"
-version = "5.11.4"
-description = "All-in-One Assistant for Claude Code, Codex, Gemini, OpenCode & OpenClaw"
+name = "cc-switch-tui"
+version = "0.1.0"
+description = "Independent TUI manager for coding assistants, based on CC-Switch CLI"
 authors = ["Jason Young", "saladday"]
 license = "MIT"
-repository = "https://github.com/saladday/cc-switch-cli"
+repository = "https://github.com/zydo/cc-switch-tui"
 edition = "2021"
 rust-version = "1.91.1"
 
@@ -15,7 +15,7 @@ name = "cc_switch_lib"
 crate-type = ["rlib"]
 
 [[bin]]
-name = "cc-switch"
+name = "cc-switch-tui"
 path = "src/main.rs"
 required-features = ["cli"]
 

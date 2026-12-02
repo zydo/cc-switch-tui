@@ -875,7 +875,7 @@ impl App {
                 }
                 Some(SettingsItem::Icons) => {
                     // Cycle the *persisted* setting, not configured_icon_mode()
-                    // (which prefers the CC_SWITCH_ICONS override), so repeated
+                    // (which prefers the CC_SWITCH_TUI_ICONS override), so repeated
                     // presses advance predictably even when an env override is
                     // masking the effective mode.
                     let current = crate::settings::get_icon_mode()
@@ -1416,8 +1416,8 @@ impl App {
                 route_state
             ),
             crate::t!(
-                "Proxy routes are started and stopped by the cc-switch daemon.",
-                "代理路由由 cc-switch daemon 启停。"
+                "Proxy routes are started and stopped by the cc-switch-tui daemon.",
+                "代理路由由 cc-switch-tui daemon 启停。"
             )
             .to_string(),
         ];
@@ -1472,8 +1472,8 @@ impl App {
             )
             .to_string(),
             Some(false) => crate::t!(
-                "Press T to start the managed proxy and route the current app through cc-switch.",
-                "按 T 启动托管代理，并让当前应用走 cc-switch。"
+                "Press T to start the managed proxy and route the current app through cc-switch-tui.",
+                "按 T 启动托管代理，并让当前应用走 cc-switch-tui。"
             )
             .to_string(),
             None => crate::t!(
@@ -1488,7 +1488,7 @@ impl App {
             lines.push(crate::t!("Manual Claude setup:", "Claude 手动接线：").to_string());
             if let Some(config) = config {
                 lines.push(format!(
-                    "{}: cc-switch proxy serve --listen-address {} --listen-port {}",
+                    "{}: cc-switch-tui proxy serve --listen-address {} --listen-port {}",
                     crate::t!("Foreground command", "前台命令"),
                     config.listen_address,
                     config.listen_port
@@ -1499,7 +1499,7 @@ impl App {
                 ));
             } else {
                 lines.push(format!(
-                    "{}: cc-switch proxy serve",
+                    "{}: cc-switch-tui proxy serve",
                     crate::t!("Foreground command", "前台命令")
                 ));
                 lines.push("ANTHROPIC_BASE_URL=http://127.0.0.1:3456".to_string());
@@ -1507,8 +1507,8 @@ impl App {
             lines.extend([
                 "ANTHROPIC_AUTH_TOKEN=proxy-placeholder".to_string(),
                 crate::t!(
-                    "Keep the real upstream base URL and key in the selected Claude provider inside cc-switch.",
-                    "真实上游地址和密钥仍保存在 cc-switch 里当前选中的 Claude provider。"
+                    "Keep the real upstream base URL and key in the selected Claude provider inside cc-switch-tui.",
+                    "真实上游地址和密钥仍保存在 cc-switch-tui 里当前选中的 Claude provider。"
                 )
                 .to_string(),
             ]);

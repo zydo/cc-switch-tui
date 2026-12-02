@@ -17,10 +17,10 @@ struct ConfigDirEnvGuard {
 
 impl ConfigDirEnvGuard {
     fn set(value: Option<&str>) -> Self {
-        let original = std::env::var_os("CC_SWITCH_CONFIG_DIR");
+        let original = std::env::var_os("CC_SWITCH_TUI_CONFIG_DIR");
         match value {
-            Some(value) => unsafe { std::env::set_var("CC_SWITCH_CONFIG_DIR", value) },
-            None => unsafe { std::env::remove_var("CC_SWITCH_CONFIG_DIR") },
+            Some(value) => unsafe { std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value) },
+            None => unsafe { std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR") },
         }
         Self { original }
     }
@@ -29,8 +29,8 @@ impl ConfigDirEnvGuard {
 impl Drop for ConfigDirEnvGuard {
     fn drop(&mut self) {
         match self.original.as_ref() {
-            Some(value) => unsafe { std::env::set_var("CC_SWITCH_CONFIG_DIR", value) },
-            None => unsafe { std::env::remove_var("CC_SWITCH_CONFIG_DIR") },
+            Some(value) => unsafe { std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", value) },
+            None => unsafe { std::env::remove_var("CC_SWITCH_TUI_CONFIG_DIR") },
         }
     }
 }
@@ -57,7 +57,7 @@ fn load_v1_config_returns_error_and_does_not_write() {
     // 文件不应有任何变化，且不应生成 .bak
     let after = fs::read_to_string(&path).expect("read after");
     assert_eq!(before, after, "config.json should not be modified");
-    let bak = home.join(".cc-switch").join("config.json.bak");
+    let bak = home.join(".cc-switch-tui").join("config.json.bak");
     assert!(!bak.exists(), ".bak should not be created on load error");
 }
 
@@ -82,7 +82,7 @@ fn load_v1_with_extra_version_still_treated_as_v1() {
 
     let after = std::fs::read_to_string(&path).expect("read after");
     assert_eq!(before, after, "config.json should not be modified");
-    let bak = home.join(".cc-switch").join("config.json.bak");
+    let bak = home.join(".cc-switch-tui").join("config.json.bak");
     assert!(!bak.exists(), ".bak should not be created on v1-like error");
 }
 
@@ -105,7 +105,7 @@ fn load_invalid_json_returns_parse_error_and_does_not_write() {
 
     let after = fs::read_to_string(&path).expect("read after");
     assert_eq!(before, after, "config.json should remain unchanged");
-    let bak = home.join(".cc-switch").join("config.json.bak");
+    let bak = home.join(".cc-switch-tui").join("config.json.bak");
     assert!(!bak.exists(), ".bak should not be created on parse error");
 }
 
@@ -172,7 +172,7 @@ fn update_settings_persists_openclaw_override_dir() {
     };
     update_settings(settings).expect("save settings with openclaw override");
 
-    let path = home.join(".cc-switch").join("settings.json");
+    let path = home.join(".cc-switch-tui").join("settings.json");
     let raw = fs::read_to_string(&path).expect("read settings.json");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse settings.json");
     assert_eq!(
@@ -196,7 +196,7 @@ fn update_settings_persists_hermes_override_dir() {
     };
     update_settings(settings).expect("save settings with hermes override");
 
-    let path = home.join(".cc-switch").join("settings.json");
+    let path = home.join(".cc-switch-tui").join("settings.json");
     let raw = fs::read_to_string(&path).expect("read settings.json");
     let value: serde_json::Value = serde_json::from_str(&raw).expect("parse settings.json");
     assert_eq!(
@@ -234,7 +234,7 @@ fn update_settings_uses_cc_switch_config_dir_override_for_settings_path() {
             .and_then(|entry| entry.as_str()),
         Some("~/custom-openclaw")
     );
-    let default_settings = home.join(".cc-switch").join("settings.json");
+    let default_settings = home.join(".cc-switch-tui").join("settings.json");
     assert_ne!(
         override_settings, default_settings,
         "override path should differ from default path"

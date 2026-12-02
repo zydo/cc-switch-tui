@@ -519,13 +519,13 @@ mod tests {
     #[test]
     fn format_pretty_prints_json_common_snippet() {
         let formatted =
-            canonical_common_snippet(AppType::Claude, r#"{"env":{"CC_SWITCH_TEST":"1"}}"#)
+            canonical_common_snippet(AppType::Claude, r#"{"env":{"CC_SWITCH_TUI_TEST":"1"}}"#)
                 .expect("format snippet")
                 .expect("non-empty snippet");
 
         assert_eq!(
             formatted,
-            "{\n  \"env\": {\n    \"CC_SWITCH_TEST\": \"1\"\n  }\n}"
+            "{\n  \"env\": {\n    \"CC_SWITCH_TUI_TEST\": \"1\"\n  }\n}"
         );
     }
 

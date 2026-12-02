@@ -9,7 +9,7 @@ use std::time::Duration;
 
 static GLOBAL_CLIENT: OnceCell<RwLock<Client>> = OnceCell::new();
 static CURRENT_PROXY_URL: OnceCell<RwLock<Option<String>>> = OnceCell::new();
-static CC_SWITCH_PROXY_PORT: OnceCell<RwLock<u16>> = OnceCell::new();
+static CC_SWITCH_TUI_PROXY_PORT: OnceCell<RwLock<u16>> = OnceCell::new();
 type ProviderClientSlot = Arc<Mutex<Option<ProviderClientCacheEntry>>>;
 static PROVIDER_CLIENTS: OnceCell<Mutex<HashMap<(String, String), ProviderClientSlot>>> =
     OnceCell::new();
@@ -20,14 +20,14 @@ struct ProviderClientCacheEntry {
 }
 
 pub fn set_proxy_port(port: u16) {
-    if let Some(lock) = CC_SWITCH_PROXY_PORT.get() {
+    if let Some(lock) = CC_SWITCH_TUI_PROXY_PORT.get() {
         if let Ok(mut current_port) = lock.write() {
             *current_port = port;
-            log::debug!("[GlobalProxy] Updated CC Switch proxy port to {port}");
+            log::debug!("[GlobalProxy] Updated CC Switch TUI proxy port to {port}");
         }
     } else {
-        let _ = CC_SWITCH_PROXY_PORT.set(RwLock::new(port));
-        log::debug!("[GlobalProxy] Initialized CC Switch proxy port to {port}");
+        let _ = CC_SWITCH_TUI_PROXY_PORT.set(RwLock::new(port));
+        log::debug!("[GlobalProxy] Initialized CC Switch TUI proxy port to {port}");
     }
 
     if GLOBAL_CLIENT.get().is_some() {
@@ -39,11 +39,11 @@ pub fn set_proxy_port(port: u16) {
 }
 
 fn get_proxy_port() -> u16 {
-    CC_SWITCH_PROXY_PORT
+    CC_SWITCH_TUI_PROXY_PORT
         .get()
         .and_then(|lock| lock.read().ok())
         .map(|port| *port)
-        .unwrap_or(15721)
+        .unwrap_or(15821)
 }
 
 pub fn init(proxy_url: Option<&str>) -> Result<(), String> {
@@ -466,22 +466,22 @@ mod tests {
 
     #[test]
     fn test_proxy_points_to_loopback() {
-        set_proxy_port(15721);
+        set_proxy_port(15821);
 
-        assert!(proxy_points_to_loopback("http://127.0.0.1:15721"));
-        assert!(proxy_points_to_loopback("socks5://localhost:15721"));
-        assert!(proxy_points_to_loopback("127.0.0.1:15721"));
+        assert!(proxy_points_to_loopback("http://127.0.0.1:15821"));
+        assert!(proxy_points_to_loopback("socks5://localhost:15821"));
+        assert!(proxy_points_to_loopback("127.0.0.1:15821"));
 
         assert!(!proxy_points_to_loopback("http://127.0.0.1:7890"));
         assert!(!proxy_points_to_loopback("socks5://localhost:1080"));
         assert!(!proxy_points_to_loopback("http://192.168.1.10:7890"));
-        assert!(!proxy_points_to_loopback("http://192.168.1.10:15721"));
+        assert!(!proxy_points_to_loopback("http://192.168.1.10:15821"));
     }
 
     #[test]
     fn test_system_proxy_points_to_loopback() {
         let _guard = env_lock().lock().unwrap();
-        set_proxy_port(15721);
+        set_proxy_port(15821);
 
         let keys = [
             "HTTP_PROXY",
@@ -496,7 +496,7 @@ mod tests {
             std::env::remove_var(key);
         }
 
-        std::env::set_var("HTTP_PROXY", "http://127.0.0.1:15721");
+        std::env::set_var("HTTP_PROXY", "http://127.0.0.1:15821");
         assert!(system_proxy_points_to_loopback());
 
         std::env::set_var("HTTP_PROXY", "http://127.0.0.1:7890");

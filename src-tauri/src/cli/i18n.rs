@@ -268,7 +268,7 @@ pub mod texts {
 
     // Welcome & Headers
     pub fn welcome_title() -> &'static str {
-        "CC-Switch"
+        "CC-Switch TUI"
     }
 
     pub fn application() -> &'static str {
@@ -314,7 +314,7 @@ pub mod texts {
 
     // Ratatui TUI (new interactive UI)
     pub fn tui_app_title() -> &'static str {
-        "cc-switch"
+        "cc-switch-tui"
     }
 
     pub fn tui_tabs_title() -> &'static str {
@@ -678,9 +678,9 @@ pub mod texts {
 
     pub fn tui_confirm_exit_message() -> &'static str {
         if is_chinese() {
-            "确定退出 cc-switch？"
+            "确定退出 cc-switch-tui？"
         } else {
-            "Exit cc-switch?"
+            "Exit cc-switch-tui?"
         }
     }
 
@@ -1138,9 +1138,9 @@ pub mod texts {
 
     pub fn tui_proxy_dashboard_manual_routing_copy(app: &str) -> String {
         if is_chinese() {
-            format!("手动路由：{app} 的流量会通过 cc-switch。")
+            format!("手动路由：{app} 的流量会通过 cc-switch-tui。")
         } else {
-            format!("Manual routing only: traffic goes through cc-switch for {app}.")
+            format!("Manual routing only: traffic goes through cc-switch-tui for {app}.")
         }
     }
 
@@ -1154,9 +1154,9 @@ pub mod texts {
 
     pub fn tui_proxy_dashboard_cta_start(app: &str) -> String {
         if is_chinese() {
-            format!("按 P 启动托管代理，并让 {app} 走 cc-switch。")
+            format!("按 P 启动托管代理，并让 {app} 走 cc-switch-tui。")
         } else {
-            format!("Press P to start the managed proxy and route {app} through cc-switch.")
+            format!("Press P to start the managed proxy and route {app} through cc-switch-tui.")
         }
     }
 
@@ -5499,9 +5499,9 @@ pub mod texts {
 
     pub fn tui_visible_apps_auto_prompt_message() -> &'static str {
         if is_chinese() {
-            "CC Switch 可以根据已安装的本地 CLI 显示应用，并隐藏未安装的应用。"
+            "CC Switch TUI 可以根据已安装的本地 CLI 显示应用，并隐藏未安装的应用。"
         } else {
-            "CC Switch can show installed apps and hide apps that are not installed."
+            "CC Switch TUI can show installed apps and hide apps that are not installed."
         }
     }
 
@@ -5724,9 +5724,9 @@ pub mod texts {
 
     pub fn tui_skills_import_description() -> &'static str {
         if is_chinese() {
-            "选择要导入到 CC Switch 统一管理的技能。"
+            "选择要导入到 CC Switch TUI 统一管理的技能。"
         } else {
-            "Select skills to import into CC Switch unified management."
+            "Select skills to import into CC Switch TUI unified management."
         }
     }
 
@@ -5799,7 +5799,7 @@ pub mod texts {
     ) -> &'static str {
         match location {
             crate::services::skill::SkillStorageLocation::CcSwitch => {
-                "CC Switch (~/.cc-switch/skills)"
+                "CC Switch TUI (~/.cc-switch-tui/skills)"
             }
             crate::services::skill::SkillStorageLocation::Unified => "Unified (~/.agents/skills)",
         }
@@ -7671,11 +7671,11 @@ pub mod texts {
     pub fn tui_confirm_remove_provider_message(name: &str) -> String {
         if is_chinese() {
             format!(
-                "确定要从配置中移除供应商 \"{name}\" 吗？\n\n移除后该供应商将不再生效，但配置数据会保留在 CC Switch 中，您可以随时重新添加。"
+                "确定要从配置中移除供应商 \"{name}\" 吗？\n\n移除后该供应商将不再生效，但配置数据会保留在 CC Switch TUI 中，您可以随时重新添加。"
             )
         } else {
             format!(
-                "Are you sure you want to remove provider \"{name}\" from the configuration?\n\nAfter removal, this provider will no longer be active, but the configuration data will be retained in CC Switch. You can re-add it at any time."
+                "Are you sure you want to remove provider \"{name}\" from the configuration?\n\nAfter removal, this provider will no longer be active, but the configuration data will be retained in CC Switch TUI. You can re-add it at any time."
             )
         }
     }
@@ -9257,9 +9257,9 @@ pub mod texts {
 
     pub fn tui_toast_proxy_takeover_requires_running() -> &'static str {
         if is_chinese() {
-            "前台代理未运行，请先启动 `cc-switch proxy serve`。"
+            "前台代理未运行，请先启动 `cc-switch-tui proxy serve`。"
         } else {
-            "Foreground proxy is not running. Start `cc-switch proxy serve` first."
+            "Foreground proxy is not running. Start `cc-switch-tui proxy serve` first."
         }
     }
 
@@ -9280,12 +9280,12 @@ pub mod texts {
     pub fn tui_toast_proxy_managed_current_app_updated(app: &str, enabled: bool) -> String {
         if is_chinese() {
             if enabled {
-                format!("{app} 已走 cc-switch 代理。")
+                format!("{app} 已走 cc-switch-tui 代理。")
             } else {
                 format!("{app} 已恢复 live 配置。")
             }
         } else if enabled {
-            format!("{app} now routes through cc-switch.")
+            format!("{app} now routes through cc-switch-tui.")
         } else {
             format!("{app} restored to its live config.")
         }
@@ -9298,13 +9298,13 @@ pub mod texts {
     ) -> String {
         if is_chinese() {
             if enabled {
-                format!("{app} 已走 cc-switch 代理，但状态刷新失败：{err}")
+                format!("{app} 已走 cc-switch-tui 代理，但状态刷新失败：{err}")
             } else {
                 format!("{app} 已恢复 live 配置，但状态刷新失败：{err}")
             }
         } else if enabled {
             format!(
-                "{app} now routes through cc-switch, but its status could not be refreshed: {err}"
+                "{app} now routes through cc-switch-tui, but its status could not be refreshed: {err}"
             )
         } else {
             format!(
@@ -10524,9 +10524,9 @@ pub mod texts {
 
     pub fn skills_no_unmanaged_found() -> &'static str {
         if is_chinese() {
-            "未发现可导入的技能。所有技能已在 CC Switch 中统一管理。"
+            "未发现可导入的技能。所有技能已在 CC Switch TUI 中统一管理。"
         } else {
-            "No skills to import found. All skills are already managed by CC Switch."
+            "No skills to import found. All skills are already managed by CC Switch TUI."
         }
     }
 
@@ -10816,9 +10816,9 @@ pub mod texts {
 
     pub fn create_backup_first_hint() -> &'static str {
         if is_chinese() {
-            "请先创建备份：cc-switch config backup"
+            "请先创建备份：cc-switch-tui config backup"
         } else {
-            "Create a backup first: cc-switch config backup"
+            "Create a backup first: cc-switch-tui config backup"
         }
     }
 
@@ -10945,7 +10945,7 @@ pub mod texts {
 
     // Provider Commands
     pub fn no_providers_hint() -> &'static str {
-        "Use 'cc-switch provider add' to create a new provider."
+        "Use 'cc-switch-tui provider add' to create a new provider."
     }
 
     pub fn app_config_not_found(app: &str) -> String {
@@ -12615,9 +12615,9 @@ pub mod texts {
 
     pub fn codex_unified_history_enable_message() -> &'static str {
         if is_chinese() {
-            "开启后，官方订阅与第三方将共用同一个会话历史列表。注意：跨供应商继续旧会话时，可能因对方后端无法解密 encrypted_content 推理内容而失败。\n\n可选择同时把现有官方会话历史迁入共享列表（迁移前自动备份到 ~/.cc-switch/backups，关闭开关时可选择恢复）。"
+            "开启后，官方订阅与第三方将共用同一个会话历史列表。注意：跨供应商继续旧会话时，可能因对方后端无法解密 encrypted_content 推理内容而失败。\n\n可选择同时把现有官方会话历史迁入共享列表（迁移前自动备份到 ~/.cc-switch-tui/backups，关闭开关时可选择恢复）。"
         } else {
-            "When enabled, the official subscription and third-party providers share one session history list. Note: resuming an old session across providers may fail because its encrypted_content reasoning cannot be decrypted by another backend.\n\nYou can also migrate your existing official session history into the shared list (originals are backed up to ~/.cc-switch/backups first and can be restored when you turn this off)."
+            "When enabled, the official subscription and third-party providers share one session history list. Note: resuming an old session across providers may fail because its encrypted_content reasoning cannot be decrypted by another backend.\n\nYou can also migrate your existing official session history into the shared list (originals are backed up to ~/.cc-switch-tui/backups first and can be restored when you turn this off)."
         }
     }
 
@@ -13483,9 +13483,11 @@ pub mod texts {
 
     pub fn tui_toast_update_homebrew_required(current: &str, target: &str) -> String {
         if is_chinese() {
-            format!("发现新版本 {target}（当前 v{current}）\n请使用 brew upgrade cc-switch 更新")
+            format!(
+                "发现新版本 {target}（当前 v{current}）\n请使用 brew upgrade cc-switch-tui 更新"
+            )
         } else {
-            format!("Update {target} is available (current v{current}).\nPlease update with: brew upgrade cc-switch")
+            format!("Update {target} is available (current v{current}).\nPlease update with: brew upgrade cc-switch-tui")
         }
     }
 
@@ -13559,10 +13561,10 @@ pub mod texts {
 
     pub fn config_dir_is_system_dir(dir: &str, resolved: &str) -> String {
         if is_chinese() {
-            format!("CC_SWITCH_CONFIG_DIR 不能设置为系统目录: {dir}（解析后: {resolved}）")
+            format!("CC_SWITCH_TUI_CONFIG_DIR 不能设置为系统目录: {dir}（解析后: {resolved}）")
         } else {
             format!(
-                "CC_SWITCH_CONFIG_DIR must not be a system directory: {dir} (resolved: {resolved})"
+                "CC_SWITCH_TUI_CONFIG_DIR must not be a system directory: {dir} (resolved: {resolved})"
             )
         }
     }
@@ -13606,7 +13608,7 @@ mod tests {
             texts::provider_duplicated_success("source", "source-copy"),
             "✓ 已复制供应商 'source' 为 'source-copy'"
         );
-        assert_eq!(texts::welcome_title(), "CC-Switch");
+        assert_eq!(texts::welcome_title(), "CC-Switch TUI");
         assert_eq!(texts::tui_home_section_connection(), "连接信息");
         assert_eq!(texts::tui_home_status_online(), "在线");
         assert_eq!(texts::tui_home_status_offline(), "离线");
@@ -13670,7 +13672,7 @@ mod tests {
         );
         assert_eq!(
             texts::tui_proxy_dashboard_manual_routing_copy("Claude"),
-            "手动路由：Claude 的流量会通过 cc-switch。"
+            "手动路由：Claude 的流量会通过 cc-switch-tui。"
         );
     }
 

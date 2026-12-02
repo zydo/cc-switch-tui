@@ -26,10 +26,13 @@ impl std::fmt::Display for AcquireError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::AlreadyHeld { pid: Some(p) } => {
-                write!(f, "another cc-switch daemon is already running (pid {p})")
+                write!(
+                    f,
+                    "another cc-switch-tui daemon is already running (pid {p})"
+                )
             }
             Self::AlreadyHeld { pid: None } => {
-                write!(f, "another cc-switch daemon is already running")
+                write!(f, "another cc-switch-tui daemon is already running")
             }
             Self::Io(e) => write!(f, "{e}"),
         }

@@ -2,12 +2,12 @@
 //!
 //! Each test runs in a fully isolated sandbox:
 //!   - HOME, USERPROFILE → fresh per-test TempDir
-//!   - CC_SWITCH_CONFIG_DIR → $sandbox/.cc-switch (so the spawned daemon's
+//!   - CC_SWITCH_TUI_CONFIG_DIR → $sandbox/.cc-switch-tui (so the spawned daemon's
 //!     `Database::init()` writes inside the sandbox, NEVER the user's real
-//!     ~/.cc-switch)
+//!     ~/.cc-switch-tui)
 //!   - XDG_RUNTIME_DIR → $sandbox/run (daemon socket + pidfile)
 //!   - XDG_STATE_HOME  → $sandbox/state (daemon log)
-//!   - The daemon is spawned by resolving `CARGO_BIN_EXE_cc-switch`, the test
+//!   - The daemon is spawned by resolving `CARGO_BIN_EXE_cc-switch-tui`, the test
 //!     binary built by Cargo. The TestSandbox Drop impl shuts the daemon down
 //!     and removes the temp dir.
 //!
@@ -42,7 +42,7 @@ fn lock_env() -> MutexGuard<'static, ()> {
 const ENV_KEYS: &[&str] = &[
     "HOME",
     "USERPROFILE",
-    "CC_SWITCH_CONFIG_DIR",
+    "CC_SWITCH_TUI_CONFIG_DIR",
     "XDG_RUNTIME_DIR",
     "XDG_STATE_HOME",
     "CLAUDE_CONFIG_DIR",
@@ -63,11 +63,11 @@ impl TestSandbox {
         let guard = lock_env();
         let root = TempDir::new().expect("create sandbox tempdir");
         let home = root.path().to_path_buf();
-        let config_dir = home.join(".cc-switch");
+        let config_dir = home.join(".cc-switch-tui");
         let claude_config_dir = home.join(".claude");
         let runtime_dir = home.join("run");
         let state_dir = home.join("state");
-        std::fs::create_dir_all(&config_dir).expect("create sandbox cc-switch");
+        std::fs::create_dir_all(&config_dir).expect("create sandbox cc-switch-tui");
         std::fs::create_dir_all(&claude_config_dir).expect("create sandbox claude");
         std::fs::create_dir_all(&runtime_dir).expect("create sandbox runtime");
         std::fs::create_dir_all(&state_dir).expect("create sandbox state");
@@ -81,15 +81,15 @@ impl TestSandbox {
         unsafe {
             std::env::set_var("HOME", &home);
             std::env::set_var("USERPROFILE", &home);
-            std::env::set_var("CC_SWITCH_CONFIG_DIR", &config_dir);
+            std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", &config_dir);
             std::env::set_var("CLAUDE_CONFIG_DIR", &claude_config_dir);
             std::env::set_var("CODEX_HOME", home.join(".codex"));
             std::env::set_var("XDG_RUNTIME_DIR", &runtime_dir);
             std::env::set_var("XDG_STATE_HOME", &state_dir);
         }
 
-        let socket = runtime_dir.join("cc-switch").join("daemon.sock");
-        let pidfile = runtime_dir.join("cc-switch").join("daemon.pid");
+        let socket = runtime_dir.join("cc-switch-tui").join("daemon.sock");
+        let pidfile = runtime_dir.join("cc-switch-tui").join("daemon.pid");
 
         Self {
             _guard: guard,
@@ -110,7 +110,7 @@ impl TestSandbox {
     }
 
     fn binary() -> PathBuf {
-        PathBuf::from(env!("CARGO_BIN_EXE_cc-switch"))
+        PathBuf::from(env!("CARGO_BIN_EXE_cc-switch-tui"))
     }
 
     /// Spawn the daemon as a background child. Caller is responsible for
@@ -189,7 +189,7 @@ fn run_cc_switch(args: &[&str]) -> std::process::Output {
         .args(args)
         .stdin(std::process::Stdio::null())
         .output()
-        .expect("run cc-switch")
+        .expect("run cc-switch-tui")
 }
 
 fn assert_command_success(output: &std::process::Output, command: &str) {

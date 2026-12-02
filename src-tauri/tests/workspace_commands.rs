@@ -121,7 +121,7 @@ fn workspace_file_read_rejects_symlink() {
 fn workspace_operations_reject_symlinked_workspace_dir() {
     let _guard = lock_test_mutex();
     reset_test_fs();
-    std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", "1");
+    std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", "1");
 
     let outside_dir = ensure_test_home().join("outside-workspace-dir");
     std::fs::create_dir_all(&outside_dir).expect("create outside workspace dir");
@@ -154,7 +154,7 @@ fn workspace_operations_reject_symlinked_workspace_dir() {
 fn workspace_directory_memory_subdir_creates_memory_dir_and_returns_true() {
     let _guard = lock_test_mutex();
     reset_test_fs();
-    std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", "1");
+    std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", "1");
 
     let opened = open_workspace_directory((), "memory".to_string())
         .expect("opening memory directory should succeed");
@@ -167,7 +167,7 @@ fn workspace_directory_memory_subdir_creates_memory_dir_and_returns_true() {
 fn workspace_directory_non_memory_subdir_falls_back_to_workspace_dir() {
     let _guard = lock_test_mutex();
     reset_test_fs();
-    std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", "1");
+    std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", "1");
 
     let opened = open_workspace_directory((), "anything-else".to_string())
         .expect("opening workspace directory should succeed");
@@ -225,7 +225,7 @@ fn daily_memory_read_rejects_symlink() {
 fn daily_memory_operations_reject_symlinked_memory_dir() {
     let _guard = lock_test_mutex();
     reset_test_fs();
-    std::env::set_var("CC_SWITCH_TEST_DISABLE_OPEN", "1");
+    std::env::set_var("CC_SWITCH_TUI_TEST_DISABLE_OPEN", "1");
 
     std::fs::create_dir_all(workspace_dir()).expect("create workspace dir");
     let outside_dir = ensure_test_home().join("outside-memory-dir");

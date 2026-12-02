@@ -16,7 +16,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
-const CC_SWITCH_SQL_EXPORT_HEADER: &str = "-- CC Switch SQLite 导出";
+// Preserve the shared SQL magic header for explicit imports and cloud-sync compatibility.
+const CC_SWITCH_TUI_SQL_EXPORT_HEADER: &str = "-- CC Switch SQLite 导出";
 const INSERT_BATCH_MAX_ROWS: usize = 200;
 const INSERT_BATCH_MAX_BYTES: usize = 1024 * 1024;
 
@@ -161,7 +162,7 @@ const PROXY_CONFIG_EXPORT_DEFAULTS: &[SyncNeutralizedColumn] = &[
     },
     SyncNeutralizedColumn {
         column: "listen_port",
-        value: SyncNeutralValue::Integer(15721),
+        value: SyncNeutralValue::Integer(15821),
     },
     SyncNeutralizedColumn {
         column: "enabled",
@@ -364,14 +365,14 @@ impl Database {
 
     fn validate_cc_switch_sql_export(sql: &str) -> Result<(), AppError> {
         let trimmed = sql.trim_start();
-        if trimmed.starts_with(CC_SWITCH_SQL_EXPORT_HEADER) {
+        if trimmed.starts_with(CC_SWITCH_TUI_SQL_EXPORT_HEADER) {
             return Ok(());
         }
 
         Err(AppError::localized(
             "backup.sql.invalid_format",
-            "仅支持导入由 CC Switch 导出的 SQL 备份文件。",
-            "Only SQL backups exported by CC Switch are supported.",
+            "仅支持导入由 CC Switch TUI 导出的 SQL 备份文件。",
+            "Only SQL backups exported by CC Switch TUI are supported.",
         ))
     }
 
@@ -710,7 +711,7 @@ impl Database {
         // The migration coordinator can supply a database outside the
         // process-wide config root, so always create the sibling directory.
         create_secure_dir_all(&backup_dir)?;
-        // For the normal CC-Switch database, also reject an existing managed
+        // For the normal CC-Switch TUI database, also reject an existing managed
         // backup directory with unsafe permissions.
         if super::database_path()
             .is_ok_and(|managed_database_path| managed_database_path == db_path)
@@ -723,7 +724,7 @@ impl Database {
         // Build and validate under a non-.db name. Backup discovery and
         // retention only see the final path after atomic publication.
         let mut temp_path = Builder::new()
-            .prefix(".cc-switch-backup-")
+            .prefix(".cc-switch-tui-backup-")
             .suffix(".tmp")
             .tempfile_in(&backup_dir)
             .map_err(|e| AppError::io(&backup_dir, e))?
@@ -994,8 +995,8 @@ impl Database {
             let names = missing.join(", ");
             return Err(AppError::localized(
                 "backup.sql.invalid_schema",
-                format!("导入的 SQL 缺少 CC Switch 必需表：{names}"),
-                format!("The imported SQL is missing required CC Switch tables: {names}"),
+                format!("导入的 SQL 缺少 CC Switch TUI 必需表：{names}"),
+                format!("The imported SQL is missing required CC Switch TUI tables: {names}"),
             ));
         }
         Ok(())
@@ -1211,7 +1212,7 @@ impl Database {
             "backup.sql.invalid_schema",
             format!("导入的 SQL 表结构无效：{}", violations.join("; ")),
             format!(
-                "The imported SQL has an invalid CC Switch schema: {}",
+                "The imported SQL has an invalid CC Switch TUI schema: {}",
                 violations.join("; ")
             ),
         ))
@@ -2026,7 +2027,7 @@ mod tests {
         local_db.import_sql_string_for_sync(&remote_sql)?;
 
         assert!(
-            !temp.path().join(".cc-switch").join("backups").exists(),
+            !temp.path().join(".cc-switch-tui").join("backups").exists(),
             "importing into an in-memory database must not back up the process-global database"
         );
 
@@ -2341,7 +2342,7 @@ mod tests {
         {
             let conn = crate::database::lock_conn!(remote_db.conn);
             seed_provider(&conn, "remote-provider")?;
-            set_proxy_row(&conn, "claude", true, "127.0.0.1", 15721, true, true, 9)?;
+            set_proxy_row(&conn, "claude", true, "127.0.0.1", 15821, true, true, 9)?;
         }
         let remote_sql = remote_db.export_sql_string()?;
 
@@ -2351,7 +2352,7 @@ mod tests {
         let conn = crate::database::lock_conn!(local_db.conn);
         assert_eq!(
             read_proxy_row(&conn, "claude")?,
-            (true, "127.0.0.1".to_string(), 15721, true, false, 9)
+            (true, "127.0.0.1".to_string(), 15821, true, false, 9)
         );
 
         Ok(())
@@ -2388,7 +2389,7 @@ mod tests {
         let error = local_db
             .import_sql_string(header_only)
             .expect_err("header-only SQL must fail schema validation");
-        assert!(error.to_string().contains("required CC Switch tables"));
+        assert!(error.to_string().contains("required CC Switch TUI tables"));
 
         let remote_db = Database::memory()?;
         let complete = remote_db.export_sql_string()?;
@@ -2715,15 +2716,15 @@ mod tests {
         let conn = crate::database::lock_conn!(old_client_db.conn);
         assert_eq!(
             read_proxy_row(&conn, "claude")?,
-            (false, "127.0.0.1".to_string(), 15721, false, false, 6)
+            (false, "127.0.0.1".to_string(), 15821, false, false, 6)
         );
         assert_eq!(
             read_proxy_row(&conn, "codex")?,
-            (false, "127.0.0.1".to_string(), 15721, false, false, 5)
+            (false, "127.0.0.1".to_string(), 15821, false, false, 5)
         );
         assert_eq!(
             read_proxy_row(&conn, "gemini")?,
-            (false, "127.0.0.1".to_string(), 15721, false, false, 4)
+            (false, "127.0.0.1".to_string(), 15821, false, false, 4)
         );
         drop(conn);
         assert!(

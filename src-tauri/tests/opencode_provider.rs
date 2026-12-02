@@ -314,7 +314,7 @@ fn opencode_update_live_backed_provider_prefers_incoming_on_changed_live_field()
     let state = state_from_config(config);
     // Upstream parity (prefer-incoming): updating a live-backed provider merges
     // the incoming provider fragment into the multi-provider file, preferring
-    // cc-switch's values over a locally-edited live field (no conflict prompt).
+    // cc-switch-tui's values over a locally-edited live field (no conflict prompt).
     ProviderService::update(
         &state,
         AppType::OpenCode,

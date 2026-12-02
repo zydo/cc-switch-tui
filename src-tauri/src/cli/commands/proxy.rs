@@ -377,7 +377,7 @@ fn announce_to_daemon_if_managed(
     };
     let socket_path = std::path::PathBuf::from(socket_os);
     let session_token = std::env::var(SESSION_TOKEN_ENV)
-        .map_err(|_| "missing CC_SWITCH_PROXY_SESSION_TOKEN env from daemon".to_string())?;
+        .map_err(|_| "missing CC_SWITCH_TUI_PROXY_SESSION_TOKEN env from daemon".to_string())?;
     let request = DaemonRequest::WorkerHello {
         pid: std::process::id(),
         address: info.address.clone(),
@@ -622,8 +622,8 @@ fn build_proxy_overview_lines(
         ),
         "- ANTHROPIC_AUTH_TOKEN=proxy-placeholder".to_string(),
         crate::t!(
-            "- Keep the real upstream base URL and API key in the selected Claude provider inside cc-switch.",
-            "- 真实上游 base URL 和 API key 仍保存在 cc-switch 里选中的 Claude provider 中。"
+            "- Keep the real upstream base URL and API key in the selected Claude provider inside cc-switch-tui.",
+            "- 真实上游 base URL 和 API key 仍保存在 cc-switch-tui 里选中的 Claude provider 中。"
         )
         .to_string(),
         String::new(),
@@ -634,13 +634,13 @@ fn build_proxy_overview_lines(
         .to_string(),
         String::new(),
         format!(
-            "{}: cc-switch proxy serve --listen-address {} --listen-port {}",
+            "{}: cc-switch-tui proxy serve --listen-address {} --listen-port {}",
             crate::t!("Debug command", "调试命令"),
             config.listen_address,
             config.listen_port
         ),
         format!(
-            "{}: cc-switch proxy serve --takeover claude",
+            "{}: cc-switch-tui proxy serve --takeover claude",
             crate::t!("Takeover command", "接管命令")
         ),
     ]);
@@ -716,16 +716,16 @@ mod tests {
             proxy_service: ProxyService::new(db.clone()),
         };
         let config = crate::ProxyConfig {
-            listen_port: 15721,
+            listen_port: 15821,
             ..Default::default()
         };
         db.set_proxy_flags_sync("claude", true, false)
             .expect("enable claude proxy route");
-        db.set_app_proxy_preferred_port("codex", 15722)
+        db.set_app_proxy_preferred_port("codex", 15822)
             .expect("save codex preferred proxy port");
         db.set_proxy_flags_sync("gemini", true, false)
             .expect("enable gemini proxy route");
-        db.set_app_proxy_preferred_port("gemini", 15723)
+        db.set_app_proxy_preferred_port("gemini", 15823)
             .expect("save gemini preferred proxy port");
         let app_ports = load_proxy_app_ports(&state).expect("load app proxy ports");
         let status = ProxyStatus {
@@ -736,14 +736,14 @@ mod tests {
                 ActiveWorker {
                     app_type: "claude".to_string(),
                     address: "127.0.0.1".to_string(),
-                    port: 15721,
+                    port: 15821,
                     pid: Some(1001),
                     started_at: None,
                 },
                 ActiveWorker {
                     app_type: "gemini".to_string(),
                     address: "127.0.0.1".to_string(),
-                    port: 15723,
+                    port: 15823,
                     pid: Some(1003),
                     started_at: None,
                 },
@@ -769,18 +769,18 @@ mod tests {
             "proxy show output should show the active runtime listen address separately from app ports"
         );
         assert!(
-            output.contains("Claude: enabled, configured 15721, running 127.0.0.1:15721 pid=1001")
-                || output.contains("Claude: 开启, 配置 15721, 运行 127.0.0.1:15721 pid=1001"),
+            output.contains("Claude: enabled, configured 15821, running 127.0.0.1:15821 pid=1001")
+                || output.contains("Claude: 开启, 配置 15821, 运行 127.0.0.1:15821 pid=1001"),
             "proxy show output should include Claude configured and runtime ports"
         );
         assert!(
-            output.contains("Codex: disabled, configured 15722")
-                || output.contains("Codex: 关闭, 配置 15722"),
+            output.contains("Codex: disabled, configured 15822")
+                || output.contains("Codex: 关闭, 配置 15822"),
             "proxy show output should include Codex configured port even when stopped"
         );
         assert!(
-            output.contains("Gemini: enabled, configured 15723, running 127.0.0.1:15723 pid=1003")
-                || output.contains("Gemini: 开启, 配置 15723, 运行 127.0.0.1:15723 pid=1003"),
+            output.contains("Gemini: enabled, configured 15823, running 127.0.0.1:15823 pid=1003")
+                || output.contains("Gemini: 开启, 配置 15823, 运行 127.0.0.1:15823 pid=1003"),
             "proxy show output should include Gemini configured and runtime ports"
         );
         assert!(

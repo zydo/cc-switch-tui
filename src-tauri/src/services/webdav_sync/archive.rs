@@ -107,10 +107,10 @@ fn ensure_unified_ssot_is_fully_managed(ssot: &Path) -> Result<(), AppError> {
             return Err(AppError::localized(
                 "sync.unified_skills_contains_unmanaged",
                 format!(
-                    "Unified 技能目录包含未管理目录 {name}，云同步不会替换它。请先显式导入，或切回 CC Switch 存储。"
+                    "Unified 技能目录包含未管理目录 {name}，云同步不会替换它。请先显式导入，或切回 CC Switch TUI 存储。"
                 ),
                 format!(
-                    "Unified Skill storage contains the unmanaged directory {name}; cloud sync will not replace it. Import it explicitly or use CC Switch storage."
+                    "Unified Skill storage contains the unmanaged directory {name}; cloud sync will not replace it. Import it explicitly or use CC Switch TUI storage."
                 ),
             ));
         }

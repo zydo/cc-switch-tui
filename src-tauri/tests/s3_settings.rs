@@ -16,7 +16,7 @@ fn sample_s3(enabled: bool) -> S3SyncSettings {
         access_key_id: " AKID ".to_string(),
         secret_access_key: "plain-secret".to_string(),
         endpoint: " https://s3.example.com/ ".to_string(),
-        remote_root: " cc-switch-sync ".to_string(),
+        remote_root: " cc-switch-tui-sync ".to_string(),
         profile: " default ".to_string(),
         status: WebDavSyncStatus::default(),
     }
@@ -26,7 +26,7 @@ fn sample_webdav(enabled: bool) -> WebDavSyncSettings {
     WebDavSyncSettings {
         enabled,
         base_url: "https://dav.example.com/root".to_string(),
-        remote_root: "cc-switch-sync".to_string(),
+        remote_root: "cc-switch-tui-sync".to_string(),
         profile: "default".to_string(),
         username: "demo".to_string(),
         password: "webdav-secret".to_string(),
@@ -51,7 +51,7 @@ fn s3_settings_persist_with_upstream_field_names_and_normalized_values() {
     assert_eq!(saved.access_key_id, "AKID");
     assert_eq!(saved.secret_access_key, "plain-secret");
     assert_eq!(saved.endpoint, "https://s3.example.com/");
-    assert_eq!(saved.remote_root, "cc-switch-sync");
+    assert_eq!(saved.remote_root, "cc-switch-tui-sync");
     assert_eq!(saved.profile, "default");
 
     let json = std::fs::read_to_string(get_app_config_dir().join("settings.json"))

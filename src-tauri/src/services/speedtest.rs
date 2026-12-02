@@ -62,7 +62,7 @@ impl SpeedtestService {
                 // 先进行一次热身请求，忽略结果，仅用于复用连接/绕过首包惩罚。
                 let _ = client
                     .get(parsed_url.clone())
-                    .header(reqwest::header::USER_AGENT, "cc-switch-speedtest/1.0")
+                    .header(reqwest::header::USER_AGENT, "cc-switch-tui-speedtest/1.0")
                     .timeout(timeout)
                     .send()
                     .await;
@@ -71,7 +71,7 @@ impl SpeedtestService {
                 let start = Instant::now();
                 match client
                     .get(parsed_url)
-                    .header(reqwest::header::USER_AGENT, "cc-switch-speedtest/1.0")
+                    .header(reqwest::header::USER_AGENT, "cc-switch-tui-speedtest/1.0")
                     .timeout(timeout)
                     .send()
                     .await

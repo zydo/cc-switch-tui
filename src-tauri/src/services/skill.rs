@@ -1,8 +1,8 @@
 //! Skills service layer
 //!
 //! v3.10.0+ 统一管理架构（与上游一致）：
-//! - SSOT（单一事实源）：`~/.cc-switch/skills/`
-//! - 数据库存储安装记录、启用状态与仓库列表（`~/.cc-switch/cc-switch.db`）
+//! - SSOT（单一事实源）：`~/.cc-switch-tui/skills/`
+//! - 数据库存储安装记录、启用状态与仓库列表（`~/.cc-switch-tui/cc-switch-tui.db`）
 
 mod discovery;
 
@@ -130,7 +130,7 @@ impl Default for SkillStore {
 }
 
 // ============================================================================
-// New (Phase 3) SSOT-based model persisted to ~/.cc-switch/skills.json (no DB)
+// New (Phase 3) SSOT-based model persisted to ~/.cc-switch-tui/skills.json (no DB)
 // ============================================================================
 
 /// Skill sync method (upstream-aligned).
@@ -152,9 +152,9 @@ pub enum SyncMethod {
 #[cfg_attr(feature = "cli", derive(clap::ValueEnum))]
 #[serde(rename_all = "snake_case")]
 pub enum SkillStorageLocation {
-    /// CC Switch managed directory (`~/.cc-switch/skills/`).
+    /// CC Switch TUI managed directory (`~/.cc-switch-tui/skills/`).
     #[default]
-    #[cfg_attr(feature = "cli", value(alias = "cc_switch"))]
+    #[cfg_attr(feature = "cli", value(name = "cc-switch-tui", alias = "cc_switch"))]
     CcSwitch,
     /// Shared Agent Skills directory (`~/.agents/skills/`).
     Unified,
@@ -982,7 +982,7 @@ impl SkillService {
         let mut discovered: HashMap<String, SkillApps> = HashMap::new();
 
         // Pi support did not exist before the SSOT migration. Never claim an
-        // independently installed Pi skill as a legacy CC Switch deployment.
+        // independently installed Pi skill as a legacy CC Switch TUI deployment.
         for app in Self::supported_skill_apps().filter(|app| !matches!(app, AppType::Pi)) {
             let app_dir = match Self::get_app_skills_dir(&app) {
                 Ok(d) => d,
@@ -1204,7 +1204,7 @@ impl SkillService {
             }
         }
         Err(AppError::InvalidInput(format!(
-            "Pi skill destination already exists and is not managed by CC Switch: {}",
+            "Pi skill destination already exists and is not managed by CC Switch TUI: {}",
             destination.display()
         )))
     }
@@ -1276,7 +1276,7 @@ impl SkillService {
 
         // Pi's native Skills directory may contain user-managed entries. Match
         // upstream by replacing only a destination that still mirrors the
-        // CC Switch source; preserve every conflicting entry.
+        // CC Switch TUI source; preserve every conflicting entry.
         if matches!(app, AppType::Pi) && (dest.exists() || Self::is_symlink(&dest)) {
             Self::inspect_pi_skill_destination(&source, &dest)?;
         }
@@ -1439,7 +1439,7 @@ impl SkillService {
             && !Self::pi_skill_destination_is_managed(&source, &dest)
         {
             return Err(AppError::InvalidInput(format!(
-                "Pi skill destination changed outside CC Switch and was preserved: {}",
+                "Pi skill destination changed outside CC Switch TUI and was preserved: {}",
                 dest.display()
             )));
         }
@@ -1448,7 +1448,7 @@ impl SkillService {
         }
 
         let staging = tempfile::Builder::new()
-            .prefix(".cc-switch-skill-deploy-")
+            .prefix(".cc-switch-tui-skill-deploy-")
             .tempdir_in(&app_dir)
             .map_err(|e| AppError::io(&app_dir, e))?;
         let next = staging.path().join("next");
@@ -1565,7 +1565,7 @@ impl SkillService {
                 let source = Self::get_ssot_dir()?.join(directory);
                 if !Self::pi_skill_destination_is_managed(&source, &path) {
                     return Err(AppError::InvalidInput(format!(
-                        "Pi skill destination changed outside CC Switch and was preserved: {}",
+                        "Pi skill destination changed outside CC Switch TUI and was preserved: {}",
                         path.display()
                     )));
                 }
@@ -1745,7 +1745,7 @@ impl SkillService {
             )));
         }
         let mut hasher = Sha256::new();
-        hasher.update(b"cc-switch-skill-tree-v2\0");
+        hasher.update(b"cc-switch-tui-skill-tree-v2\0");
         visit(dir, dir, ignored_root_file, &mut hasher)?;
         Ok(format!("{:x}", hasher.finalize()))
     }
@@ -1808,7 +1808,7 @@ impl SkillService {
     }
 
     fn migration_marker_name(journal: &StorageMigrationJournal) -> String {
-        format!(".cc-switch-migration-{}", journal.token)
+        format!(".cc-switch-tui-migration-{}", journal.token)
     }
 
     fn migration_marker_matches(
@@ -1857,7 +1857,7 @@ impl SkillService {
         journal: &StorageMigrationJournal,
     ) -> Result<(), AppError> {
         let staging = tempfile::Builder::new()
-            .prefix(".cc-switch-skill-migration-")
+            .prefix(".cc-switch-tui-skill-migration-")
             .tempdir_in(target_root)
             .map_err(|error| AppError::io(target_root, error))?;
         let next = staging.path().join("next");
@@ -2019,7 +2019,7 @@ impl SkillService {
         Ok(())
     }
 
-    /// Move managed Skills between the CC Switch and shared Agent Skills SSOTs.
+    /// Move managed Skills between the CC Switch TUI and shared Agent Skills SSOTs.
     /// Target copies are verified before the setting changes. Old copies remain
     /// available until every enabled app deployment has been refreshed.
     pub fn migrate_storage(target: SkillStorageLocation) -> Result<MigrationResult, AppError> {
@@ -2742,7 +2742,7 @@ impl SkillService {
         }
         let ssot_dir = Self::get_ssot_dir()?;
         let staging = tempfile::Builder::new()
-            .prefix(".cc-switch-skill-update-")
+            .prefix(".cc-switch-tui-skill-update-")
             .tempdir_in(&ssot_dir)
             .map_err(|e| AppError::io(&ssot_dir, e))?;
         let next = staging.path().join("next");
@@ -2862,7 +2862,7 @@ impl SkillService {
                         result.failures.push(SkillUpdateFailure {
                             id: outcome.skill.id.clone(),
                             error: format!(
-                                "content updated, but app deployment failed; retry the update or run `cc-switch skills sync`: {}",
+                                "content updated, but app deployment failed; retry the update or run `cc-switch-tui skills sync`: {}",
                                 outcome.deployment_failures.join("; ")
                             ),
                         });
@@ -3361,7 +3361,7 @@ impl SkillService {
             scan_sources.push((agents_dir, "agents".to_string()));
         }
         if let Ok(ssot_dir) = Self::get_ssot_dir() {
-            scan_sources.push((ssot_dir, "cc-switch".to_string()));
+            scan_sources.push((ssot_dir, "cc-switch-tui".to_string()));
         }
 
         let mut unmanaged: HashMap<String, UnmanagedSkill> = HashMap::new();
@@ -3455,7 +3455,7 @@ impl SkillService {
         if let Some(agents_dir) = get_agents_skills_dir() {
             search_sources.push((agents_dir, "agents".to_string()));
         }
-        search_sources.push((ssot_dir.clone(), "cc-switch".to_string()));
+        search_sources.push((ssot_dir.clone(), "cc-switch-tui".to_string()));
 
         for selection in imports {
             let dir_name = match Self::require_valid_directory(&selection.directory) {
@@ -3572,7 +3572,7 @@ impl SkillService {
 
         let response = crate::proxy::http_client::get()
             .get(url)
-            .header(reqwest::header::USER_AGENT, "cc-switch")
+            .header(reqwest::header::USER_AGENT, "cc-switch-tui")
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await
@@ -4047,8 +4047,11 @@ mod tests {
             apps: SkillApps::only(&AppType::Pi),
         }])
         .expect("import native Pi skill");
-        fs::write(destination.join("SKILL.md"), "modified outside CC Switch")
-            .expect("modify deployed Pi skill");
+        fs::write(
+            destination.join("SKILL.md"),
+            "modified outside CC Switch TUI",
+        )
+        .expect("modify deployed Pi skill");
 
         SkillService::uninstall("demo").expect("uninstall managed state");
 
@@ -4799,7 +4802,7 @@ mod tests {
     fn storage_migration_rejects_physically_identical_roots() {
         let temp = tempfile::tempdir().expect("create isolated home");
         let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
-        std::env::set_var("CC_SWITCH_CONFIG_DIR", temp.path().join(".agents"));
+        std::env::set_var("CC_SWITCH_TUI_CONFIG_DIR", temp.path().join(".agents"));
         crate::settings::reload_test_settings();
 
         SkillService::migrate_storage(SkillStorageLocation::Unified)

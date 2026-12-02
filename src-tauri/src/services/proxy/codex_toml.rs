@@ -1,6 +1,6 @@
 /// Project the active Codex provider onto the local proxy.
 ///
-/// Codex itself always speaks Responses to cc-switch. The stored provider may
+/// Codex itself always speaks Responses to cc-switch-tui. The stored provider may
 /// use Anthropic or Chat upstream, but that protocol conversion happens inside
 /// the proxy and must never leak into live `config.toml`.
 pub(super) fn update_toml_base_url(toml_str: &str, new_url: &str) -> String {
@@ -113,11 +113,11 @@ base_url = "https://other.example/v1"
 wire_api = "chat"
 "#;
 
-        let updated = update_toml_base_url(input, "http://127.0.0.1:15721/v1");
+        let updated = update_toml_base_url(input, "http://127.0.0.1:15821/v1");
         let parsed: toml::Value = toml::from_str(&updated).expect("parse projected TOML");
         assert_eq!(
             parsed["model_providers"]["active"]["base_url"].as_str(),
-            Some("http://127.0.0.1:15721/v1")
+            Some("http://127.0.0.1:15821/v1")
         );
         assert_eq!(
             parsed["model_providers"]["active"]["wire_api"].as_str(),
@@ -135,7 +135,7 @@ wire_api = "chat"
         let inline = r#"model_provider = "active"
 model_providers.active = { base_url = "https://anthropic.example/v1", wire_api = "anthropic" }
 "#;
-        let updated = update_toml_base_url(inline, "http://localhost:15721/v1");
+        let updated = update_toml_base_url(inline, "http://localhost:15821/v1");
         let parsed: toml::Value = toml::from_str(&updated).expect("parse inline TOML");
         assert_eq!(
             parsed["model_providers"]["active"]["wire_api"].as_str(),
@@ -145,9 +145,9 @@ model_providers.active = { base_url = "https://anthropic.example/v1", wire_api =
         let flat = r#"base_url = "https://anthropic.example/v1"
 wire_api = "anthropic"
 "#;
-        let updated = update_toml_base_url(flat, "http://[::1]:15721/v1");
+        let updated = update_toml_base_url(flat, "http://[::1]:15821/v1");
         let parsed: toml::Value = toml::from_str(&updated).expect("parse flat TOML");
         assert_eq!(parsed["wire_api"].as_str(), Some("responses"));
-        assert_eq!(parsed["base_url"].as_str(), Some("http://[::1]:15721/v1"));
+        assert_eq!(parsed["base_url"].as_str(), Some("http://[::1]:15821/v1"));
     }
 }

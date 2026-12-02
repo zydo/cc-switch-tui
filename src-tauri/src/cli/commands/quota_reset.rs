@@ -68,7 +68,7 @@ pub(super) fn select_credit(
 
 pub(super) fn auth_confirmation(account_id: &str, credit_id: &str) -> Result<String, AppError> {
     confirmation_command(&[
-        "cc-switch",
+        "cc-switch-tui",
         "auth",
         "reset-quota",
         "--account-id",
@@ -91,7 +91,7 @@ pub(super) fn provider_confirmation(
         return auth_confirmation(account_id, credit_id);
     }
     confirmation_command(&[
-        "cc-switch",
+        "cc-switch-tui",
         "--app",
         app,
         "provider",
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn confirmation_preserves_target_and_quotes_shell_metacharacters() {
         let args = [
-            "cc-switch",
+            "cc-switch-tui",
             "auth",
             "reset-quota",
             "--account-id",
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(
             shlex::split(&command).unwrap(),
             [
-                "cc-switch",
+                "cc-switch-tui",
                 "--app",
                 "codex",
                 "provider",
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(
             shlex::split(&command).unwrap(),
             [
-                "cc-switch",
+                "cc-switch-tui",
                 "auth",
                 "reset-quota",
                 "--account-id",

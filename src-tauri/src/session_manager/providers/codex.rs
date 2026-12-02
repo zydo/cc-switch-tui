@@ -103,7 +103,7 @@ impl<'a> TitleRunBuilder<'a> {
             return Err(TitleRunBuildError::Cancelled);
         }
         let workspace = tempfile::Builder::new()
-            .prefix("cc-switch-codex-titles-")
+            .prefix("cc-switch-tui-codex-titles-")
             .tempdir()?;
         Ok(Self {
             workspace,

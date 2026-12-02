@@ -77,7 +77,7 @@ fn readonly_database_open_flags() -> OpenFlags {
 }
 
 pub(crate) fn database_path() -> Result<PathBuf, AppError> {
-    Ok(resolve_config_dir(&get_app_config_dir())?.join("cc-switch.db"))
+    Ok(resolve_config_dir(&get_app_config_dir())?.join("cc-switch-tui.db"))
 }
 
 fn with_database_write_context(error: AppError, db_path: Option<&Path>) -> AppError {
@@ -102,14 +102,14 @@ fn with_database_write_context(error: AppError, db_path: Option<&Path>) -> AppEr
 
     let path = db_path
         .map(|path| path.display().to_string())
-        .unwrap_or_else(|| "cc-switch.db".to_string());
+        .unwrap_or_else(|| "cc-switch-tui.db".to_string());
     AppError::localized(
         "database_not_writable",
         format!(
-            "数据库不可写: {path}。请检查当前用户是否对数据库文件及其配置目录拥有写权限，并确认文件所有者正确。CC-Switch 不会自动修改现有数据库的所有权或权限。SQLite: {message}"
+            "数据库不可写: {path}。请检查当前用户是否对数据库文件及其配置目录拥有写权限，并确认文件所有者正确。CC-Switch TUI 不会自动修改现有数据库的所有权或权限。SQLite: {message}"
         ),
         format!(
-            "Database is not writable: {path}. Check that the current user can write to the database file and its config directory, and verify file ownership. CC-Switch does not automatically change ownership or permissions of an existing database. SQLite: {message}"
+            "Database is not writable: {path}. Check that the current user can write to the database file and its config directory, and verify file ownership. CC-Switch TUI does not automatically change ownership or permissions of an existing database. SQLite: {message}"
         ),
     )
 }
@@ -176,7 +176,7 @@ fn acquire_database_init_lock(config_dir: &Path) -> Result<DatabaseInitLock, App
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::os::unix::io::AsRawFd;
 
-    let path = config_dir.join("cc-switch.db.init.lock");
+    let path = config_dir.join("cc-switch-tui.db.init.lock");
     match std::fs::symlink_metadata(&path) {
         Ok(_) => validate_existing_database_init_lock(&path)?,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
@@ -479,7 +479,7 @@ impl Database {
 
     /// 初始化数据库连接并创建表
     ///
-    /// 数据库文件位于 `~/.cc-switch/cc-switch.db`
+    /// 数据库文件位于 `~/.cc-switch-tui/cc-switch-tui.db`
     pub fn init() -> Result<Self, AppError> {
         Self::init_impl(true)
     }

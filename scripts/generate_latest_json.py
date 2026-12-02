@@ -21,9 +21,9 @@ def file_exists(release_dir: Path, filename: str) -> bool:
 
 
 def add_mac_platforms(manifest: dict, release_dir: Path, base_url: str):
-    universal = "cc-switch-cli-darwin-universal.tar.gz"
-    x64 = "cc-switch-cli-darwin-x64.tar.gz"
-    arm64 = "cc-switch-cli-darwin-arm64.tar.gz"
+    universal = "cc-switch-tui-darwin-universal.tar.gz"
+    x64 = "cc-switch-tui-darwin-x64.tar.gz"
+    arm64 = "cc-switch-tui-darwin-arm64.tar.gz"
 
     if file_exists(release_dir, x64):
         manifest["platforms"]["darwin-x86_64"] = asset_entry(release_dir, base_url, x64)
@@ -92,19 +92,19 @@ def main() -> int:
         release_dir,
         base_url,
         "linux-x86_64",
-        "cc-switch-cli-linux-x64-musl.tar.gz",
-        "cc-switch-cli-linux-x64.tar.gz",
+        "cc-switch-tui-linux-x64-musl.tar.gz",
+        "cc-switch-tui-linux-x64.tar.gz",
     )
     add_linux_platform(
         manifest,
         release_dir,
         base_url,
         "linux-aarch64",
-        "cc-switch-cli-linux-arm64-musl.tar.gz",
-        "cc-switch-cli-linux-arm64.tar.gz",
+        "cc-switch-tui-linux-arm64-musl.tar.gz",
+        "cc-switch-tui-linux-arm64.tar.gz",
     )
 
-    windows = "cc-switch-cli-windows-x64.zip"
+    windows = "cc-switch-tui-windows-x64.zip"
     if file_exists(release_dir, windows):
         manifest["platforms"]["windows-x86_64"] = asset_entry(
             release_dir, base_url, windows
