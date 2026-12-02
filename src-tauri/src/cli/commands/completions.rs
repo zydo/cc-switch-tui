@@ -632,9 +632,36 @@ mod tests {
         let script = fs::read_to_string(&paths.completion_file).expect("read bash completion");
         let rc = fs::read_to_string(&paths.rc_file).expect("read bash rc");
 
-        assert!(script.contains("_cc-switch-tui"));
+        assert_eq!(
+            script,
+            generated_completion_script(ManagedShell::Bash)
+                .expect("generate expected bash completion")
+        );
         assert_eq!(marker_count(&rc), 1);
         assert!(rc.contains(". \"$HOME/.local/share/bash-completion/completions/cc-switch-tui\""));
+
+        #[cfg(unix)]
+        {
+            let output = std::process::Command::new("/bin/bash")
+                .env_clear()
+                .env("HOME", temp.path())
+                .args([
+                    "--noprofile",
+                    "--norc",
+                    "-c",
+                    ". \"$1\" && complete -p cc-switch-tui",
+                    "completion-test",
+                ])
+                .arg(&paths.rc_file)
+                .output()
+                .expect("load installed completion in isolated bash");
+            assert!(
+                output.status.success(),
+                "installed completion did not register: stdout={} stderr={}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
     }
 
     #[test]
