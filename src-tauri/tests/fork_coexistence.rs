@@ -102,7 +102,7 @@ fn assert_zsh_registered(home: &Path, command: &str) {
         .args([
             "-f",
             "-c",
-            "source \"$1\"; (( ${+_comps[$2]} ))",
+            "for dir in $fpath; do if [[ -f $dir/compinit ]]; then core=$dir; break; fi; done; [[ -n $core ]] || exit 1; fpath=(${(M)fpath:#$core*}); source \"$1\"; (( ${+_comps[$2]} ))",
             "coexistence-test",
         ])
         .arg(home.join(".zshrc"))
