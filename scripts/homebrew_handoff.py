@@ -21,6 +21,8 @@ def fetch(path):
     request = urllib.request.Request(
         "https://api.github.com/" + path, headers={"User-Agent": "release-handoff"}
     )
+    if token := os.environ.get("GH_TOKEN"):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=30) as response:
         raw = response.read(2 * 1024 * 1024 + 1)
     if len(raw) > 2 * 1024 * 1024:
