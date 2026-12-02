@@ -29,7 +29,7 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Project overview
 
-CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
+CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, Grok Build, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
 
 The main crate is `src-tauri/`; the repository root contains docs, assets, install/update scripts, packaging metadata, and Nix files.
 
@@ -60,6 +60,7 @@ Live config files are separate from CC-Switch TUI storage and are only synced or
 - Claude: `~/.claude/settings.json`, `~/.claude.json`, `~/.claude/CLAUDE.md`
 - Codex: `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`
 - Gemini: `~/.gemini/.env`, `~/.gemini/settings.json`, `~/.gemini/GEMINI.md`
+- Grok Build: `~/.grok/config.toml`
 - OpenCode: `~/.config/opencode/opencode.json`, `~/.config/opencode/AGENTS.md`
 - Hermes: Hermes config directory from settings or default app location, with app-specific provider/prompt/MCP handling
 - OpenClaw: `~/.openclaw/openclaw.json`, `~/.openclaw/AGENTS.md`
@@ -74,7 +75,7 @@ Adding or changing a user-facing command usually requires updates in three layer
 2. Implement command I/O and prompts in `src/cli/commands/`, keeping durable logic in `src/services/` when behavior is shared with the TUI or other commands.
 3. Add or update tests under `src-tauri/tests/` or module-local `#[cfg(test)]` tests.
 
-The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `gemini`, `opencode`, `hermes`, and `openclaw`. Some app modes differ: OpenCode, Hermes, and OpenClaw use additive live-config semantics in provider workflows, while Claude/Codex/Gemini primarily switch a current provider.
+The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, and `openclaw`. Some app modes differ: OpenCode, Hermes, and OpenClaw use additive live-config semantics in provider workflows, while Claude/Codex/Gemini primarily switch a current provider.
 
 Commands that normally create startup state call `AppState::try_new_with_startup_recovery()` before dispatch. `update`, `completions`, `internal`, and Unix `daemon` commands intentionally bypass normal startup state so they can run even when the user database has a future schema version or daemon-specific logging needs apply. When commands run under the daemon socket environment, startup state is also skipped so the daemon-owned process can coordinate state.
 

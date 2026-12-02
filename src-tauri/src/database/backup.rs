@@ -114,18 +114,22 @@ const ACTIVATION_SETTINGS_KEYS: &[&str] = &[
     "failover_activation_claude",
     "failover_activation_codex",
     "failover_activation_gemini",
+    "failover_activation_grokbuild",
     "failover_activation_conflict_claude",
     "failover_activation_conflict_codex",
     "failover_activation_conflict_gemini",
+    "failover_activation_conflict_grokbuild",
 ];
 const SYNC_LOCAL_SETTINGS_KEYS: &[&str] = &[
     "proxy_runtime_session",
     "failover_activation_claude",
     "failover_activation_codex",
     "failover_activation_gemini",
+    "failover_activation_grokbuild",
     "failover_activation_conflict_claude",
     "failover_activation_conflict_codex",
     "failover_activation_conflict_gemini",
+    "failover_activation_conflict_grokbuild",
 ];
 const PROXY_CONFIG_LOCAL_COLUMNS: &[&str] =
     &["proxy_enabled", "listen_address", "listen_port", "enabled"];

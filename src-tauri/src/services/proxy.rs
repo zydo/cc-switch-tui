@@ -191,6 +191,8 @@ impl FailoverLiveFile {
 #[cfg(unix)]
 #[derive(Serialize, Deserialize)]
 struct FailoverActivationCheckpoint {
+    #[serde(default)]
+    written: Option<crate::mode::state::Written>,
     new_worker: Option<PersistedProxyRuntimeSession>,
     expected: Vec<Vec<FailoverLiveFile>>,
     proxy_config: crate::proxy::types::AppProxyConfig,
@@ -874,7 +876,12 @@ impl ProxyService {
 
     pub async fn recover_takeovers_on_startup(&self) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
-        for app_type in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+        for app_type in [
+            AppType::Claude,
+            AppType::Codex,
+            AppType::Gemini,
+            AppType::GrokBuild,
+        ] {
             if !self.detect_takeover_in_live_config_for_app(&app_type) {
                 // Keep the private backup available, but do not replay it over
                 // a shared client configuration that no longer belongs to us.
@@ -1745,6 +1752,8 @@ impl ProxyService {
                     )?;
                 }
                 AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {}
+                // grokbuild 快照就是完整 config.toml 文本，无 provider 专属字段需要调和。
+                AppType::GrokBuild => {}
             }
             if cached != original {
                 self.save_failover_live_snapshot(app_type, &provider.id, &cached)
@@ -1972,6 +1981,11 @@ impl ProxyService {
             .map_err(|error| error.to_string())?;
 
         let checkpoint = FailoverActivationCheckpoint {
+            written: crate::mode::state::written(
+                &crate::live::engine::DeviceStore::for_device(),
+                app_key,
+            )
+            .map_err(|error| error.to_string())?,
             new_worker: if worker.is_some_and(|(_, created)| created) {
                 self.load_persisted_runtime_session_for_app(app_type)
             } else {
@@ -2057,6 +2071,7 @@ impl ProxyService {
                 get_gemini_env_path(),
                 crate::gemini_config::get_gemini_settings_path(),
             ],
+            AppType::GrokBuild => vec![crate::grok_config::get_grok_config_path()],
             _ => return Err(format!("proxy takeover not supported for {app_key}")),
         };
         let backup_paths = files
@@ -2084,6 +2099,7 @@ impl ProxyService {
             return Err("Activation checkpoint does not match this device and app.".into());
         }
         let FailoverActivationCheckpoint {
+            written: previous_written,
             new_worker: _,
             expected,
             proxy_config,
@@ -2094,6 +2110,8 @@ impl ProxyService {
             files,
             checkpoint,
         } = saved;
+        let mut grok_live_restored = false;
+        let mut grok_live_conflict = false;
         let mut rollback_errors = Vec::new();
         {
             let write_guard = lock_app(app_key);
@@ -2103,19 +2121,37 @@ impl ProxyService {
                 for ((path, original), written) in files.iter().zip(checkpoint).zip(expected) {
                     let current =
                         FailoverLiveFile::read(path).map_err(|error| error.to_string())?;
+                    let is_grok_live = *app_type == AppType::GrokBuild
+                        && *path == crate::grok_config::get_grok_config_path();
                     if current != original && !written.contains(&current) {
                         self.db
                             .set_setting(&format!("failover_activation_conflict_{app_key}"), "true")
                             .map_err(|error| error.to_string())?;
+                        grok_live_conflict |= is_grok_live;
                         log::warn!(
                             "Preserving external edit during activation recovery: {}",
                             path.display()
                         );
                         continue;
                     }
-                    rollback_errors
-                        .extend(original.restore(path).err().map(|error| error.to_string()));
+                    let restored = original.restore(path);
+                    grok_live_restored |= is_grok_live && restored.is_ok();
+                    rollback_errors.extend(restored.err().map(|error| error.to_string()));
                 }
+            }
+            if grok_live_restored || grok_live_conflict {
+                rollback_errors.extend(
+                    crate::mode::state::update(&store, |live| {
+                        live.apps.entry(app_key.to_string()).or_default().written =
+                            if grok_live_conflict {
+                                None
+                            } else {
+                                previous_written
+                            };
+                    })
+                    .err()
+                    .map(|error| error.to_string()),
+                );
             }
         }
         rollback_errors.extend(
@@ -2181,7 +2217,12 @@ impl ProxyService {
     #[cfg(unix)]
     pub(crate) async fn recover_failover_activations(&self) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
-        for app in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+        for app in [
+            AppType::Claude,
+            AppType::Codex,
+            AppType::Gemini,
+            AppType::GrokBuild,
+        ] {
             let key = format!("failover_activation_{}", app.as_str());
             if let Some(raw) = self
                 .db
@@ -2240,6 +2281,12 @@ impl ProxyService {
                 .get_proxy_config_for_app("gemini")
                 .await
                 .map_err(|error| format!("load gemini proxy config failed: {error}"))?
+                .enabled,
+            grokbuild: self
+                .db
+                .get_proxy_config_for_app("grokbuild")
+                .await
+                .map_err(|error| format!("load grokbuild proxy config failed: {error}"))?
                 .enabled,
         })
     }
@@ -2341,6 +2388,7 @@ impl ProxyService {
                 get_gemini_env_path(),
                 crate::gemini_config::get_gemini_settings_path(),
             ],
+            AppType::GrokBuild => vec![crate::grok_config::get_grok_config_path()],
             _ => return false,
         };
         // Explicit restore may create entirely missing files, never replace an
@@ -2386,8 +2434,18 @@ impl ProxyService {
                 live.pointer("/env/GEMINI_API_KEY").and_then(Value::as_str)
                     == Some(PROXY_TOKEN_PLACEHOLDER)
             }
+            AppType::GrokBuild => Self::is_grok_live_taken_over(live),
             _ => false,
         }
+    }
+
+    fn is_grok_live_taken_over(config: &Value) -> bool {
+        config
+            .get("config")
+            .and_then(Value::as_str)
+            .is_some_and(|config_toml| {
+                crate::grok_config::has_proxy_placeholder(config_toml, PROXY_TOKEN_PLACEHOLDER)
+            })
     }
 
     fn is_claude_live_taken_over(config: &Value) -> bool {
@@ -2485,6 +2543,15 @@ impl ProxyService {
             AppType::Claude => Self::is_claude_live_taken_over(config),
             AppType::Codex => Self::is_codex_live_taken_over(config),
             AppType::Gemini => Self::is_gemini_live_taken_over(config),
+            AppType::GrokBuild => {
+                Self::is_grok_live_taken_over(config)
+                    || config
+                        .get("config")
+                        .and_then(Value::as_str)
+                        .is_some_and(|text| {
+                            crate::grok_config::has_proxy_placeholder(text, "PROXY_MANAGED")
+                        })
+            }
             _ => false,
         }
     }
@@ -2785,7 +2852,7 @@ impl ProxyService {
                 Self::reconcile_claude_provider_owned_env(&mut merged, &backup_snapshot);
                 Ok(merged)
             }
-            AppType::Codex => Ok(backup_snapshot),
+            AppType::Codex | AppType::GrokBuild => Ok(backup_snapshot),
             AppType::Gemini => {
                 let incoming_env = backup_snapshot
                     .get("env")
@@ -2892,6 +2959,19 @@ impl ProxyService {
             .map_err(|error| error.to_string())?
             .is_some();
 
+        if app_type_enum == AppType::GrokBuild
+            && provider.category.as_deref() == Some("official")
+            && (should_sync_live
+                || self
+                    .db
+                    .get_proxy_config_for_app("grokbuild")
+                    .await
+                    .map_err(|error| error.to_string())?
+                    .enabled)
+        {
+            self.validate_grok_official_account().await?;
+        }
+
         self.db
             .set_current_provider(app_type_enum.as_str(), provider_id)
             .map_err(|e| format!("更新当前供应商失败: {e}"))?;
@@ -2974,6 +3054,22 @@ impl ProxyService {
         self.write_gemini_live(&live)
     }
 
+    pub async fn sync_grok_live_from_provider_while_proxy_active(
+        &self,
+        provider: &Provider,
+    ) -> Result<(), String> {
+        let mut settings = provider.settings_config.clone();
+        let (origin, base) = self.build_proxy_urls_for_app(&AppType::GrokBuild).await?;
+        self.rewrite_live_for_proxy(
+            &AppType::GrokBuild,
+            &mut settings,
+            &origin,
+            &base,
+            Some(provider),
+        )?;
+        self.write_grok_live(&settings)
+    }
+
     pub async fn sync_codex_live_from_provider_while_proxy_active(
         &self,
         provider: &Provider,
@@ -3018,11 +3114,52 @@ impl ProxyService {
         Ok(())
     }
 
+    async fn validate_grok_official_account(&self) -> Result<(), String> {
+        let manager = crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared();
+        manager
+            .get_valid_token()
+            .await
+            .map(|_| ())
+            .map_err(|error| {
+                format!("Grok Official routing requires `cc-switch-tui auth xai login`: {error}")
+            })
+    }
+
     pub(crate) async fn validate_app_proxy_activation(
         &self,
         app_type: &AppType,
         fallback_provider_id: Option<&str>,
     ) -> Result<(), String> {
+        if *app_type == AppType::GrokBuild {
+            let (live, provider) = self
+                .read_takeover_source_live(app_type, fallback_provider_id)
+                .await?;
+            if provider
+                .as_ref()
+                .is_some_and(|p| p.category.as_deref() == Some("official"))
+            {
+                self.validate_grok_official_account().await?;
+            } else {
+                let text = live
+                    .get("config")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                crate::grok_config::validate_config_toml(text).map_err(|_| {
+                    "Grok Build requires a valid custom profile or Grok Official with a managed xAI login".to_string()
+                })?;
+                // 路由后由代理进程注入凭据：env_key 必须在本进程（代理将继承的环境）
+                // 可解析，否则每个请求都会无凭据失败。优先看供应商自身配置。
+                let resolvable = match provider.as_ref() {
+                    Some(provider) => provider.configured_api_key(app_type).is_some(),
+                    None => crate::grok_config::extract_credentials(text).is_some(),
+                };
+                if !resolvable {
+                    return Err(
+                        "Grok Build routing cannot resolve this provider's API key: set the env_key variable in the environment cc-switch-tui runs in, or store the key inline".to_string(),
+                    );
+                }
+            }
+        }
         let app_key = app_type.as_str();
         let app_proxy = self
             .db
@@ -3105,7 +3242,12 @@ impl ProxyService {
     }
 
     async fn restore_active_takeovers_on_shutdown_unlocked(&self) -> Result<(), String> {
-        for app_type in [AppType::Claude, AppType::Codex, AppType::Gemini] {
+        for app_type in [
+            AppType::Claude,
+            AppType::Codex,
+            AppType::Gemini,
+            AppType::GrokBuild,
+        ] {
             self.disable_takeover_for_app_with_restore_policy(&app_type, false, false)
                 .await?;
         }
@@ -3521,7 +3663,10 @@ impl ProxyService {
             {
                 return Err("Cannot capture another manager's proxy as a direct restore point; explicitly switch a cc-switch-tui provider first.".into());
             }
-            let provider = if matches!(app_type, AppType::Claude | AppType::Codex) {
+            let provider = if matches!(
+                app_type,
+                AppType::Claude | AppType::Codex | AppType::GrokBuild
+            ) {
                 self.current_provider_for_app(app_type).ok().flatten()
             } else {
                 None
@@ -3689,6 +3834,44 @@ impl ProxyService {
                     .map_err(|err| err.to_string())?;
                 *live = json!({"env": env, "config": config});
             }
+            AppType::GrokBuild => {
+                // 接管地址带应用前缀：/grokbuild/v1 与 claude/codex/gemini 的 /v1 区分开。
+                let proxy_grok_base_url =
+                    format!("{}/grokbuild/v1", proxy_url.trim_end_matches('/'));
+                let config_toml = live
+                    .get("config")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                let official =
+                    provider_for_write.is_some_and(|p| p.category.as_deref() == Some("official"));
+                if official {
+                    // This synthetic profile is live-only; the Official DB row and
+                    // native auth.json remain untouched. Written tracks cleanup.
+                    // 热切换时传入的是供应商快照（Official 为空），命名冲突必须
+                    // 以真实 live 文件为准，才能避开用户自己的同名模型表。
+                    let collision_source = crate::grok_config::read_grok_live_settings()
+                        .ok()
+                        .and_then(|value| value.get("config")?.as_str().map(str::to_owned))
+                        .unwrap_or(config_toml);
+                    *live = crate::grok_config::official_proxy_settings(
+                        &collision_source,
+                        &proxy_grok_base_url,
+                        PROXY_TOKEN_PLACEHOLDER,
+                    )
+                    .map_err(|error| error.to_string())?;
+                } else {
+                    let updated = crate::grok_config::apply_proxy_takeover(
+                        &config_toml,
+                        &proxy_grok_base_url,
+                        PROXY_TOKEN_PLACEHOLDER,
+                    )
+                    .map_err(|error| error.to_string())?;
+                    if let Some(root) = live.as_object_mut() {
+                        root.insert("config".to_string(), json!(updated));
+                    }
+                }
+            }
             _ => {
                 return Err(format!(
                     "proxy takeover not supported for {}",
@@ -3705,6 +3888,7 @@ impl ProxyService {
             AppType::Claude => self.read_claude_live(),
             AppType::Codex => self.read_codex_live(),
             AppType::Gemini => self.read_gemini_live(),
+            AppType::GrokBuild => self.read_grok_live(),
             _ => Err(format!(
                 "proxy takeover not supported for {}",
                 app_type.as_str()
@@ -3717,6 +3901,7 @@ impl ProxyService {
             AppType::Claude => self.write_claude_live(config),
             AppType::Codex => self.write_codex_live(config),
             AppType::Gemini => self.write_gemini_live(config),
+            AppType::GrokBuild => self.write_grok_live(config),
             _ => Err(format!(
                 "proxy takeover not supported for {}",
                 app_type.as_str()
@@ -3764,6 +3949,29 @@ impl ProxyService {
                     live["config"] = json!(config_text);
                 }
             }
+            AppType::GrokBuild => {
+                let Some(config_toml) = live.get("config").and_then(Value::as_str) else {
+                    return Ok(());
+                };
+                if !crate::grok_config::has_proxy_placeholder(config_toml, PROXY_TOKEN_PLACEHOLDER)
+                {
+                    return Ok(());
+                }
+                // No provider/backup remains: remove the managed profile rather than
+                // constructing an invalid third-party configuration with an empty key.
+                // Written 记录在接管时写下；构建在应用锁内进行，补丁只清受管理的表。
+                let mut official = Provider::with_id(
+                    "recovery".into(),
+                    "Grok Official".into(),
+                    json!({"config":""}),
+                    None,
+                );
+                official.category = Some("official".into());
+                let inputs = crate::grok_config::GrokPatchInputs::of(&official)
+                    .map_err(|error| error.to_string())?;
+                return crate::grok_config::apply_provider_patch(&inputs, Some((&self.db, None)))
+                    .map_err(|error| error.to_string());
+            }
             _ => {
                 return Err(format!(
                     "proxy takeover not supported for {}",
@@ -3773,6 +3981,25 @@ impl ProxyService {
         }
 
         self.write_live_config_for_app(app_type, &live)
+    }
+
+    fn read_grok_live(&self) -> Result<Value, String> {
+        crate::grok_config::read_grok_live_settings()
+            .map_err(|error| format!("read Grok Build live config failed: {error}"))
+    }
+
+    fn write_grok_live(&self, config: &Value) -> Result<(), String> {
+        let text = config
+            .get("config")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "Grok Build config must be a TOML string".to_string())?;
+        let mut provider =
+            Provider::with_id("proxy".into(), "Grok Build".into(), config.clone(), None);
+        if crate::grok_config::selected_model_profile(text).is_none() {
+            provider.category = Some("official".into());
+        }
+        crate::grok_config::write_grok_live_snapshot(&provider)
+            .map_err(|error| format!("write Grok Build live config failed: {error}"))
     }
 
     fn read_claude_live(&self) -> Result<Value, String> {
@@ -4587,6 +4814,7 @@ impl ProxyService {
             "claude" => Ok(AppType::Claude),
             "codex" => Ok(AppType::Codex),
             "gemini" => Ok(AppType::Gemini),
+            "grokbuild" | "grok" => Ok(AppType::GrokBuild),
             _ => Err(format!("proxy takeover not supported for app: {app_type}")),
         }
     }
@@ -5728,6 +5956,71 @@ experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
             crate::settings::get_current_provider(&AppType::Claude).as_deref(),
             Some("previous")
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn grok_activation_process_death_restores_profile_ownership() {
+        let provider = |id: &str| {
+            Provider::with_id(
+                id.into(),
+                id.into(),
+                json!({"config": format!(
+                    "[models]\ndefault = \"{id}\"\n[model.{id}]\nname = \"{id}\"\nmodel = \"grok-4.7\"\nbase_url = \"https://example.test/v1\"\napi_key = \"key-{id}\"\napi_backend = \"responses\"\ncontext_window = 500000\n"
+                )}),
+                None,
+            )
+        };
+        if let Some(path) = std::env::var_os("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION") {
+            let _env = TestHomeEnvGuard::set(Path::new(&path));
+            let db = Arc::new(Database::init().unwrap());
+            for id in ["a", "b"] {
+                db.save_provider("grokbuild", &provider(id)).unwrap();
+            }
+            db.set_current_provider("grokbuild", "a").unwrap();
+            crate::settings::set_current_provider(&AppType::GrokBuild, Some("a")).unwrap();
+            crate::grok_config::write_grok_provider_live(&provider("a")).unwrap();
+            db.add_to_failover_queue("grokbuild", "b").unwrap();
+            ProxyService::new(db)
+                .enable_failover_for_daemon_worker(&AppType::GrokBuild, None)
+                .await
+                .unwrap();
+            panic!("child must exit before activation commit");
+        }
+        let home = TempDir::new().unwrap();
+        let _env = TestHomeEnvGuard::set(home.path());
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "services::proxy::tests::grok_activation_process_death_restores_profile_ownership",
+                "--test-threads=1",
+            ])
+            .env("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION", home.path())
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(91));
+        let db = Arc::new(Database::init().unwrap());
+        let service = ProxyService::new(db.clone());
+        service.recover_failover_activations().await.unwrap();
+        let store = crate::live::engine::DeviceStore::for_device();
+        assert_eq!(
+            crate::mode::state::written(&store, "grokbuild")
+                .unwrap()
+                .unwrap()
+                .tables,
+            vec!["a"]
+        );
+        assert_eq!(
+            db.get_current_provider("grokbuild").unwrap().as_deref(),
+            Some("a")
+        );
+        crate::grok_config::write_grok_provider_live(&provider("c")).unwrap();
+        let text = std::fs::read_to_string(crate::grok_config::get_grok_config_path()).unwrap();
+        let live: toml::Value = toml::from_str(&text).unwrap();
+        assert!(live["model"].get("a").is_none());
+        assert!(live["model"].get("b").is_none());
+        assert!(live["model"].get("c").is_some());
     }
 
     #[cfg(unix)]
