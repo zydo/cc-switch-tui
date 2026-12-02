@@ -33,7 +33,7 @@ const USER_AGENT: &str = concat!(
 
 #[derive(Args, Debug, Clone)]
 pub struct UpdateCommand {
-    /// Target version (example: v4.6.2). Defaults to latest release.
+    /// Target version (example: v0.1.0). Defaults to latest release.
     #[arg(long, conflicts_with = "check")]
     pub version: Option<String>,
 

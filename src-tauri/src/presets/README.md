@@ -10,6 +10,6 @@ Codex uses the existing shared TOML builder with `88api`,
 
 The CLI uses its existing native configuration writers and form serialization.
 OpenClaw's separate suggested-defaults metadata is not a provider settings field;
-the existing CLI default-selection flow remains in use. Registration links use
-this project's `https://88api.ai/sign-up?aff=TeNl` rather than the upstream code.
-The README images and bilingual sponsor copy come from the same upstream tree.
+the existing CLI default-selection flow remains in use. The preset is offered as
+ordinary third-party provider support, without sponsorship flags, referral links
+or advertising assets. Informational links use the provider's ordinary website.

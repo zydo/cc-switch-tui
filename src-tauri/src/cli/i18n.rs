@@ -3271,11 +3271,11 @@ pub mod texts {
         }
     }
 
-    pub fn tui_provider_template_section_sponsors() -> &'static str {
+    pub fn tui_provider_template_section_third_parties() -> &'static str {
         if is_chinese() {
-            "赞助商"
+            "第三方服务"
         } else {
-            "Sponsors"
+            "Third-party providers"
         }
     }
 

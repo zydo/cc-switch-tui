@@ -9,7 +9,7 @@ pub(crate) struct PiProviderPreset {
     pub(crate) icon: &'static str,
     pub(crate) icon_color: Option<&'static str>,
     pub(crate) partner_promotion_key: Option<&'static str>,
-    pub(crate) sponsor_id: Option<&'static str>,
+    pub(crate) third_party_id: Option<&'static str>,
     settings: fn() -> Value,
 }
 
@@ -28,7 +28,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "deepseek",
         icon_color: Some("#1E88E5"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: deepseek_settings,
     },
     PiProviderPreset {
@@ -39,7 +39,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "zhipu",
         icon_color: Some("#0F62FE"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: zhipu_glm_settings,
     },
     PiProviderPreset {
@@ -50,7 +50,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "zhipu",
         icon_color: Some("#0F62FE"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: zhipu_glm_en_settings,
     },
     PiProviderPreset {
@@ -61,7 +61,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "modelscope",
         icon_color: Some("#624AFF"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: modelscope_settings,
     },
     PiProviderPreset {
@@ -72,7 +72,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "minimax",
         icon_color: Some("#FF6B6B"),
         partner_promotion_key: Some("minimax_cn"),
-        sponsor_id: None,
+        third_party_id: None,
         settings: minimax_settings,
     },
     PiProviderPreset {
@@ -83,7 +83,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "xiaomimimo",
         icon_color: Some("#000000"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: xiaomi_mimo_settings,
     },
     PiProviderPreset {
@@ -94,7 +94,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "xiaomimimo",
         icon_color: Some("#000000"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: xiaomi_mimo_token_plan_settings,
     },
     PiProviderPreset {
@@ -105,7 +105,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "opencode",
         icon_color: Some("#211E1E"),
         partner_promotion_key: Some("opencode_go"),
-        sponsor_id: None,
+        third_party_id: None,
         settings: opencode_go_settings,
     },
     PiProviderPreset {
@@ -116,12 +116,12 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         icon: "openrouter",
         icon_color: Some("#6566F1"),
         partner_promotion_key: None,
-        sponsor_id: None,
+        third_party_id: None,
         settings: openrouter_settings,
     },
 ];
 
-pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
+pub(crate) static PI_THIRD_PARTY_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
     PiProviderPreset {
         label: "88API",
         provider_key: "cc-switch-tui-88api",
@@ -129,8 +129,8 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         category: "aggregator",
         icon: "88api",
         icon_color: None,
-        partner_promotion_key: Some("88api"),
-        sponsor_id: Some("88api"),
+        partner_promotion_key: None,
+        third_party_id: Some("88api"),
         settings: api88_settings,
     },
     PiProviderPreset {
@@ -140,8 +140,8 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         category: "aggregator",
         icon: "apimart",
         icon_color: None,
-        partner_promotion_key: Some("apimart"),
-        sponsor_id: Some("apimart"),
+        partner_promotion_key: None,
+        third_party_id: Some("apimart"),
         settings: apimart_settings,
     },
     PiProviderPreset {
@@ -152,7 +152,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         icon: "cubence",
         icon_color: Some("#000000"),
         partner_promotion_key: None,
-        sponsor_id: Some("cubence"),
+        third_party_id: Some("cubence"),
         settings: cubence_settings,
     },
     PiProviderPreset {
@@ -163,7 +163,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         icon: "packycode",
         icon_color: None,
         partner_promotion_key: None,
-        sponsor_id: Some("packycode"),
+        third_party_id: Some("packycode"),
         settings: packycode_settings,
     },
     PiProviderPreset {
@@ -174,7 +174,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         icon: "runapi",
         icon_color: None,
         partner_promotion_key: None,
-        sponsor_id: Some("runapi"),
+        third_party_id: Some("runapi"),
         settings: runapi_settings,
     },
     PiProviderPreset {
@@ -185,18 +185,18 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         icon: "aicodemirror",
         icon_color: Some("#000000"),
         partner_promotion_key: None,
-        sponsor_id: Some("aicodemirror"),
+        third_party_id: Some("aicodemirror"),
         settings: aicodemirror_settings,
     },
     PiProviderPreset {
         label: "Qiniu",
         provider_key: "cc-switch-tui-qiniu",
-        website_url: "https://s.qiniu.com/nMvAvy",
+        website_url: "https://www.qiniu.com",
         category: "aggregator",
         icon: "qiniu",
         icon_color: None,
         partner_promotion_key: None,
-        sponsor_id: Some("qiniu"),
+        third_party_id: Some("qiniu"),
         settings: qiniu_settings,
     },
     PiProviderPreset {
@@ -207,7 +207,7 @@ pub(crate) static PI_SPONSOR_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
         icon: "fenno",
         icon_color: None,
         partner_promotion_key: None,
-        sponsor_id: Some("fenno"),
+        third_party_id: Some("fenno"),
         settings: fenno_settings,
     },
 ];
@@ -664,9 +664,9 @@ mod tests {
             ]
         );
         assert_eq!(
-            PI_SPONSOR_PROVIDER_PRESETS
+            PI_THIRD_PARTY_PROVIDER_PRESETS
                 .iter()
-                .map(|preset| preset.sponsor_id.expect("sponsor id"))
+                .map(|preset| preset.third_party_id.expect("third_party id"))
                 .collect::<Vec<_>>(),
             [
                 "88api",
@@ -685,7 +685,7 @@ mod tests {
     fn pi_preset_keys_are_unique_and_native_settings_are_complete() {
         let presets = PI_BUILTIN_PROVIDER_PRESETS
             .iter()
-            .chain(PI_SPONSOR_PROVIDER_PRESETS.iter());
+            .chain(PI_THIRD_PARTY_PROVIDER_PRESETS.iter());
         let mut keys = HashSet::new();
         for preset in presets {
             assert!(keys.insert(preset.provider_key), "duplicate provider key");
@@ -702,7 +702,7 @@ mod tests {
 }
 
 fn api88_settings() -> Value {
-    crate::provider_preset_sponsors::api88_settings(&crate::app_config::AppType::Pi)
+    crate::provider_preset_third_party::api88_settings(&crate::app_config::AppType::Pi)
 }
 
 // OpenAI-compatible endpoint and model from APIMart's Responses examples.

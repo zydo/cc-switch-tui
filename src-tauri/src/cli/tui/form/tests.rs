@@ -78,25 +78,22 @@ fn assert_cli_template_matches_tui_serializer(
     );
 }
 
-/// Chip labels keep the ASCII `"* "` marker for the chip-row consumers (the
-/// MCP form and the CLI template chooser); the provider form's flat labels
-/// strip it, because its collapsed row and picker show sponsors under an
-/// explicit Sponsors header instead.
+/// Third-party templates use plain labels in both CLI and TUI selectors.
 #[test]
-fn provider_add_form_template_labels_use_ascii_prefix_for_packycode() {
+fn provider_add_form_template_labels_are_plain_for_third_party_presets() {
     let chip_labels =
-        crate::provider_preset_sponsors::sponsor_provider_presets_for_app(&AppType::Claude)
+        crate::provider_preset_third_party::third_party_provider_presets_for_app(&AppType::Claude)
             .iter()
             .map(|preset| preset.chip_label)
             .collect::<Vec<_>>();
 
     assert!(
-        chip_labels.contains(&"* PackyCode"),
-        "expected PackyCode chip label to use ASCII prefix for alignment stability"
+        chip_labels.contains(&"PackyCode"),
+        "expected a plain PackyCode label without a sponsorship marker"
     );
     assert!(
-        chip_labels.contains(&"* ClaudeAPI"),
-        "expected ClaudeAPI chip label to use ASCII prefix for alignment stability"
+        chip_labels.contains(&"ClaudeAPI"),
+        "expected a plain ClaudeAPI label without a sponsorship marker"
     );
 
     let labels = ProviderAddFormState::new(AppType::Claude).template_labels();
@@ -204,7 +201,7 @@ fn provider_add_form_template_labels_follow_explicit_support_matrix() {
     );
     assert!(
         !opencode_labels.contains(&"ClaudeAPI"),
-        "OpenCode should not expose Claude-only sponsor presets"
+        "OpenCode should not expose Claude-only third_party presets"
     );
 
     let hermes_labels = ProviderAddFormState::new(AppType::Hermes).template_labels();
@@ -242,7 +239,7 @@ fn provider_add_form_template_labels_follow_explicit_support_matrix() {
     );
     assert!(
         !openclaw_labels.contains(&"ClaudeAPI"),
-        "OpenClaw should not expose Claude-only sponsor presets"
+        "OpenClaw should not expose Claude-only third_party presets"
     );
 }
 
@@ -286,7 +283,7 @@ fn provider_add_form_pi_picker_uses_family_sections() {
     assert_eq!(
         rows.get(11),
         Some(&ProviderTemplateRow::Header(
-            ProviderTemplateSection::Sponsors
+            ProviderTemplateSection::ThirdParty
         ))
     );
 
@@ -307,10 +304,13 @@ fn provider_add_form_pi_picker_uses_family_sections() {
         items[9],
         (9, "OpenRouter", ProviderTemplateSection::BuiltIn)
     );
-    assert_eq!(items[10], (10, "88API", ProviderTemplateSection::Sponsors));
+    assert_eq!(
+        items[10],
+        (10, "88API", ProviderTemplateSection::ThirdParty)
+    );
     assert_eq!(
         items[17],
-        (17, "FennoAI", ProviderTemplateSection::Sponsors)
+        (17, "FennoAI", ProviderTemplateSection::ThirdParty)
     );
 }
 
@@ -318,7 +318,7 @@ fn provider_add_form_pi_picker_uses_family_sections() {
 fn provider_add_form_pi_templates_preserve_upstream_native_settings() {
     let presets = crate::provider_preset_pi::PI_BUILTIN_PROVIDER_PRESETS
         .iter()
-        .chain(crate::provider_preset_pi::PI_SPONSOR_PROVIDER_PRESETS.iter());
+        .chain(crate::provider_preset_pi::PI_THIRD_PARTY_PROVIDER_PRESETS.iter());
 
     for (offset, preset) in presets.enumerate() {
         let mut form = ProviderAddFormState::new(AppType::Pi);
@@ -340,15 +340,13 @@ fn provider_add_form_pi_templates_preserve_upstream_native_settings() {
             preset.label
         );
 
-        if let Some(sponsor_id) = preset.sponsor_id {
-            let sponsor = crate::provider_preset_sponsors::sponsor_provider_preset(sponsor_id)
-                .expect("selected Pi sponsor must exist in the CLI sponsor registry");
-            assert_eq!(provider["websiteUrl"], sponsor.website_url);
-            assert_eq!(provider["meta"]["isPartner"], true);
-            assert_eq!(
-                provider["meta"]["partnerPromotionKey"],
-                sponsor.partner_promotion_key
-            );
+        if let Some(third_party_id) = preset.third_party_id {
+            let third_party =
+                crate::provider_preset_third_party::third_party_provider_preset(third_party_id)
+                    .expect("selected Pi third_party must exist in the CLI third_party registry");
+            assert_eq!(provider["websiteUrl"], third_party.website_url);
+            assert!(provider["meta"]["isPartner"].is_null());
+            assert!(provider["meta"]["partnerPromotionKey"].is_null());
         } else {
             assert_eq!(provider["websiteUrl"], preset.website_url);
             assert!(provider["meta"].get("isPartner").is_none());
@@ -972,19 +970,16 @@ fn provider_add_form_template_change_clears_hidden_full_url_state() {
 }
 
 #[test]
-fn provider_add_form_aicodemirror_preset_keeps_affiliate_register_url_in_metadata() {
-    let claude_presets = super::provider_templates::provider_sponsor_presets(&AppType::Claude);
+fn provider_add_form_aicodemirror_preset_uses_ordinary_registration_url() {
+    let claude_presets = super::provider_templates::provider_third_party_presets(&AppType::Claude);
     let aicodemirror = claude_presets
         .iter()
         .find(|preset| preset.id() == "aicodemirror")
-        .expect("expected AICodeMirror sponsor preset for Claude");
+        .expect("expected AICodeMirror third_party preset for Claude");
 
-    assert_eq!(
-        aicodemirror.register_url(),
-        "https://www.aicodemirror.ai/register?invitecode=77V9EA"
-    );
+    assert_eq!(aicodemirror.register_url(), "https://www.aicodemirror.ai");
     assert!(
-        super::provider_templates::provider_sponsor_presets(&AppType::Hermes)
+        super::provider_templates::provider_third_party_presets(&AppType::Hermes)
             .iter()
             .any(|preset| preset.id() == "aicodemirror"),
         "AICodeMirror should be available for Hermes when the upstream preset is configured"
@@ -992,17 +987,14 @@ fn provider_add_form_aicodemirror_preset_keeps_affiliate_register_url_in_metadat
 }
 
 #[test]
-fn provider_add_form_claudeapi_preset_keeps_affiliate_register_url_in_metadata() {
-    let claude_presets = super::provider_templates::provider_sponsor_presets(&AppType::Claude);
+fn provider_add_form_claudeapi_preset_uses_ordinary_registration_url() {
+    let claude_presets = super::provider_templates::provider_third_party_presets(&AppType::Claude);
     let claudeapi = claude_presets
         .iter()
         .find(|preset| preset.id() == "claudeapi")
-        .expect("expected ClaudeAPI sponsor preset for Claude");
+        .expect("expected ClaudeAPI third_party preset for Claude");
 
-    assert_eq!(
-        claudeapi.register_url(),
-        "https://console.apito.ai/agent/register/Bsi9NDlWGpkPoAii"
-    );
+    assert_eq!(claudeapi.register_url(), "https://www.apito.ai");
 }
 
 #[test]
@@ -1022,43 +1014,40 @@ fn provider_add_form_google_oauth_template_marks_official_metadata() {
 }
 
 #[test]
-fn provider_add_form_dds_preset_keeps_affiliate_register_url_in_metadata() {
-    let claude_presets = super::provider_templates::provider_sponsor_presets(&AppType::Claude);
+fn provider_add_form_dds_preset_uses_ordinary_registration_url() {
+    let claude_presets = super::provider_templates::provider_third_party_presets(&AppType::Claude);
     let dds = claude_presets
         .iter()
         .find(|preset| preset.id() == "dds")
-        .expect("expected DDS sponsor preset for Claude");
+        .expect("expected DDS third_party preset for Claude");
 
-    assert_eq!(dds.register_url(), "https://ddshub.short.gy/ccscli");
+    assert_eq!(dds.register_url(), "https://www.ddshub.cc");
 }
 
 #[test]
-fn provider_add_form_cubence_preset_keeps_affiliate_register_url_in_metadata() {
-    let claude_presets = super::provider_templates::provider_sponsor_presets(&AppType::Claude);
+fn provider_add_form_cubence_preset_uses_ordinary_registration_url() {
+    let claude_presets = super::provider_templates::provider_third_party_presets(&AppType::Claude);
     let cubence = claude_presets
         .iter()
         .find(|preset| preset.id() == "cubence")
-        .expect("expected Cubence sponsor preset for Claude");
+        .expect("expected Cubence third_party preset for Claude");
 
-    assert_eq!(
-        cubence.register_url(),
-        "https://cubence.com/signup?code=SC3M1CAH&source=ccscli"
-    );
+    assert_eq!(cubence.register_url(), "https://cubence.com");
 }
 
 #[test]
-fn provider_add_form_runapi_preset_keeps_affiliate_register_url_in_metadata() {
-    let claude_presets = super::provider_templates::provider_sponsor_presets(&AppType::Claude);
+fn provider_add_form_runapi_preset_uses_ordinary_registration_url() {
+    let claude_presets = super::provider_templates::provider_third_party_presets(&AppType::Claude);
     let runapi = claude_presets
         .iter()
         .find(|preset| preset.id() == "runapi")
-        .expect("expected RunAPI sponsor preset for Claude");
+        .expect("expected RunAPI third_party preset for Claude");
 
-    assert_eq!(runapi.register_url(), "https://runapi.co/register?aff=kTlB");
+    assert_eq!(runapi.register_url(), "https://runapi.co");
 }
 
 #[test]
-fn provider_add_form_claudeapi_template_claude_sets_base_url_and_partner_meta() {
+fn provider_add_form_claudeapi_template_claude_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
     let existing_ids = Vec::<String>::new();
 
@@ -1072,12 +1061,12 @@ fn provider_add_form_claudeapi_template_claude_sets_base_url_and_partner_meta() 
         provider["settingsConfig"]["env"]["ANTHROPIC_BASE_URL"],
         "https://gw.apito.ai"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "claudeapi");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_dds_template_claude_sets_base_url_and_partner_meta() {
+fn provider_add_form_dds_template_claude_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
     let existing_ids = Vec::<String>::new();
 
@@ -1096,19 +1085,19 @@ fn provider_add_form_dds_template_claude_sets_base_url_and_partner_meta() {
         .expect("meta should be an object");
     assert_eq!(
         meta.get("isPartner").and_then(|value| value.as_bool()),
-        Some(true),
-        "expected DDS sponsor to set meta.isPartner"
+        None,
+        "expected DDS third_party not to set meta.isPartner"
     );
     assert_eq!(
         meta.get("partnerPromotionKey")
             .and_then(|value| value.as_str()),
-        Some("dds"),
-        "expected DDS sponsor to set meta.partnerPromotionKey"
+        None,
+        "expected DDS third_party not to set meta.partnerPromotionKey"
     );
 }
 
 #[test]
-fn provider_add_form_dds_template_codex_sets_base_url_and_partner_meta() {
+fn provider_add_form_dds_template_codex_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     let existing_ids = Vec::<String>::new();
 
@@ -1130,19 +1119,19 @@ fn provider_add_form_dds_template_codex_sets_base_url_and_partner_meta() {
         .expect("meta should be an object");
     assert_eq!(
         meta.get("isPartner").and_then(|value| value.as_bool()),
-        Some(true),
-        "expected DDS sponsor to set meta.isPartner"
+        None,
+        "expected DDS third_party not to set meta.isPartner"
     );
     assert_eq!(
         meta.get("partnerPromotionKey")
             .and_then(|value| value.as_str()),
-        Some("dds"),
-        "expected DDS sponsor to set meta.partnerPromotionKey"
+        None,
+        "expected DDS third_party not to set meta.partnerPromotionKey"
     );
 }
 
 #[test]
-fn provider_add_form_cubence_template_claude_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_claude_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
     let existing_ids = Vec::<String>::new();
 
@@ -1161,19 +1150,19 @@ fn provider_add_form_cubence_template_claude_sets_base_url_and_partner_meta() {
         .expect("meta should be an object");
     assert_eq!(
         meta.get("isPartner").and_then(|value| value.as_bool()),
-        Some(true),
-        "expected Cubence sponsor to set meta.isPartner"
+        None,
+        "expected Cubence third_party not to set meta.isPartner"
     );
     assert_eq!(
         meta.get("partnerPromotionKey")
             .and_then(|value| value.as_str()),
-        Some("cubence"),
-        "expected Cubence sponsor to set meta.partnerPromotionKey"
+        None,
+        "expected Cubence third_party not to set meta.partnerPromotionKey"
     );
 }
 
 #[test]
-fn provider_add_form_cubence_template_codex_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_codex_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     let existing_ids = Vec::<String>::new();
 
@@ -1192,19 +1181,19 @@ fn provider_add_form_cubence_template_codex_sets_base_url_and_partner_meta() {
         .expect("meta should be an object");
     assert_eq!(
         meta.get("isPartner").and_then(|value| value.as_bool()),
-        Some(true),
-        "expected Cubence sponsor to set meta.isPartner"
+        None,
+        "expected Cubence third_party not to set meta.isPartner"
     );
     assert_eq!(
         meta.get("partnerPromotionKey")
             .and_then(|value| value.as_str()),
-        Some("cubence"),
-        "expected Cubence sponsor to set meta.partnerPromotionKey"
+        None,
+        "expected Cubence third_party not to set meta.partnerPromotionKey"
     );
 }
 
 #[test]
-fn provider_add_form_cubence_template_gemini_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_gemini_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Gemini);
 
     form.apply_template(cubence_template_index(AppType::Gemini), &[]);
@@ -1220,12 +1209,12 @@ fn provider_add_form_cubence_template_gemini_sets_base_url_and_partner_meta() {
         provider["settingsConfig"]["env"]["GEMINI_MODEL"],
         "gemini-3.8-flash"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "cubence");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_cubence_template_opencode_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_opencode_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::OpenCode);
 
     form.apply_template(cubence_template_index(AppType::OpenCode), &[]);
@@ -1246,12 +1235,12 @@ fn provider_add_form_cubence_template_opencode_sets_base_url_and_partner_meta() 
         provider["settingsConfig"]["models"]["claude-opus-5-5"]["name"],
         "Claude Opus 5.5"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "cubence");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_cubence_template_hermes_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_hermes_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Hermes);
 
     form.apply_template(cubence_template_index(AppType::Hermes), &[]);
@@ -1276,12 +1265,12 @@ fn provider_add_form_cubence_template_hermes_sets_base_url_and_partner_meta() {
             },
         ]))
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "cubence");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_cubence_template_openclaw_sets_base_url_and_partner_meta() {
+fn provider_add_form_cubence_template_openclaw_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::OpenClaw);
 
     form.apply_template(cubence_template_index(AppType::OpenClaw), &[]);
@@ -1317,12 +1306,12 @@ fn provider_add_form_cubence_template_openclaw_sets_base_url_and_partner_meta() 
             },
         ])
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "cubence");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_runapi_template_claude_sets_upstream_partner_shape() {
+fn provider_add_form_runapi_template_claude_keeps_upstream_protocol_without_affiliation() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
 
     form.apply_template(runapi_template_index(AppType::Claude), &[]);
@@ -1336,12 +1325,12 @@ fn provider_add_form_runapi_template_claude_sets_upstream_partner_shape() {
         provider["settingsConfig"]["env"]["ANTHROPIC_BASE_URL"],
         "https://runapi.co"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "runapi");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_claude_sponsor_template_is_independent_of_previous_codex_template() {
+fn provider_add_form_claude_third_party_template_is_independent_of_previous_codex_template() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
 
     form.apply_template(template_index_by_label(AppType::Claude, "Codex"), &[]);
@@ -1359,13 +1348,13 @@ fn provider_add_form_claude_sponsor_template_is_independent_of_previous_codex_te
         crate::claude_model_config::CLAUDE_MODEL_OVERRIDE_ENV_KEYS
             .iter()
             .all(|key| !env.contains_key(*key)),
-        "Claude sponsor presets must not inherit Codex model overrides"
+        "Claude third_party presets must not inherit Codex model overrides"
     );
     assert!(
         crate::claude_model_config::CLAUDE_CONTEXT_WINDOW_ENV_KEYS
             .iter()
             .all(|key| !env.contains_key(*key)),
-        "Claude sponsor presets must not inherit Codex context limits"
+        "Claude third_party presets must not inherit Codex context limits"
     );
     assert!(provider["meta"].get("providerType").is_none());
     assert!(provider["meta"].get("apiFormat").is_none());
@@ -1391,7 +1380,7 @@ fn provider_add_form_runapi_template_codex_sets_v1_base_url() {
     assert!(cfg.contains("base_url = \"https://runapi.co/v1\""));
     assert!(cfg.contains("model = \"gpt-6.1-sol\""));
     assert!(cfg.contains("wire_api = \"responses\""));
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "runapi");
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -1425,7 +1414,7 @@ fn provider_add_form_runapi_template_opencode_matches_upstream_anthropic_shape()
         settings["models"]["claude-haiku-5-5"]["name"],
         "Claude Haiku 5.5"
     );
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "runapi");
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -1454,7 +1443,7 @@ fn provider_add_form_runapi_template_hermes_matches_upstream_anthropic_shape() {
             { "id": "claude-haiku-5-5", "name": "Claude Haiku 5.5" },
         ])
     );
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "runapi");
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -1506,7 +1495,7 @@ fn provider_add_form_runapi_template_openclaw_matches_upstream_anthropic_shape()
             },
         ])
     );
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "runapi");
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -2655,7 +2644,7 @@ fn provider_add_form_claude_preserves_custom_attribution_when_untouched() {
 }
 
 #[test]
-fn provider_add_form_packycode_template_claude_sets_partner_meta_and_base_url() {
+fn provider_add_form_packycode_template_claude_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
     let existing_ids = Vec::<String>::new();
 
@@ -2669,12 +2658,12 @@ fn provider_add_form_packycode_template_claude_sets_partner_meta_and_base_url() 
         provider["settingsConfig"]["env"]["ANTHROPIC_BASE_URL"],
         "https://www.packyapi.ai"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "packycode");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_packycode_template_codex_sets_partner_meta_and_base_url() {
+fn provider_add_form_packycode_template_codex_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     let existing_ids = Vec::<String>::new();
 
@@ -2694,8 +2683,8 @@ fn provider_add_form_packycode_template_codex_sets_partner_meta_and_base_url() {
     assert!(cfg.contains("base_url = \"https://www.packyapi.ai/v1\""));
     assert!(cfg.contains("wire_api = \"responses\""));
     assert!(cfg.contains("requires_openai_auth = true"));
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "packycode");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -2759,10 +2748,10 @@ fn provider_add_form_codex_template_switch_clears_local_routing_state() {
 }
 
 #[test]
-fn provider_add_form_codex_sponsor_switch_clears_previous_template_credentials_and_features() {
+fn provider_add_form_codex_third_party_switch_clears_previous_template_credentials_and_features() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     form.apply_template(packycode_template_index(AppType::Codex), &[]);
-    form.codex_api_key.set("previous-sponsor-secret");
+    form.codex_api_key.set("previous-third_party-secret");
     form.toggle_codex_goal_mode();
     form.toggle_codex_remote_compaction();
 
@@ -2777,7 +2766,7 @@ fn provider_add_form_codex_sponsor_switch_clears_previous_template_credentials_a
     let provider = form.to_provider_json_value();
     assert!(
         provider["settingsConfig"].get("auth").is_none(),
-        "a new sponsor must not inherit the previous sponsor's API key"
+        "a new third_party must not inherit the previous third_party's API key"
     );
     let config = provider["settingsConfig"]["config"]
         .as_str()
@@ -2787,7 +2776,7 @@ fn provider_add_form_codex_sponsor_switch_clears_previous_template_credentials_a
 }
 
 #[test]
-fn provider_add_form_packycode_template_gemini_sets_partner_meta_and_base_url() {
+fn provider_add_form_packycode_template_gemini_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Gemini);
     let existing_ids = Vec::<String>::new();
 
@@ -2801,12 +2790,12 @@ fn provider_add_form_packycode_template_gemini_sets_partner_meta_and_base_url() 
         provider["settingsConfig"]["env"]["GOOGLE_GEMINI_BASE_URL"],
         "https://www.packyapi.ai"
     );
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "packycode");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
-fn provider_add_form_aicodemirror_template_claude_sets_partner_meta_and_base_url() {
+fn provider_add_form_aicodemirror_template_claude_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Claude);
 
     form.apply_template(aicodemirror_template_index(AppType::Claude), &[]);
@@ -2826,8 +2815,8 @@ fn provider_add_form_aicodemirror_template_claude_sets_partner_meta_and_base_url
     assert!(provider["settingsConfig"]["env"]
         .get("ANTHROPIC_MODEL")
         .is_none());
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "aicodemirror");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -2848,8 +2837,8 @@ fn provider_add_form_patewayai_template_uses_api_key_auth_and_upstream_base_url(
         .get("ANTHROPIC_API_KEY")
         .is_none());
     assert_eq!(provider["meta"]["apiKeyField"], "ANTHROPIC_API_KEY");
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "patewayai");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -2871,8 +2860,8 @@ fn provider_add_form_aicodemirror_template_codex_preserves_third_party_auth_beha
     assert!(form.codex_api_key.value.is_empty());
     assert_eq!(form.codex_env_key.value, "OPENAI_API_KEY");
     assert!(provider["settingsConfig"].get("auth").is_none());
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "aicodemirror");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 
     let fields = form.fields();
     assert!(
@@ -2881,7 +2870,7 @@ fn provider_add_form_aicodemirror_template_codex_preserves_third_party_auth_beha
     );
     assert!(
         !fields.contains(&ProviderAddField::CodexEnvKey),
-        "Codex env key should stay hidden for sponsor presets"
+        "Codex env key should stay hidden for third_party presets"
     );
 }
 
@@ -2894,7 +2883,7 @@ fn provider_add_form_codex_custom_defaults_to_upstream_model() {
 }
 
 #[test]
-fn provider_add_form_aicodemirror_template_gemini_sets_partner_meta_and_base_url() {
+fn provider_add_form_aicodemirror_template_gemini_sets_base_url_without_partner_meta() {
     let mut form = ProviderAddFormState::new(AppType::Gemini);
 
     form.apply_template(aicodemirror_template_index(AppType::Gemini), &[]);
@@ -2914,8 +2903,8 @@ fn provider_add_form_aicodemirror_template_gemini_sets_partner_meta_and_base_url
     assert!(provider["settingsConfig"]["env"]
         .get("GEMINI_API_KEY")
         .is_none());
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "aicodemirror");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
 
 #[test]
@@ -4344,7 +4333,7 @@ fn provider_add_form_gemini_includes_model_in_env_when_set() {
 }
 
 #[test]
-fn provider_add_form_gemini_sponsor_preset_clears_previous_api_key() {
+fn provider_add_form_gemini_third_party_preset_clears_previous_api_key() {
     let mut form = ProviderAddFormState::new(AppType::Gemini);
     form.gemini_api_key.set("AIza-from-previous-provider");
 
@@ -4355,13 +4344,13 @@ fn provider_add_form_gemini_sponsor_preset_clears_previous_api_key() {
 
     assert!(
         form.gemini_api_key.is_blank(),
-        "switching sponsor presets must not carry credentials across provider endpoints"
+        "switching third_party presets must not carry credentials across provider endpoints"
     );
     assert!(
         form.to_provider_json_value()["settingsConfig"]["env"]
             .get("GEMINI_API_KEY")
             .is_none(),
-        "the stale key must not be serialized into the selected sponsor"
+        "the stale key must not be serialized into the selected third_party"
     );
 }
 
@@ -5669,7 +5658,7 @@ fn provider_edit_form_apply_provider_json_keeps_locked_id() {
 }
 
 #[test]
-fn provider_add_form_opencode_exposes_supported_sponsor_presets() {
+fn provider_add_form_opencode_exposes_supported_third_party_presets() {
     let form = ProviderAddFormState::new(AppType::OpenCode);
     let labels = form.template_labels();
 
@@ -5867,8 +5856,8 @@ fn provider_add_form_aicodemirror_template_opencode_matches_serializer_and_loade
     let provider = form.to_provider_json_value();
     assert_eq!(provider["name"], "AICodeMirror");
     assert_eq!(provider["websiteUrl"], "https://www.aicodemirror.ai");
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "aicodemirror");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
     assert_eq!(provider["settingsConfig"]["npm"], "@ai-sdk/anthropic");
     assert!(
         provider["settingsConfig"]["options"]
@@ -6226,8 +6215,8 @@ fn provider_add_form_aicodemirror_template_openclaw_matches_serializer_and_loade
     let provider = form.to_provider_json_value();
     assert_eq!(provider["name"], "AICodeMirror");
     assert_eq!(provider["websiteUrl"], "https://www.aicodemirror.ai");
-    assert_eq!(provider["meta"]["isPartner"], true);
-    assert_eq!(provider["meta"]["partnerPromotionKey"], "aicodemirror");
+    assert!(provider["meta"]["isPartner"].is_null());
+    assert!(provider["meta"]["partnerPromotionKey"].is_null());
     assert!(
         provider["settingsConfig"].get("apiKey").is_none(),
         "blank OpenClaw API keys should be omitted on save"
@@ -7769,8 +7758,8 @@ fn api88_claude_key_and_pi_catalog_survive_form_save() {
         "claude-opus-5-5"
     );
     assert_eq!(
-        crate::provider_preset_sponsors::API88.register_url,
-        "https://88api.ai/sign-up?aff=TeNl"
+        crate::provider_preset_third_party::API88.register_url,
+        "https://88api.ai"
     );
 }
 
@@ -8178,4 +8167,66 @@ fn codex_official_managed_account_binding_round_trip() {
     assert!(native["meta"].get("authBinding").is_none());
     assert!(native["meta"].get("providerType").is_none());
     assert_eq!(native["meta"]["codexOfficial"], true);
+}
+
+#[test]
+fn independent_branding_template_picker_and_new_providers_are_neutral() {
+    const CHILD_ENV: &str = "CC_SWITCH_TUI_TEST_BRANDING_CHILD";
+    if std::env::var_os(CHILD_ENV).is_none() {
+        // Keep HOME/settings mutations out of the parallel parent test process.
+        let qualified = concat!(
+            module_path!(),
+            "::independent_branding_template_picker_and_new_providers_are_neutral"
+        );
+        let test_name = qualified.split_once("::").unwrap().1;
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test_name, "--test-threads=1"])
+            .env(CHILD_ENV, "1")
+            .output()
+            .expect("run isolated branding regression");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("running 1 test"),
+            "isolated test must execute and pass:\n{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+    for app in [
+        AppType::Claude,
+        AppType::Codex,
+        AppType::Gemini,
+        AppType::OpenCode,
+        AppType::Hermes,
+        AppType::OpenClaw,
+        AppType::Pi,
+    ] {
+        let form = ProviderAddFormState::new(app.clone());
+        let rows = form.template_picker_rows();
+        assert!(
+            !format!("{rows:?}").contains("Sponsors"),
+            "{}",
+            app.as_str()
+        );
+        for row in rows {
+            if let ProviderTemplateRow::Item {
+                flat_idx, label, ..
+            } = row
+            {
+                assert!(!label.starts_with("* "), "{label}");
+                let mut selected = ProviderAddFormState::new(app.clone());
+                selected.apply_template(flat_idx, &[]);
+                let value = selected.to_provider_json_value();
+                assert_ne!(
+                    value["meta"]["isPartner"],
+                    true,
+                    "{}: {label}",
+                    app.as_str()
+                );
+            }
+        }
+    }
 }

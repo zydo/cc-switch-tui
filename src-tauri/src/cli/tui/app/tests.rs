@@ -13133,13 +13133,15 @@ mod tests {
         }
     }
 
-    /// Flat index of the first sponsor preset. Labels no longer carry the
-    /// `"* "` chip marker, so sponsors are identified by their picker section.
-    fn first_sponsor_flat_idx(rows: &[super::super::form::ProviderTemplateRow]) -> Option<usize> {
+    /// Flat index of the first third_party preset. Labels no longer carry the
+    /// `"* "` chip marker, so third_parties are identified by their picker section.
+    fn first_third_party_flat_idx(
+        rows: &[super::super::form::ProviderTemplateRow],
+    ) -> Option<usize> {
         rows.iter().find_map(|row| match row {
             super::super::form::ProviderTemplateRow::Item {
                 flat_idx,
-                section: super::super::form::ProviderTemplateSection::Sponsors,
+                section: super::super::form::ProviderTemplateSection::ThirdParty,
                 ..
             } => Some(*flat_idx),
             _ => None,
@@ -13232,17 +13234,17 @@ mod tests {
             })
             .next_back()
             .expect("at least one built-in template");
-        let first_sponsor_flat =
-            first_sponsor_flat_idx(&rows).expect("claude exposes sponsor presets");
+        let first_third_party_flat =
+            first_third_party_flat_idx(&rows).expect("claude exposes third_party presets");
         assert!(rows.iter().any(|row| matches!(
             row,
             super::super::form::ProviderTemplateRow::Header(
-                super::super::form::ProviderTemplateSection::Sponsors
+                super::super::form::ProviderTemplateSection::ThirdParty
             )
         )));
 
-        // Walk from the last built-in row into the sponsor section: the
-        // Sponsors header sits between them and must never be selected.
+        // Walk from the last built-in row into the third_party section: the
+        // Third-party header sits between them and must never be selected.
         app.overlay = Overlay::ProviderTemplatePicker {
             selected: last_builtin_flat,
         };
@@ -13250,8 +13252,8 @@ mod tests {
         app.on_key(key(KeyCode::Down), &data);
         let after_down = provider_template_picker_selection(&app);
         assert_eq!(
-            after_down, first_sponsor_flat,
-            "Down must land on the first sponsor, not the header"
+            after_down, first_third_party_flat,
+            "Down must land on the first third_party, not the header"
         );
 
         app.on_key(key(KeyCode::Up), &data);
@@ -13284,8 +13286,8 @@ mod tests {
     }
 
     /// Codex's display order diverges from its flat order: migrated built-ins
-    /// have flat indices after the sponsors but render directly above
-    /// the Sponsors header. Navigation must follow display order, so a naive
+    /// have flat indices after the third_parties but render directly above
+    /// the Third-party header. Navigation must follow display order, so a naive
     /// flat-index ±1 stepping implementation cannot pass this.
     #[test]
     fn provider_template_picker_navigates_codex_in_display_order() {
@@ -13306,8 +13308,8 @@ mod tests {
             })
             .next_back()
             .expect("codex exposes built-in presets");
-        let first_sponsor_flat =
-            first_sponsor_flat_idx(&rows).expect("codex exposes sponsor presets");
+        let first_third_party_flat =
+            first_third_party_flat_idx(&rows).expect("codex exposes third_party presets");
 
         // Precondition: flat order and display order really do disagree here.
         assert_eq!(
@@ -13316,22 +13318,22 @@ mod tests {
             "the last built-in should hold the last flat index"
         );
         assert!(
-            first_sponsor_flat < last_builtin_flat,
-            "sponsors precede migrated built-ins in flat order"
+            first_third_party_flat < last_builtin_flat,
+            "third_parties precede migrated built-ins in flat order"
         );
 
         app.form = Some(FormState::ProviderAdd(form));
         let data = UiData::default();
 
-        // Down from the last Built-in row crosses the Sponsors header.
+        // Down from the last Built-in row crosses the Third-party header.
         app.overlay = Overlay::ProviderTemplatePicker {
             selected: last_builtin_flat,
         };
         app.on_key(key(KeyCode::Down), &data);
         assert_eq!(
             provider_template_picker_selection(&app),
-            first_sponsor_flat,
-            "Down from the last built-in must reach the first sponsor, not flat+1"
+            first_third_party_flat,
+            "Down from the last built-in must reach the first third_party, not flat+1"
         );
 
         // And Up returns to the last built-in rather than stepping to flat-1.
@@ -13339,7 +13341,7 @@ mod tests {
         assert_eq!(
             provider_template_picker_selection(&app),
             last_builtin_flat,
-            "Up from the first sponsor must return to the last built-in, not flat-1"
+            "Up from the first third_party must return to the last built-in, not flat-1"
         );
 
         // Basic navigation inside the first Built-in rows stays unchanged.
@@ -13352,10 +13354,10 @@ mod tests {
         );
     }
 
-    /// Codex's DeepSeek is stored after the sponsor presets in the flat index
+    /// Codex's DeepSeek is stored after the third_party presets in the flat index
     /// space but belongs to the Built-in group in the picker.
     #[test]
-    fn provider_template_picker_groups_after_sponsor_defs_with_builtins() {
+    fn provider_template_picker_groups_after_third_party_defs_with_builtins() {
         let form = ProviderAddFormState::new(AppType::Codex);
         let rows = form.template_picker_rows();
         let labels = form.template_labels();
@@ -13364,10 +13366,11 @@ mod tests {
             .iter()
             .position(|label| *label == "DeepSeek")
             .expect("codex should expose a DeepSeek template");
-        let sponsor_flat = first_sponsor_flat_idx(&rows).expect("codex should expose sponsors");
+        let third_party_flat =
+            first_third_party_flat_idx(&rows).expect("codex should expose third_parties");
         assert!(
-            deepseek_flat > sponsor_flat,
-            "DeepSeek is expected to sit after sponsors in the flat order"
+            deepseek_flat > third_party_flat,
+            "DeepSeek is expected to sit after third_parties in the flat order"
         );
 
         let deepseek_row = rows
@@ -13387,20 +13390,20 @@ mod tests {
             .iter()
             .position(|row| row.flat_idx() == Some(deepseek_flat))
             .expect("DeepSeek display row");
-        let sponsors_header = rows
+        let third_parties_header = rows
             .iter()
             .position(|row| {
                 matches!(
                     row,
                     super::super::form::ProviderTemplateRow::Header(
-                        super::super::form::ProviderTemplateSection::Sponsors
+                        super::super::form::ProviderTemplateSection::ThirdParty
                     )
                 )
             })
-            .expect("sponsors header");
+            .expect("third_parties header");
         assert!(
-            deepseek_display < sponsors_header,
-            "DeepSeek must render above the Sponsors header"
+            deepseek_display < third_parties_header,
+            "DeepSeek must render above the Third-party header"
         );
 
         // Sponsor rows drop the flat-row "* " marker.
@@ -13444,14 +13447,14 @@ mod tests {
     }
 
     #[test]
-    fn provider_template_picker_enter_applies_sponsor_by_flat_index() {
+    fn provider_template_picker_enter_applies_third_party_by_flat_index() {
         let mut app = App::new(Some(AppType::Claude));
         let form = ProviderAddFormState::new(AppType::Claude);
-        let sponsor_flat = first_sponsor_flat_idx(&form.template_picker_rows())
-            .expect("claude should expose sponsor presets");
+        let third_party_flat = first_third_party_flat_idx(&form.template_picker_rows())
+            .expect("claude should expose third_party presets");
         app.form = Some(FormState::ProviderAdd(form));
         app.overlay = Overlay::ProviderTemplatePicker {
-            selected: sponsor_flat,
+            selected: third_party_flat,
         };
 
         app.on_key(key(KeyCode::Enter), &UiData::default());
@@ -13459,14 +13462,11 @@ mod tests {
         let Some(FormState::ProviderAdd(form)) = app.form.as_ref() else {
             panic!("expected provider form");
         };
-        assert_eq!(form.template_idx, sponsor_flat);
+        assert_eq!(form.template_idx, third_party_flat);
         assert_eq!(form.focus, FormFocus::Fields);
         assert!(
-            form.extra
-                .pointer("/meta/isPartner")
-                .and_then(|value| value.as_bool())
-                .unwrap_or(false),
-            "sponsor presets set the partner marker: {:?}",
+            form.extra.pointer("/meta/isPartner").is_none(),
+            "ordinary third-party presets must not set a partner marker: {:?}",
             form.extra
         );
     }

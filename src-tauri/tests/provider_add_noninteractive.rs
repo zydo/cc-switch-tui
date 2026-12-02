@@ -457,7 +457,7 @@ requires_openai_auth = true
 
 #[test]
 #[serial]
-fn add_sponsor_template_inherits_base_url() {
+fn add_third_party_template_inherits_base_url() {
     let _guard = lock_test_mutex();
     prepare_empty_state();
 
@@ -470,7 +470,7 @@ fn add_sponsor_template_inherits_base_url() {
             ..Default::default()
         },
     )
-    .expect("sponsor template add should succeed");
+    .expect("third_party template add should succeed");
 
     let provider = saved_provider(AppType::Claude, "packy");
     assert_eq!(
@@ -480,7 +480,7 @@ fn add_sponsor_template_inherits_base_url() {
     assert_eq!(env_str(&provider, "ANTHROPIC_AUTH_TOKEN"), Some("sk-packy"));
     assert_eq!(
         provider.meta.as_ref().and_then(|meta| meta.is_partner),
-        Some(true)
+        None
     );
 }
 
