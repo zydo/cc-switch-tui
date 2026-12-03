@@ -1,0 +1,218 @@
+# 命令行指南
+
+[文档](../../README_ZH.md#文档) · [项目首页](../../README_ZH.md) · [English](../cli.md)
+
+本指南对应 `main` 分支；最新发行版包含的功能请参阅[发布说明](https://github.com/zydo/cc-switch-tui/releases/latest)。
+
+<a id="getting-started"></a>
+
+## 入门
+
+```bash
+cc-switch-tui provider list              # List providers
+cc-switch-tui provider switch <id>       # Switch provider
+cc-switch-tui use <id>                   # Switch provider (shortcut)
+cc-switch-tui provider export <id>       # Export a Claude provider to a standalone settings file
+cc-switch-tui provider stream-check <id> # Check provider stream health
+cc-switch-tui start claude <id>          # Launch Claude with this provider without switching globally (macOS/Linux)
+cc-switch-tui start codex <id>           # Launch Codex with this provider without switching globally (macOS/Linux)
+cc-switch-tui start codex <id> --shared-sessions # Share persistent Codex history across providers (macOS/Linux)
+cc-switch-tui start claude <id> --dry-run # Preview the launch without starting Claude (macOS/Linux)
+cc-switch-tui auth list                  # List managed ChatGPT/Codex OAuth accounts
+cc-switch-tui sessions list --all        # Review saved assistant sessions
+cc-switch-tui sessions sync-usage --all  # Import local session token/cost usage
+cc-switch-tui config webdav show         # Inspect WebDAV sync settings
+cc-switch-tui env tools                  # Check local CLI tools
+cc-switch-tui mcp sync                   # Sync MCP servers
+cc-switch-tui proxy show                 # Inspect proxy routes and status
+
+# Use the global `--app` flag to target specific applications:
+cc-switch-tui --app claude provider list    # Manage Claude providers
+cc-switch-tui --app codex mcp sync          # Sync Codex MCP servers
+cc-switch-tui --app gemini prompts list     # List Gemini prompts
+cc-switch-tui --app hermes provider list    # Manage Hermes providers
+cc-switch-tui --app openclaw provider list  # Manage OpenClaw providers
+cc-switch-tui --app grokbuild provider list # Manage Grok Build providers
+cc-switch-tui --app pi provider list        # Manage Pi providers
+
+# Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, `pi`
+```
+
+在 macOS/Linux 上，需要在多个终端同时使用不同供应商时，请使用 `cc-switch-tui start`。它只影响由该命令启动的 Claude 或 Codex 会话；`provider switch` 和 `use` 仍会切换全局供应商。在 TUI 的供应商页选中供应商后按 `o`，效果相同。
+
+临时 CLI 启动要求管理器数据库已初始化且结构版本为当前版本，并且供应商支持直连。需要路由的供应商会在启动恢复之前被只读检查拒绝；如需初始化或迁移数据库，请先正常运行管理器。对于需要路由的供应商，TUI 的 `o` 菜单还提供明确标注的“开启 Proxy、全局切换并启动”选项；该选项不是隔离的临时启动。
+
+在 macOS/Linux 上，为 `start codex` 添加 `--shared-sessions`，即可共享当前配置的 Codex 目录中的会话、归档会话和 SQLite 历史索引。各供应商使用该目录下 `.cc-switch-tui-launches/` 中独立、持久化的私有目录；Codex 会通过这些目录记录会话路径，因此请保留它们。不同供应商可以并行运行；同一供应商已有共享实例运行时，会拒绝第二次共享启动。原生 Codex 的会话写锁也会共享，因此切换供应商继续同一会话前，请先退出原会话。登录变更会回写到对应供应商，启动专用配置不会写回供应商设置。支持透传 `--model`、`resume` 和 `fork`；共享模式不支持 `--config`、`--profile` 和 `--oss` 覆盖。
+
+共享启动复用已有的统一 `custom` 供应商标识，不改变全局历史设置。若需纳入旧的官方会话，请使用现有的「统一 Codex 会话历史」设置及其可选迁移。跨供应商继续对话仍取决于上游能否接受原会话内容，包括加密推理内容。兼容直连的供应商仍使用原有的隔离临时启动方式。
+
+各类命令的示例见下文。
+
+<a id="provider-management"></a>
+
+## 供应商管理
+
+管理 **Claude Code**、**Codex**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Official 条目在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
+
+Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch TUI 不会修改 Pi 的登录凭据或全局默认供应商/模型。
+Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。
+
+**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、流式健康检查等诊断能力。
+
+```bash
+cc-switch-tui provider list              # List all providers
+cc-switch-tui provider current           # Show current provider
+cc-switch-tui provider switch <id>       # Switch provider
+cc-switch-tui use <id>                   # Switch provider (shortcut)
+cc-switch-tui provider add               # Add new provider
+cc-switch-tui provider edit <id>         # Edit existing provider
+cc-switch-tui provider duplicate <id>    # Duplicate a provider
+cc-switch-tui provider delete <id>       # Delete provider
+cc-switch-tui provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
+cc-switch-tui provider speedtest <id>    # Test API latency
+cc-switch-tui provider stream-check <id> # Run stream health check
+cc-switch-tui provider fetch-models <id> # Fetch remote model list
+cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
+```
+
+<a id="mcp-server-management"></a>
+
+## MCP 服务器管理
+
+跨 Claude、Codex、Gemini、Grok Build、OpenCode 与 Hermes 管理模型上下文协议服务器。
+
+**功能：** 统一管理、多应用支持、stdio/http/sse 传输、远程服务器认证 headers、自动同步，以及 TOML/JSON live 配置适配。
+
+```bash
+cc-switch-tui mcp list                   # List all MCP servers
+cc-switch-tui mcp add                    # Add new MCP server (interactive)
+cc-switch-tui mcp edit <id>              # Edit MCP server
+cc-switch-tui mcp delete <id>            # Delete MCP server
+cc-switch-tui mcp enable <id> --app claude   # Enable for specific app
+cc-switch-tui mcp disable <id> --app claude  # Disable for specific app
+cc-switch-tui mcp validate <command>     # Validate command in PATH
+cc-switch-tui mcp sync                   # Sync to live files
+cc-switch-tui mcp import --app claude    # Import from live config
+```
+
+<a id="prompts-management"></a>
+
+## Prompts 管理
+
+管理 AI 编码助手的系统提示词预设。
+
+**跨应用支持：** Claude (`CLAUDE.md`)、Codex (`AGENTS.md`)、Gemini (`GEMINI.md`)、Grok Build (`AGENTS.md`)、OpenCode (`AGENTS.md`)、Hermes (`AGENTS.md`)、OpenClaw (`AGENTS.md`)、Pi（`AGENTS.md`、原生系统提示词和 prompt templates）。
+
+```bash
+cc-switch-tui prompts list               # List prompt presets
+cc-switch-tui prompts current            # Show current active prompt
+cc-switch-tui prompts activate <id>      # Activate prompt
+cc-switch-tui prompts deactivate         # Deactivate current active prompt
+cc-switch-tui prompts create [name]      # Create a prompt preset, optionally naming it up front
+cc-switch-tui prompts rename <id> [name] # Rename prompt preset, interactive if name is omitted
+cc-switch-tui prompts edit <id>          # Edit prompt preset
+cc-switch-tui prompts show <id>          # Display full content
+cc-switch-tui prompts delete <id>        # Delete prompt
+cc-switch-tui --app pi prompts system edit append # Edit APPEND_SYSTEM.md
+cc-switch-tui --app pi prompts templates list     # List Pi prompt templates
+```
+
+<a id="skills-management"></a>
+
+## Skills 管理
+
+通过社区技能扩展 Claude Code/Codex/Gemini/OpenCode/Hermes/Pi 的能力。
+
+**功能：** SSOT 技能仓库、多应用启用/禁用、同步到应用目录、手动检查/执行更新、扫描/导入未管理技能、仓库发现。
+
+```bash
+cc-switch-tui skills list                # List installed skills
+cc-switch-tui skills discover <query>      # Discover available skills (alias: search)
+cc-switch-tui skills market <query>      # Search skills.sh marketplace
+cc-switch-tui skills install <name>      # Install a skill
+cc-switch-tui skills check-updates       # Manually check for updates
+cc-switch-tui skills update <name>       # Update one repository-backed skill
+cc-switch-tui skills update --all        # Update all detected updates
+cc-switch-tui skills uninstall <name>    # Uninstall a skill
+cc-switch-tui skills enable <name>       # Enable for current app (--app)
+cc-switch-tui skills disable <name>      # Disable for current app (--app)
+cc-switch-tui skills info <name>         # Show skill information
+cc-switch-tui skills sync                # Sync enabled skills to app dirs
+cc-switch-tui skills sync-method [m]     # Show/set sync method (auto|symlink|copy)
+cc-switch-tui skills scan-unmanaged      # Scan unmanaged skills in app dirs
+cc-switch-tui skills import-from-apps    # Import unmanaged skills into SSOT
+cc-switch-tui skills repos list          # List skill repositories
+cc-switch-tui skills repos add <repo>    # Add repo (owner/name[@branch] or GitHub URL)
+cc-switch-tui skills repos remove <repo> # Remove repo (owner/name or GitHub URL)
+cc-switch-tui skills repos enable <repo> # Enable repo without changing branch
+cc-switch-tui skills repos disable <repo> # Disable repo without changing branch
+```
+
+<a id="usage-overview"></a>
+
+## 用量概览
+
+TUI 首页按应用与模型展示响应式的 30 天视图，包括 token/cost 明细、代理状态和后台刷新。
+
+<a id="session-history--usage-statistics"></a>
+
+## 历史会话与用量统计
+
+查看历史会话，一键 resume，删除旧会话，并将本地会话日志导入 token / cost 统计，方便管理用量。
+
+**功能：** 完整历史分页、跨应用扫描、消息预览、可复制的 resume 命令、安全删除、JSON 输出、当前页 token/cost，以及 Claude、Codex、Gemini、OpenCode、Pi 的用量同步。Hermes cost 可用时也会显示。
+
+```bash
+cc-switch-tui sessions list --all        # List saved sessions across supported apps
+cc-switch-tui sessions show <id>         # Show session metadata and messages
+cc-switch-tui sessions resume <id>       # Resume a saved session
+cc-switch-tui sessions delete <id>       # Delete a saved session
+cc-switch-tui sessions sync-usage --all  # Sync local logs into usage statistics
+```
+
+<a id="environment--local-tools"></a>
+
+## 环境与本地工具
+
+检查环境变量冲突，以及 Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLI 是否已经装好。
+
+```bash
+cc-switch-tui env check                  # Check environment conflicts
+cc-switch-tui env list                   # List relevant environment variables
+cc-switch-tui env tools                  # Check Claude/Codex/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
+```
+
+<a id="multi-language-support"></a>
+
+## 多语言支持
+
+CLI 帮助、提示、错误及 TUI 均使用已保存的中文或英文设置。外部工具和服务返回的原始消息可能保留其原有语言。
+
+- 默认语言：English
+- 进入 `Settings`（设置） 菜单切换语言
+
+<a id="utilities"></a>
+
+## 实用工具
+
+Shell 补全、环境管理等实用功能。
+
+```bash
+# Shell completions
+cc-switch-tui completions install --activate   # Recommended: install + activate for bash/zsh
+cc-switch-tui completions install              # Conservative: install only, no rc edits
+cc-switch-tui completions status               # Inspect managed completion status
+cc-switch-tui completions uninstall            # Remove managed completion assets
+cc-switch-tui completions bash                 # Compatibility raw generator path
+cc-switch-tui completions fish                 # Raw generation still works for non-managed shells
+
+# Environment management
+cc-switch-tui env check                  # Check for environment conflicts
+cc-switch-tui env list                   # List environment variables
+
+# Self-update (use brew upgrade for Homebrew installations)
+cc-switch-tui update                     # Update to latest release
+cc-switch-tui update --version vX.Y.Z    # Update to a specific version
+```
+
+自动安装 / 激活当前只支持 `bash` 和 `zsh`。其他 shell 仍然可以通过 raw generator 路径使用，例如 `cc-switch-tui completions fish`。

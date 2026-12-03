@@ -1,0 +1,70 @@
+# 开发与贡献
+
+[文档](../../README_ZH.md#文档) · [项目首页](../../README_ZH.md) · [English](../development.md)
+
+本指南对应 `main` 分支；最新发行版包含的功能请参阅[发布说明](https://github.com/zydo/cc-switch-tui/releases/latest)。
+
+<a id="requirements"></a>
+
+## 环境要求
+
+- **Rust**：1.91.1+（[rustup](https://rustup.rs/)）
+- **Cargo**：与 Rust 捆绑
+
+<a id="commands"></a>
+
+## 开发命令
+
+```bash
+cd src-tauri
+
+cargo run                            # Development mode
+cargo run -- provider list           # Run specific command
+cargo build --release                # Build release
+
+cargo fmt                            # Format code
+cargo clippy                         # Lint code
+cargo test                           # Run tests
+```
+
+<a id="library-only-builds"></a>
+
+## 仅构建核心库
+
+嵌入式调用方可以排除 CLI/TUI 依赖：
+
+```toml
+cc-switch-tui = { git = "https://github.com/zydo/cc-switch-tui.git", default-features = false }
+```
+
+`cli` 功能默认启用，并且是构建 `cc-switch-tui` 二进制文件的必要条件。
+
+<a id="code-structure"></a>
+
+## 代码结构
+
+```
+src-tauri/src/
+├── cli/
+│   ├── commands/          # CLI subcommands (provider, mcp, prompts, skills, proxy, env, ...)
+│   ├── tui/               # Interactive TUI mode (ratatui)
+│   ├── interactive/       # Interactive entrypoint / TTY gate
+│   └── ui/                # UI utilities (tables, colors)
+├── services/              # Business logic (provider, mcp, prompt, webdav, ...)
+├── database/              # SQLite storage, migrations, backup
+├── main.rs                # CLI entry point
+└── ...                    # App-specific configs, proxy, error handling
+```
+
+
+<a id="contributing"></a>
+
+## 贡献
+
+欢迎为这个独立维护分支贡献改进，交互式 TUI 和可脚本化 CLI 的使用场景均在维护范围内。
+
+**提交 PR 前：**
+- 通过格式检查：`cargo fmt --check`
+- 通过代码检查：`cargo clippy`
+- 通过测试：`cargo test`
+- 先开 issue 讨论

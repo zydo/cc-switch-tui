@@ -1,0 +1,70 @@
+# 開発とコントリビューション
+
+[ドキュメント](../../README_JA.md#ドキュメント) · [プロジェクトのトップ](../../README_JA.md) · [English](../development.md)
+
+このガイドは `main` ブランチに対応しています。最新の公開版に含まれる機能は[リリースノート](https://github.com/zydo/cc-switch-tui/releases/latest)をご確認ください。
+
+<a id="requirements"></a>
+
+## 必要なもの
+
+- **Rust**：1.91.1 以降（[rustup](https://rustup.rs/)）
+- **Cargo**：Rust に同梱
+
+<a id="commands"></a>
+
+## コマンド
+
+```bash
+cd src-tauri
+
+cargo run                            # Development mode
+cargo run -- provider list           # Run specific command
+cargo build --release                # Build release
+
+cargo fmt                            # Format code
+cargo clippy                         # Lint code
+cargo test                           # Run tests
+```
+
+<a id="library-only-builds"></a>
+
+## ライブラリのみのビルド
+
+ライブラリとして組み込む場合は、CLI/TUI の依存関係を除外できます。
+
+```toml
+cc-switch-tui = { git = "https://github.com/zydo/cc-switch-tui.git", default-features = false }
+```
+
+`cli` フィーチャーはデフォルトで有効になっており、`cc-switch-tui` バイナリのビルドに必要です。
+
+<a id="code-structure"></a>
+
+## コード構成
+
+```
+src-tauri/src/
+├── cli/
+│   ├── commands/          # CLI subcommands (provider, mcp, prompts, skills, proxy, env, ...)
+│   ├── tui/               # Interactive TUI mode (ratatui)
+│   ├── interactive/       # Interactive entrypoint / TTY gate
+│   └── ui/                # UI utilities (tables, colors)
+├── services/              # Business logic (provider, mcp, prompt, webdav, ...)
+├── database/              # SQLite storage, migrations, backup
+├── main.rs                # CLI entry point
+└── ...                    # App-specific configs, proxy, error handling
+```
+
+<a id="contributing"></a>
+
+## コントリビューション
+
+この独立管理のフォークへのコントリビューションを歓迎します。対話型 TUI とスクリプト向け CLI の両方を対象にしています。
+
+**PR を提出する前に：**
+
+- フォーマットチェックに合格すること：`cargo fmt --check`
+- 静的解析に合格すること：`cargo clippy`
+- テストに合格すること：`cargo test`
+- まず Issue を作成して議論してください

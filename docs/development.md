@@ -1,0 +1,62 @@
+# Development and contributing
+
+[Documentation](../README.md#documentation) · [Project home](../README.md)
+
+English · [中文](zh/development.md) · [日本語](ja/development.md)
+
+This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-switch-tui/releases/latest) for features available in the latest release.
+
+## Requirements
+
+- **Rust**: 1.91.1+ ([rustup](https://rustup.rs/))
+- **Cargo**: Bundled with Rust
+
+## Commands
+
+```bash
+cd src-tauri
+
+cargo run                            # Development mode
+cargo run -- provider list           # Run specific command
+cargo build --release                # Build release
+
+cargo fmt                            # Format code
+cargo clippy                         # Lint code
+cargo test                           # Run tests
+```
+
+## Library-only Builds
+
+Embedding consumers can omit CLI/TUI dependencies:
+
+```toml
+cc-switch-tui = { git = "https://github.com/zydo/cc-switch-tui.git", default-features = false }
+```
+
+The `cli` feature is enabled by default and is required for the `cc-switch-tui` binary.
+
+## Code Structure
+
+```
+src-tauri/src/
+├── cli/
+│   ├── commands/          # CLI subcommands (provider, mcp, prompts, skills, proxy, env, ...)
+│   ├── tui/               # Interactive TUI mode (ratatui)
+│   ├── interactive/       # Interactive entrypoint / TTY gate
+│   └── ui/                # UI utilities (tables, colors)
+├── services/              # Business logic (provider, mcp, prompt, webdav, ...)
+├── database/              # SQLite storage, migrations, backup
+├── main.rs                # CLI entry point
+└── ...                    # App-specific configs, proxy, error handling
+```
+
+
+## Contributing
+
+Contributions to this independently maintained fork are welcome. Both interactive TUI and scriptable CLI workflows are in scope.
+
+**Before submitting PRs:**
+- Pass format check: `cargo fmt --check`
+- Pass linter: `cargo clippy`
+- Pass tests: `cargo test`
+- Open an issue for discussion first

@@ -9,8 +9,7 @@ branch, not in this project's main-branch release documents. Upstream schema fix
 retain their original attribution. None of these are this fork's release history or
 current commercial relationships. Active presets do not carry upstream
 referral URLs, paid-placement markers or newly generated affiliation flags.
-The first fork version is **0.1.0**. Unmerged feature branches, including Grok Build
-support, are not implicitly included in the fork foundation.
+Unmerged feature branches are not implicitly included in the fork foundation.
 
 Local starting references:
 
@@ -88,19 +87,22 @@ Use `cargo build --locked --release` under `src-tauri/`. Runtime validation on t
 maintainer's Mac must stay inside isolated Linux Docker containers; native macOS
 and Windows acceptance runs on disposable GitHub runners, never real user homes.
 
-The authoritative formula is in [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap).
-`brew install --HEAD zydo/tap/cc-switch-tui` builds source before the first release.
-Stable installs use prebuilt release archives once the tap update workflow has run.
-There is deliberately no second formula maintained in the application repository.
+The formula generator and its tests live in the application repository under
+`packaging/homebrew/`. Published stable releases update
+[zydo/homebrew-tap](https://github.com/zydo/homebrew-tap) automatically.
+Stable installs use signed, prebuilt release archives.
 
 ## CI and tag-triggered release
 
 `CI and release` runs on main pushes, PRs, manual dispatch, and `v*` tag pushes.
-It reuses all Rust and benchmark checks, builds native platform packages, and gates
-collection on real installer acceptance. Linux x64/ARM64 musl and glibc, Windows
-x64, and a macOS universal binary on both Intel and Apple Silicon are checked.
-Each installation uses a new HOME and verifies version, completions, and that a
-corrupt checksum cannot replace an installed binary. No live app config is used.
+Ordinary main and PR runs validate Rust code and release tooling. Version tags
+and manual runs with `release_validation=true` additionally run benchmarks,
+build platform packages and validate real installers. Linux x64/ARM64 musl and
+glibc, Windows x64 and macOS universal artifacts are produced. The macOS slices
+are built on Intel runners and checked with `lipo`; Intel installer acceptance
+runs in CI, with native Apple Silicon acceptance available in the isolated VM.
+Each installation uses a new HOME and checks version, completions and rejection
+of corrupt updates.
 
 A newer commit cancels the same PR's superseded running workflow. Running main
 and tag workflows are not cancelled; GitHub may still replace an older pending
@@ -114,12 +116,13 @@ mtimes, and it does not replace any build, installer, signing or release gate.
 Cache hits and misses are reported by the cache action; cold builds and hosted
 runner queues can still dominate latency.
 
-Trusted main/manual runs rehearse signing but never create tags or releases.
+Manual main runs with release validation enabled rehearse signing. Publishing
+is triggered by a version tag.
 PR jobs never receive the signing key. A tag must exactly match the Cargo version,
 point to an ancestor of main and have `docs/releases/<tag>.md` notes. Only after
 all checks, all platform installations and signing succeed can that tag's run
 publish a draft's verified assets. macOS updates use only the universal package
-accepted on both architectures; thin intermediates are not published. Existing
+verified to contain both architectures. Thin intermediates remain build artifacts. Existing
 public releases are not overwritten. Publication is serialized across version tags,
 and only a greater stable semantic version may become latest.
 Pre-release tags publish as pre-releases, not as the latest stable version.
@@ -136,23 +139,22 @@ is checked against `src-tauri/updater/minisign.pub`. Its local ignored copy in
 securely. Never track or log it. Do not rotate it after users install without a
 key-transition plan.
 
-For the first release, finish a green main rehearsal, then deliberately push
-`v0.1.0` at the intended main commit. This setup work itself does not create that
-tag or publish 0.1.0. The fixed `upstream-base/v5.11.4` branch remains unchanged.
+For each release, validate the intended main
+commit and push its matching version tag. The `upstream-base/v5.11.4` branch
+preserves the original fork point.
 
-After publication, manually dispatch `Update cc-switch-tui formula` in the tap,
-selecting the published version. It generates from validated checksum data, tests
-Linux x64/ARM64 and both macOS architectures and proposes only the tested formula
-in a PR requiring human approval. Its required CI is dispatched explicitly.
-If main changes while a candidate is being tested, the update fails rather than
-overwriting that newer work. No
-cross-repository write token is stored. Dependabot checks Actions and compatible Cargo.lock updates weekly in grouped PRs.
+After stable publication, the release workflow verifies the public release ID,
+tag commit and checksum signature, generates the formula from trusted source,
+and pushes only `Formula/cc-switch-tui.rb` to tap main with its dedicated deploy
+key. An identical formula is a no-op. Older releases cannot replace a newer
+formula, and concurrent tap changes are fetched and retried without force.
+The deploy key is permitted to update main directly; tap CI runs on its push.
+The tap administrator exemption supports this release credential.
+
+Dependabot checks Actions and compatible Cargo.lock updates weekly in grouped PRs.
 Only genuine Dependabot PRs limited to immutable action pins (same positions,
 identities, structure and modes) or the app Cargo.lock can receive dependency-scope
 approval and be queued for native GitHub auto-merge. Scope approval may precede CI;
 it is not a CI-success attestation. GitHub's protected-branch rules are the sole
-merge-readiness authority, not a client-side reconstruction of CI timing. Both main
-branches require protected aggregate CI and a review; no automated workflow bypasses
-those checks. Cargo manifests, ordinary PRs and Grok Build changes are not eligible.
-The first Dependabot update check must run before intentionally releasing v0.1.0.
+merge-readiness authority, not a client-side reconstruction of CI timing. Dependabot PRs remain subject to protected aggregate checks and review requirements. Cargo manifests, ordinary PRs and Grok Build changes are not eligible.
 Release display titles use `CC Switch TUI v<version>`, separate from the Git tag.

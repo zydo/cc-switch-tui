@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file mirrors `CLAUDE.md` for Codex and other coding agents. Keep both files aligned when repository guidance changes.
+This file is the canonical repository guide for coding agents.
 
 ## Commands
 
@@ -25,11 +25,15 @@ cargo test --test provider_commands        # Run a single integration test targe
 cargo test --features test-hooks           # Run tests with the test-hooks feature enabled
 ```
 
-The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. CI currently runs `cargo fmt --check` for changes under `src-tauri/**`.
+The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. Ordinary CI runs formatting, unit and integration tests, and Linux/Windows compilation checks. Full packaging and signing run for version tags or explicit release-validation dispatches.
+
+## Documentation
+
+`README.md` and the user guides in `docs/` are the English source of truth. Keep `README_ZH.md`, `README_JA.md`, and the corresponding guides under `docs/zh/` and `docs/ja/` aligned when changing user-facing documentation. Preserve equivalent sections, commands, platform caveats, and links across all three languages. Shared maintenance, changelog, and license records may remain in English and should be labeled accordingly in translated navigation.
 
 ## Project overview
 
-CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, OpenCode, Hermes, and OpenClaw. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
+CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
 
 The main crate is `src-tauri/`; the repository root contains docs, assets, install/update scripts, packaging metadata, and Nix files.
 
@@ -43,7 +47,7 @@ Key Rust entry points:
 - `src/cli/interactive/` and `src/cli/tui/` contain the interactive ratatui UI, runtime action handlers, forms, overlays, route state, and UI rendering.
 - `src/services/` contains durable business logic used by commands and the TUI: providers, auth, MCP, prompts, skills, proxy, WebDAV sync, stream checks, speed tests, environment checks, visible apps, subscription/coding-plan quota checks, and state coordination.
 - `src/database/` is the SQLite persistence layer. `Database` owns a mutex-wrapped rusqlite connection, schema creation/migration, backups, and DAO modules for providers, MCP, prompts, skills, settings, proxy state, stream checks, universal providers, and failover queues.
-- `src/app_config.rs`, `src/provider.rs`, and app-specific config modules (`claude_*`, `codex_config.rs`, `gemini_*`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`) define the shared configuration model and live-file adapters for supported apps.
+- `src/app_config.rs`, `src/provider.rs`, and app-specific config modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/mod.rs`) define the shared configuration model and live-file adapters for supported apps.
 - `src/deeplink/` implements the `ccswitch://v1/import?...` import protocol for provider resources and is exported through `lib.rs` for tests and callers.
 - `src/proxy/` implements the local multi-app proxy with Axum handlers, request forwarding, provider routing/failover, provider-specific transformations, response/stream handling, usage logging, model mapping, cache/thinking rectifiers, circuit breaking, and metrics.
 - `src/daemon/` implements the Unix supervisor daemon, IPC protocol, logging, pidfile, and restart support.
@@ -60,9 +64,11 @@ Live config files are separate from CC-Switch TUI storage and are only synced or
 - Claude: `~/.claude/settings.json`, `~/.claude.json`, `~/.claude/CLAUDE.md`
 - Codex: `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`
 - Gemini: `~/.gemini/.env`, `~/.gemini/settings.json`, `~/.gemini/GEMINI.md`
+- Grok Build: `~/.grok/config.toml`
 - OpenCode: `~/.config/opencode/opencode.json`, `~/.config/opencode/AGENTS.md`
 - Hermes: Hermes config directory from settings or default app location, with app-specific provider/prompt/MCP handling
 - OpenClaw: `~/.openclaw/openclaw.json`, `~/.openclaw/AGENTS.md`
+- Pi: `~/.pi/agent/models.json`, under the configured Pi agent directory
 
 Environment overrides matter when testing or running commands: `CC_SWITCH_TUI_CONFIG_DIR` controls CC-Switch TUI storage, `CLAUDE_CONFIG_DIR` controls Claude config directory, and `CODEX_HOME` controls Codex config. Tests also commonly set `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, and `XDG_STATE_HOME`.
 
@@ -74,7 +80,7 @@ Adding or changing a user-facing command usually requires updates in three layer
 2. Implement command I/O and prompts in `src/cli/commands/`, keeping durable logic in `src/services/` when behavior is shared with the TUI or other commands.
 3. Add or update tests under `src-tauri/tests/` or module-local `#[cfg(test)]` tests.
 
-The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `gemini`, `opencode`, `hermes`, and `openclaw`. Some app modes differ: OpenCode, Hermes, and OpenClaw use additive live-config semantics in provider workflows, while Claude/Codex/Gemini primarily switch a current provider.
+The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Gemini and Grok Build primarily switch a current provider.
 
 Commands that normally create startup state call `AppState::try_new_with_startup_recovery()` before dispatch. `update`, `completions`, `internal`, and Unix `daemon` commands intentionally bypass normal startup state so they can run even when the user database has a future schema version or daemon-specific logging needs apply. When commands run under the daemon socket environment, startup state is also skipped so the daemon-owned process can coordinate state.
 

@@ -2,643 +2,159 @@
 
 ## CC-Switch TUI
 
-**Manage Claude Code, Codex, Gemini, OpenCode, Hermes, OpenClaw, and Pi from one interactive TUI or scriptable CLI.**
-
-[![Version](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/zydo/cc-switch-tui)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/zydo/cc-switch-tui/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://github.com/zydo/cc-switch-tui/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/github/v/release/zydo/cc-switch-tui?label=Version&logo=github&logoColor=white&color=2563eb&style=for-the-badge&labelColor=1f2328)](https://github.com/zydo/cc-switch-tui/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8b5cf6?style=for-the-badge&labelColor=1f2328)](docs/installation.md)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e57324?logo=rust&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://www.rust-lang.org/)
+[![License](https://img.shields.io/github/license/zydo/cc-switch-tui?label=License&logo=opensourceinitiative&logoColor=white&color=16a34a&style=for-the-badge&labelColor=1f2328)](LICENSE)
 
 English | [中文](README_ZH.md) | [日本語](README_JA.md)
 
 </div>
 
----
+<h3 align="center">Manage multiple coding agents from one interactive TUI or scriptable CLI.</h3>
 
-## 📖 About
+<p align="center"><strong>Currently supported agents</strong></p>
 
-**CC-Switch TUI** is an independently maintained fork of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli), starting from **v5.11.4** (`9a2bdf5a`). CC-Switch CLI is itself derived from the original [CC-Switch](https://github.com/farion1231/cc-switch) desktop project. This project is not an official release of either upstream.
-
-### Why the name changed from CLI to TUI
-
-Upstream already provides both a full-screen interactive TUI and scriptable CLI subcommands. **The rename does not introduce or reimplement a TUI, and it does not remove the CLI.** Both interfaces are inherited and retained.
-
-The name `cc-switch-tui` primarily gives this independently maintained distribution its own repository, executable, package and configuration names, avoiding conflicts with upstream. It is not a claim that the upstream project lacks a TUI.
-
-### Independent installation and state
-
-The command is `cc-switch-tui`; its own data lives in `~/.cc-switch-tui/`, overridden only by `CC_SWITCH_TUI_CONFIG_DIR`. It does not automatically read or migrate `~/.cc-switch`, or fall back to `CC_SWITCH_CONFIG_DIR`. Daemon resources, default proxy ports (15821–15824), and the default remote sync root (`cc-switch-tui-sync`) are separate.
-
-**The managed assistants' live configuration files can still be shared. Do not concurrently switch or take over the same assistant with both managers.** Explicit imports remain subject to data-format compatibility; separate storage is not automatic migration.
-
-**Release status:** version **0.1.0** is unreleased. No version tag or GitHub Release has been created. Independent CI, tag-triggered publishing and the Homebrew tap are being prepared; build from source or use the HEAD formula until the first release. See [fork maintenance](docs/FORK.md).
-
-**Changelog:** [CC-Switch TUI changes](CHANGELOG.md) · [upstream history](https://github.com/SaladDay/cc-switch-cli/blob/v5.11.4/CHANGELOG.md)
-
----
-
-## 📸 Screenshots
-
-These screenshots are inherited from upstream and illustrate existing functionality; some labels still use the original name.
-
-<div align="center">
-  <h3>Home</h3>
-  <img src="assets/screenshots/home-en.png" alt="Home" width="70%"/>
-</div>
-
-<br/>
-
-<table>
+<table align="center">
   <tr>
-    <th>Switch</th>
-    <th>Settings</th>
+    <td align="center" width="160">
+      <a href="assets/agents/claude-code-light.png#gh-light-mode-only"><img src="assets/agents/claude-code-light.png" alt="Claude Code" width="48" height="48"></a>
+      <a href="assets/agents/claude-code-dark.png#gh-dark-mode-only"><img src="assets/agents/claude-code-dark.png" alt="Claude Code" width="48" height="48"></a>
+      <br><strong>Claude Code</strong>
+    </td>
+    <td align="center" width="160">
+      <a href="assets/agents/codex-light.png#gh-light-mode-only"><img src="assets/agents/codex-light.png" alt="Codex" width="48" height="48"></a>
+      <a href="assets/agents/codex-dark.png#gh-dark-mode-only"><img src="assets/agents/codex-dark.png" alt="Codex" width="48" height="48"></a>
+      <br><strong>Codex</strong>
+    </td>
+    <td align="center" width="160">
+      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <br><strong>Gemini CLI</strong>
+    </td>
+    <td align="center" width="160">
+      <a href="assets/agents/grok-light.png#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
+      <a href="assets/agents/grok-dark.png#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
+      <br><strong>Grok Build</strong>
+    </td>
   </tr>
   <tr>
-    <td><img src="assets/screenshots/switch-en.png" alt="Switch" width="100%"/></td>
-    <td><img src="assets/screenshots/settings-en.png" alt="Settings" width="100%"/></td>
+    <td align="center" width="160">
+      <a href="assets/agents/opencode-light.svg#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
+      <a href="assets/agents/opencode-dark.svg#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
+      <br><strong>OpenCode</strong>
+    </td>
+    <td align="center" width="160">
+      <a href="assets/agents/hermes-light.svg#gh-light-mode-only"><img src="assets/agents/hermes-light.svg" alt="Hermes" height="48"></a>
+      <a href="assets/agents/hermes-dark.svg#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
+      <br><strong>Hermes</strong>
+    </td>
+    <td align="center" width="160">
+      <img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48">
+      <br><strong>OpenClaw</strong>
+    </td>
+    <td align="center" width="160">
+      <a href="assets/agents/pi-light.svg#gh-light-mode-only"><img src="assets/agents/pi-light.svg" alt="Pi" width="48" height="48"></a>
+      <a href="assets/agents/pi-dark.svg#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
+      <br><strong>Pi</strong>
+    </td>
   </tr>
 </table>
 
-## 🚀 Quick Start
 
-**TUI Mode (Recommended)**
-```bash
-cc-switch-tui
-```
-Use the full-screen interface to switch providers, manage accounts, review sessions, and inspect proxy status.
+CC-Switch TUI brings **provider switching, managed accounts, MCP servers, prompts,
+skills, session history, and local proxy controls** into one terminal interface (CLI and TUI).
+It is an independently maintained fork of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli),
+which derives from [CC-Switch](https://github.com/farion1231/cc-switch).
+See [project background](docs/project-background.md) for naming, isolation, and release context.
 
-**Command-Line Mode**
-```bash
-cc-switch-tui provider list              # List providers
-cc-switch-tui provider switch <id>       # Switch provider
-cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider export <id>       # Export a Claude provider to a standalone settings file
-cc-switch-tui provider stream-check <id> # Check provider stream health
-cc-switch-tui start claude <id>          # Launch Claude with this provider without switching globally
-cc-switch-tui start codex <id>           # Launch Codex with this provider without switching globally
-cc-switch-tui start codex <id> --shared-sessions # Share persistent Codex history across providers
-cc-switch-tui start claude <id> --dry-run # Preview the launch without starting Claude
-cc-switch-tui auth list                  # List managed ChatGPT/Codex OAuth accounts
-cc-switch-tui sessions list --all        # Review saved assistant sessions
-cc-switch-tui sessions sync-usage --all  # Import local session token/cost usage
-cc-switch-tui config webdav show         # Inspect WebDAV sync settings
-cc-switch-tui env tools                  # Check local CLI tools
-cc-switch-tui mcp sync                   # Sync MCP servers
-cc-switch-tui proxy show                 # Inspect proxy routes and status
+## Release
 
-# Use the global `--app` flag to target specific applications:
-cc-switch-tui --app claude provider list    # Manage Claude providers
-cc-switch-tui --app codex mcp sync          # Sync Codex MCP servers
-cc-switch-tui --app gemini prompts list     # List Gemini prompts
-cc-switch-tui --app hermes provider list    # Manage Hermes providers
-cc-switch-tui --app openclaw provider list  # Manage OpenClaw providers
-cc-switch-tui --app pi provider list        # Manage Pi providers
+Prebuilt releases are available for macOS, Linux, and Windows. See the
+[latest release notes and downloads](https://github.com/zydo/cc-switch-tui/releases/latest).
 
-# Supported apps: `claude` (default), `codex`, `gemini`, `opencode`, `hermes`, `openclaw`, `pi`
-```
+## Installation
 
-Use `cc-switch-tui start` when you want different providers in multiple terminals. It only affects the Claude or Codex session launched by that command; `provider switch` and `use` still change the global provider. In the TUI, select a provider on the Providers page and press `o` for the same behavior.
-
-On macOS/Linux, add `--shared-sessions` to `start codex` to share the configured Codex home's sessions, archived sessions, and SQLite history index. Each provider uses a persistent, private directory under that home's `.cc-switch-tui-launches/`; these directories must remain in place because Codex records session paths through them. Different providers can run concurrently; a second shared launch of the same provider is rejected while the first is running. Codex's per-thread writer locks are shared too, so close an active session before resuming it from another provider. Login changes are saved back to that provider, while launch-specific configuration is kept out of the saved provider settings. Native `--model`, `resume`, and `fork` arguments are supported; `--config`, `--profile`, and `--oss` overrides are not supported in shared mode.
-
-Shared launches use the existing unified `custom` provider identifier without changing the global history setting. To include older official sessions, use the existing **Unified Codex session history** setting and its optional migration. Cross-provider continuation still depends on the upstream accepting the old conversation's content, including encrypted reasoning. The default temporary launch and the TUI `o` shortcut remain unchanged.
-
-See the "Features" section for full command list.
-
----
-
-## 📥 Installation
-
-Version **0.1.0** is under development. No version tag, standalone binaries or GitHub Release are published yet. Build from source or use the HEAD formula for now; script downloads become available after the first release.
-
-### Build from source
-
-**Prerequisites:**
-- Rust 1.91.1+ ([install via rustup](https://rustup.rs/))
-
-**Build:**
-```bash
-git clone https://github.com/zydo/cc-switch-tui.git
-cd cc-switch-tui/src-tauri
-cargo build --release
-
-# Binary location: ./target/release/cc-switch-tui
-```
-
-**Install to System:**
-```bash
-# macOS/Linux
-sudo cp target/release/cc-switch-tui /usr/local/bin/
-
-# Windows
-copy target\release\cc-switch-tui.exe C:\Windows\System32\
-```
-
-### Homebrew
-
-The authoritative formula lives in [zydo/homebrew-tap](https://github.com/zydo/homebrew-tap).
-Before the first release, install the development source:
-
-```sh
-brew install --HEAD zydo/tap/cc-switch-tui
-```
-
-After a stable formula is generated from a published release:
+**[Homebrew](https://github.com/zydo/homebrew-tap) (macOS / Linux)**
 
 ```sh
 brew install zydo/tap/cc-switch-tui
-brew upgrade zydo/tap/cc-switch-tui
 ```
 
-Upstream `cc-switch-cli` remains a different package installing `cc-switch`.
-Homebrew-managed installations update through Homebrew, not the self-updater.
-
-### Script installers (after the first release)
-
-macOS / Linux:
+**macOS / Linux installer**
 
 ```sh
 curl -fsSL https://github.com/zydo/cc-switch-tui/releases/latest/download/install.sh | bash
 ```
 
-Windows PowerShell:
+**Windows PowerShell**
 
 ```powershell
 irm https://github.com/zydo/cc-switch-tui/releases/latest/download/install.ps1 | iex
 ```
 
-The scripts verify the selected archive against `checksums.txt` before replacing a
-binary. `CC_SWITCH_TUI_INSTALL_DIR` changes the destination; explicit replacement
-uses `CC_SWITCH_TUI_FORCE=1`. The Unix script also accepts `CC_SWITCH_TUI_LINUX_LIBC=glibc`.
-For a pinned version, download the script and run `bash install.sh v0.1.0` or
-`pwsh -File install.ps1 -Version v0.1.0`. Initial downloads trust HTTPS; a checksum
-alone does not authenticate a compromised release server. The built-in updater
-additionally verifies minisign package signatures.
+See [installation](docs/installation.md) for source builds, upgrades, pinned versions,
+and verification details.
 
-Every supported platform must pass real package installation, version/completion
-execution and corrupt-update rejection in isolated CI before a tag can publish.
-Main/PR/manual CI does not create a tag or Release. See [release setup](docs/FORK.md).
+## Quick Start
 
----
+Start the interactive TUI:
 
-## ✨ Features
-
-### 🔌 Provider Management
-
-Manage API configurations for **Claude Code**, **Codex**, **Gemini**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**.
-
-Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch TUI does not modify Pi login credentials or its global default provider/model.
-The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.
-
-**Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or stream health checks where supported.
-
-```bash
-cc-switch-tui provider list              # List all providers
-cc-switch-tui provider current           # Show current provider
-cc-switch-tui provider switch <id>       # Switch provider
-cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add               # Add new provider
-cc-switch-tui provider edit <id>         # Edit existing provider
-cc-switch-tui provider duplicate <id>    # Duplicate a provider
-cc-switch-tui provider delete <id>       # Delete provider
-cc-switch-tui provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
-cc-switch-tui provider speedtest <id>    # Test API latency
-cc-switch-tui provider stream-check <id> # Run stream health check
-cc-switch-tui provider fetch-models <id> # Fetch remote model list
-cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
-```
-
-### 🔐 Managed Accounts
-
-Manage ChatGPT/Codex OAuth accounts locally and reuse them across provider profiles, including using a Codex OAuth account as a Claude Code provider through the local proxy.
-
-**Features:** device-flow login, account listing, default account selection, account removal, and provider binding without copying long-lived tokens into each provider.
-
-```bash
-cc-switch-tui auth status                # Show managed account status
-cc-switch-tui auth login                 # Sign in with ChatGPT/Codex OAuth
-cc-switch-tui auth login --account-id <id> # Reauthenticate an existing account, preserving bindings
-cc-switch-tui auth list                  # List signed-in accounts
-cc-switch-tui auth default <account-id>  # Set the default account
-cc-switch-tui auth remove <account-id>   # Remove an account
-```
-
-Members of the same ChatGPT workspace have separate local account IDs. Managed accounts saved by older versions require reauthentication: find the ID with `cc-switch-tui auth list`, then run `cc-switch-tui auth login --account-id <id>`, or choose **Reauthenticate** in the TUI account menu. Sign in as the original user in the same workspace to preserve provider bindings.
-
-### 🛠️ MCP Server Management
-
-Manage Model Context Protocol servers across Claude, Codex, Gemini, OpenCode, and Hermes.
-
-**Features:** Unified management, multi-app support, stdio/http/sse transports, authenticated remote-server headers, automatic sync, and TOML/JSON live-config adapters.
-
-```bash
-cc-switch-tui mcp list                   # List all MCP servers
-cc-switch-tui mcp add                    # Add new MCP server (interactive)
-cc-switch-tui mcp edit <id>              # Edit MCP server
-cc-switch-tui mcp delete <id>            # Delete MCP server
-cc-switch-tui mcp enable <id> --app claude   # Enable for specific app
-cc-switch-tui mcp disable <id> --app claude  # Disable for specific app
-cc-switch-tui mcp validate <command>     # Validate command in PATH
-cc-switch-tui mcp sync                   # Sync to live files
-cc-switch-tui mcp import --app claude    # Import from live config
-```
-
-### 💬 Prompts Management
-
-Manage system prompt presets for AI coding assistants.
-
-**Cross-app support:** Claude (`CLAUDE.md`), Codex (`AGENTS.md`), Gemini (`GEMINI.md`), OpenCode (`AGENTS.md`), Hermes (`AGENTS.md`), OpenClaw (`AGENTS.md`), Pi (`AGENTS.md`, native system prompts, and prompt templates).
-
-```bash
-cc-switch-tui prompts list               # List prompt presets
-cc-switch-tui prompts current            # Show current active prompt
-cc-switch-tui prompts activate <id>      # Activate prompt
-cc-switch-tui prompts deactivate         # Deactivate current active prompt
-cc-switch-tui prompts create [name]      # Create a prompt preset, optionally naming it up front
-cc-switch-tui prompts rename <id> [name] # Rename prompt preset, interactive if name is omitted
-cc-switch-tui prompts edit <id>          # Edit prompt preset
-cc-switch-tui prompts show <id>          # Display full content
-cc-switch-tui prompts delete <id>        # Delete prompt
-cc-switch-tui --app pi prompts system edit append # Edit APPEND_SYSTEM.md
-cc-switch-tui --app pi prompts templates list     # List Pi prompt templates
-```
-
-### 🎯 Skills Management
-
-Manage and extend Claude Code/Codex/Gemini/OpenCode/Hermes/Pi capabilities with community skills.
-
-**Features:** SSOT-based skills store, multi-app enable/disable, sync to app directories, manual update checks/updates, unmanaged scan/import, repo discovery, skills.sh marketplace search.
-
-```bash
-cc-switch-tui skills list                # List installed skills
-cc-switch-tui skills discover <query>      # Discover available skills (alias: search)
-cc-switch-tui skills market <query>      # Search skills.sh marketplace
-cc-switch-tui skills install <name>      # Install a skill
-cc-switch-tui skills check-updates       # Manually check for updates
-cc-switch-tui skills update <name>       # Update one repository-backed skill
-cc-switch-tui skills update --all        # Update all detected updates
-cc-switch-tui skills uninstall <name>    # Uninstall a skill
-cc-switch-tui skills enable <name>       # Enable for current app (--app)
-cc-switch-tui skills disable <name>      # Disable for current app (--app)
-cc-switch-tui skills info <name>         # Show skill information
-cc-switch-tui skills sync                # Sync enabled skills to app dirs
-cc-switch-tui skills sync-method [m]     # Show/set sync method (auto|symlink|copy)
-cc-switch-tui skills scan-unmanaged      # Scan unmanaged skills in app dirs
-cc-switch-tui skills import-from-apps    # Import unmanaged skills into SSOT
-cc-switch-tui skills repos list          # List skill repositories
-cc-switch-tui skills repos add <repo>    # Add repo (owner/name[@branch] or GitHub URL)
-cc-switch-tui skills repos remove <repo> # Remove repo (owner/name or GitHub URL)
-cc-switch-tui skills repos enable <repo> # Enable repo without changing branch
-cc-switch-tui skills repos disable <repo> # Disable repo without changing branch
-```
-
-### 📊 Usage Overview
-
-The TUI home page shows a responsive 30-day view by app and model, including token/cost breakdowns, proxy state, and background refresh.
-
-### 🕘 Session History & Usage Statistics
-
-Review saved assistant sessions, resume a session with one command, delete old records, and import local session logs into token/cost statistics.
-
-**Features:** complete paged history, cross-app scanning, message preview, copyable resume commands, safe deletion, JSON output, visible-page token/cost details, and usage sync for Claude, Codex, Gemini, OpenCode, and Pi. Hermes cost is shown when available.
-
-```bash
-cc-switch-tui sessions list --all        # List saved sessions across supported apps
-cc-switch-tui sessions show <id>         # Show session metadata and messages
-cc-switch-tui sessions resume <id>       # Resume a saved session
-cc-switch-tui sessions delete <id>       # Delete a saved session
-cc-switch-tui sessions sync-usage --all  # Sync local logs into usage statistics
-```
-
-### ⚙️ Configuration Management
-
-Manage configuration backups, imports, and exports.
-
-**Features:** Custom backup naming, interactive backup selection, automatic rotation (keep 10), import/export, common snippets, WebDAV sync.
-
-```bash
-cc-switch-tui config show                # Display configuration
-cc-switch-tui config path                # Show config file paths
-cc-switch-tui config validate            # Validate config file
-
-# Claude: open the TUI, edit a provider, then open its JSON editor
-cc-switch-tui --app claude
-# Read a legacy common snippet to copy into the configuration editor if needed
-cc-switch-tui --app claude config common show
-
-# Codex / Gemini still support common snippets
-cc-switch-tui --app codex config common set --snippet 'model_reasoning_effort = "high"'
-cc-switch-tui --app codex config common clear
-
-# Backup
-cc-switch-tui config backup              # Create backup (auto-named)
-cc-switch-tui config backup --name my-backup  # Create backup with custom name
-
-# Restore
-cc-switch-tui config restore             # Interactive: select from backup list
-cc-switch-tui config restore --backup <id>    # Restore specific backup by ID
-cc-switch-tui config restore --file <path>    # Restore from external file
-
-# Import/Export
-cc-switch-tui config export <path>       # Export to external file
-cc-switch-tui config import <path>       # Import from external file
-
-# WebDAV sync
-cc-switch-tui config webdav show
-cc-switch-tui config webdav set --base-url <url> --username <user> --password <password> --enable
-cc-switch-tui config webdav jianguoyun --username <user> --password <password>
-cc-switch-tui config webdav check-connection
-cc-switch-tui config webdav upload
-cc-switch-tui config webdav download
-cc-switch-tui config webdav migrate-v1-to-v2
-
-cc-switch-tui config reset               # Reset to default configuration
-```
-
-### 🌉 Proxy Management & Model Relay
-
-Inspect and control daemon-managed per-app proxy routes for supported apps.
-
-**Features:** independent enable/disable per app, per-app listen ports, daemon-managed workers, current route inspection, dashboard telemetry, token accounting, and foreground serve mode for debugging.
-
-The local proxy can route Claude Code, Codex, and Gemini through CC-Switch TUI, adapt OpenAI Responses API and Chat Completions providers, let Codex use Anthropic Messages-compatible providers, and connect mainstream OpenAI-compatible models such as DeepSeek, Kimi, Qwen, OpenRouter, xAI, Groq, and Mistral where supported.
-
-```bash
-cc-switch-tui proxy show                              # Show proxy configuration, routes, and daemon worker status
-cc-switch-tui proxy enable                            # Enable the Claude proxy route (default app)
-cc-switch-tui --app codex proxy enable                # Enable the Codex proxy route
-cc-switch-tui --app gemini proxy disable              # Disable the Gemini proxy route
-cc-switch-tui --app claude proxy config --listen-port 15821
-cc-switch-tui --app codex proxy config --listen-port 15822
-cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
-```
-
-Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The daemon auto-starts when the first app proxy route is activated, runs one worker per active supported app (Claude, Codex, Gemini), and exits automatically when no proxy routes remain active.
-
-> **Platform support:** The daemon-managed proxy relies on a Unix-domain-socket supervisor and is available **only on macOS and Linux**. On Windows, `proxy enable` / `proxy disable` and the `daemon` subcommand are unavailable and fail with `managed sessions are only supported on unix`. To run the local proxy on Windows, use the foreground mode instead, which starts the relay without the supervisor:
->
-> ```bash
-> cc-switch-tui proxy serve --takeover claude
-> ```
->
-> `proxy show` and `proxy config` work on all platforms. See upstream issue [#294](https://github.com/SaladDay/cc-switch-cli/issues/294).
-
-### 🧪 Environment & Local Tools
-
-Inspect environment conflicts and whether required local CLIs are installed.
-
-```bash
-cc-switch-tui env check                  # Check environment conflicts
-cc-switch-tui env list                   # List relevant environment variables
-cc-switch-tui env tools                  # Check Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLIs
-```
-
-### 🌐 Multi-language Support
-
-Interactive mode supports English and Chinese, language settings are automatically saved.
-
-- Default language: English
-- Go to `⚙️ Settings` menu to switch language
-
-### 🔧 Utilities
-
-Shell completions, environment management, and other utilities.
-
-```bash
-# Shell completions
-cc-switch-tui completions install --activate   # Recommended: install + activate for bash/zsh
-cc-switch-tui completions install              # Conservative: install only, no rc edits
-cc-switch-tui completions status               # Inspect managed completion status
-cc-switch-tui completions uninstall            # Remove managed completion assets
-cc-switch-tui completions bash                 # Compatibility raw generator path
-cc-switch-tui completions fish                 # Raw generation still works for non-managed shells
-
-# Environment management
-cc-switch-tui env check                  # Check for environment conflicts
-cc-switch-tui env list                   # List environment variables
-
-# Self-update (available after this fork publishes its own releases)
-cc-switch-tui update                     # Update to latest release
-cc-switch-tui update --version vX.Y.Z    # Update to a specific version
-```
-
-Automated install/activation currently targets `bash` and `zsh` only. Other shells remain available through the raw generator path, for example `cc-switch-tui completions fish`.
-
----
-
-## 🏗️ Architecture
-
-### Core Design
-
-- **SQLite-backed state**: Core data lives in `~/.cc-switch-tui/cc-switch-tui.db` by default (or under `$CC_SWITCH_TUI_CONFIG_DIR/` when set); legacy `config.json` is kept only for older import and migration paths
-- **Skills SSOT**: Skill source files live in `~/.cc-switch-tui/skills/` by default (or under `$CC_SWITCH_TUI_CONFIG_DIR/skills/` when set), while install state and app enablement stay in the database
-- **Safe Live Sync (Default)**: Skip writing live files for apps that haven't been initialized yet (prevents creating `~/.claude`, `~/.codex`, `~/.gemini`, `~/.config/opencode`, `~/.hermes`, or `~/.openclaw` unexpectedly)
-- **Atomic Writes**: Temp file + rename pattern prevents corruption
-- **Service Layer Reuse**: 100% reused from original GUI version
-- **Concurrency Safe**: RwLock with scoped guards
-
-### Configuration Files
-
-**CC-Switch TUI Storage** (default: `~/.cc-switch-tui`, override: `CC_SWITCH_TUI_CONFIG_DIR`):
-- `~/.cc-switch-tui/cc-switch-tui.db` - Main database for providers, MCP, prompts, and app state
-- `~/.cc-switch-tui/settings.json` - Settings
-- `~/.cc-switch-tui/skills/` - Installed skill sources (SSOT)
-- `~/.cc-switch-tui/backups/` - Auto-rotation (keep 10)
-- `~/.cc-switch-tui/config.json` - Legacy JSON kept for compatibility and import flows
-
-When `CC_SWITCH_TUI_CONFIG_DIR` is set, CC-Switch TUI uses that directory as its config root; existing data under `~/.cc-switch-tui` is not migrated automatically.
-
-**Live Configs:**
-- Claude: `~/.claude/settings.json` (provider/common config), `~/.claude.json` (MCP), `~/.claude/CLAUDE.md` (prompts)
-- Codex: `~/.codex/auth.json` (auth state), `~/.codex/config.toml` (provider/common config + MCP), `~/.codex/AGENTS.md` (prompts)
-  - Codex config directory uses CC-Switch TUI's manual override first. If no override is configured, CC-Switch TUI follows Codex's `$CODEX_HOME` when it points to an existing directory, otherwise it uses `$HOME/.codex`.
-- Gemini: `~/.gemini/.env` (provider env), `~/.gemini/settings.json` (settings + MCP), `~/.gemini/GEMINI.md` (prompts)
-- OpenCode: `~/.config/opencode/opencode.json` (providers + MCP + runtime config), `~/.config/opencode/AGENTS.md` (prompts)
-- Hermes: `<Hermes home>/config.yaml` (providers + MCP + memory settings), `AGENTS.md` (prompts), `skills/`, and `memories/`. Directory priority: `hermesConfigDir` in CC-Switch TUI settings, then nonblank `HERMES_HOME`, then the platform default (`~/.hermes` on macOS/Linux; `%LOCALAPPDATA%\hermes` on Windows). Launch CC-Switch TUI from an environment that exports the same `HERMES_HOME` as Hermes.
-- OpenClaw: `~/.openclaw/openclaw.json` (providers + env/tools/agents defaults), `~/.openclaw/AGENTS.md` (prompts)
-- Pi: `~/.pi/agent/models.json` (additive providers), `~/.pi/agent/settings.json` (read-only defaults/session location), `~/.pi/agent/AGENTS.md`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `prompts/`, `skills/`, and `sessions/`
-
----
-
-## ❓ FAQ (Frequently Asked Questions)
-
-<details>
-<summary><b>Why doesn't my configuration take effect after switching providers?</b></summary>
-
-<br>
-
-First, make sure the target CLI has been initialized at least once (i.e. its config directory exists). CC-Switch TUI may skip live sync for uninitialized apps; you will see a warning. Run the target CLI once (e.g. `claude --help`, `codex --help`, `gemini --help`, `opencode --help`, `openclaw --help`) or create `~/.hermes` for Hermes, then switch again.
-
-This is usually caused by **environment variable conflicts**. If you have API keys set in system environment variables (like `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), they will override CC-Switch TUI's configuration.
-
-**Solution:**
-
-1. Check for conflicts:
-   ```bash
-   cc-switch-tui env check --app claude
-   ```
-
-2. List all related environment variables:
-   ```bash
-   cc-switch-tui env list --app claude
-   ```
-
-3. If conflicts are found, manually remove them:
-   - **macOS/Linux**: Edit your shell config file (`~/.bashrc`, `~/.zshrc`, etc.)
-     ```bash
-     # Find and delete the line with the environment variable
-     nano ~/.zshrc
-     # Or use your preferred text editor: vim, code, etc.
-     ```
-   - **Windows**: Open System Properties → Environment Variables and delete the conflicting variables
-
-4. Restart your terminal for changes to take effect.
-
-</details>
-
-<details>
-<summary><b>Proxy startup fails with `Address already in use`. What should I do?</b></summary>
-
-<br>
-
-This means another process is already listening on the proxy port. A common case after upgrading or debugging is that an old `cc-switch-tui daemon` / `cc-switch-tui proxy serve` process is still running in the background, but the new process did not attach to it.
-
-First check the current proxy port with `cc-switch-tui proxy show`, for example `configured 15822`.
-
-**macOS / Linux:**
-
-```bash
-# See which process owns the port. Replace 15822 with your proxy port.
-lsof -nP -iTCP:15822 -sTCP:LISTEN
-
-# List cc-switch-tui processes and identify the daemon / proxy worker.
-ps -axo pid,ppid,stat,command | grep '[c]c-switch'
-
-# If the daemon is reachable, stop it cleanly first.
-cc-switch-tui daemon stop
-
-# If the daemon is not reachable but the port is still occupied, terminate the matching PIDs.
-kill <worker-pid> <daemon-pid>
-
-# If they still do not exit, force terminate them.
-kill -9 <worker-pid> <daemon-pid>
-```
-
-Only terminate processes that are clearly shown as `cc-switch-tui daemon start` or `cc-switch-tui proxy serve`. Do not kill unrelated apps just because they use a nearby port.
-
-**Windows:**
-
-```powershell
-netstat -ano | findstr :15822
-taskkill /PID <pid> /F
-```
-
-Then restart:
-
-```bash
-cc-switch-tui proxy show
+```sh
 cc-switch-tui
 ```
 
-</details>
+Select an assistant to manage its providers, accounts, prompts, skills, and settings.
+Press `?` for contextual help. For scripts and individual commands, see the
+[command-line guide](docs/cli.md).
 
-<details>
-<summary><b>Which apps are supported?</b></summary>
+## TUI (Text-based User Interface)
 
-<br>
+Screenshots of the current TUI using demo configurations.
 
-CC-Switch TUI currently supports seven AI coding assistants:
-- **Claude Code** (`--app claude`, default)
-- **Codex** (`--app codex`)
-- **Gemini** (`--app gemini`)
-- **OpenCode** (`--app opencode`)
-- **Hermes** (`--app hermes`)
-- **OpenClaw** (`--app openclaw`)
-- **Pi** (`--app pi`)
+### Home
 
-Use the global `--app` flag to specify which app to manage:
-```bash
-cc-switch-tui --app codex provider list
-```
+<img src="assets/screenshots/home-en.png" alt="Home" width="100%"/>
 
-</details>
+### Providers
 
-<details>
-<summary><b>How do I report bugs or request features?</b></summary>
+<img src="assets/screenshots/switch-en.png" alt="Providers" width="100%"/>
 
-<br>
+### Configuration
 
-Please open an issue on our [GitHub Issues](https://github.com/zydo/cc-switch-tui/issues) page with:
-- Detailed description of the problem or feature request
-- Steps to reproduce (for bugs)
-- Your system information (OS, version)
-- Relevant logs or error messages
+<img src="assets/screenshots/settings-en.png" alt="Configuration" width="100%"/>
 
-</details>
+## Features
 
----
+- **Providers and accounts** — switch API providers and manage OAuth logins.
+  [Provider commands](docs/cli.md#provider-management) · [Managed accounts](docs/accounts.md)
+- **MCP, prompts, and skills** — manage assistant tools and reusable instructions.
+  [Commands and supported apps](docs/cli.md#mcp-server-management)
+- **Sessions and usage** — browse conversation history and review token/cost statistics.
+  [Session guide](docs/cli.md#session-history--usage-statistics)
+- **Local proxy** — manage per-app routes and relay between supported API formats.
+  [Proxy guide](docs/proxy.md)
+- **Configuration and sync** — back up, import, export, and sync settings with WebDAV.
+  [Configuration guide](docs/configuration.md)
 
-## 🛠️ Development
+## Documentation
 
-### Requirements
+- [Installation](docs/installation.md)
+- [Command-line guide](docs/cli.md)
+- [Managed accounts and xAI routing](docs/accounts.md)
+- [Proxy management](docs/proxy.md)
+- [Configuration, backups, and sync](docs/configuration.md)
+- [Troubleshooting and FAQ](docs/troubleshooting.md)
+- [Architecture and storage](docs/architecture.md)
+- [Development and contributing](docs/development.md)
+- [Maintenance and release setup](docs/FORK.md)
+- [Changelog](CHANGELOG.md)
 
-- **Rust**: 1.91.1+ ([rustup](https://rustup.rs/))
-- **Cargo**: Bundled with Rust
+## License
 
-### Commands
+Licensed under the [MIT License](LICENSE).
 
-```bash
-cd src-tauri
+Copyright © 2025 Jason Young, © 2025 saladday, and © 2026 zydo.
 
-cargo run                            # Development mode
-cargo run -- provider list           # Run specific command
-cargo build --release                # Build release
-
-cargo fmt                            # Format code
-cargo clippy                         # Lint code
-cargo test                           # Run tests
-```
-
-### Library-only Builds
-
-Embedding consumers can omit CLI/TUI dependencies:
-
-```toml
-cc-switch-tui = { git = "https://github.com/zydo/cc-switch-tui.git", default-features = false }
-```
-
-The `cli` feature is enabled by default and is required for the `cc-switch-tui` binary.
-
-### Code Structure
-
-```
-src-tauri/src/
-├── cli/
-│   ├── commands/          # CLI subcommands (provider, mcp, prompts, skills, proxy, env, ...)
-│   ├── tui/               # Interactive TUI mode (ratatui)
-│   ├── interactive/       # Interactive entrypoint / TTY gate
-│   └── ui/                # UI utilities (tables, colors)
-├── services/              # Business logic (provider, mcp, prompt, webdav, ...)
-├── database/              # SQLite storage, migrations, backup
-├── main.rs                # CLI entry point
-└── ...                    # App-specific configs, proxy, error handling
-```
-
-
-## 🤝 Contributing
-
-Contributions to this independently maintained fork are welcome. Both interactive TUI and scriptable CLI workflows are in scope.
-
-**Before submitting PRs:**
-- ✅ Pass format check: `cargo fmt --check`
-- ✅ Pass linter: `cargo clippy`
-- ✅ Pass tests: `cargo test`
-- 💡 Open an issue for discussion first
-
----
-
-## 📜 License
-
-- MIT © Original Author: Jason Young
-- Upstream CLI fork maintainer: saladday
-- CC-Switch TUI fork contributions: zydo
+[Third-party notices](THIRD_PARTY_NOTICES.md)

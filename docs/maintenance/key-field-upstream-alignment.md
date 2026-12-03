@@ -11,11 +11,10 @@ The upstream refactor starts at `81df5a08d16dffe8f3b038f2bdea8815e43c4413`
 ## Source parity
 
 - `live/project/{claude,codex,gemini}.rs` and `live/residue.rs` use the upstream
-  projections and their tests. The sole import adaptation is Claude's `[1m]`
-  marker: this CLI has no Claude Desktop module, so the identical literal is
-  used at that reference.
+  projections and their tests. Fork adaptations include Claude's `[1m]`
+  literal and the reserved `PROXY_MANAGED_CC_SWITCH_TUI` takeover marker.
 - `live/floor.rs`, the JSON/TOML/dotenv patchers, the durable engine and
-  `mode/operation.rs` already match this upstream revision. Keep ownership,
+  `mode/operation.rs` derive from this upstream revision. Keep ownership,
   parsing, conflict checks and recovery in these shared modules.
 - Codex includes upstream's top-level `base_url` routing fix
   (`84457b510516a7580128b86f92a9f2f1f6680527`). Its native login adapter remains

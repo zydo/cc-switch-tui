@@ -6,18 +6,18 @@ The Codex authentication and live-file implementation is ported from
 Keep these modules aligned with their upstream paths, including their tests:
 
 - `services/provider/codex_login.rs`: authentication decisions and device-local login stash.
-- `live/project/codex.rs`: provider route projection, scoped credentials, reserved-provider cleanup and preservation of user settings. The shared `PROXY_MANAGED` constant is defined locally instead of importing the unrelated Claude projector.
+- `live/project/codex.rs`: provider route projection, scoped credentials, reserved-provider cleanup and preservation of user settings. The fork uses `PROXY_MANAGED_CC_SWITCH_TUI` through the shared `proxy::types::TAKEOVER_TOKEN_PLACEHOLDER` constant.
 - `live/{engine,floor}.rs`, `live/patch/*`: file planning, guarded writes and format-preserving patches.
 - `mode/{operation,state}.rs`: durable pending operations, crash recovery and device-local state.
 - `config.rs`: `StagedWrite`, `stage_write` and `commit_staged` are upstream's staging primitives. Parent-directory creation uses the CLI's existing managed-directory helper so a permissive umask cannot create directories rejected by settings writes; existing CLI one-file writers remain available to other apps.
 - `codex_config.rs`: credential classification, auth-store mode and JWT identity helpers are copied from upstream, with the relevant tests.
 
 `services/provider/codex_live.rs` connects those modules to the CLI's existing
-provider transactions. It follows `codex_direct.rs` for login-stash loading,
+provider transactions. It follows upstream `codex_direct.rs` for login-stash loading,
 credential placement, `requires_openai_auth`, retired route tables and guarded
-multi-file writes. The CLI has no upstream managed Codex account manager or Stack
-mode, so those entry points are not connected. The pure authentication planner
-retains their upstream cases and tests.
+multi-file writes. Managed Codex OAuth integration is documented in
+[codex-oauth-identity-alignment.md](codex-oauth-identity-alignment.md). The pure
+authentication planner retains upstream cases and tests.
 
 CLI integration details:
 

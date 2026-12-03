@@ -1,9 +1,9 @@
 # TUI Blocking Performance Risks
 
-This note tracks the blocking paths found while benchmarking `cc-switch-tui` with
-generated provider, usage, session, MCP, and skill data. The focus here is not
-raw page-load time, but work that can occupy the TUI event loop or delay the
-first frame enough to feel frozen.
+This inherited upstream note records earlier benchmarking observations for
+provider, usage, session, MCP and skill data. Command names use the fork's naming.
+The observations below describe that earlier implementation. Check current source
+before treating them as outstanding work.
 
 ## 1. First-frame TUI startup load
 

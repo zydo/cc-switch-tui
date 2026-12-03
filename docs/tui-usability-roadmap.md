@@ -1,7 +1,8 @@
 # TUI Usability Roadmap
 
-This note tracks the ongoing TUI usability overhaul: what has landed, and the
-remaining work in priority order. Update it as items complete.
+This inherited upstream roadmap records the TUI work as of July 2026. Its
+remaining-work list is historical reference. Current fork priorities and behavior
+are documented in [FORK.md](FORK.md) and the current implementation.
 
 ## Landed (2026-07)
 
