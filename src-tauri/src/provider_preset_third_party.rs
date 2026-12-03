@@ -273,6 +273,7 @@ pub(crate) fn third_party_provider_presets_for_app(
         AppType::Codex => &CODEX_THIRD_PARTY_PRESETS,
         AppType::Gemini => &GEMINI_THIRD_PARTY_PRESETS,
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw => &ADDITIVE_THIRD_PARTY_PRESETS,
+        AppType::GrokBuild => &[PACKY_CODE],
         AppType::Pi => &[],
     }
 }

@@ -24,8 +24,8 @@ use crate::app_config::AppType;
 #[command(
     name = "cc-switch-tui",
     version,
-    about = "All-in-One Assistant for Claude Code, Codex, Gemini & OpenCode CLI",
-    long_about = "Unified management for Claude Code, Codex, Gemini, and OpenCode CLI provider configurations, MCP servers, skills, prompts, local proxy routes, and environment checks.\n\nRun without arguments to enter interactive mode."
+    about = "Manage coding assistant configurations",
+    long_about = "Unified management for Claude Code, Codex, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi provider configurations, MCP servers, skills, prompts, local proxy routes, and environment checks.\n\nRun without arguments to enter interactive mode."
 )]
 pub struct Cli {
     /// Specify the application type
@@ -42,7 +42,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Manage ChatGPT Codex OAuth accounts
+    /// Manage ChatGPT/Codex and xAI OAuth accounts
     #[command(subcommand)]
     Auth(commands::auth::AuthCommand),
 
@@ -737,6 +737,30 @@ mod tests {
         assert!(
             matches!(cli.command, Some(Commands::Auth(super::commands::auth::AuthCommand::Login { account_id: Some(id), .. })) if id == "local-user")
         );
+    }
+
+    #[test]
+    fn parses_symmetric_auth_provider_groups() {
+        for args in [
+            &["cc-switch-tui", "auth", "codex", "login"][..],
+            &["cc-switch-tui", "auth", "openai", "status"][..],
+            &["cc-switch-tui", "auth", "xai", "login"][..],
+            &["cc-switch-tui", "auth", "xai", "logout"][..],
+        ] {
+            let cli = Cli::try_parse_from(args)
+                .unwrap_or_else(|e| panic!("expected {:?} to parse: {e}", args));
+            let Some(Commands::Auth(command)) = cli.command else {
+                panic!("expected auth command for {args:?}");
+            };
+            assert!(
+                matches!(
+                    command,
+                    super::commands::auth::AuthCommand::Codex { .. }
+                        | super::commands::auth::AuthCommand::Xai { .. }
+                ),
+                "expected provider group for {args:?}"
+            );
+        }
     }
 
     #[test]

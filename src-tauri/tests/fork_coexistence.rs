@@ -24,7 +24,7 @@ fn run(home: &Path, args: &[&str]) -> std::process::Output {
 fn listing_providers_does_not_recover_another_managers_proxy() {
     let _lock = support::lock_test_mutex();
     support::reset_test_fs();
-    for app in ["claude", "codex", "gemini"] {
+    for app in ["claude", "codex", "gemini", "grokbuild"] {
         let home = tempfile::tempdir().unwrap();
         fs::create_dir_all(home.path().join(".cc-switch")).unwrap();
         let sentinel = home.path().join(".cc-switch/settings.json");
@@ -32,6 +32,7 @@ fn listing_providers_does_not_recover_another_managers_proxy() {
         let files: Vec<(&str, &str)> = match app {
             "claude" => vec![(".claude/settings.json", r#"{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:15721","ANTHROPIC_AUTH_TOKEN":"PROXY_MANAGED"},"permissions":{"allow":["Read"]}}"#)],
             "codex" => vec![(".codex/auth.json", r#"{"OPENAI_API_KEY":"PROXY_MANAGED"}"#), (".codex/config.toml", "model_provider = \"upstream\"\n[model_providers.upstream]\nname = \"upstream\"\nbase_url = \"http://127.0.0.1:15722/v1\"\nwire_api = \"responses\"\n")],
+            "grokbuild" => vec![(".grok/config.toml", "[models]\ndefault = \"foreign\"\n[model.foreign]\nname = \"Foreign\"\nmodel = \"grok-4.7\"\nbase_url = \"http://127.0.0.1:15724/grokbuild/v1\"\napi_key = \"PROXY_MANAGED\"\napi_backend = \"responses\"\ncontext_window = 500000\n")],
             _ => vec![(".gemini/.env", "GEMINI_API_KEY=PROXY_MANAGED\nGOOGLE_GEMINI_BASE_URL=http://127.0.0.1:15723\nUSER_ENV=keep\n"), (".gemini/settings.json", r#"{"security":{"auth":{"selectedType":"gemini-api-key"}},"theme":"dark"}"#)],
         };
         for (path, content) in &files {
