@@ -1616,7 +1616,11 @@ impl TranscriptRemotePager {
             self.pending.remove(&requested_page);
             self.errors.insert(
                 requested_page,
-                "Session transcript refresh returned an invalid page".to_string(),
+                crate::t!(
+                    "Session transcript refresh returned an invalid page",
+                    "会话记录刷新返回了无效页面"
+                )
+                .to_string(),
             );
             if self
                 .pending_cross
@@ -3964,7 +3968,9 @@ impl SessionsState {
             self.message_active = None;
             self.messages_loading = false;
             self.messages_loaded = true;
-            self.messages_error = Some("Session transcript page is invalid".to_string());
+            self.messages_error = Some(
+                crate::t!("Session transcript page is invalid", "会话记录页面无效").to_string(),
+            );
             return false;
         }
         self.message_active = None;
@@ -4415,6 +4421,11 @@ pub enum ConfirmAction {
     VisibleAppsSwitchToManual {
         apps: crate::settings::VisibleApps,
         selected: usize,
+    },
+    ProviderRoutingChoice {
+        app_type: AppType,
+        provider_id: String,
+        temporary: bool,
     },
     ProviderApiFormatProxyNotice,
     CommonConfigNotice,

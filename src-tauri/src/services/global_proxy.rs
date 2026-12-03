@@ -143,13 +143,25 @@ pub fn initialize_http_client(db: &Database) {
     let saved_url = match db.get_global_proxy_url() {
         Ok(url) => url,
         Err(error) => {
-            log::error!("[GlobalProxy] Failed to read saved configuration: {error}");
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] Failed to read saved configuration: {error}"),
+                    format!("[GlobalProxy] 读取已保存配置失败: {error}")
+                )
+            );
             None
         }
     };
     if initialize(saved_url.as_deref()).is_err() && saved_url.is_some() {
         if let Err(error) = db.set_global_proxy_url(None) {
-            log::error!("[GlobalProxy] Failed to clear invalid configuration: {error}");
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] Failed to clear invalid configuration: {error}"),
+                    format!("[GlobalProxy] 清除无效配置失败: {error}")
+                )
+            );
         }
     }
 }
@@ -167,9 +179,21 @@ pub fn initialize_http_client_from_disk_best_effort() {
 
 fn initialize(saved_url: Option<&str>) -> Result<(), ()> {
     if let Err(error) = http_client::init(saved_url) {
-        log::error!("[GlobalProxy] Failed to initialize saved configuration: {error}");
+        log::error!(
+            "{}",
+            crate::t!(
+                format!("[GlobalProxy] Failed to initialize saved configuration: {error}"),
+                format!("[GlobalProxy] 初始化已保存配置失败: {error}")
+            )
+        );
         if let Err(error) = http_client::init(None) {
-            log::error!("[GlobalProxy] Failed to initialize environment fallback: {error}");
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] Failed to initialize environment fallback: {error}"),
+                    format!("[GlobalProxy] 初始化环境变量后备配置失败: {error}")
+                )
+            );
         }
         return Err(());
     }

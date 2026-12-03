@@ -109,15 +109,19 @@ pub fn set_mcp_servers_map(
         let mut obj = if let Some(map) = spec.as_object() {
             map.clone()
         } else {
-            return Err(AppError::McpValidation(format!(
-                "MCP 服务器 '{id}' 不是对象"
+            return Err(AppError::McpValidation(crate::t!(
+                format!("MCP server '{id}' is not an object"),
+                format!("MCP 服务器 '{id}' 不是对象")
             )));
         };
 
         // 提取 server 字段（如果存在）
         if let Some(server_val) = obj.remove("server") {
             let server_obj = server_val.as_object().cloned().ok_or_else(|| {
-                AppError::McpValidation(format!("MCP 服务器 '{id}' server 字段不是对象"))
+                AppError::McpValidation(crate::t!(
+                    format!("The server field of MCP server '{id}' is not an object"),
+                    format!("MCP 服务器 '{id}' server 字段不是对象")
+                ))
             })?;
             obj = server_obj;
         }
@@ -186,9 +190,15 @@ pub fn set_mcp_servers_map(
     }
 
     {
-        let obj = root
-            .as_object_mut()
-            .ok_or_else(|| AppError::Config("~/.gemini/settings.json 根必须是对象".into()))?;
+        let obj = root.as_object_mut().ok_or_else(|| {
+            AppError::Config(
+                crate::t!(
+                    "The root of ~/.gemini/settings.json must be an object",
+                    "~/.gemini/settings.json 根必须是对象"
+                )
+                .into(),
+            )
+        })?;
         obj.insert("mcpServers".into(), Value::Object(out));
     }
 

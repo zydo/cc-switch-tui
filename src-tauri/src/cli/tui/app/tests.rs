@@ -13430,6 +13430,71 @@ mod tests {
     }
 
     #[test]
+    fn routing_choice_cancel_and_direct_and_route_are_explicit() {
+        for temporary in [false, true] {
+            for (key_code, route) in [
+                (KeyCode::Esc, None),
+                (KeyCode::Enter, None),
+                (KeyCode::Char('d'), Some(false)),
+                (KeyCode::Char('r'), Some(true)),
+            ] {
+                let mut app = App::new(Some(AppType::Claude));
+                app.overlay = Overlay::Confirm(ConfirmOverlay {
+                    title: "routing".into(),
+                    message: "choice".into(),
+                    action: ConfirmAction::ProviderRoutingChoice {
+                        app_type: AppType::Claude,
+                        provider_id: "chosen".into(),
+                        temporary,
+                    },
+                });
+                let action = app.on_key(key(key_code), &UiData::default());
+                match route {
+                    None => assert!(matches!(action, Action::None)),
+                    Some(expected) => assert!(
+                        matches!(action, Action::ProviderRoutingChoice { app_type: AppType::Claude, id, temporary: actual_temp, enable_routing } if id == "chosen" && actual_temp == temporary && enable_routing == expected)
+                    ),
+                }
+                assert!(matches!(app.overlay, Overlay::None));
+            }
+        }
+    }
+
+    #[test]
+    fn provider_template_picker_never_requests_activation_for_any_app() {
+        for app_type in AppType::all() {
+            let count = ProviderAddFormState::new(app_type.clone())
+                .template_labels()
+                .len();
+            for selected in 0..count {
+                for proxy_ready in [false, true] {
+                    let mut app = App::new(Some(app_type.clone()));
+                    app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(
+                        app_type.clone(),
+                    )));
+                    app.overlay = Overlay::ProviderTemplatePicker { selected };
+                    let mut data = UiData::default();
+                    data.providers.current_id = "selected-before".into();
+                    data.proxy.running = proxy_ready;
+                    data.proxy.codex_takeover = proxy_ready;
+                    data.proxy.claude_takeover = proxy_ready;
+                    let action = app.on_key(key(KeyCode::Enter), &data);
+                    assert!(
+                        matches!(action, Action::None),
+                        "{app_type:?} template {selected}"
+                    );
+                    assert!(
+                        matches!(app.overlay, Overlay::None),
+                        "{app_type:?} template {selected}"
+                    );
+                    assert!(matches!(app.form, Some(FormState::ProviderAdd(_))));
+                    assert_eq!(data.providers.current_id, "selected-before");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn provider_template_picker_enter_applies_and_focuses_fields() {
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Providers;
@@ -14754,7 +14819,27 @@ mod tests {
     }
 
     #[test]
-    fn provider_codex_upstream_format_chat_warns_when_proxy_not_enabled() {
+    fn provider_codex_chat_mapping_toggle_does_not_request_activation() {
+        let mut app = App::new(Some(AppType::Codex));
+        let mut form = ProviderAddFormState::new(AppType::Codex);
+        form.claude_api_format = super::super::form::ClaudeApiFormat::OpenAiChat;
+        form.page = super::super::form::ProviderFormPage::CodexLocalRouting;
+        form.focus = super::super::form::FormFocus::Fields;
+        form.codex_local_routing_field_idx = 0;
+        let before = form.codex_local_routing_enabled();
+        app.form = Some(FormState::ProviderAdd(form));
+        assert!(matches!(
+            app.on_key(key(KeyCode::Enter), &UiData::default()),
+            Action::None
+        ));
+        assert!(matches!(app.overlay, Overlay::None));
+        assert!(
+            matches!(app.form,Some(FormState::ProviderAdd(ref form)) if form.codex_local_routing_enabled()!=before)
+        );
+    }
+
+    #[test]
+    fn provider_codex_upstream_format_chat_changes_without_activation_prompt() {
         let mut app = App::new(Some(AppType::Codex));
         app.route = Route::Providers;
         app.focus = Focus::Content;
@@ -14781,13 +14866,7 @@ mod tests {
         let action = app.on_key(key(KeyCode::Enter), &data); // select Chat
 
         assert!(matches!(action, Action::None));
-        assert!(matches!(
-            app.overlay,
-            Overlay::Confirm(ConfirmOverlay {
-                action: ConfirmAction::ProviderApiFormatProxyNotice,
-                ..
-            })
-        ));
+        assert!(matches!(app.overlay, Overlay::None));
         let format = match app.form.as_ref() {
             Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
             other => panic!("expected ProviderAdd form, got: {other:?}"),
@@ -15537,7 +15616,7 @@ mod tests {
     }
 
     #[test]
-    fn provider_claude_api_format_warns_when_proxy_not_enabled() {
+    fn provider_claude_api_format_changes_without_activation_prompt() {
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Providers;
         app.focus = Focus::Content;
@@ -15563,13 +15642,7 @@ mod tests {
         assert!(matches!(action, Action::None));
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
-        assert!(matches!(
-            app.overlay,
-            Overlay::Confirm(ConfirmOverlay {
-                action: ConfirmAction::ProviderApiFormatProxyNotice,
-                ..
-            })
-        ));
+        assert!(matches!(app.overlay, Overlay::None));
 
         let format = match app.form.as_ref() {
             Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
@@ -15579,7 +15652,7 @@ mod tests {
     }
 
     #[test]
-    fn provider_claude_api_format_proxy_notice_enter_dismisses_popup() {
+    fn provider_claude_api_format_selection_keeps_form_without_extra_confirmation() {
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Providers;
         app.focus = Focus::Content;
@@ -15602,7 +15675,6 @@ mod tests {
 
         app.on_key(key(KeyCode::Enter), &data);
         app.on_key(key(KeyCode::Down), &data);
-        app.on_key(key(KeyCode::Enter), &data);
         let action = app.on_key(key(KeyCode::Enter), &data);
         assert!(matches!(action, Action::None));
         assert!(matches!(app.overlay, Overlay::None));
@@ -16432,17 +16504,14 @@ mod tests {
     }
 
     #[test]
-    fn provider_full_url_toggle_warns_when_local_proxy_is_not_ready() {
+    fn provider_full_url_toggle_does_not_request_activation() {
         let mut app = open_provider_fields_form(AppType::Codex);
         select_provider_field(&mut app, ProviderAddField::CodexBaseUrl);
 
         app.on_key(key(KeyCode::Char('f')), &data());
 
-        assert!(matches!(
-            app.overlay,
-            Overlay::Confirm(ConfirmOverlay { ref message, action: ConfirmAction::ProviderApiFormatProxyNotice, .. })
-                if message == texts::tui_full_url_requires_proxy_message()
-        ));
+        assert!(matches!(app.overlay, Overlay::None));
+        assert!(matches!(app.form, Some(FormState::ProviderAdd(ref form)) if form.is_full_url));
     }
 
     #[test]

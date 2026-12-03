@@ -23,16 +23,30 @@ fn compute_local_midnight_cutoff(
 ) -> Result<i64, AppError> {
     let target_day = now
         .checked_sub_signed(Duration::days(retain_days))
-        .ok_or_else(|| AppError::Database("rollup cutoff overflow".to_string()))?
+        .ok_or_else(|| {
+            AppError::Database(crate::t!("rollup cutoff overflow", "汇总截止时间溢出").to_string())
+        })?
         .date_naive();
 
     // Use the *next* day's midnight so anything before it has fully been bucketed.
-    let next_day = target_day
-        .succ_opt()
-        .ok_or_else(|| AppError::Database("rollup cutoff next-day overflow".to_string()))?;
-    let naive_midnight = next_day
-        .and_hms_opt(0, 0, 0)
-        .ok_or_else(|| AppError::Database("rollup cutoff midnight overflow".to_string()))?;
+    let next_day = target_day.succ_opt().ok_or_else(|| {
+        AppError::Database(
+            crate::t!(
+                "rollup cutoff next-day overflow",
+                "汇总截止时间的次日日期溢出"
+            )
+            .to_string(),
+        )
+    })?;
+    let naive_midnight = next_day.and_hms_opt(0, 0, 0).ok_or_else(|| {
+        AppError::Database(
+            crate::t!(
+                "rollup cutoff midnight overflow",
+                "汇总截止时间的午夜时间溢出"
+            )
+            .to_string(),
+        )
+    })?;
 
     let local_dt = match Local.from_local_datetime(&naive_midnight) {
         chrono::LocalResult::Single(dt) => dt,
@@ -45,7 +59,11 @@ fn compute_local_midnight_cutoff(
                 chrono::LocalResult::Ambiguous(earliest, _) => earliest,
                 chrono::LocalResult::None => {
                     return Err(AppError::Database(
-                        "rollup cutoff fell into DST gap".to_string(),
+                        crate::t!(
+                            "rollup cutoff fell into DST gap",
+                            "汇总截止时间落在夏令时跳过的时间段内"
+                        )
+                        .to_string(),
                     ))
                 }
             }
@@ -155,8 +173,12 @@ impl Database {
                 AND old.request_model = agg.rm AND old.pricing_model = agg.pm"
         );
 
-        conn.execute(&aggregation_sql, [cutoff])
-            .map_err(|e| AppError::Database(format!("Rollup aggregation failed: {e}")))?;
+        conn.execute(&aggregation_sql, [cutoff]).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Rollup aggregation failed: {e}"),
+                format!("汇总聚合失败: {e}")
+            ))
+        })?;
 
         // INSERT uses the effective-log filter to exclude duplicate session rows.
         // DELETE intentionally prunes all old details so those duplicates are discarded.
@@ -165,7 +187,12 @@ impl Database {
                 "DELETE FROM proxy_request_logs WHERE created_at < ?1",
                 [cutoff],
             )
-            .map_err(|e| AppError::Database(format!("Pruning old logs failed: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Pruning old logs failed: {e}"),
+                    format!("清理旧日志失败: {e}")
+                ))
+            })?;
 
         Ok(deleted as u64)
     }

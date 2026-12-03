@@ -560,7 +560,12 @@ fn load_codex_oauth_accounts() -> Result<Vec<ManagedAuthAccount>, AppError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| AppError::Message(format!("failed to create async runtime: {error}")))?;
+        .map_err(|error| {
+            AppError::Message(crate::t!(
+                format!("failed to create async runtime: {error}"),
+                format!("创建异步运行时失败：{error}")
+            ))
+        })?;
 
     runtime
         .block_on(AuthService::list_accounts(AUTH_PROVIDER_CODEX_OAUTH))
@@ -659,8 +664,10 @@ fn prompt_common_config_enabled(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ClaudeApiKeyFieldArg {
     /// Use ANTHROPIC_AUTH_TOKEN (default)
+    #[value(help = crate::t!("Use ANTHROPIC_AUTH_TOKEN (default)", "使用 ANTHROPIC_AUTH_TOKEN（默认）"))]
     AuthToken,
     /// Use ANTHROPIC_API_KEY
+    #[value(help = crate::t!("Use ANTHROPIC_API_KEY", "使用 ANTHROPIC_API_KEY"))]
     ApiKey,
 }
 
@@ -988,7 +995,10 @@ fn resolve_provider_for_switch(
         .collect();
 
     match matches.as_slice() {
-        [] => Err(AppError::Message(format!("Provider '{}' not found", arg))),
+        [] => Err(AppError::Message(crate::t!(
+            format!("Provider '{}' not found", arg),
+            format!("未找到供应商 '{}'", arg)
+        ))),
         [(id, provider)] => Ok(((*id).clone(), (*provider).clone())),
         multiple => {
             let candidate_ids = multiple
@@ -996,11 +1006,67 @@ fn resolve_provider_for_switch(
                 .map(|(id, _)| id.as_str())
                 .collect::<Vec<_>>()
                 .join(", ");
-            Err(AppError::Message(format!(
-                "Multiple providers named '{}'. Specify one by id: {}",
-                arg, candidate_ids
+            Err(AppError::Message(crate::t!(
+                format!(
+                    "Multiple providers named '{}'. Specify one by id: {}",
+                    arg, candidate_ids
+                ),
+                format!(
+                    "存在多个名为 '{}' 的供应商，请使用 ID 指定：{}",
+                    arg, candidate_ids
+                )
             )))
         }
+    }
+}
+
+fn provider_routing_notice_required(
+    app_type: &AppType,
+    provider: &Provider,
+    route_enabled: bool,
+    status: &crate::proxy::types::ProxyStatus,
+) -> bool {
+    crate::cli::provider_routing::provider_requires_routing(app_type, provider)
+        && !(route_enabled
+            && status.running
+            && (status.active_workers.is_empty()
+                || status
+                    .active_workers
+                    .iter()
+                    .any(|worker| worker.app_type.eq_ignore_ascii_case(app_type.as_str()))))
+}
+
+fn print_provider_routing_notice(state: &AppState, app_type: &AppType, provider: &Provider) {
+    if !crate::cli::provider_routing::provider_requires_routing(app_type, provider) {
+        return;
+    }
+    let ready = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()
+        .map(|runtime| {
+            runtime.block_on(async {
+                let enabled = state
+                    .db
+                    .get_proxy_config_for_app_or_default(app_type.as_str())
+                    .await
+                    .map(|config| config.enabled)
+                    .unwrap_or(false);
+                let status = state
+                    .proxy_service
+                    .get_status_snapshot_for_app(app_type)
+                    .await;
+                !provider_routing_notice_required(app_type, provider, enabled, &status)
+            })
+        })
+        .unwrap_or(false);
+    if !ready {
+        println!(
+            "{}",
+            warning(&texts::provider_requires_routing_cli_message(
+                app_type.as_str()
+            ))
+        );
     }
 }
 
@@ -1034,13 +1100,20 @@ fn switch_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     } else {
         println!("{}", success(&texts::switched_to_provider(id)));
     }
-    println!("{}", info(&format!("  Application: {}", app_str)));
+    println!(
+        "{}",
+        info(&crate::t!(
+            format!("  Application: {}", app_str),
+            format!("  应用：{}", app_str)
+        ))
+    );
     if skip_live_sync {
         println!(
             "{}",
             warning(&texts::live_sync_skipped_uninitialized_warning(&app_str))
         );
     }
+    print_provider_routing_notice(&state, &app_type, &provider);
     println!("\n{}", info(texts::restart_note()));
 
     Ok(())
@@ -1053,7 +1126,7 @@ fn delete_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     let current_id = ProviderService::current(&state, app_type.clone())?;
     if id == current_id {
         return Err(AppError::Message(
-            "Cannot delete the current active provider. Please switch to another provider first."
+            crate::t!("Cannot delete the current active provider. Please switch to another provider first.", "无法删除当前使用的供应商，请先切换到其他供应商。")
                 .to_string(),
         ));
     }
@@ -1068,29 +1141,40 @@ fn delete_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
         println!(
             "{}",
             warning(
-                "Pi references this provider as the global default; deletion will not rewrite Pi's default setting."
+                crate::t!("Pi references this provider as the global default; deletion will not rewrite Pi's default setting.", "Pi 将此供应商用作全局默认值；删除操作不会改写 Pi 的默认设置。")
             )
         );
     }
 
     // 确认删除
-    let confirm = inquire::Confirm::new(&format!(
-        "Are you sure you want to delete provider '{}'?",
-        id
+    let confirm = inquire::Confirm::new(&crate::t!(
+        format!("Are you sure you want to delete provider '{}'?", id),
+        format!("确定要删除供应商 '{}' 吗？", id)
     ))
     .with_default(false)
     .prompt()
-    .map_err(|e| AppError::Message(format!("Prompt failed: {}", e)))?;
+    .map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Prompt failed: {}", e),
+            format!("交互提示失败：{}", e)
+        ))
+    })?;
 
     if !confirm {
-        println!("{}", info("Cancelled."));
+        println!("{}", info(crate::t!("Cancelled.", "已取消。")));
         return Ok(());
     }
 
     // 执行删除
     ProviderService::delete(&state, app_type, id)?;
 
-    println!("{}", success(&format!("✓ Deleted provider '{}'", id)));
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("✓ Deleted provider '{}'", id),
+            format!("✓ 已删除供应商 '{}'", id)
+        ))
+    );
 
     Ok(())
 }
@@ -1245,7 +1329,7 @@ fn codex_oauth_account_not_found_error(
     accounts: &[ManagedAuthAccount],
 ) -> AppError {
     let available = if accounts.is_empty() {
-        "(none)".to_string()
+        crate::t!("(none)", "（无）").to_string()
     } else {
         accounts
             .iter()
@@ -1283,7 +1367,10 @@ fn load_raw_settings_config(args: &AddProviderArgs) -> Result<Option<serde_json:
             AppError::InvalidInput(if crate::cli::i18n::is_chinese() {
                 format!("无法读取配置文件 {}: {e}", path.display())
             } else {
-                format!("failed to read config file {}: {e}", path.display())
+                crate::t!(
+                    format!("failed to read config file {}: {e}", path.display()),
+                    format!("读取配置文件 {} 失败：{e}", path.display())
+                )
             })
         })?
     } else {
@@ -1451,7 +1538,11 @@ fn build_add_settings_config(
                 .ok_or_else(|| add_missing_field_error("--base-url"))?;
             if !crate::pi_config::is_valid_request_url(&base_url) {
                 return Err(AppError::InvalidInput(
-                    "Pi --base-url must be an absolute HTTP(S) URL".to_string(),
+                    crate::t!(
+                        "Pi --base-url must be an absolute HTTP(S) URL",
+                        "Pi 的 --base-url 必须是绝对 HTTP(S) URL"
+                    )
+                    .to_string(),
                 ));
             }
             let model =
@@ -1713,7 +1804,7 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
     // 4. 显示摘要并写入
     display_provider_summary(&provider, &app_type);
     let provider_id = provider.id.clone();
-    ProviderService::add(&state, app_type.clone(), provider)?;
+    ProviderService::add(&state, app_type.clone(), provider.clone())?;
 
     println!(
         "\n{}",
@@ -1723,6 +1814,7 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
         ))
     );
 
+    print_provider_routing_notice(&state, &app_type, &provider);
     Ok(())
 }
 
@@ -1730,7 +1822,13 @@ fn edit_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     // Disable bracketed paste mode to work around inquire dropping paste events
     crate::cli::terminal::disable_bracketed_paste_mode_best_effort();
 
-    println!("{}", highlight(&format!("Edit Provider: {}", id)));
+    println!(
+        "{}",
+        highlight(&crate::t!(
+            format!("Edit Provider: {}", id),
+            format!("编辑供应商：{}", id)
+        ))
+    );
     println!("{}", "=".repeat(50));
 
     // 1. 加载并验证供应商存在
@@ -1875,7 +1973,7 @@ fn edit_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
             return Ok(());
         }
     } else {
-        ProviderService::update(&state, app_type.clone(), updated)?;
+        ProviderService::update(&state, app_type.clone(), updated.clone())?;
     }
 
     // 9. 成功消息
@@ -1886,6 +1984,7 @@ fn edit_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     if is_current {
         println!("{}", warning(texts::current_provider_synced_warning()));
     }
+    print_provider_routing_notice(&state, &app_type, &updated);
 
     Ok(())
 }
@@ -1985,7 +2084,10 @@ fn existing_provider_ids_for_duplicate(
 fn provider_duplicate_draft(source: &Provider, existing_ids: &[String]) -> Provider {
     let mut draft = source.clone();
     draft.id = provider_copy_id(&source.id, existing_ids);
-    draft.name = format!("{} copy", source.name.trim());
+    draft.name = crate::t!(
+        format!("{} copy", source.name.trim()),
+        format!("{} 副本", source.name.trim())
+    );
     draft.created_at = None;
     draft.in_failover_queue = false;
     draft
@@ -2009,7 +2111,13 @@ fn duplicate_provider(app_type: AppType, id: &str, edit: bool) -> Result<(), App
 fn duplicate_provider_interactive(app_type: AppType, id: &str) -> Result<(), AppError> {
     crate::cli::terminal::disable_bracketed_paste_mode_best_effort();
 
-    println!("{}", highlight(&format!("Duplicate Provider: {}", id)));
+    println!(
+        "{}",
+        highlight(&crate::t!(
+            format!("Duplicate Provider: {}", id),
+            format!("复制供应商：{}", id)
+        ))
+    );
     println!("{}", "=".repeat(50));
 
     let state = AppState::try_new()?;
@@ -2134,17 +2242,26 @@ fn import_live_config(app_type: AppType) -> Result<(), AppError> {
     if imported > 0 {
         println!(
             "{}",
-            success(&format!(
-                "✓ Imported {imported} provider(s) from {} live config",
-                app_type.as_str()
+            success(&crate::t!(
+                format!(
+                    "✓ Imported {imported} provider(s) from {} live config",
+                    app_type.as_str()
+                ),
+                format!(
+                    "✓ 已从 {} 的应用配置导入 {imported} 个供应商",
+                    app_type.as_str()
+                )
             ))
         );
     } else {
         println!(
             "{}",
-            info(&format!(
-                "No providers imported from {} live config.",
-                app_type.as_str()
+            info(&crate::t!(
+                format!(
+                    "No providers imported from {} live config.",
+                    app_type.as_str()
+                ),
+                format!("未从 {} 的应用配置导入供应商。", app_type.as_str())
             ))
         );
     }
@@ -2163,17 +2280,20 @@ fn remove_from_config(app_type: AppType, id: &str) -> Result<(), AppError> {
         println!(
             "{}",
             warning(
-                "Pi references this provider as the global default; removal will not rewrite Pi's default setting."
+                crate::t!("Pi references this provider as the global default; removal will not rewrite Pi's default setting.", "Pi 将此供应商用作全局默认值；移除操作不会改写 Pi 的默认设置。")
             )
         );
     }
     ProviderService::remove_from_live_config(&state, app_type.clone(), id)?;
     println!(
         "{}",
-        success(&format!(
-            "✓ Removed provider '{}' from {} live config",
-            id,
-            app_type.as_str()
+        success(&crate::t!(
+            format!(
+                "✓ Removed provider '{}' from {} live config",
+                id,
+                app_type.as_str()
+            ),
+            format!("✓ 已移除供应商 '{}'，应用配置：{}", id, app_type.as_str())
         ))
     );
     Ok(())
@@ -2184,10 +2304,9 @@ fn set_default_provider(app_type: AppType, id: &str, model: Option<&str>) -> Res
     let default = ProviderService::set_default_model(&state, app_type.clone(), id, model)?;
     println!(
         "{}",
-        success(&format!(
-            "✓ Set '{}' as default for {}",
-            default,
-            app_type.as_str()
+        success(&crate::t!(
+            format!("✓ Set '{}' as default for {}", default, app_type.as_str()),
+            format!("✓ 已将 '{}' 设置为 {} 的默认值", default, app_type.as_str())
         ))
     );
     Ok(())
@@ -2195,10 +2314,13 @@ fn set_default_provider(app_type: AppType, id: &str, model: Option<&str>) -> Res
 
 fn export_provider(app_type: AppType, id: &str, output: Option<PathBuf>) -> Result<(), AppError> {
     if !matches!(app_type, AppType::Claude) {
-        return Err(AppError::Message(format!(
+        return Err(AppError::Message(crate::t!(format!(
             "Provider export currently supports only Claude standalone settings files. Use --app claude (current app: {}).",
             app_type.as_str()
-        )));
+        ), format!(
+            "供应商导出目前仅支持 Claude 独立设置文件。请使用 --app claude（当前应用：{}）。",
+            app_type.as_str()
+        ))));
     }
 
     let state = get_state()?;
@@ -2254,9 +2376,12 @@ fn export_provider(app_type: AppType, id: &str, output: Option<PathBuf>) -> Resu
     };
 
     if output_path.exists() {
-        let confirm = Confirm::new(&format!(
-            "File '{}' already exists. Overwrite?",
-            output_path.display()
+        let confirm = Confirm::new(&crate::t!(
+            format!(
+                "File '{}' already exists. Overwrite?",
+                output_path.display()
+            ),
+            format!("文件 '{}' 已存在，要覆盖吗？", output_path.display())
         ))
         .with_default(false)
         .prompt()
@@ -2279,10 +2404,9 @@ fn export_provider(app_type: AppType, id: &str, output: Option<PathBuf>) -> Resu
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Exported provider '{}' to {}",
-            id,
-            output_path.display()
+        success(&crate::t!(
+            format!("✓ Exported provider '{}' to {}", id, output_path.display()),
+            format!("✓ 已将供应商 '{}' 导出至 {}", id, output_path.display())
         ))
     );
 
@@ -2294,14 +2418,17 @@ fn export_provider(app_type: AppType, id: &str, output: Option<PathBuf>) -> Resu
     {
         println!(
             "{}",
-            info("Claude CLI will auto-load this config. Just run: claude")
+            info(crate::t!(
+                "Claude CLI will auto-load this config. Just run: claude",
+                "Claude CLI 会自动加载此配置，运行以下命令即可：claude"
+            ))
         );
     } else {
         println!(
             "{}",
-            info(&format!(
-                "Use it with: claude --settings {}",
-                output_path.display()
+            info(&crate::t!(
+                format!("Use it with: claude --settings {}", output_path.display()),
+                format!("使用命令：claude --settings {}", output_path.display())
             ))
         );
     }
@@ -2311,6 +2438,130 @@ fn export_provider(app_type: AppType, id: &str, output: Option<PathBuf>) -> Resu
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn routing_notice_covers_edited_claude_protocol_in_both_directions() {
+        let mut provider = Provider::with_id(
+            "edited".into(),
+            "Edited".into(),
+            serde_json::json!({}),
+            None,
+        );
+        let status = crate::proxy::types::ProxyStatus::default();
+        provider.meta = Some(ProviderMeta {
+            api_format: Some("anthropic".into()),
+            ..Default::default()
+        });
+        assert!(!provider_routing_notice_required(
+            &AppType::Claude,
+            &provider,
+            false,
+            &status
+        ));
+        provider.meta.as_mut().unwrap().api_format = Some("openai_chat".into());
+        assert!(provider_routing_notice_required(
+            &AppType::Claude,
+            &provider,
+            false,
+            &status
+        ));
+        provider.meta.as_mut().unwrap().api_format = Some("anthropic".into());
+        assert!(!provider_routing_notice_required(
+            &AppType::Claude,
+            &provider,
+            false,
+            &status
+        ));
+    }
+
+    #[test]
+    fn routing_notice_requires_running_route_for_selected_app() {
+        let mut provider =
+            Provider::with_id("xai".into(), "xAI".into(), serde_json::json!({}), None);
+        provider.meta = Some(ProviderMeta {
+            provider_type: Some("xai_oauth".into()),
+            ..Default::default()
+        });
+        let mut status = crate::proxy::types::ProxyStatus::default();
+        assert!(provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            false,
+            &status
+        ));
+        assert!(provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            true,
+            &status
+        ));
+        status.running = true;
+        assert!(provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            false,
+            &status
+        ));
+        assert!(!provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            true,
+            &status
+        ));
+        status
+            .active_workers
+            .push(crate::proxy::types::ActiveWorker {
+                app_type: "claude".into(),
+                address: "127.0.0.1".into(),
+                port: 12345,
+                pid: None,
+                started_at: None,
+            });
+        assert!(provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            true,
+            &status
+        ));
+        status.active_workers[0].app_type = "codex".into();
+        assert!(!provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            true,
+            &status
+        ));
+        assert!(!provider_routing_notice_required(
+            &AppType::GrokBuild,
+            &provider,
+            false,
+            &status
+        ));
+        for (app_type, typ) in [
+            (AppType::Claude, "codex_oauth"),
+            (AppType::Claude, "xai_oauth"),
+            (AppType::Codex, "xai_oauth"),
+        ] {
+            provider.meta.as_mut().unwrap().provider_type = Some(typ.into());
+            status.active_workers[0].app_type = app_type.as_str().into();
+            assert!(provider_routing_notice_required(
+                &app_type, &provider, false, &status
+            ));
+            assert!(!provider_routing_notice_required(
+                &app_type, &provider, true, &status
+            ));
+            assert!(
+                texts::provider_requires_routing_cli_message(app_type.as_str())
+                    .contains(&format!("--app {} proxy enable", app_type.as_str()))
+            );
+        }
+        provider.meta = None;
+        assert!(!provider_routing_notice_required(
+            &AppType::Codex,
+            &provider,
+            false,
+            &status
+        ));
+    }
+
     use super::*;
     use serde_json::json;
 

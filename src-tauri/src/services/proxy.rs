@@ -155,9 +155,9 @@ impl FailoverLiveFile {
             Ok(metadata) if metadata.is_symlink() => std::fs::read_link(path)
                 .map(Self::Link)
                 .map_err(|error| AppError::io(path, error)),
-            Ok(_) => Err(AppError::Config(format!(
-                "Unsupported live file type: {}",
-                path.display()
+            Ok(_) => Err(AppError::Config(crate::t!(
+                format!("Unsupported live file type: {}", path.display()),
+                format!("不支持的实时配置文件类型: {}", path.display())
             ))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::Missing),
             Err(error) => Err(AppError::io(path, error)),
@@ -174,9 +174,11 @@ impl FailoverLiveFile {
                 crate::config::stage_write(path, &bytes, Some(mode), true)?.commit()
             }
             Self::Link(target) => {
-                let parent = path
-                    .parent()
-                    .ok_or_else(|| AppError::Config("Missing live file parent".into()))?;
+                let parent = path.parent().ok_or_else(|| {
+                    AppError::Config(
+                        crate::t!("Missing live file parent", "实时配置文件缺少父目录").into(),
+                    )
+                })?;
                 let temp =
                     tempfile::tempdir_in(parent).map_err(|error| AppError::io(parent, error))?;
                 let link = temp.path().join("link");
@@ -248,9 +250,12 @@ pub(crate) fn record_activation_write(
     };
     let current = FailoverLiveFile::read(path)?;
     if current != saved.checkpoint[index] && !saved.expected[index].contains(&current) {
-        return Err(AppError::Message(format!(
-            "Client configuration changed during activation: {}",
-            path.display()
+        return Err(AppError::Message(crate::t!(
+            format!(
+                "Client configuration changed during activation: {}",
+                path.display()
+            ),
+            format!("客户端配置在启用期间已更改: {}", path.display())
         )));
     }
     let replacement = match staged {
@@ -293,14 +298,28 @@ impl ProxyService {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
-                    .map_err(|e| format!("failed to create async runtime: {e}"))?;
+                    .map_err(|e| {
+                        crate::t!(
+                            format!("failed to create async runtime: {e}"),
+                            format!("创建异步运行时失败: {e}")
+                        )
+                    })?;
                 runtime.block_on(task(service))
             })
-            .map_err(|e| format!("spawn proxy runtime helper failed: {e}"))?;
+            .map_err(|e| {
+                crate::t!(
+                    format!("spawn proxy runtime helper failed: {e}"),
+                    format!("启动代理运行时辅助线程失败: {e}")
+                )
+            })?;
 
-        handle
-            .join()
-            .map_err(|_| "proxy runtime helper panicked".to_string())?
+        handle.join().map_err(|_| {
+            crate::t!(
+                "proxy runtime helper panicked",
+                "代理运行时辅助线程发生 panic"
+            )
+            .to_string()
+        })?
     }
 
     pub fn is_running_blocking(&self) -> Result<bool, String> {
@@ -437,7 +456,7 @@ impl ProxyService {
         let app_type = Self::takeover_app_from_str(app_type)?;
         if self.has_running_foreground_runtime().await {
             return Err(
-                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                crate::t!("proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session", "代理已在前台模式运行；请先停止当前运行时，再将其他应用连接到托管会话")
                     .to_string(),
             );
         }
@@ -449,7 +468,7 @@ impl ProxyService {
             && persisted_sessions.is_empty()
         {
             return Err(
-                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                crate::t!("proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session", "代理已在前台模式运行；请先停止当前运行时，再将其他应用连接到托管会话")
                     .to_string(),
             );
         }
@@ -474,9 +493,12 @@ impl ProxyService {
         let provider_id =
             crate::settings::get_effective_current_provider(self.db.as_ref(), app_type).map_err(
                 |error| {
-                    format!(
-                        "load effective current provider for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load effective current provider for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("加载 {} 当前生效供应商失败: {error}", app_type.as_str())
                     )
                 },
             )?;
@@ -484,9 +506,15 @@ impl ProxyService {
             self.db
                 .set_current_provider(app_type.as_str(), provider_id)
                 .map_err(|error| {
-                    format!(
-                        "persist current provider {provider_id} for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "persist current provider {provider_id} for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!(
+                            "持久化 {} 的当前供应商 {provider_id} 失败: {error}",
+                            app_type.as_str()
+                        )
                     )
                 })?;
         }
@@ -508,6 +536,38 @@ impl ProxyService {
         fallback_provider_id: Option<&str>,
         auto_failover: bool,
     ) -> Result<ProxyServerInfo, String> {
+        self.daemon_activate_worker(app_type, fallback_provider_id, auto_failover, None)
+            .await
+    }
+
+    pub async fn activate_provider_routing(
+        &self,
+        app_type: &str,
+        provider_id: &str,
+    ) -> Result<(), String> {
+        let app = Self::takeover_app_from_str(app_type)?;
+        self.db
+            .get_provider_by_id(provider_id, app.as_str())
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                crate::t!(
+                    format!("Provider not found: {provider_id}"),
+                    format!("未找到供应商：{provider_id}")
+                )
+            })?;
+        self.prepare_managed_worker_start().await?;
+        self.daemon_activate_worker(app.as_str(), None, false, Some(provider_id))
+            .await?;
+        Ok(())
+    }
+
+    async fn daemon_activate_worker(
+        &self,
+        app_type: &str,
+        fallback_provider_id: Option<&str>,
+        auto_failover: bool,
+        selected_provider_id: Option<&str>,
+    ) -> Result<ProxyServerInfo, String> {
         #[cfg(unix)]
         {
             use crate::daemon::ipc::client;
@@ -515,13 +575,19 @@ impl ProxyService {
             let socket_path = crate::daemon::paths::socket_path();
             let app_type = app_type.to_string();
             let fallback_provider_id = fallback_provider_id.map(str::to_string);
+            let selected_provider_id = selected_provider_id.map(str::to_string);
             let response = tokio::task::spawn_blocking(move || {
                 let mut stream = client::connect_or_spawn(&socket_path, || {
                     let bin = Self::resolve_managed_proxy_executable()
                         .map_err(client::ClientError::NoDaemon)?;
                     Ok(bin)
                 })?;
-                let request = if auto_failover {
+                let request = if let Some(provider_id) = selected_provider_id {
+                    Request::ActivateProviderRouting {
+                        app_type,
+                        provider_id,
+                    }
+                } else if auto_failover {
                     Request::EnsureWorkerWithFailover { app_type }
                 } else {
                     Request::EnsureWorker {
@@ -532,8 +598,18 @@ impl ProxyService {
                 client::exchange(&mut stream, &request)
             })
             .await
-            .map_err(|err| format!("daemon ensure worker task panicked: {err}"))?
-            .map_err(|err| format!("daemon ensure worker failed: {err}"))?;
+            .map_err(|err| {
+                crate::t!(
+                    format!("daemon ensure worker task panicked: {err}"),
+                    format!("守护进程启动工作进程任务发生 panic: {err}")
+                )
+            })?
+            .map_err(|err| {
+                crate::t!(
+                    format!("daemon ensure worker failed: {err}"),
+                    format!("守护进程启动工作进程失败: {err}")
+                )
+            })?;
 
             match response {
                 Response::Worker {
@@ -547,16 +623,26 @@ impl ProxyService {
                     started_at: started_at.unwrap_or_else(|| chrono::Utc::now().to_rfc3339()),
                 }),
                 Response::Error { message } => Err(message),
-                other => Err(format!(
-                    "daemon ensure worker returned unexpected response: {other:?}"
+                other => Err(crate::t!(
+                    format!("daemon ensure worker returned unexpected response: {other:?}"),
+                    format!("守护进程启动工作进程返回了意外响应: {other:?}")
                 )),
             }
         }
 
         #[cfg(not(unix))]
         {
-            let _ = (app_type, fallback_provider_id, auto_failover);
-            Err("managed sessions are only supported on unix".to_string())
+            let _ = (
+                app_type,
+                fallback_provider_id,
+                auto_failover,
+                selected_provider_id,
+            );
+            Err(crate::t!(
+                "managed sessions are only supported on unix",
+                "托管会话仅支持 Unix 平台"
+            )
+            .to_string())
         }
     }
 
@@ -603,14 +689,25 @@ impl ProxyService {
                 },
             )
             .await
-            .map_err(|err| format!("daemon drop takeover task panicked: {err}"))?
-            .map_err(|err| format!("daemon drop takeover failed: {err}"))?;
+            .map_err(|err| {
+                crate::t!(
+                    format!("daemon drop takeover task panicked: {err}"),
+                    format!("守护进程取消接管任务发生 panic: {err}")
+                )
+            })?
+            .map_err(|err| {
+                crate::t!(
+                    format!("daemon drop takeover failed: {err}"),
+                    format!("守护进程取消接管失败: {err}")
+                )
+            })?;
 
             match outcome {
                 Some(Response::Ok) => Ok(()),
                 Some(Response::Error { message }) => Err(message),
-                Some(other) => Err(format!(
-                    "daemon drop takeover returned unexpected response: {other:?}"
+                Some(other) => Err(crate::t!(
+                    format!("daemon drop takeover returned unexpected response: {other:?}"),
+                    format!("守护进程取消接管返回了意外响应: {other:?}")
                 )),
                 None => {
                     // Stale socket inode — best-effort remove so the next call
@@ -625,7 +722,11 @@ impl ProxyService {
         #[cfg(not(unix))]
         {
             let _ = app_type;
-            Err("managed sessions are only supported on unix".to_string())
+            Err(crate::t!(
+                "managed sessions are only supported on unix",
+                "托管会话仅支持 Unix 平台"
+            )
+            .to_string())
         }
     }
 
@@ -700,12 +801,12 @@ impl ProxyService {
         let app = Self::takeover_app_from_str(app_type)?;
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
         self.disable_takeover_for_app_unlocked(&app, false).await?;
-        if !self
-            .db
-            .is_live_takeover_active()
-            .await
-            .map_err(|error| format!("check active takeovers failed: {error}"))?
-        {
+        if !self.db.is_live_takeover_active().await.map_err(|error| {
+            crate::t!(
+                format!("check active takeovers failed: {error}"),
+                format!("检查活动接管失败: {error}")
+            )
+        })? {
             self.sync_persisted_global_proxy_enabled(false).await?;
         }
         if let Some(session) = self.load_persisted_runtime_session_for_app(&app) {
@@ -766,7 +867,7 @@ impl ProxyService {
     async fn prepare_managed_worker_start(&self) -> Result<(), String> {
         if self.has_running_foreground_runtime().await {
             return Err(
-                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                crate::t!("proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session", "代理已在前台模式运行；请先停止当前运行时，再将其他应用连接到托管会话")
                     .to_string(),
             );
         }
@@ -780,7 +881,7 @@ impl ProxyService {
             && self.load_persisted_runtime_sessions().is_empty()
         {
             return Err(
-                "proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session"
+                crate::t!("proxy is already running in foreground mode; stop the current runtime before attaching another app to a managed session", "代理已在前台模式运行；请先停止当前运行时，再将其他应用连接到托管会话")
                     .to_string(),
             );
         }
@@ -855,9 +956,12 @@ impl ProxyService {
             .db
             .get_app_proxy_preferred_port(app_type.as_str())
             .map_err(|error| {
-                format!(
-                    "load proxy preference for {} failed: {error}",
-                    app_type.as_str()
+                crate::t!(
+                    format!(
+                        "load proxy preference for {} failed: {error}",
+                        app_type.as_str()
+                    ),
+                    format!("加载 {} 的代理偏好设置失败: {error}", app_type.as_str())
                 )
             })?;
         Ok(config)
@@ -904,12 +1008,22 @@ impl ProxyService {
                 .db
                 .get_proxy_config_for_app(app_key)
                 .await
-                .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load proxy config for {app_key} failed: {error}"),
+                        format!("加载 {app_key} 代理配置失败: {error}")
+                    )
+                })?;
             let has_backup = self
                 .db
                 .get_live_backup(app_key)
                 .await
-                .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load live backup for {app_key} failed: {error}"),
+                        format!("加载 {app_key} 实时配置备份失败: {error}")
+                    )
+                })?
                 .is_some();
             let live_taken_over = self.detect_takeover_in_live_config_for_app(&app_type);
 
@@ -931,10 +1045,12 @@ impl ProxyService {
 
             let restored_from_backup = if has_backup {
                 let restored = self.restore_live_config_for_app(&app_type).await?;
-                self.db
-                    .delete_live_backup(app_key)
-                    .await
-                    .map_err(|error| format!("delete live backup for {app_key} failed: {error}"))?;
+                self.db.delete_live_backup(app_key).await.map_err(|error| {
+                    crate::t!(
+                        format!("delete live backup for {app_key} failed: {error}"),
+                        format!("删除 {app_key} 实时配置备份失败: {error}")
+                    )
+                })?;
                 restored
             } else {
                 false
@@ -960,12 +1076,18 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
-        let backup = self
-            .db
-            .get_live_backup(app_key)
-            .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
+        let backup = self.db.get_live_backup(app_key).await.map_err(|error| {
+            crate::t!(
+                format!("load live backup for {app_key} failed: {error}"),
+                format!("加载 {app_key} 实时配置备份失败: {error}")
+            )
+        })?;
         let has_backup = backup.is_some();
         let live_taken_over = self.detect_takeover_in_live_config_for_app(app_type);
 
@@ -982,7 +1104,12 @@ impl ProxyService {
             self.db
                 .update_proxy_config_for_app(updated)
                 .await
-                .map_err(|error| format!("set takeover flag for {app_key} failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("set takeover flag for {app_key} failed: {error}"),
+                        format!("设置 {app_key} 接管标记失败: {error}")
+                    )
+                })?;
         }
 
         self.sync_persisted_global_proxy_enabled(true).await
@@ -1004,8 +1131,12 @@ impl ProxyService {
             return Ok(());
         }
 
-        let backup: Value = serde_json::from_str(backup_json)
-            .map_err(|error| format!("parse codex live backup failed: {error}"))?;
+        let backup: Value = serde_json::from_str(backup_json).map_err(|error| {
+            crate::t!(
+                format!("parse codex live backup failed: {error}"),
+                format!("解析 Codex 实时配置备份失败: {error}")
+            )
+        })?;
         if Self::live_has_proxy_placeholder_for_app(&AppType::Codex, &backup)
             || (legacy_auth_placeholder && !Self::codex_backup_has_restorable_login(&backup))
         {
@@ -1051,13 +1182,21 @@ impl ProxyService {
     }
 
     async fn stop_server_unlocked(&self) -> Result<(), String> {
+        if self.stop_server_if_running_unlocked().await? {
+            Ok(())
+        } else {
+            Err(crate::t!("proxy server is not running", "代理服务未运行").to_string())
+        }
+    }
+
+    async fn stop_server_if_running_unlocked(&self) -> Result<bool, String> {
         let mut stopped_runtime = false;
 
         if let Some(server) = self.runtime.server.write().await.take() {
             server.stop().await?;
             self.clear_persisted_runtime_session()?;
             self.sync_persisted_global_proxy_enabled(false).await?;
-            return Ok(());
+            return Ok(true);
         }
 
         if let Some(session) = self.load_persisted_runtime_session() {
@@ -1075,11 +1214,7 @@ impl ProxyService {
 
         self.clear_persisted_runtime_session()?;
         self.sync_persisted_global_proxy_enabled(false).await?;
-        if stopped_runtime {
-            Ok(())
-        } else {
-            Err("proxy server is not running".to_string())
-        }
+        Ok(stopped_runtime)
     }
 
     pub async fn is_running(&self) -> bool {
@@ -1588,29 +1723,48 @@ impl ProxyService {
     pub(crate) fn first_failover_provider_id(&self, app_type: &str) -> Result<String, String> {
         self.db
             .get_failover_queue(app_type)
-            .map_err(|error| format!("load failover queue for {app_type} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load failover queue for {app_type} failed: {error}"),
+                    format!("加载 {app_type} 故障转移队列失败: {error}")
+                )
+            })?
             .first()
             .map(|item| item.provider_id.clone())
-            .ok_or_else(|| "failover queue is empty".to_string())
+            .ok_or_else(|| crate::t!("failover queue is empty", "故障转移队列为空").to_string())
     }
 
     fn failover_queue_providers(&self, app_type: &AppType) -> Result<Vec<Provider>, String> {
         let app_key = app_type.as_str();
         self.db
             .get_failover_queue(app_key)
-            .map_err(|error| format!("load failover queue for {app_key} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load failover queue for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 故障转移队列失败: {error}")
+                )
+            })?
             .into_iter()
             .map(|item| {
                 self.db
                     .get_provider_by_id(&item.provider_id, app_key)
                     .map_err(|error| {
-                        format!(
-                            "load failover provider {} for {app_key} failed: {error}",
-                            item.provider_id
+                        crate::t!(
+                            format!(
+                                "load failover provider {} for {app_key} failed: {error}",
+                                item.provider_id
+                            ),
+                            format!(
+                                "加载 {app_key} 的故障转移供应商 {} 失败: {error}",
+                                item.provider_id
+                            )
                         )
                     })?
                     .ok_or_else(|| {
-                        format!("failover provider does not exist: {}", item.provider_id)
+                        crate::t!(
+                            format!("failover provider does not exist: {}", item.provider_id),
+                            format!("故障转移供应商不存在: {}", item.provider_id)
+                        )
                     })
             })
             .collect()
@@ -1631,12 +1785,21 @@ impl ProxyService {
         let (live, _) = self
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
-        let backup = serde_json::to_string(&live)
-            .map_err(|error| format!("serialize {app_key} live backup failed: {error}"))?;
+        let backup = serde_json::to_string(&live).map_err(|error| {
+            crate::t!(
+                format!("serialize {app_key} live backup failed: {error}"),
+                format!("序列化 {app_key} 实时配置备份失败: {error}")
+            )
+        })?;
         self.db
             .save_live_backup(app_key, &backup)
             .await
-            .map_err(|error| format!("save {app_key} live backup failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("save {app_key} live backup failed: {error}"),
+                    format!("保存 {app_key} 实时配置备份失败: {error}")
+                )
+            })?;
 
         Ok(live)
     }
@@ -1666,13 +1829,27 @@ impl ProxyService {
     ) -> Result<(), String> {
         let app_key = app_type.as_str();
         let serialized = serde_json::to_string(snapshot).map_err(|error| {
-            format!("serialize {app_key} failover live snapshot for {provider_id} failed: {error}")
+            crate::t!(
+                format!(
+                    "serialize {app_key} failover live snapshot for {provider_id} failed: {error}"
+                ),
+                format!(
+                    "序列化 {app_key} 供应商 {provider_id} 的故障转移实时配置快照失败: {error}"
+                )
+            )
         })?;
         self.db
             .save_failover_live_snapshot(app_key, provider_id, &serialized)
             .await
             .map_err(|error| {
-                format!("save {app_key} failover live snapshot for {provider_id} failed: {error}")
+                crate::t!(
+                    format!(
+                        "save {app_key} failover live snapshot for {provider_id} failed: {error}"
+                    ),
+                    format!(
+                        "保存 {app_key} 供应商 {provider_id} 的故障转移实时配置快照失败: {error}"
+                    )
+                )
             })
     }
 
@@ -1689,7 +1866,12 @@ impl ProxyService {
         self.db
             .delete_failover_live_snapshots_for_app(app_key)
             .await
-            .map_err(|error| format!("clear {app_key} failover live snapshots failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("clear {app_key} failover live snapshots failed: {error}"),
+                    format!("清除 {app_key} 故障转移实时配置快照失败: {error}")
+                )
+            })?;
 
         for provider in providers {
             let snapshot =
@@ -1712,17 +1894,29 @@ impl ProxyService {
             .get_failover_live_snapshot(app_key, &provider.id)
             .await
             .map_err(|error| {
-                format!(
-                    "load {app_key} failover live snapshot for {} failed: {error}",
-                    provider.id
+                crate::t!(
+                    format!(
+                        "load {app_key} failover live snapshot for {} failed: {error}",
+                        provider.id
+                    ),
+                    format!(
+                        "加载 {app_key} 供应商 {} 的故障转移实时配置快照失败: {error}",
+                        provider.id
+                    )
                 )
             })?
         {
             let mut cached: Value =
                 serde_json::from_str(&snapshot.config_json).map_err(|error| {
-                    format!(
-                        "parse {app_key} failover live snapshot for {} failed: {error}",
-                        provider.id
+                    crate::t!(
+                        format!(
+                            "parse {app_key} failover live snapshot for {} failed: {error}",
+                            provider.id
+                        ),
+                        format!(
+                            "解析 {app_key} 供应商 {} 的故障转移实时配置快照失败: {error}",
+                            provider.id
+                        )
                     )
                 })?;
             let original = cached.clone();
@@ -1827,7 +2021,10 @@ impl ProxyService {
             .delete_failover_live_snapshots_for_app(app_key)
             .await
             .map_err(|error| {
-                format!("delete failover live snapshots for {app_key} failed: {error}")
+                crate::t!(
+                    format!("delete failover live snapshots for {app_key} failed: {error}"),
+                    format!("删除 {app_key} 故障转移实时配置快照失败: {error}")
+                )
             })
     }
 
@@ -1840,12 +2037,22 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_type)
             .await
-            .map_err(|error| format!("load proxy config for {app_type} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_type} failed: {error}"),
+                    format!("加载 {app_type} 代理配置失败: {error}")
+                )
+            })?;
         config.auto_failover_enabled = enabled;
         self.db
             .update_proxy_config_for_app(config)
             .await
-            .map_err(|error| format!("update proxy config for {app_type} failed: {error}"))
+            .map_err(|error| {
+                crate::t!(
+                    format!("update proxy config for {app_type} failed: {error}"),
+                    format!("更新 {app_type} 代理配置失败: {error}")
+                )
+            })
     }
 
     pub async fn set_auto_failover_for_app(
@@ -1866,9 +2073,11 @@ impl ProxyService {
         let app_type = Self::takeover_app_from_str(app_type)?;
         let has_managed_worker = self.has_managed_worker_for_app(&app_type).await;
         if !has_managed_worker {
-            return Err(
-                "automatic failover requires daemon-managed proxy routing for this app".to_string(),
-            );
+            return Err(crate::t!(
+                "automatic failover requires daemon-managed proxy routing for this app",
+                "此应用的自动故障转移需要由守护进程管理代理路由"
+            )
+            .to_string());
         }
 
         let app_key = app_type.as_str();
@@ -1876,11 +2085,18 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
         if !config.enabled {
-            return Err(
-                "automatic failover requires proxy takeover for this app to be enabled".to_string(),
-            );
+            return Err(crate::t!(
+                "automatic failover requires proxy takeover for this app to be enabled",
+                "自动故障转移要求先启用此应用的代理接管"
+            )
+            .to_string());
         }
 
         Ok(())
@@ -1934,19 +2150,43 @@ impl ProxyService {
         app_type: &AppType,
         worker: Option<(u32, bool)>,
     ) -> Result<(), String> {
+        let provider_id = self.first_failover_provider_id(app_type.as_str())?;
+        self.activate_provider_for_daemon_worker(app_type, &provider_id, true, worker)
+            .await
+    }
+
+    #[cfg(unix)]
+    pub(crate) async fn activate_provider_for_daemon_worker(
+        &self,
+        app_type: &AppType,
+        provider_id: &str,
+        auto_failover: bool,
+        worker: Option<(u32, bool)>,
+    ) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
         crate::settings::reload_settings().map_err(|error| error.to_string())?;
         let app_key = app_type.as_str();
-        let provider_id = self.first_failover_provider_id(app_key)?;
+        let provider_id = provider_id.to_string();
+        self.db
+            .get_provider_by_id(&provider_id, app_key)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                crate::t!(
+                    format!("Provider not found: {provider_id}"),
+                    format!("未找到供应商：{provider_id}")
+                )
+            })?;
         self.db
             .delete_setting(&format!("failover_activation_conflict_{app_key}"))
             .map_err(|error| error.to_string())?;
         if self.detect_any_proxy_in_live_config_for_app(app_type)
             && !self.detect_takeover_in_live_config_for_app(app_type)
         {
-            return Err(
-                "Disable the other manager's proxy before enabling automatic failover.".into(),
-            );
+            return Err(crate::t!(
+                "Disable the other manager's proxy before enabling automatic failover.",
+                "启用自动故障转移前，请先禁用其他管理器的代理。"
+            )
+            .into());
         }
         {
             // Settle an earlier live edit before recording the activation's rollback point.
@@ -2022,19 +2262,29 @@ impl ProxyService {
                 },
             )
             .await?;
-            self.regenerate_failover_live_snapshots_for_app(app_type, Some(&provider_id))
-                .await?;
+            if auto_failover {
+                self.regenerate_failover_live_snapshots_for_app(app_type, Some(&provider_id))
+                    .await?;
+            }
             self.switch_proxy_target(app_key, &provider_id).await?;
             #[cfg(test)]
             if std::env::var_os("CC_SWITCH_TUI_TEST_ABORT_ACTIVATION").is_some() {
                 std::process::exit(91);
             }
             if worker.is_some_and(|(pid, _)| !Self::is_process_alive(pid)) {
-                return Err("Worker exited before activation committed.".into());
+                return Err(crate::t!(
+                    "Worker exited before activation committed.",
+                    "工作进程在启用操作提交前已退出。"
+                )
+                .into());
             }
-            self.db
-                .commit_failover_activation(app_key, &provider_id)
-                .map_err(|error| error.to_string())
+            if auto_failover {
+                self.db.commit_failover_activation(app_key, &provider_id)
+            } else {
+                self.db
+                    .commit_provider_routing_activation(app_key, &provider_id)
+            }
+            .map_err(|error| error.to_string())
         }
         .await;
         drop(recording);
@@ -2046,11 +2296,16 @@ impl ProxyService {
             .db
             .get_setting(&format!("failover_activation_{app_key}"))
             .map_err(|error| error.to_string())?
-            .ok_or("Missing activation checkpoint")?;
+            .ok_or(crate::t!("Missing activation checkpoint", "缺少启用检查点"))?;
         let checkpoint = serde_json::from_str(&raw).map_err(|error| error.to_string())?;
         self.restore_failover_activation(app_type, checkpoint)
             .await
-            .map_err(|rollback| format!("{error}; rollback failed: {rollback}"))?;
+            .map_err(|rollback| {
+                crate::t!(
+                    format!("{error}; rollback failed: {rollback}"),
+                    format!("{error}；回滚失败: {rollback}")
+                )
+            })?;
         Err(error)
     }
 
@@ -2072,7 +2327,12 @@ impl ProxyService {
                 crate::gemini_config::get_gemini_settings_path(),
             ],
             AppType::GrokBuild => vec![crate::grok_config::get_grok_config_path()],
-            _ => return Err(format!("proxy takeover not supported for {app_key}")),
+            _ => {
+                return Err(crate::t!(
+                    format!("proxy takeover not supported for {app_key}"),
+                    format!("{app_key} 不支持代理接管")
+                ))
+            }
         };
         let backup_paths = files
             .iter()
@@ -2096,7 +2356,11 @@ impl ProxyService {
             || saved.files.len() != saved.expected.len()
             || saved.proxy_config.app_type != app_key
         {
-            return Err("Activation checkpoint does not match this device and app.".into());
+            return Err(crate::t!(
+                "Activation checkpoint does not match this device and app.",
+                "启用检查点与当前设备和应用不匹配。"
+            )
+            .into());
         }
         let FailoverActivationCheckpoint {
             written: previous_written,
@@ -2229,8 +2493,12 @@ impl ProxyService {
                 .get_setting(&key)
                 .map_err(|error| error.to_string())?
             {
-                let saved = serde_json::from_str(&raw)
-                    .map_err(|error| format!("Invalid activation checkpoint: {error}"))?;
+                let saved = serde_json::from_str(&raw).map_err(|error| {
+                    crate::t!(
+                        format!("Invalid activation checkpoint: {error}"),
+                        format!("无效的启用检查点: {error}")
+                    )
+                })?;
                 let saved: FailoverActivationCheckpoint = saved;
                 if let Some(worker) = saved.new_worker.as_ref() {
                     if worker.pid != std::process::id()
@@ -2252,13 +2520,21 @@ impl ProxyService {
     #[cfg(unix)]
     fn clear_database_current_provider_for_app(&self, app_type: &str) -> Result<(), String> {
         let conn = self.db.conn.lock().map_err(|error| {
-            format!("lock database to clear current provider for {app_type} failed: {error}")
+            crate::t!(
+                format!("lock database to clear current provider for {app_type} failed: {error}"),
+                format!("清除 {app_type} 当前供应商时获取数据库锁失败: {error}")
+            )
         })?;
         conn.execute(
             "UPDATE providers SET is_current = 0 WHERE app_type = ?1",
             rusqlite::params![app_type],
         )
-        .map_err(|error| format!("clear current provider for {app_type} failed: {error}"))?;
+        .map_err(|error| {
+            crate::t!(
+                format!("clear current provider for {app_type} failed: {error}"),
+                format!("清除 {app_type} 当前供应商失败: {error}")
+            )
+        })?;
         Ok(())
     }
 
@@ -2268,25 +2544,45 @@ impl ProxyService {
                 .db
                 .get_proxy_config_for_app("claude")
                 .await
-                .map_err(|error| format!("load claude proxy config failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load claude proxy config failed: {error}"),
+                        format!("加载 Claude 代理配置失败: {error}")
+                    )
+                })?
                 .enabled,
             codex: self
                 .db
                 .get_proxy_config_for_app("codex")
                 .await
-                .map_err(|error| format!("load codex proxy config failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load codex proxy config failed: {error}"),
+                        format!("加载 Codex 代理配置失败: {error}")
+                    )
+                })?
                 .enabled,
             gemini: self
                 .db
                 .get_proxy_config_for_app("gemini")
                 .await
-                .map_err(|error| format!("load gemini proxy config failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load gemini proxy config failed: {error}"),
+                        format!("加载 Gemini 代理配置失败: {error}")
+                    )
+                })?
                 .enabled,
             grokbuild: self
                 .db
                 .get_proxy_config_for_app("grokbuild")
                 .await
-                .map_err(|error| format!("load grokbuild proxy config failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load grokbuild proxy config failed: {error}"),
+                        format!("加载 Grok Build 代理配置失败: {error}")
+                    )
+                })?
                 .enabled,
         })
     }
@@ -2318,7 +2614,11 @@ impl ProxyService {
     pub(crate) async fn resume_daemon_takeover(&self, app_type: &AppType) -> Result<(), String> {
         let _guard = crate::services::state_coordination::acquire_restore_mutation_guard().await?;
         if !self.detect_takeover_in_live_config_for_app(app_type) {
-            return Err("Proxy ownership changed before the worker restarted.".into());
+            return Err(crate::t!(
+                "Proxy ownership changed before the worker restarted.",
+                "工作进程重启前代理归属已更改。"
+            )
+            .into());
         }
         self.enable_takeover_for_app_unlocked_with_options(
             app_type,
@@ -2340,7 +2640,12 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
         if app_proxy.enabled {
             return Ok(true);
         }
@@ -2349,7 +2654,12 @@ impl ProxyService {
             .db
             .get_live_backup(app_key)
             .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load live backup for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 实时配置备份失败: {error}")
+                )
+            })?
             .is_some()
         {
             return Ok(true);
@@ -2674,16 +2984,22 @@ impl ProxyService {
             .get_live_backup(app_type.as_str())
             .await
             .map_err(|error| {
-                format!(
-                    "load {} existing live backup failed: {error}",
-                    app_type.as_str()
+                crate::t!(
+                    format!(
+                        "load {} existing live backup failed: {error}",
+                        app_type.as_str()
+                    ),
+                    format!("加载 {} 现有实时配置备份失败: {error}", app_type.as_str())
                 )
             })?
             .map(|backup| {
                 serde_json::from_str::<Value>(&backup.original_config).map_err(|error| {
-                    format!(
-                        "parse {} existing live backup failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "parse {} existing live backup failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("解析 {} 现有实时配置备份失败: {error}", app_type.as_str())
                     )
                 })
             })
@@ -2704,9 +3020,9 @@ impl ProxyService {
         {
             crate::codex_config::strip_codex_unified_session_bucket_from_settings(backup_snapshot)
                 .map_err(|error| {
-                    format!(
-                        "strip stale Codex unified session bucket from live backup failed: {error}"
-                    )
+                    crate::t!(format!("strip stale Codex unified session bucket from live backup failed: {error}"
+                    ), format!("从实时配置备份中移除过时的 Codex 统一会话目录失败: {error}"
+                    ))
                 })?;
         }
 
@@ -2715,7 +3031,10 @@ impl ProxyService {
             backup_snapshot,
         )
         .map_err(|error| {
-            format!("apply Codex unified session bucket to live backup failed: {error}")
+            crate::t!(
+                format!("apply Codex unified session bucket to live backup failed: {error}"),
+                format!("将 Codex 统一会话目录应用到实时配置备份失败: {error}")
+            )
         })
     }
 
@@ -2723,9 +3042,13 @@ impl ProxyService {
         target_settings: &mut Value,
         existing_config: &Value,
     ) -> Result<(), String> {
-        let target_obj = target_settings
-            .as_object_mut()
-            .ok_or_else(|| "TOML 应用备份必须是 JSON 对象".to_string())?;
+        let target_obj = target_settings.as_object_mut().ok_or_else(|| {
+            crate::t!(
+                "TOML app backup must be a JSON object",
+                "TOML 应用备份必须是 JSON 对象"
+            )
+            .to_string()
+        })?;
 
         let target_config = target_obj
             .get("config")
@@ -2736,7 +3059,12 @@ impl ProxyService {
         } else {
             target_config
                 .parse::<toml_edit::DocumentMut>()
-                .map_err(|e| format!("解析新的 config.toml 失败: {e}"))?
+                .map_err(|e| {
+                    crate::t!(
+                        format!("Failed to parse new config.toml: {e}"),
+                        format!("解析新的 config.toml 失败: {e}")
+                    )
+                })?
         };
 
         let existing_config = existing_config
@@ -2750,7 +3078,12 @@ impl ProxyService {
 
         let existing_doc = existing_config
             .parse::<toml_edit::DocumentMut>()
-            .map_err(|e| format!("解析现有 config.toml 备份失败: {e}"))?;
+            .map_err(|e| {
+                crate::t!(
+                    format!("Failed to parse existing config.toml backup: {e}"),
+                    format!("解析现有 config.toml 备份失败: {e}")
+                )
+            })?;
 
         if let Some(existing_mcp_servers) = existing_doc.get("mcp_servers") {
             match target_doc.get_mut("mcp_servers") {
@@ -2808,7 +3141,12 @@ impl ProxyService {
                 &provider_auth,
                 config_text,
             )
-            .map_err(|e| format!("更新 Codex 备份配置失败: {e}"))?;
+            .map_err(|e| {
+                crate::t!(
+                    format!("Failed to update Codex backup configuration: {e}"),
+                    format!("更新 Codex 备份配置失败: {e}")
+                )
+            })?;
             target_obj.insert("config".to_string(), json!(live_config));
         }
         target_obj.insert("auth".to_string(), existing_auth);
@@ -2835,7 +3173,7 @@ impl ProxyService {
                 let mut merged = match previous_backup_snapshot {
                     Some(base) => live_merge::merge_json_with_base_live(
                         app_type,
-                        "proxy live backup",
+                        crate::t!("proxy live backup", "代理实时配置备份"),
                         existing.clone(),
                         base,
                         &backup_snapshot,
@@ -2843,7 +3181,7 @@ impl ProxyService {
                     .map_err(|error| error.to_string())?,
                     None => live_merge::merge_json_live(
                         app_type,
-                        "proxy live backup",
+                        crate::t!("proxy live backup", "代理实时配置备份"),
                         existing.clone(),
                         &backup_snapshot,
                     )
@@ -2866,7 +3204,7 @@ impl ProxyService {
                 let mut merged = match (existing_backup, base_snapshot.as_ref()) {
                     (Some(existing), Some(base)) => live_merge::merge_json_with_base_live(
                         app_type,
-                        "proxy live backup",
+                        crate::t!("proxy live backup", "代理实时配置备份"),
                         existing.clone(),
                         base,
                         &incoming_snapshot,
@@ -2874,7 +3212,7 @@ impl ProxyService {
                     .map_err(|error| error.to_string()),
                     (Some(existing), None) => live_merge::merge_json_live(
                         app_type,
-                        "proxy live backup",
+                        crate::t!("proxy live backup", "代理实时配置备份"),
                         existing.clone(),
                         &incoming_snapshot,
                     )
@@ -2928,12 +3266,28 @@ impl ProxyService {
         let provider = self
             .db
             .get_provider_by_id(provider_id, app_type)
-            .map_err(|e| format!("读取供应商失败: {e}"))?
-            .ok_or_else(|| format!("供应商不存在: {provider_id}"))?;
+            .map_err(|e| {
+                crate::t!(
+                    format!("Failed to read provider: {e}"),
+                    format!("读取供应商失败: {e}")
+                )
+            })?
+            .ok_or_else(|| {
+                crate::t!(
+                    format!("Provider does not exist: {provider_id}"),
+                    format!("供应商不存在: {provider_id}")
+                )
+            })?;
 
         let current_provider_id =
-            crate::settings::get_effective_current_provider(&self.db, &app_type_enum)
-                .map_err(|e| format!("读取当前供应商失败: {e}"))?;
+            crate::settings::get_effective_current_provider(&self.db, &app_type_enum).map_err(
+                |e| {
+                    crate::t!(
+                        format!("Failed to read current provider: {e}"),
+                        format!("读取当前供应商失败: {e}")
+                    )
+                },
+            )?;
         let logical_target_changed = current_provider_id.as_deref() != Some(provider_id);
         let previous_provider = current_provider_id
             .as_deref()
@@ -2969,14 +3323,23 @@ impl ProxyService {
                     .map_err(|error| error.to_string())?
                     .enabled)
         {
-            self.validate_grok_official_account().await?;
+            self.validate_grok_official_account(&provider).await?;
         }
 
         self.db
             .set_current_provider(app_type_enum.as_str(), provider_id)
-            .map_err(|e| format!("更新当前供应商失败: {e}"))?;
-        crate::settings::set_current_provider(&app_type_enum, Some(provider_id))
-            .map_err(|e| format!("更新本地当前供应商失败: {e}"))?;
+            .map_err(|e| {
+                crate::t!(
+                    format!("Failed to update current provider: {e}"),
+                    format!("更新当前供应商失败: {e}")
+                )
+            })?;
+        crate::settings::set_current_provider(&app_type_enum, Some(provider_id)).map_err(|e| {
+            crate::t!(
+                format!("Failed to update local current provider: {e}"),
+                format!("更新本地当前供应商失败: {e}")
+            )
+        })?;
 
         if should_sync_live || has_private_backup {
             let backup_snapshot = self
@@ -3018,7 +3381,7 @@ impl ProxyService {
         previous: Option<&Provider>,
     ) -> Result<(), String> {
         if !self.detect_takeover_in_live_config_for_app(&AppType::Claude) {
-            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+            return Err(crate::t!("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.", "共享客户端已不再由此代理管理；拒绝仅重写代理配置。").into());
         }
         let mut effective_provider = provider.clone();
         effective_provider.settings_config =
@@ -3039,7 +3402,7 @@ impl ProxyService {
         provider: &Provider,
     ) -> Result<(), String> {
         if !self.detect_takeover_in_live_config_for_app(&AppType::Gemini) {
-            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+            return Err(crate::t!("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.", "共享客户端已不再由此代理管理；拒绝仅重写代理配置。").into());
         }
         let mut live = self.build_live_snapshot_from_provider(&AppType::Gemini, provider)?;
         let (proxy_url, proxy_codex_base_url) =
@@ -3075,7 +3438,7 @@ impl ProxyService {
         provider: &Provider,
     ) -> Result<(), String> {
         if !self.detect_takeover_in_live_config_for_app(&AppType::Codex) {
-            return Err("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.".into());
+            return Err(crate::t!("The shared client is no longer owned by this proxy; refusing a proxy-only rewrite.", "共享客户端已不再由此代理管理；拒绝仅重写代理配置。").into());
         }
         let existing_live = self.read_codex_live().ok();
         let mut effective_settings =
@@ -3114,15 +3477,28 @@ impl ProxyService {
         Ok(())
     }
 
-    async fn validate_grok_official_account(&self) -> Result<(), String> {
+    async fn validate_grok_official_account(&self, provider: &Provider) -> Result<(), String> {
         let manager = crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared();
-        manager
-            .get_valid_token()
-            .await
+        let result = match provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.managed_account_id_for("xai_oauth"))
+        {
+            Some(account_id) => manager.get_valid_token_for_account(&account_id).await,
+            None => manager.get_valid_token().await,
+        };
+        result
             .map(|_| ())
-            .map_err(|error| {
-                format!("Grok Official routing requires `cc-switch-tui auth xai login`: {error}")
-            })
+            .map_err(|error| Self::grok_official_account_error(&error))
+    }
+
+    fn grok_official_account_error(
+        error: &crate::proxy::providers::xai_oauth_auth::XaiOAuthError,
+    ) -> String {
+        crate::t!(
+            format!("Grok Official routing requires `grok login` or `cc-switch-tui auth xai login`: {error}"),
+            format!("Grok 官方路由需要先运行 `grok login` 或 `cc-switch-tui auth xai login`：{error}")
+        )
     }
 
     pub(crate) async fn validate_app_proxy_activation(
@@ -3138,14 +3514,15 @@ impl ProxyService {
                 .as_ref()
                 .is_some_and(|p| p.category.as_deref() == Some("official"))
             {
-                self.validate_grok_official_account().await?;
+                self.validate_grok_official_account(provider.as_ref().unwrap())
+                    .await?;
             } else {
                 let text = live
                     .get("config")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 crate::grok_config::validate_config_toml(text).map_err(|_| {
-                    "Grok Build requires a valid custom profile or Grok Official with a managed xAI login".to_string()
+                    crate::t!("Grok Build requires a valid custom profile or Grok Official with a managed xAI login", "Grok Build 需要有效的自定义配置档，或使用已托管 xAI 登录的 Grok 官方服务").to_string()
                 })?;
                 // 路由后由代理进程注入凭据：env_key 必须在本进程（代理将继承的环境）
                 // 可解析，否则每个请求都会无凭据失败。优先看供应商自身配置。
@@ -3155,7 +3532,7 @@ impl ProxyService {
                 };
                 if !resolvable {
                     return Err(
-                        "Grok Build routing cannot resolve this provider's API key: set the env_key variable in the environment cc-switch-tui runs in, or store the key inline".to_string(),
+                        crate::t!("Grok Build routing cannot resolve this provider's API key: set the env_key variable in the environment cc-switch-tui runs in, or store the key inline", "Grok Build 路由无法解析此供应商的 API 密钥: 请在 cc-switch-tui 运行环境中设置 env_key 对应的变量，或直接保存密钥").to_string(),
                     );
                 }
             }
@@ -3165,17 +3542,27 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
 
         if app_proxy.auto_failover_enabled
             && self
                 .db
                 .get_failover_queue(app_key)
-                .map_err(|error| format!("load failover queue for {app_key} failed: {error}"))?
+                .map_err(|error| {
+                    crate::t!(
+                        format!("load failover queue for {app_key} failed: {error}"),
+                        format!("加载 {app_key} 故障转移队列失败: {error}")
+                    )
+                })?
                 .is_empty()
         {
             return Err(
-                "cannot enable proxy because automatic failover is enabled and the failover queue is empty"
+                crate::t!("cannot enable proxy because automatic failover is enabled and the failover queue is empty", "无法启用代理: 自动故障转移已启用，但故障转移队列为空")
                     .to_string(),
             );
         }
@@ -3185,13 +3572,20 @@ impl ProxyService {
                 .db
                 .get_provider_by_id(provider_id, app_key)
                 .map_err(|error| {
-                    format!("load provider {provider_id} for {app_key} failed: {error}")
+                    crate::t!(
+                        format!("load provider {provider_id} for {app_key} failed: {error}"),
+                        format!("加载 {app_key} 供应商 {provider_id} 失败: {error}")
+                    )
                 })?
                 .is_some()
             {
                 return Ok(());
             }
-            return Err("cannot enable proxy because no active provider is selected".to_string());
+            return Err(crate::t!(
+                "cannot enable proxy because no active provider is selected",
+                "无法启用代理: 尚未选择活动供应商"
+            )
+            .to_string());
         }
 
         if self.read_live_config_for_app(app_type).is_ok() {
@@ -3201,23 +3595,39 @@ impl ProxyService {
         let Some(provider_id) =
             crate::settings::get_effective_current_provider(self.db.as_ref(), app_type).map_err(
                 |error| {
-                    format!(
-                        "load effective current provider for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load effective current provider for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("加载 {} 当前生效供应商失败: {error}", app_type.as_str())
                     )
                 },
             )?
         else {
-            return Err("cannot enable proxy because no active provider is selected".to_string());
+            return Err(crate::t!(
+                "cannot enable proxy because no active provider is selected",
+                "无法启用代理: 尚未选择活动供应商"
+            )
+            .to_string());
         };
 
         if self
             .db
             .get_provider_by_id(&provider_id, app_key)
-            .map_err(|error| format!("load provider {provider_id} for {app_key} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load provider {provider_id} for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 供应商 {provider_id} 失败: {error}")
+                )
+            })?
             .is_none()
         {
-            return Err("cannot enable proxy because no active provider is selected".to_string());
+            return Err(crate::t!(
+                "cannot enable proxy because no active provider is selected",
+                "无法启用代理: 尚未选择活动供应商"
+            )
+            .to_string());
         }
 
         Ok(())
@@ -3230,15 +3640,23 @@ impl ProxyService {
     ) -> Result<(), String> {
         let app_type = Self::takeover_app_from_str(app_type)?;
         let backup = serde_json::to_string(snapshot).map_err(|error| {
-            format!(
-                "serialize {} live backup failed: {error}",
-                app_type.as_str()
+            crate::t!(
+                format!(
+                    "serialize {} live backup failed: {error}",
+                    app_type.as_str()
+                ),
+                format!("序列化 {} 实时配置备份失败: {error}", app_type.as_str())
             )
         })?;
         self.db
             .save_live_backup(app_type.as_str(), &backup)
             .await
-            .map_err(|error| format!("save {} live backup failed: {error}", app_type.as_str()))
+            .map_err(|error| {
+                crate::t!(
+                    format!("save {} live backup failed: {error}", app_type.as_str()),
+                    format!("保存 {} 实时配置备份失败: {error}", app_type.as_str())
+                )
+            })
     }
 
     async fn restore_active_takeovers_on_shutdown_unlocked(&self) -> Result<(), String> {
@@ -3307,7 +3725,7 @@ impl ProxyService {
         if self.detect_any_proxy_in_live_config_for_app(app_type)
             && !self.detect_takeover_in_live_config_for_app(app_type)
         {
-            return Err("Another manager's proxy configuration is present. Disable it in that manager or explicitly switch a cc-switch-tui provider before enabling this proxy.".into());
+            return Err(crate::t!("Another manager's proxy configuration is present. Disable it in that manager or explicitly switch a cc-switch-tui provider before enabling this proxy.", "检测到其他管理器的代理配置。启用此代理前，请在该管理器中禁用代理，或明确切换到 cc-switch-tui 供应商。").into());
         }
         self.validate_app_proxy_activation(app_type, fallback_provider_id)
             .await?;
@@ -3325,12 +3743,22 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
         let mut has_backup = self
             .db
             .get_live_backup(app_key)
             .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load live backup for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 实时配置备份失败: {error}")
+                )
+            })?
             .is_some();
         let live_taken_over = self.detect_takeover_in_live_config_for_app(app_type);
         if has_backup && !live_taken_over {
@@ -3363,7 +3791,10 @@ impl ProxyService {
             && !self.restore_live_config_for_app(app_type).await?
         {
             self.db.delete_live_backup(app_key).await.map_err(|error| {
-                format!("delete untrusted live backup for {app_key} failed: {error}")
+                crate::t!(
+                    format!("delete untrusted live backup for {app_key} failed: {error}"),
+                    format!("删除 {app_key} 不可信的实时配置备份失败: {error}")
+                )
             })?;
             has_backup = false;
             self.restore_live_from_current_provider(app_type).await?;
@@ -3373,12 +3804,21 @@ impl ProxyService {
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
         if !has_backup {
-            let backup = serde_json::to_string(&live)
-                .map_err(|error| format!("serialize {app_key} live backup failed: {error}"))?;
+            let backup = serde_json::to_string(&live).map_err(|error| {
+                crate::t!(
+                    format!("serialize {app_key} live backup failed: {error}"),
+                    format!("序列化 {app_key} 实时配置备份失败: {error}")
+                )
+            })?;
             self.db
                 .save_live_backup(app_key, &backup)
                 .await
-                .map_err(|error| format!("save {app_key} live backup failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("save {app_key} live backup failed: {error}"),
+                        format!("保存 {app_key} 实时配置备份失败: {error}")
+                    )
+                })?;
         }
 
         let (proxy_url, proxy_codex_base_url) = self.build_proxy_urls_for_app(app_type).await?;
@@ -3402,7 +3842,12 @@ impl ProxyService {
             self.db
                 .update_proxy_config_for_app(updated)
                 .await
-                .map_err(|error| format!("set takeover flag for {app_key} failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("set takeover flag for {app_key} failed: {error}"),
+                        format!("设置 {app_key} 接管标记失败: {error}")
+                    )
+                })?;
         }
 
         Ok(())
@@ -3429,12 +3874,22 @@ impl ProxyService {
             .db
             .get_proxy_config_for_app(app_key)
             .await
-            .map_err(|error| format!("load proxy config for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("load proxy config for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 代理配置失败: {error}")
+                )
+            })?;
         let has_backup = self
             .db
             .get_live_backup(app_key)
             .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
+            .map_err(|error| {
+                crate::t!(
+                    format!("load live backup for {app_key} failed: {error}"),
+                    format!("加载 {app_key} 实时配置备份失败: {error}")
+                )
+            })?
             .is_some();
         let live_taken_over = self.detect_takeover_in_live_config_for_app(app_type);
 
@@ -3443,10 +3898,12 @@ impl ProxyService {
         {
             let restored_from_backup = if has_backup {
                 let restored = self.restore_live_config_for_app(app_type).await?;
-                self.db
-                    .delete_live_backup(app_key)
-                    .await
-                    .map_err(|error| format!("delete live backup for {app_key} failed: {error}"))?;
+                self.db.delete_live_backup(app_key).await.map_err(|error| {
+                    crate::t!(
+                        format!("delete live backup for {app_key} failed: {error}"),
+                        format!("删除 {app_key} 实时配置备份失败: {error}")
+                    )
+                })?;
                 restored
             } else {
                 false
@@ -3463,20 +3920,22 @@ impl ProxyService {
         self.db
             .clear_provider_health_for_app(app_key)
             .await
-            .map_err(|error| format!("clear provider health for {app_key} failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("clear provider health for {app_key} failed: {error}"),
+                    format!("清除 {app_key} 供应商健康状态失败: {error}")
+                )
+            })?;
 
         if stop_server_when_last
-            && !self
-                .db
-                .is_live_takeover_active()
-                .await
-                .map_err(|error| format!("check active takeovers failed: {error}"))?
+            && !self.db.is_live_takeover_active().await.map_err(|error| {
+                crate::t!(
+                    format!("check active takeovers failed: {error}"),
+                    format!("检查活动接管失败: {error}")
+                )
+            })?
         {
-            if let Err(error) = self.stop_server_unlocked().await {
-                if error != "proxy server is not running" {
-                    return Err(error);
-                }
-            }
+            self.stop_server_if_running_unlocked().await?;
         }
 
         Ok(())
@@ -3496,7 +3955,12 @@ impl ProxyService {
         self.db
             .update_proxy_config_for_app(app_proxy)
             .await
-            .map_err(|error| format!("clear proxy routing flags for {app_key} failed: {error}"))
+            .map_err(|error| {
+                crate::t!(
+                    format!("clear proxy routing flags for {app_key} failed: {error}"),
+                    format!("清除 {app_key} 代理路由标记失败: {error}")
+                )
+            })
     }
 
     async fn restore_live_config_for_app(&self, app_type: &AppType) -> Result<bool, String> {
@@ -3504,17 +3968,23 @@ impl ProxyService {
             return Ok(false);
         }
         let app_key = app_type.as_str();
-        let Some(backup) = self
-            .db
-            .get_live_backup(app_key)
-            .await
-            .map_err(|error| format!("load live backup for {app_key} failed: {error}"))?
+        let Some(backup) = self.db.get_live_backup(app_key).await.map_err(|error| {
+            crate::t!(
+                format!("load live backup for {app_key} failed: {error}"),
+                format!("加载 {app_key} 实时配置备份失败: {error}")
+            )
+        })?
         else {
             return Ok(false);
         };
 
-        let mut restored: Value = serde_json::from_str(&backup.original_config)
-            .map_err(|error| format!("parse {app_key} live backup failed: {error}"))?;
+        let mut restored: Value =
+            serde_json::from_str(&backup.original_config).map_err(|error| {
+                crate::t!(
+                    format!("parse {app_key} live backup failed: {error}"),
+                    format!("解析 {app_key} 实时配置备份失败: {error}")
+                )
+            })?;
         if Self::live_has_proxy_placeholder_for_app(app_type, &restored) {
             log::warn!(
                 "skip untrusted {app_key} live backup because it still contains proxy takeover state"
@@ -3578,9 +4048,12 @@ impl ProxyService {
         let Some(current_provider) =
             crate::settings::get_effective_current_provider(self.db.as_ref(), app_type).map_err(
                 |error| {
-                    format!(
-                        "load effective current provider for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load effective current provider for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("加载 {} 当前生效供应商失败: {error}", app_type.as_str())
                     )
                 },
             )?
@@ -3591,10 +4064,17 @@ impl ProxyService {
         self.db
             .get_provider_by_id(&current_provider, app_type.as_str())
             .map_err(|error| {
-                format!(
-                    "load provider {} for {} failed: {error}",
-                    current_provider,
-                    app_type.as_str()
+                crate::t!(
+                    format!(
+                        "load provider {} for {} failed: {error}",
+                        current_provider,
+                        app_type.as_str()
+                    ),
+                    format!(
+                        "加载供应商 {}（应用 {}）失败: {error}",
+                        current_provider,
+                        app_type.as_str()
+                    )
                 )
             })
     }
@@ -3626,9 +4106,12 @@ impl ProxyService {
             self.db
                 .get_config_snippet(app_type.as_str())
                 .map_err(|error| {
-                    format!(
-                        "load common config snippet for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load common config snippet for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("加载 {} 通用配置片段失败: {error}", app_type.as_str())
                     )
                 })?;
         let apply_common_config =
@@ -3645,9 +4128,12 @@ impl ProxyService {
             apply_common_config,
         )
         .map_err(|error| {
-            format!(
-                "build {} current-provider restore snapshot failed: {error}",
-                app_type.as_str()
+            crate::t!(
+                format!(
+                    "build {} current-provider restore snapshot failed: {error}",
+                    app_type.as_str()
+                ),
+                format!("构建 {} 当前供应商恢复快照失败: {error}", app_type.as_str())
             )
         })
     }
@@ -3661,7 +4147,7 @@ impl ProxyService {
             if Self::live_has_proxy_placeholder_for_app(app_type, &live)
                 && !Self::live_takeover_is_owned(app_type, &live)
             {
-                return Err("Cannot capture another manager's proxy as a direct restore point; explicitly switch a cc-switch-tui provider first.".into());
+                return Err(crate::t!("Cannot capture another manager's proxy as a direct restore point; explicitly switch a cc-switch-tui provider first.", "无法将其他管理器的代理保存为直连恢复点；请先明确切换到 cc-switch-tui 供应商。").into());
             }
             let provider = if matches!(
                 app_type,
@@ -3679,13 +4165,25 @@ impl ProxyService {
                 .db
                 .get_provider_by_id(provider_id, app_type.as_str())
                 .map_err(|error| {
-                    format!(
-                        "load provider {} for {} failed: {error}",
-                        provider_id,
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load provider {} for {} failed: {error}",
+                            provider_id,
+                            app_type.as_str()
+                        ),
+                        format!(
+                            "加载供应商 {}（应用 {}）失败: {error}",
+                            provider_id,
+                            app_type.as_str()
+                        )
                     )
                 })?
-                .ok_or_else(|| format!("provider does not exist: {provider_id}"))?;
+                .ok_or_else(|| {
+                    crate::t!(
+                        format!("provider does not exist: {provider_id}"),
+                        format!("供应商不存在: {provider_id}")
+                    )
+                })?;
             return self
                 .build_current_provider_restore_snapshot(app_type, &provider)
                 .map(|snapshot| (snapshot, Some(provider)));
@@ -3694,9 +4192,12 @@ impl ProxyService {
         self.current_provider_settings(app_type)
             .await?
             .ok_or_else(|| {
-                format!(
-                    "missing live config and current provider for {}",
-                    app_type.as_str()
+                crate::t!(
+                    format!(
+                        "missing live config and current provider for {}",
+                        app_type.as_str()
+                    ),
+                    format!("{} 缺少实时配置和当前供应商", app_type.as_str())
                 )
             })
     }
@@ -3710,9 +4211,12 @@ impl ProxyService {
             .db
             .get_app_proxy_preferred_port(app_type.as_str())
             .map_err(|error| {
-                format!(
-                    "load proxy preference for {} failed: {error}",
-                    app_type.as_str()
+                crate::t!(
+                    format!(
+                        "load proxy preference for {} failed: {error}",
+                        app_type.as_str()
+                    ),
+                    format!("加载 {} 的代理偏好设置失败: {error}", app_type.as_str())
                 )
             })?;
         let session = self.load_persisted_runtime_session_for_app(app_type);
@@ -3779,9 +4283,13 @@ impl ProxyService {
                     *live = json!({});
                 }
 
-                let root = live
-                    .as_object_mut()
-                    .ok_or_else(|| "codex live config root must be an object".to_string())?;
+                let root = live.as_object_mut().ok_or_else(|| {
+                    crate::t!(
+                        "codex live config root must be an object",
+                        "Codex 实时配置根节点必须为对象"
+                    )
+                    .to_string()
+                })?;
                 if !root.get("auth").is_some_and(Value::is_object) {
                     root.insert("auth".to_string(), json!({}));
                 }
@@ -3789,7 +4297,10 @@ impl ProxyService {
                 let auth = root
                     .get_mut("auth")
                     .and_then(Value::as_object_mut)
-                    .ok_or_else(|| "codex auth must be an object".to_string())?;
+                    .ok_or_else(|| {
+                        crate::t!("codex auth must be an object", "Codex auth 必须为对象")
+                            .to_string()
+                    })?;
                 auth.insert("OPENAI_API_KEY".to_string(), json!(PROXY_TOKEN_PLACEHOLDER));
 
                 let config_text = root
@@ -3873,9 +4384,9 @@ impl ProxyService {
                 }
             }
             _ => {
-                return Err(format!(
-                    "proxy takeover not supported for {}",
-                    app_type.as_str()
+                return Err(crate::t!(
+                    format!("proxy takeover not supported for {}", app_type.as_str()),
+                    format!("{} 不支持代理接管", app_type.as_str())
                 ));
             }
         }
@@ -3889,9 +4400,9 @@ impl ProxyService {
             AppType::Codex => self.read_codex_live(),
             AppType::Gemini => self.read_gemini_live(),
             AppType::GrokBuild => self.read_grok_live(),
-            _ => Err(format!(
-                "proxy takeover not supported for {}",
-                app_type.as_str()
+            _ => Err(crate::t!(
+                format!("proxy takeover not supported for {}", app_type.as_str()),
+                format!("{} 不支持代理接管", app_type.as_str())
             )),
         }
     }
@@ -3902,9 +4413,9 @@ impl ProxyService {
             AppType::Codex => self.write_codex_live(config),
             AppType::Gemini => self.write_gemini_live(config),
             AppType::GrokBuild => self.write_grok_live(config),
-            _ => Err(format!(
-                "proxy takeover not supported for {}",
-                app_type.as_str()
+            _ => Err(crate::t!(
+                format!("proxy takeover not supported for {}", app_type.as_str()),
+                format!("{} 不支持代理接管", app_type.as_str())
             )),
         }
     }
@@ -3944,7 +4455,10 @@ impl ProxyService {
                             |token| token == PROXY_TOKEN_PLACEHOLDER,
                         )
                         .map_err(|error| {
-                            format!("clear Codex takeover placeholder failed: {error}")
+                            crate::t!(
+                                format!("clear Codex takeover placeholder failed: {error}"),
+                                format!("清除 Codex 接管占位符失败: {error}")
+                            )
                         })?;
                     live["config"] = json!(config_text);
                 }
@@ -3973,9 +4487,9 @@ impl ProxyService {
                     .map_err(|error| error.to_string());
             }
             _ => {
-                return Err(format!(
-                    "proxy takeover not supported for {}",
-                    app_type.as_str()
+                return Err(crate::t!(
+                    format!("proxy takeover not supported for {}", app_type.as_str()),
+                    format!("{} 不支持代理接管", app_type.as_str())
                 ));
             }
         }
@@ -3984,36 +4498,62 @@ impl ProxyService {
     }
 
     fn read_grok_live(&self) -> Result<Value, String> {
-        crate::grok_config::read_grok_live_settings()
-            .map_err(|error| format!("read Grok Build live config failed: {error}"))
+        crate::grok_config::read_grok_live_settings().map_err(|error| {
+            crate::t!(
+                format!("read Grok Build live config failed: {error}"),
+                format!("读取 Grok Build 实时配置失败: {error}")
+            )
+        })
     }
 
     fn write_grok_live(&self, config: &Value) -> Result<(), String> {
         let text = config
             .get("config")
             .and_then(Value::as_str)
-            .ok_or_else(|| "Grok Build config must be a TOML string".to_string())?;
+            .ok_or_else(|| {
+                crate::t!(
+                    "Grok Build config must be a TOML string",
+                    "Grok Build 配置必须为 TOML 字符串"
+                )
+                .to_string()
+            })?;
         let mut provider =
             Provider::with_id("proxy".into(), "Grok Build".into(), config.clone(), None);
         if crate::grok_config::selected_model_profile(text).is_none() {
             provider.category = Some("official".into());
         }
-        crate::grok_config::write_grok_live_snapshot(&provider)
-            .map_err(|error| format!("write Grok Build live config failed: {error}"))
+        crate::grok_config::write_grok_live_snapshot(&provider).map_err(|error| {
+            crate::t!(
+                format!("write Grok Build live config failed: {error}"),
+                format!("写入 Grok Build 实时配置失败: {error}")
+            )
+        })
     }
 
     fn read_claude_live(&self) -> Result<Value, String> {
         let path = get_claude_settings_path();
         if !path.exists() {
-            return Err("Claude settings.json does not exist".to_string());
+            return Err(crate::t!(
+                "Claude settings.json does not exist",
+                "Claude settings.json 不存在"
+            )
+            .to_string());
         }
 
-        let value: Value = read_json_file(&path)
-            .map_err(|error| format!("read Claude settings.json failed: {error}"))?;
+        let value: Value = read_json_file(&path).map_err(|error| {
+            crate::t!(
+                format!("read Claude settings.json failed: {error}"),
+                format!("读取 Claude settings.json 失败: {error}")
+            )
+        })?;
         if value.is_object() {
             Ok(value)
         } else {
-            Err("Claude settings.json root must be an object".to_string())
+            Err(crate::t!(
+                "Claude settings.json root must be an object",
+                "Claude settings.json 根节点必须为对象"
+            )
+            .to_string())
         }
     }
 
@@ -4034,12 +4574,21 @@ impl ProxyService {
             previous,
             false,
         )
-        .map_err(|error| format!("write Claude settings.json failed: {error}"))
+        .map_err(|error| {
+            crate::t!(
+                format!("write Claude settings.json failed: {error}"),
+                format!("写入 Claude settings.json 失败: {error}")
+            )
+        })
     }
 
     fn read_codex_live(&self) -> Result<Value, String> {
-        crate::codex_config::read_codex_live_settings_with_model_catalog()
-            .map_err(|error| format!("read Codex live config failed: {error}"))
+        crate::codex_config::read_codex_live_settings_with_model_catalog().map_err(|error| {
+            crate::t!(
+                format!("read Codex live config failed: {error}"),
+                format!("读取 Codex 实时配置失败: {error}")
+            )
+        })
     }
 
     fn write_codex_live(&self, config: &Value) -> Result<(), String> {
@@ -4066,9 +4615,19 @@ impl ProxyService {
                             auth,
                             config_text,
                         )
-                        .map_err(|error| format!("write Codex live config failed: {error}"))?;
+                        .map_err(|error| {
+                            crate::t!(
+                                format!("write Codex live config failed: {error}"),
+                                format!("写入 Codex 实时配置失败: {error}")
+                            )
+                        })?;
                         crate::codex_config::write_codex_live_config_atomic(Some(&live_config))
-                            .map_err(|error| format!("write Codex live config failed: {error}"))?;
+                            .map_err(|error| {
+                                crate::t!(
+                                    format!("write Codex live config failed: {error}"),
+                                    format!("写入 Codex 实时配置失败: {error}")
+                                )
+                            })?;
                         return Ok(());
                     }
                 }
@@ -4077,9 +4636,13 @@ impl ProxyService {
             return self.write_codex_live_verbatim(config);
         };
 
-        let auth = config
-            .get("auth")
-            .ok_or_else(|| "Codex config missing auth field".to_string())?;
+        let auth = config.get("auth").ok_or_else(|| {
+            crate::t!(
+                "Codex config missing auth field",
+                "Codex 配置缺少 auth 字段"
+            )
+            .to_string()
+        })?;
         let config_text = config.get("config").and_then(Value::as_str);
         let mut settings = config.clone();
         if settings
@@ -4108,7 +4671,12 @@ impl ProxyService {
             profile,
             Some(&self.db),
         )
-        .map_err(|error| format!("write Codex live config failed: {error}"))
+        .map_err(|error| {
+            crate::t!(
+                format!("write Codex live config failed: {error}"),
+                format!("写入 Codex 实时配置失败: {error}")
+            )
+        })
     }
 
     fn write_codex_takeover_live_for_provider(
@@ -4154,12 +4722,28 @@ impl ProxyService {
                     config_text,
                     profile,
                 )
-                .map_err(|error| format!("write Codex live config failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("write Codex live config failed: {error}"),
+                        format!("写入 Codex 实时配置失败: {error}")
+                    )
+                })?;
             let live_config =
                 crate::codex_config::prepare_codex_provider_live_config(auth, &prepared_config)
-                    .map_err(|error| format!("write Codex live config failed: {error}"))?;
-            crate::codex_config::write_codex_live_config_atomic(Some(&live_config))
-                .map_err(|error| format!("write Codex live config failed: {error}"))?;
+                    .map_err(|error| {
+                        crate::t!(
+                            format!("write Codex live config failed: {error}"),
+                            format!("写入 Codex 实时配置失败: {error}")
+                        )
+                    })?;
+            crate::codex_config::write_codex_live_config_atomic(Some(&live_config)).map_err(
+                |error| {
+                    crate::t!(
+                        format!("write Codex live config failed: {error}"),
+                        format!("写入 Codex 实时配置失败: {error}")
+                    )
+                },
+            )?;
             return Ok(());
         }
 
@@ -4171,9 +4755,13 @@ impl ProxyService {
         config: &Value,
         provider: &Provider,
     ) -> Result<(), String> {
-        let auth = config
-            .get("auth")
-            .ok_or_else(|| "Codex config missing auth field".to_string())?;
+        let auth = config.get("auth").ok_or_else(|| {
+            crate::t!(
+                "Codex config missing auth field",
+                "Codex 配置缺少 auth 字段"
+            )
+            .to_string()
+        })?;
         let config_text = config.get("config").and_then(Value::as_str);
         let mut settings = config.clone();
         if settings
@@ -4200,7 +4788,12 @@ impl ProxyService {
             config_text,
             profile,
         )
-        .map_err(|error| format!("write Codex live config failed: {error}"))
+        .map_err(|error| {
+            crate::t!(
+                format!("write Codex live config failed: {error}"),
+                format!("写入 Codex 实时配置失败: {error}")
+            )
+        })
     }
 
     fn write_codex_live_verbatim(&self, config: &Value) -> Result<(), String> {
@@ -4219,7 +4812,12 @@ impl ProxyService {
                 )
             })
             .transpose()
-            .map_err(|error| format!("write Codex live config failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("write Codex live config failed: {error}"),
+                    format!("写入 Codex 实时配置失败: {error}")
+                )
+            })?;
 
         match (auth, prepared_config.as_deref()) {
             (Some(auth), Some(config_text)) => {
@@ -4227,17 +4825,36 @@ impl ProxyService {
                     // An empty provider snapshot is not a request to sign out:
                     // preserve any native login created while takeover was
                     // active and restore only config.toml.
-                    write_text_file(&get_codex_config_path(), config_text)
-                        .map_err(|error| format!("write Codex config.toml failed: {error}"))
+                    write_text_file(&get_codex_config_path(), config_text).map_err(|error| {
+                        crate::t!(
+                            format!("write Codex config.toml failed: {error}"),
+                            format!("写入 Codex config.toml 失败: {error}")
+                        )
+                    })
                 } else {
-                    crate::codex_config::write_codex_live_atomic(auth, Some(config_text))
-                        .map_err(|error| format!("write Codex live config failed: {error}"))
+                    crate::codex_config::write_codex_live_atomic(auth, Some(config_text)).map_err(
+                        |error| {
+                            crate::t!(
+                                format!("write Codex live config failed: {error}"),
+                                format!("写入 Codex 实时配置失败: {error}")
+                            )
+                        },
+                    )
                 }
             }
-            (Some(auth), None) => write_json_file(&get_codex_auth_path(), auth)
-                .map_err(|error| format!("write Codex auth.json failed: {error}")),
+            (Some(auth), None) => write_json_file(&get_codex_auth_path(), auth).map_err(|error| {
+                crate::t!(
+                    format!("write Codex auth.json failed: {error}"),
+                    format!("写入 Codex auth.json 失败: {error}")
+                )
+            }),
             (None, Some(config_text)) => write_text_file(&get_codex_config_path(), config_text)
-                .map_err(|error| format!("write Codex config.toml failed: {error}")),
+                .map_err(|error| {
+                    crate::t!(
+                        format!("write Codex config.toml failed: {error}"),
+                        format!("写入 Codex config.toml 失败: {error}")
+                    )
+                }),
             (None, None) => Ok(()),
         }
     }
@@ -4254,9 +4871,12 @@ impl ProxyService {
             self.db
                 .get_config_snippet(app_type.as_str())
                 .map_err(|error| {
-                    format!(
-                        "load common config snippet for {} failed: {error}",
-                        app_type.as_str()
+                    crate::t!(
+                        format!(
+                            "load common config snippet for {} failed: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("加载 {} 通用配置片段失败: {error}", app_type.as_str())
                     )
                 })?;
         let apply_common_config =
@@ -4273,9 +4893,15 @@ impl ProxyService {
             apply_common_config,
         )
         .map_err(|error| {
-            format!(
-                "build {} live snapshot from provider failed: {error}",
-                app_type.as_str()
+            crate::t!(
+                format!(
+                    "build {} live snapshot from provider failed: {error}",
+                    app_type.as_str()
+                ),
+                format!(
+                    "根据供应商构建 {} 实时配置快照失败: {error}",
+                    app_type.as_str()
+                )
             )
         })
     }
@@ -4292,11 +4918,20 @@ impl ProxyService {
                 .filter(|value| !value.trim().is_empty()),
             app_type: None,
         };
-        let serialized = serde_json::to_string(&session)
-            .map_err(|error| format!("serialize proxy runtime session failed: {error}"))?;
+        let serialized = serde_json::to_string(&session).map_err(|error| {
+            crate::t!(
+                format!("serialize proxy runtime session failed: {error}"),
+                format!("序列化代理运行时会话失败: {error}")
+            )
+        })?;
         self.db
             .set_setting(PROXY_RUNTIME_SESSION_KEY, &serialized)
-            .map_err(|error| format!("persist proxy runtime session failed: {error}"))
+            .map_err(|error| {
+                crate::t!(
+                    format!("persist proxy runtime session failed: {error}"),
+                    format!("持久化代理运行时会话失败: {error}")
+                )
+            })
     }
 
     fn defer_runtime_session_publish() -> bool {
@@ -4306,7 +4941,12 @@ impl ProxyService {
     fn clear_persisted_runtime_session(&self) -> Result<(), String> {
         self.db
             .delete_setting(PROXY_RUNTIME_SESSION_KEY)
-            .map_err(|error| format!("clear proxy runtime session failed: {error}"))
+            .map_err(|error| {
+                crate::t!(
+                    format!("clear proxy runtime session failed: {error}"),
+                    format!("清除代理运行时会话失败: {error}")
+                )
+            })
     }
 
     fn load_raw_persisted_runtime_session(&self) -> Option<String> {
@@ -4350,11 +4990,22 @@ impl ProxyService {
         }
 
         let serialized =
-            serde_json::to_string(&PersistedProxyRuntimeSessions { workers: sessions })
-                .map_err(|error| format!("serialize proxy runtime sessions failed: {error}"))?;
+            serde_json::to_string(&PersistedProxyRuntimeSessions { workers: sessions }).map_err(
+                |error| {
+                    crate::t!(
+                        format!("serialize proxy runtime sessions failed: {error}"),
+                        format!("序列化代理运行时会话列表失败: {error}")
+                    )
+                },
+            )?;
         self.db
             .set_setting(PROXY_RUNTIME_SESSION_KEY, &serialized)
-            .map_err(|error| format!("persist proxy runtime sessions failed: {error}"))
+            .map_err(|error| {
+                crate::t!(
+                    format!("persist proxy runtime sessions failed: {error}"),
+                    format!("持久化代理运行时会话列表失败: {error}")
+                )
+            })
     }
 
     fn clear_persisted_runtime_session_for_app(&self, app_type: &AppType) -> Result<(), String> {
@@ -4455,13 +5106,23 @@ impl ProxyService {
         if failed_pids.is_empty() {
             Ok(())
         } else {
-            Err(format!(
-                "foreground proxy reload failed for pid(s): {}",
-                failed_pids
-                    .into_iter()
-                    .map(|pid| pid.to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ")
+            Err(crate::t!(
+                format!(
+                    "foreground proxy reload failed for pid(s): {}",
+                    failed_pids
+                        .into_iter()
+                        .map(|pid| pid.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+                format!(
+                    "以下进程的前台代理重新加载失败: {}",
+                    failed_pids
+                        .into_iter()
+                        .map(|pid| pid.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             ))
         }
     }
@@ -4646,7 +5307,10 @@ impl ProxyService {
             if rc != 0 {
                 let error = std::io::Error::last_os_error();
                 if error.raw_os_error() != Some(libc::ESRCH) {
-                    return Err(format!("stop managed proxy session failed: {error}"));
+                    return Err(crate::t!(
+                        format!("stop managed proxy session failed: {error}"),
+                        format!("停止托管代理会话失败: {error}")
+                    ));
                 }
             }
 
@@ -4662,7 +5326,10 @@ impl ProxyService {
             if rc != 0 {
                 let error = std::io::Error::last_os_error();
                 if error.raw_os_error() != Some(libc::ESRCH) {
-                    return Err(format!("force stop managed proxy session failed: {error}"));
+                    return Err(crate::t!(
+                        format!("force stop managed proxy session failed: {error}"),
+                        format!("强制停止托管代理会话失败: {error}")
+                    ));
                 }
             }
 
@@ -4674,16 +5341,23 @@ impl ProxyService {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
 
-            Err(format!(
-                "managed proxy session did not exit after termination signal: pid {}",
-                pid
+            Err(crate::t!(
+                format!(
+                    "managed proxy session did not exit after termination signal: pid {}",
+                    pid
+                ),
+                format!("托管代理会话收到终止信号后仍未退出: pid {}", pid)
             ))
         }
 
         #[cfg(not(unix))]
         {
             let _ = pid;
-            Err("managed proxy session stop is only supported on unix in this build".to_string())
+            Err(crate::t!(
+                "managed proxy session stop is only supported on unix in this build",
+                "此构建版本仅在 Unix 平台支持停止托管代理会话"
+            )
+            .to_string())
         }
     }
 
@@ -4702,7 +5376,11 @@ impl ProxyService {
 
         #[cfg(not(unix))]
         {
-            Err("managed proxy sessions are unsupported on non-unix platforms".to_string())
+            Err(crate::t!(
+                "managed proxy sessions are unsupported on non-unix platforms",
+                "非 Unix 平台不支持托管代理会话"
+            )
+            .to_string())
         }
     }
 
@@ -4711,8 +5389,12 @@ impl ProxyService {
             return Ok(path.into());
         }
 
-        let current_exe = std::env::current_exe()
-            .map_err(|error| format!("resolve managed proxy executable failed: {error}"))?;
+        let current_exe = std::env::current_exe().map_err(|error| {
+            crate::t!(
+                format!("resolve managed proxy executable failed: {error}"),
+                format!("解析托管代理可执行文件失败: {error}")
+            )
+        })?;
 
         if current_exe
             .file_stem()
@@ -4734,18 +5416,22 @@ impl ProxyService {
     }
 
     async fn sync_persisted_global_proxy_enabled(&self, enabled: bool) -> Result<(), String> {
-        let mut config = self
-            .db
-            .get_global_proxy_config()
-            .await
-            .map_err(|error| format!("load global proxy config failed: {error}"))?;
+        let mut config = self.db.get_global_proxy_config().await.map_err(|error| {
+            crate::t!(
+                format!("load global proxy config failed: {error}"),
+                format!("加载全局代理配置失败: {error}")
+            )
+        })?;
         if config.proxy_enabled == enabled {
             if !enabled {
                 self.db
                     .clear_auto_failover_for_supported_apps()
                     .await
                     .map_err(|error| {
-                        format!("clear auto failover after proxy stop failed: {error}")
+                        crate::t!(
+                            format!("clear auto failover after proxy stop failed: {error}"),
+                            format!("代理停止后清除自动故障转移状态失败: {error}")
+                        )
                     })?;
             }
             return Ok(());
@@ -4755,14 +5441,24 @@ impl ProxyService {
             self.db
                 .clear_auto_failover_for_supported_apps()
                 .await
-                .map_err(|error| format!("clear auto failover after proxy stop failed: {error}"))?;
+                .map_err(|error| {
+                    crate::t!(
+                        format!("clear auto failover after proxy stop failed: {error}"),
+                        format!("代理停止后清除自动故障转移状态失败: {error}")
+                    )
+                })?;
         }
 
         config.proxy_enabled = enabled;
         self.db
             .update_global_proxy_config(config)
             .await
-            .map_err(|error| format!("update global proxy switch failed: {error}"))?;
+            .map_err(|error| {
+                crate::t!(
+                    format!("update global proxy switch failed: {error}"),
+                    format!("更新全局代理开关失败: {error}")
+                )
+            })?;
 
         Ok(())
     }
@@ -4770,10 +5466,15 @@ impl ProxyService {
     fn read_gemini_live(&self) -> Result<Value, String> {
         let env_path = get_gemini_env_path();
         if !env_path.exists() {
-            return Err("Gemini .env does not exist".to_string());
+            return Err(crate::t!("Gemini .env does not exist", "Gemini .env 不存在").to_string());
         }
 
-        let env = read_gemini_env().map_err(|error| format!("read Gemini .env failed: {error}"))?;
+        let env = read_gemini_env().map_err(|error| {
+            crate::t!(
+                format!("read Gemini .env failed: {error}"),
+                format!("读取 Gemini .env 失败: {error}")
+            )
+        })?;
         let mut live = env_to_json(&env);
         let path = crate::gemini_config::get_gemini_settings_path();
         if path.exists() {
@@ -4793,7 +5494,12 @@ impl ProxyService {
                 &self.db,
                 &AppType::Gemini,
             )
-            .map_err(|error| format!("clear Gemini config failed: {error}"));
+            .map_err(|error| {
+                crate::t!(
+                    format!("clear Gemini config failed: {error}"),
+                    format!("清除 Gemini 配置失败: {error}")
+                )
+            });
         }
         let official = !is_proxy
             && current
@@ -4806,7 +5512,12 @@ impl ProxyService {
             None,
             official,
         )
-        .map_err(|error| format!("write Gemini config failed: {error}"))
+        .map_err(|error| {
+            crate::t!(
+                format!("write Gemini config failed: {error}"),
+                format!("写入 Gemini 配置失败: {error}")
+            )
+        })
     }
 
     fn takeover_app_from_str(app_type: &str) -> Result<AppType, String> {
@@ -4815,7 +5526,10 @@ impl ProxyService {
             "codex" => Ok(AppType::Codex),
             "gemini" => Ok(AppType::Gemini),
             "grokbuild" | "grok" => Ok(AppType::GrokBuild),
-            _ => Err(format!("proxy takeover not supported for app: {app_type}")),
+            _ => Err(crate::t!(
+                format!("proxy takeover not supported for app: {app_type}"),
+                format!("应用 {app_type} 不支持代理接管")
+            )),
         }
     }
 }
@@ -4823,6 +5537,40 @@ impl ProxyService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsupported_takeover_error_follows_language() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::English);
+        assert_eq!(
+            ProxyService::takeover_app_from_str("unsupported").unwrap_err(),
+            "proxy takeover not supported for app: unsupported"
+        );
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
+        assert_eq!(
+            ProxyService::takeover_app_from_str("unsupported").unwrap_err(),
+            "应用 unsupported 不支持代理接管"
+        );
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn stopping_an_absent_runtime_is_classified_before_localization() {
+        let temp = tempfile::tempdir().expect("create isolated home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let service = ProxyService::new(Arc::new(Database::memory().expect("create database")));
+        for (language, expected) in [
+            (
+                crate::i18n::Language::English,
+                "proxy server is not running",
+            ),
+            (crate::i18n::Language::Chinese, "代理服务未运行"),
+        ] {
+            let _language = crate::i18n::use_test_language(language);
+            assert!(!service.stop_server_if_running_unlocked().await.unwrap());
+            assert_eq!(service.stop_server_unlocked().await.unwrap_err(), expected);
+        }
+    }
+
     use crate::provider::ProviderMeta;
     use crate::proxy::circuit_breaker::CircuitBreakerConfig;
     use crate::test_support::{
@@ -4836,6 +5584,33 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use tempfile::TempDir;
+
+    #[test]
+    fn grok_auth_language_routing_error_has_no_mixed_program_labels() {
+        use crate::i18n::{use_test_language, Language};
+        use crate::proxy::providers::xai_oauth_auth::XaiOAuthError;
+        for language in [Language::English, Language::Chinese] {
+            let _language = use_test_language(language);
+            let error =
+                ProxyService::grok_official_account_error(&XaiOAuthError::RefreshTokenInvalid);
+            assert!(error.contains("grok login"));
+            assert!(error.contains("cc-switch-tui auth xai login"));
+            match language {
+                Language::English => {
+                    assert!(error.starts_with("Grok Official routing requires"));
+                    assert!(error.contains("Refresh token is invalid"));
+                    assert!(!error
+                        .chars()
+                        .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)));
+                }
+                Language::Chinese => {
+                    assert!(error.starts_with("Grok 官方路由需要"));
+                    assert!(error.contains("Refresh Token 失效"));
+                    assert!(!error.contains("routing requires"));
+                }
+            }
+        }
+    }
 
     fn seed_proxy_flags_raw(
         db: &Database,
@@ -5809,6 +6584,73 @@ experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
                 Some("kept")
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[serial]
+    async fn selected_provider_routing_activation_rolls_back_and_does_not_enable_failover() {
+        let home = TempDir::new().unwrap();
+        let _env = TestHomeEnvGuard::set(home.path());
+        let db = Arc::new(Database::memory().unwrap());
+        let service = ProxyService::new(db.clone());
+        let previous = Provider::with_id(
+            "previous".into(),
+            "Previous".into(),
+            json!({"env":{"ANTHROPIC_API_KEY":"old-fake","ANTHROPIC_BASE_URL":"https://old.invalid"}}),
+            None,
+        );
+        let selected = Provider::with_id(
+            "selected".into(),
+            "Selected".into(),
+            json!({"env":{"ANTHROPIC_API_KEY":"new-fake","ANTHROPIC_BASE_URL":"https://new.invalid"}}),
+            None,
+        );
+        db.save_provider("claude", &previous).unwrap();
+        db.save_provider("claude", &selected).unwrap();
+        db.set_current_provider("claude", "previous").unwrap();
+        crate::settings::set_current_provider(&AppType::Claude, Some("previous")).unwrap();
+        let path = get_claude_settings_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = serde_json::to_vec_pretty(&previous.settings_config).unwrap();
+        std::fs::write(&path, &original).unwrap();
+        // A dead worker is detected after takeover and target selection, exercising rollback.
+        assert!(service
+            .activate_provider_for_daemon_worker(
+                &AppType::Claude,
+                "selected",
+                false,
+                Some((0, false))
+            )
+            .await
+            .is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(
+            db.get_current_provider("claude").unwrap().as_deref(),
+            Some("previous")
+        );
+        assert_eq!(
+            crate::settings::get_current_provider(&AppType::Claude).as_deref(),
+            Some("previous")
+        );
+        let config = db.get_proxy_config_for_app("claude").await.unwrap();
+        assert!(!config.enabled && !config.auto_failover_enabled);
+        assert!(db.get_live_backup("claude").await.unwrap().is_none());
+        service
+            .activate_provider_for_daemon_worker(&AppType::Claude, "selected", false, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.get_current_provider("claude").unwrap().as_deref(),
+            Some("selected")
+        );
+        let config = db.get_proxy_config_for_app("claude").await.unwrap();
+        assert!(config.enabled);
+        assert!(!config.auto_failover_enabled);
+        assert!(db
+            .get_setting("failover_activation_claude")
+            .unwrap()
+            .is_none());
     }
 
     #[tokio::test]

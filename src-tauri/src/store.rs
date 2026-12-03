@@ -149,7 +149,13 @@ impl AppState {
             .name("cc-switch-tui-codex-bucket-migration".to_string())
             .spawn(move || run_codex_provider_bucket_migrations(&db))
         {
-            log::warn!("✗ Failed to start Codex provider bucket migration: {error}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Failed to start Codex provider bucket migration: {error}"),
+                    format!("✗ 启动 Codex 供应商历史目录迁移失败：{error}")
+                )
+            );
         }
         Ok(state)
     }
@@ -165,7 +171,15 @@ impl AppState {
     fn migrate_codex_provider_buckets_on_startup(&self) {
         run_codex_provider_bucket_migrations(&self.db);
         if let Err(error) = self.refresh_config_from_db() {
-            log::warn!("✗ Failed to refresh config after Codex provider bucket migration: {error}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!(
+                        "✗ Failed to refresh config after Codex provider bucket migration: {error}"
+                    ),
+                    format!("✗ Codex 供应商历史目录迁移后刷新配置失败：{error}")
+                )
+            );
         }
     }
 
@@ -173,7 +187,13 @@ impl AppState {
         match self.db.init_default_official_providers() {
             Ok(count) if count > 0 => log::info!("✓ Seeded {count} official provider(s)"),
             Ok(_) => {}
-            Err(error) => log::warn!("✗ Failed to seed official providers: {error}"),
+            Err(error) => log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Failed to seed official providers: {error}"),
+                    format!("✗ 初始化官方供应商失败：{error}")
+                )
+            ),
         }
 
         match crate::services::provider::ProviderService::import_opencode_providers_from_live(self)
@@ -182,7 +202,7 @@ impl AppState {
                 log::info!("✓ Imported {count} OpenCode provider(s) from live config");
             }
             Ok(_) => log::debug!("○ No new OpenCode providers to import"),
-            Err(error) => log::warn!("✗ Failed to import OpenCode providers: {error}"),
+            Err(error) => log::warn!("{}", startup_provider_import_warning("OpenCode", &error)),
         }
 
         match crate::services::provider::ProviderService::import_hermes_providers_from_live(self) {
@@ -190,7 +210,7 @@ impl AppState {
                 log::info!("✓ Imported {count} Hermes provider(s) from live config");
             }
             Ok(_) => log::debug!("○ No new Hermes providers to import"),
-            Err(error) => log::warn!("✗ Failed to import Hermes providers: {error}"),
+            Err(error) => log::warn!("{}", startup_provider_import_warning("Hermes", &error)),
         }
 
         match crate::services::provider::ProviderService::import_openclaw_providers_from_live(self)
@@ -199,7 +219,7 @@ impl AppState {
                 log::info!("✓ Imported {count} OpenClaw provider(s) from live config");
             }
             Ok(_) => log::debug!("○ No new OpenClaw providers to import"),
-            Err(error) => log::warn!("✗ Failed to import OpenClaw providers: {error}"),
+            Err(error) => log::warn!("{}", startup_provider_import_warning("OpenClaw", &error)),
         }
 
         match crate::services::provider::ProviderService::import_pi_providers_from_live(self) {
@@ -207,7 +227,13 @@ impl AppState {
                 log::info!("✓ Synchronized {count} Pi provider(s) from models.json");
             }
             Ok(_) => log::debug!("○ No Pi providers to synchronize"),
-            Err(error) => log::warn!("✗ Failed to synchronize Pi providers: {error}"),
+            Err(error) => log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Failed to synchronize Pi providers: {error}"),
+                    format!("✗ 同步 Pi 供应商失败：{error}")
+                )
+            ),
         }
 
         self.refresh_config_from_db()
@@ -237,8 +263,14 @@ impl AppState {
                 Ok(false) => continue,
                 Err(error) => {
                     log::warn!(
-                        "✗ Failed to check auto-extract gate for {}: {error}",
-                        app_type.as_str()
+                        "{}",
+                        crate::t!(
+                            format!(
+                                "✗ Failed to check auto-extract gate for {}: {error}",
+                                app_type.as_str()
+                            ),
+                            format!("✗ 检查 {} 自动提取条件失败：{error}", app_type.as_str())
+                        )
                     );
                     continue;
                 }
@@ -256,8 +288,14 @@ impl AppState {
                 Ok(snippet) => snippet,
                 Err(error) => {
                     log::warn!(
-                        "✗ Failed to extract common config snippet for {}: {error}",
-                        app_type.as_str()
+                        "{}",
+                        crate::t!(
+                            format!(
+                                "✗ Failed to extract common config snippet for {}: {error}",
+                                app_type.as_str()
+                            ),
+                            format!("✗ 提取 {} 通用配置片段失败：{error}", app_type.as_str())
+                        )
                     );
                     continue;
                 }
@@ -281,17 +319,23 @@ impl AppState {
                     );
                 }
                 Err(error) => log::warn!(
-                    "✗ Failed to save common config snippet for {}: {error}",
-                    app_type.as_str()
+                    "{}",
+                    crate::t!(
+                        format!(
+                            "✗ Failed to save common config snippet for {}: {error}",
+                            app_type.as_str()
+                        ),
+                        format!("✗ 保存 {} 通用配置片段失败：{error}", app_type.as_str())
+                    )
                 ),
             }
         }
 
         if seeded {
             if let Err(error) = self.refresh_config_from_db() {
-                log::warn!(
-                    "✗ Failed to refresh config after seeding common config snippets: {error}"
-                );
+                log::warn!("{}", crate::t!(format!("✗ Failed to refresh config after seeding common config snippets: {error}"
+                ), format!("✗ 初始化通用配置片段后刷新配置失败：{error}"
+                )));
             }
         }
     }
@@ -408,7 +452,13 @@ fn run_codex_provider_bucket_migrations(db: &Database) {
             }
         }
         Err(error) => {
-            log::warn!("✗ Codex official history unify migration failed: {error}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Codex official history unify migration failed: {error}"),
+                    format!("✗ 统一 Codex 官方会话历史迁移失败：{error}")
+                )
+            );
         }
     }
 }
@@ -430,7 +480,13 @@ fn run_required_codex_provider_bucket_migrations(db: &Database) -> Result<(), Ap
             }
         }
         Err(error) => {
-            log::warn!("✗ Codex history provider bucket migration failed: {error}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Codex history provider bucket migration failed: {error}"),
+                    format!("✗ Codex 会话历史供应商目录迁移失败：{error}")
+                )
+            );
             // Dynamic ids can only be derived from the old templates. Keep
             // those templates intact so a failed history pass remains retryable.
             log::debug!(
@@ -452,7 +508,13 @@ fn run_required_codex_provider_bucket_migrations(db: &Database) -> Result<(), Ap
             }
         }
         Err(error) => {
-            log::warn!("✗ Codex provider template bucket migration failed: {error}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("✗ Codex provider template bucket migration failed: {error}"),
+                    format!("✗ Codex 供应商模板目录迁移失败：{error}")
+                )
+            );
             return Err(error);
         }
     }
@@ -643,7 +705,7 @@ fn archive_legacy_file(path: &Path, suffix: &str) -> Result<Option<PathBuf>, App
 
     let file_name = path
         .file_name()
-        .ok_or_else(|| AppError::Config("invalid file name".to_string()))?
+        .ok_or_else(|| AppError::Config(crate::t!("invalid file name", "文件名无效").to_string()))?
         .to_string_lossy()
         .to_string();
 
@@ -693,17 +755,50 @@ fn migrate_legacy_codex_configs(db: &Database, config: &mut MultiAppConfig) {
                 &provider.settings_config,
             ) {
                 log::warn!(
-                    "Failed to persist migrated Codex config for provider '{}': {}",
-                    provider_id,
-                    e
+                    "{}",
+                    crate::t!(
+                        format!(
+                            "Failed to persist migrated Codex config for provider '{}': {}",
+                            provider_id, e
+                        ),
+                        format!("保存供应商“{}”迁移后的 Codex 配置失败：{}", provider_id, e)
+                    )
                 );
             }
         }
     }
 }
 
+fn startup_provider_import_warning(app: &str, error: &dyn std::fmt::Display) -> String {
+    crate::t!(
+        format!("✗ Failed to import {app} providers: {error}"),
+        format!("✗ 导入 {app} 供应商失败：{error}")
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn startup_warning_language_preserves_external_diagnostic() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected) in [
+            (
+                Language::English,
+                "✗ Failed to import OpenCode providers: upstream detail",
+            ),
+            (
+                Language::Chinese,
+                "✗ 导入 OpenCode 供应商失败：upstream detail",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            assert_eq!(
+                super::startup_provider_import_warning("OpenCode", &"upstream detail"),
+                expected
+            );
+        }
+    }
+
     use super::AppState;
     use crate::database::Database;
     use crate::provider::Provider;

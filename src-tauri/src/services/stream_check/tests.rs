@@ -316,3 +316,17 @@ async fn stream_check_openclaw_reachability_does_not_require_auth() {
 
     upstream_handle.abort();
 }
+
+#[test]
+fn localized_timeout_remains_retryable() {
+    use crate::i18n::{use_test_language, Language};
+    for language in [Language::English, Language::Chinese] {
+        let _language = use_test_language(language);
+        let message = crate::t!("Request timeout", "请求超时");
+        assert!(StreamCheckService::should_retry(message));
+        assert!(!StreamCheckService::should_retry(crate::t!(
+            "Connection failed: dns error",
+            "连接失败: dns error"
+        )));
+    }
+}

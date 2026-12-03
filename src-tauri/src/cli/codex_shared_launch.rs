@@ -92,7 +92,10 @@ pub(super) fn launch(
         ));
     }
     let err = handoff_command(&prepared, &sqlite_home, fd, native_args).exec();
-    Err(AppError::Config(format!("Failed to launch Codex: {err}")))
+    Err(AppError::Config(crate::t!(
+        format!("Failed to launch Codex: {err}"),
+        format!("启动 Codex 失败：{err}")
+    )))
 }
 
 fn provider_home(source: &Path, provider_id: &str) -> PathBuf {
@@ -143,17 +146,17 @@ fn shared_config(provider: &Provider, sqlite_home: &Path) -> Result<String, AppE
         route
     } else {
         existing.filter(|v| v.is_table_like()).ok_or_else(|| {
-            AppError::Config(format!(
-                "--shared-sessions requires a configured model_providers.{selected} table"
+            AppError::Config(crate::t!(
+                format!("--shared-sessions requires a configured model_providers.{selected} table"),
+                format!("--shared-sessions 需要已配置的 model_providers.{selected} 表")
             ))
         })?
     };
     // Values work with both regular and inline model_providers tables.
-    doc["model_providers"]["custom"] = toml_edit::Item::Value(
-        route
-            .into_value()
-            .map_err(|_| AppError::Config("Invalid Codex provider table".into()))?,
-    );
+    doc["model_providers"]["custom"] =
+        toml_edit::Item::Value(route.into_value().map_err(|_| {
+            AppError::Config(crate::t!("Invalid Codex provider table", "Codex 供应商表无效").into())
+        })?);
     doc["model_provider"] = value("custom");
     if let Some(profile) = profile {
         if doc.get("profiles").and_then(|v| v.get(&profile)).is_some() {
@@ -173,9 +176,12 @@ fn private_dir(path: &Path) -> Result<(), AppError> {
             if metadata.is_dir() {
                 Ok(())
             } else {
-                Err(AppError::Config(format!(
-                    "Expected a directory, not a symlink or file: {}",
-                    path.display()
+                Err(AppError::Config(crate::t!(
+                    format!(
+                        "Expected a directory, not a symlink or file: {}",
+                        path.display()
+                    ),
+                    format!("此路径必须是目录，不能是符号链接或文件：{}", path.display())
                 )))
             }
         }
@@ -288,7 +294,7 @@ fn handoff_command(
 ) -> Command {
     let mut command = Command::new("/bin/sh");
     command.arg("-c").arg(
-        "provider_id=\"$1\"; export CODEX_HOME=\"$2\"; codex_bin=\"$3\"; cc_switch_bin=\"$4\"; lock_fd=\"$5\"; shift 5; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$CODEX_HOME\" --auth-only; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' 'cc-switch-tui: failed to persist Codex login state' >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; \"$cc_switch_bin\" internal release-codex-lock \"$lock_fd\"; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$codex_bin\" \"$@\"; exit_status=$?; persist; exit \"$exit_status\""
+        "provider_id=\"$1\"; export CODEX_HOME=\"$2\"; codex_bin=\"$3\"; cc_switch_bin=\"$4\"; lock_fd=\"$5\"; shift 5; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$CODEX_HOME\" --auth-only; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' 'cc-switch-tui: failed to persist Codex login state' >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; \"$cc_switch_bin\" internal release-codex-lock \"$lock_fd\"; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$codex_bin\" \"$@\"; exit_status=$?; persist; exit \"$exit_status\"" .replace("cc-switch-tui: failed to persist Codex login state", crate::t!("cc-switch-tui: failed to persist Codex login state", "cc-switch-tui：保存 Codex 登录状态失败"))
     );
     command
         .arg("cc-switch-tui-codex-shared-handoff")

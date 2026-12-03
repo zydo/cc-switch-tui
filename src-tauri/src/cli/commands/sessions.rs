@@ -17,90 +17,121 @@ use crate::session_manager::{self, SessionMessage, SessionMessageBatch, SessionM
 #[derive(Subcommand, Debug, Clone)]
 pub enum SessionsCommand {
     /// List saved assistant sessions
+    #[command(about = crate::t!("List saved assistant sessions", "列出已保存的助手会话"), long_about = crate::t!("List saved assistant sessions", "列出已保存的助手会话"))]
     List {
         /// Scan a specific provider instead of --app
+        #[arg(help = crate::t!("Scan a specific provider instead of --app", "扫描指定供应商，而非 --app 选定的应用"), long_help = crate::t!("Scan a specific provider instead of --app", "扫描指定供应商，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Scan every supported app instead of the selected app
+        #[arg(help = crate::t!("Scan every supported app instead of the selected app", "扫描所有受支持的应用，而非仅当前应用"), long_help = crate::t!("Scan every supported app instead of the selected app", "扫描所有受支持的应用，而非仅当前应用"))]
         #[arg(long)]
         all: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Show session metadata and messages
+    #[command(about = crate::t!("Show session metadata and messages", "显示会话元数据和消息"), long_about = crate::t!("Show session metadata and messages", "显示会话元数据和消息"))]
     Show {
         /// Session id or unique id prefix. Also accepts provider/id.
+        #[arg(help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"), long_help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"))]
         selector: String,
         /// Resolve against a specific provider instead of --app
+        #[arg(help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"), long_help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Search every supported app
+        #[arg(help = crate::t!("Search every supported app", "搜索所有受支持的应用"), long_help = crate::t!("Search every supported app", "搜索所有受支持的应用"))]
         #[arg(long)]
         all: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Print messages for a session
+    #[command(about = crate::t!("Print messages for a session", "输出指定会话的消息"), long_about = crate::t!("Print messages for a session", "输出指定会话的消息"))]
     Messages {
         /// Session id or unique id prefix. Also accepts provider/id.
+        #[arg(help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"), long_help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"))]
         selector: String,
         /// Resolve against a specific provider instead of --app
+        #[arg(help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"), long_help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Search every supported app
+        #[arg(help = crate::t!("Search every supported app", "搜索所有受支持的应用"), long_help = crate::t!("Search every supported app", "搜索所有受支持的应用"))]
         #[arg(long)]
         all: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Resume a session using its saved resume command
+    #[command(about = crate::t!("Resume a session using its saved resume command", "使用已保存的恢复命令继续会话"), long_about = crate::t!("Resume a session using its saved resume command", "使用已保存的恢复命令继续会话"))]
     Resume {
         /// Session id or unique id prefix. Also accepts provider/id.
+        #[arg(help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"), long_help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"))]
         selector: String,
         /// Resolve against a specific provider instead of --app
+        #[arg(help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"), long_help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Search every supported app
+        #[arg(help = crate::t!("Search every supported app", "搜索所有受支持的应用"), long_help = crate::t!("Search every supported app", "搜索所有受支持的应用"))]
         #[arg(long)]
         all: bool,
         /// Print the saved command instead of executing it
+        #[arg(help = crate::t!("Print the saved command instead of executing it", "仅输出已保存的命令，不执行"), long_help = crate::t!("Print the saved command instead of executing it", "仅输出已保存的命令，不执行"))]
         #[arg(long)]
         print: bool,
     },
     /// Delete a saved session
+    #[command(about = crate::t!("Delete a saved session", "删除已保存的会话"), long_about = crate::t!("Delete a saved session", "删除已保存的会话"))]
     Delete {
         /// Session id or unique id prefix. Also accepts provider/id.
+        #[arg(help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"), long_help = crate::t!("Session id or unique id prefix. Also accepts provider/id.", "会话 ID 或唯一的 ID 前缀；也支持 provider/id。"))]
         selector: String,
         /// Resolve against a specific provider instead of --app
+        #[arg(help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"), long_help = crate::t!("Resolve against a specific provider instead of --app", "在指定供应商中查找，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Search every supported app
+        #[arg(help = crate::t!("Search every supported app", "搜索所有受支持的应用"), long_help = crate::t!("Search every supported app", "搜索所有受支持的应用"))]
         #[arg(long)]
         all: bool,
         /// Confirm deletion without prompting
+        #[arg(help = crate::t!("Confirm deletion without prompting", "直接确认删除，不再询问"), long_help = crate::t!("Confirm deletion without prompting", "直接确认删除，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Search full conversation content across all sessions
+    #[command(about = crate::t!("Search full conversation content across all sessions", "搜索所有会话的完整对话内容"), long_about = crate::t!("Search full conversation content across all sessions", "搜索所有会话的完整对话内容"))]
     Search {
         /// Search query (case-insensitive, matches message content)
+        #[arg(help = crate::t!("Search query (case-insensitive, matches message content)", "搜索词（不区分大小写，匹配消息内容）"), long_help = crate::t!("Search query (case-insensitive, matches message content)", "搜索词（不区分大小写，匹配消息内容）"))]
         query: String,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Sync local session logs into usage statistics
+    #[command(about = crate::t!("Sync local session logs into usage statistics", "将本地会话日志同步到用量统计"), long_about = crate::t!("Sync local session logs into usage statistics", "将本地会话日志同步到用量统计"))]
     SyncUsage {
         /// Sync a specific provider instead of --app
+        #[arg(help = crate::t!("Sync a specific provider instead of --app", "同步指定供应商，而非 --app 选定的应用"), long_help = crate::t!("Sync a specific provider instead of --app", "同步指定供应商，而非 --app 选定的应用"))]
         #[arg(long, value_parser = parse_session_provider)]
         provider: Option<AppType>,
         /// Sync every supported provider
+        #[arg(help = crate::t!("Sync every supported provider", "同步所有受支持的供应商"), long_help = crate::t!("Sync every supported provider", "同步所有受支持的供应商"))]
         #[arg(long)]
         all: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
@@ -181,7 +212,7 @@ fn list_sessions(
     }
 
     if reader.total_rows() == 0 {
-        println!("{}", info("No sessions found."));
+        println!("{}", info(crate::t!("No sessions found.", "未找到会话。")));
         return Ok(());
     }
 
@@ -191,12 +222,19 @@ fn list_sessions(
     // boundaries also keeps long terminal output readable.
     for page_index in 0..reader.page_count() {
         let page = reader.load_page(page_index).ok_or_else(|| {
-            AppError::Message(format!(
-                "Session page {page_index} became unavailable while listing."
+            AppError::Message(crate::t!(
+                format!("Session page {page_index} became unavailable while listing."),
+                format!("列出会话时，第 {page_index} 页已不可用。")
             ))
         })?;
         let mut table = create_table();
-        table.set_header(vec!["Provider", "Session", "Title", "Updated", "Workdir"]);
+        table.set_header(vec![
+            crate::t!("Provider", "供应商"),
+            crate::t!("Session", "会话"),
+            crate::t!("Title", "标题"),
+            crate::t!("Updated", "更新时间"),
+            crate::t!("Workdir", "工作目录"),
+        ]);
         for session in &page.rows {
             table.add_row(vec![
                 session.provider_id.clone(),
@@ -228,8 +266,9 @@ fn write_manifest_json(
         .map_err(|source| AppError::JsonSerialize { source })?;
     for page_index in 0..reader.page_count() {
         let page = reader.load_page(page_index).ok_or_else(|| {
-            AppError::Message(format!(
-                "Session page {page_index} became unavailable while writing JSON."
+            AppError::Message(crate::t!(
+                format!("Session page {page_index} became unavailable while writing JSON."),
+                format!("写入 JSON 时，会话第 {page_index} 页已不可用。")
             ))
         })?;
         for session in &page.rows {
@@ -245,7 +284,11 @@ fn write_manifest_json(
     output
         .write_all(b"\n")
         .map_err(|source| AppError::IoContext {
-            context: "failed to finish session JSON output".to_string(),
+            context: crate::t!(
+                "failed to finish session JSON output",
+                "无法完成会话 JSON 输出"
+            )
+            .to_string(),
             source,
         })
 }
@@ -282,7 +325,10 @@ fn show_session(
     match (message_batch, messages_error) {
         (Some(batch), None) => print_message_batch(&batch),
         (_, Some(error)) => println!("{}", warning(&error)),
-        _ => println!("{}", info("Messages are not available.")),
+        _ => println!(
+            "{}",
+            info(crate::t!("Messages are not available.", "消息不可用。"))
+        ),
     }
 
     Ok(())
@@ -328,7 +374,15 @@ fn resume_session(
         .resume_command
         .as_deref()
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| AppError::Message("Session does not have a resume command.".to_string()))?;
+        .ok_or_else(|| {
+            AppError::Message(
+                crate::t!(
+                    "Session does not have a resume command.",
+                    "此会话没有恢复命令。"
+                )
+                .to_string(),
+            )
+        })?;
 
     if print {
         println!("{command}");
@@ -339,15 +393,19 @@ fn resume_session(
         .current_dir_for_session(session.project_dir.as_deref())?
         .status()
         .map_err(|source| AppError::IoContext {
-            context: format!("failed to execute resume command `{command}`"),
+            context: crate::t!(
+                format!("failed to execute resume command `{command}`"),
+                format!("执行恢复命令 `{command}` 失败")
+            ),
             source,
         })?;
 
     if status.success() {
         Ok(())
     } else {
-        Err(AppError::Message(format!(
-            "Resume command exited with status {status}"
+        Err(AppError::Message(crate::t!(
+            format!("Resume command exited with status {status}"),
+            format!("恢复命令退出，状态为 {status}")
         )))
     }
 }
@@ -363,14 +421,26 @@ fn delete_session(
     let source_path = required_source_path(&session)?.to_string();
 
     if !yes {
-        let confirm = inquire::Confirm::new(&format!(
-            "Delete session '{}' from {}?",
-            session_title(&session),
-            session.provider_id
+        let confirm = inquire::Confirm::new(&crate::t!(
+            format!(
+                "Delete session '{}' from {}?",
+                session_title(&session),
+                session.provider_id
+            ),
+            format!(
+                "删除会话“{}”（{}）？",
+                session_title(&session),
+                session.provider_id
+            )
         ))
         .with_default(false)
         .prompt()
-        .map_err(|e| AppError::Message(format!("Prompt failed: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Prompt failed: {e}"),
+                format!("提示交互失败：{e}")
+            ))
+        })?;
         if !confirm {
             println!("{}", info("Cancelled."));
             return Ok(());
@@ -381,7 +451,9 @@ fn delete_session(
         session_manager::delete_session(&session.provider_id, &session.session_id, &source_path)
             .map_err(AppError::Message)?;
     if !deleted {
-        return Err(AppError::Message("Session was not deleted.".to_string()));
+        return Err(AppError::Message(
+            crate::t!("Session was not deleted.", "未删除会话。").to_string(),
+        ));
     }
 
     // 与 TUI 删除路径一致：清掉扫描 sidecar、首屏快照以及 provider/all 两份
@@ -395,10 +467,17 @@ fn delete_session(
 
     println!(
         "{}",
-        success(&format!(
-            "Deleted session '{}' from {}.",
-            session_title(&session),
-            session.provider_id
+        success(&crate::t!(
+            format!(
+                "Deleted session '{}' from {}.",
+                session_title(&session),
+                session.provider_id
+            ),
+            format!(
+                "已删除会话“{}”（{}）。",
+                session_title(&session),
+                session.provider_id
+            )
         ))
     );
     Ok(())
@@ -416,8 +495,9 @@ fn search_sessions_cmd(query: &str, json: bool) -> Result<(), AppError> {
     let mut found = false;
     for page_index in 0..reader.page_count() {
         let page = reader.load_page(page_index).ok_or_else(|| {
-            AppError::Message(format!(
-                "Session page {page_index} became unavailable while searching."
+            AppError::Message(crate::t!(
+                format!("Session page {page_index} became unavailable while searching."),
+                format!("搜索时，会话第 {page_index} 页已不可用。")
             ))
         })?;
         let hits = session_manager::search_sessions_in(&page.rows, query);
@@ -430,7 +510,12 @@ fn search_sessions_cmd(query: &str, json: bool) -> Result<(), AppError> {
         // each result page before searching the next one so neither the corpus
         // nor a high-match result set accumulates in memory.
         let mut table = create_table();
-        table.set_header(vec!["Provider", "Session", "Title", "Snippets"]);
+        table.set_header(vec![
+            crate::t!("Provider", "供应商"),
+            crate::t!("Session", "会话"),
+            crate::t!("Title", "标题"),
+            crate::t!("Snippets", "片段"),
+        ]);
         for hit in &hits {
             let session = page
                 .rows
@@ -478,7 +563,7 @@ fn search_sessions_cmd(query: &str, json: bool) -> Result<(), AppError> {
         }
     }
     if !found {
-        println!("{}", info("No matches found."));
+        println!("{}", info(crate::t!("No matches found.", "未找到匹配项。")));
     }
     Ok(())
 }
@@ -494,8 +579,9 @@ fn write_manifest_search_json(
         .map_err(|source| AppError::JsonSerialize { source })?;
     for page_index in 0..reader.page_count() {
         let page = reader.load_page(page_index).ok_or_else(|| {
-            AppError::Message(format!(
-                "Session page {page_index} became unavailable while searching."
+            AppError::Message(crate::t!(
+                format!("Session page {page_index} became unavailable while searching."),
+                format!("搜索时，会话第 {page_index} 页已不可用。")
             ))
         })?;
         for hit in session_manager::search_sessions_in(&page.rows, query) {
@@ -511,7 +597,11 @@ fn write_manifest_search_json(
     output
         .write_all(b"\n")
         .map_err(|source| AppError::IoContext {
-            context: "failed to finish session search JSON output".to_string(),
+            context: crate::t!(
+                "failed to finish session search JSON output",
+                "无法完成会话搜索 JSON 输出"
+            )
+            .to_string(),
             source,
         })
 }
@@ -525,11 +615,22 @@ fn sync_usage(
     let db = Database::init()?;
     let backfill_error = match db.backfill_missing_usage_costs() {
         Ok(updated) if updated > 0 => {
-            log::info!("Manual session usage sync backfilled costs for {updated} usage row(s)");
+            log::info!(
+                "{}",
+                crate::t!(
+                    format!(
+                        "Manual session usage sync backfilled costs for {updated} usage row(s)"
+                    ),
+                    format!("手动同步会话用量时，已回填 {updated} 条用量记录的费用")
+                )
+            );
             None
         }
         Ok(_) => None,
-        Err(error) => Some(format!("Usage cost backfill failed: {error}")),
+        Err(error) => Some(crate::t!(
+            format!("Usage cost backfill failed: {error}"),
+            format!("用量费用回填失败：{error}")
+        )),
     };
 
     let mut result = if all || (app.is_none() && provider.is_none()) {
@@ -552,9 +653,15 @@ fn sync_usage(
 
     println!(
         "{}",
-        success(&format!(
-            "Synced usage: imported {}, skipped {}, scanned {} file(s).",
-            result.imported, result.skipped, result.files_scanned
+        success(&crate::t!(
+            format!(
+                "Synced usage: imported {}, skipped {}, scanned {} file(s).",
+                result.imported, result.skipped, result.files_scanned
+            ),
+            format!(
+                "用量同步完成：导入 {} 条，跳过 {} 条，扫描 {} 个文件。",
+                result.imported, result.skipped, result.files_scanned
+            )
         ))
     );
     for error in result.errors.iter().take(8) {
@@ -563,9 +670,9 @@ fn sync_usage(
     if result.errors.len() > 8 {
         println!(
             "{}",
-            warning(&format!(
-                "... and {} more error(s)",
-                result.errors.len() - 8
+            warning(&crate::t!(
+                format!("... and {} more error(s)", result.errors.len() - 8),
+                format!("……另有 {} 个错误", result.errors.len() - 8)
             ))
         );
     }
@@ -588,10 +695,11 @@ fn sync_usage_for_provider(
         AppType::Gemini => crate::services::session_usage_gemini::sync_gemini_usage(db),
         AppType::OpenCode => crate::services::session_usage_opencode::sync_opencode_usage(db),
         AppType::Pi => crate::services::session_usage_pi::sync_pi_usage(db),
-        other => Err(AppError::InvalidInput(format!(
-            "session usage sync is only supported for claude, codex, gemini, opencode, and pi; got {}",
+        other => Err(AppError::InvalidInput(crate::t!(format!("session usage sync is only supported for claude, codex, gemini, opencode, and pi; got {}",
             other.as_str()
-        ))),
+        ), format!("会话用量同步仅支持 claude、codex、gemini、opencode 和 pi；当前为 {}",
+            other.as_str()
+        )))),
     }
 }
 
@@ -663,7 +771,7 @@ impl<'a> SessionSelectorResolver<'a> {
         let selector = selector.trim();
         if selector.is_empty() {
             return Err(AppError::InvalidInput(
-                "session selector cannot be empty".to_string(),
+                crate::t!("session selector cannot be empty", "会话选择条件不能为空").to_string(),
             ));
         }
         Ok(Self {
@@ -684,7 +792,13 @@ impl<'a> SessionSelectorResolver<'a> {
     fn finish(self) -> Result<SessionMeta, AppError> {
         if self.exact.count == 1 {
             return self.exact.first.ok_or_else(|| {
-                AppError::Message("Session selector state was incomplete.".to_string())
+                AppError::Message(
+                    crate::t!(
+                        "Session selector state was incomplete.",
+                        "会话选择器状态不完整。"
+                    )
+                    .to_string(),
+                )
             });
         }
         if self.exact.count > 1 {
@@ -696,7 +810,13 @@ impl<'a> SessionSelectorResolver<'a> {
         }
         if self.prefixed.count == 1 {
             return self.prefixed.first.ok_or_else(|| {
-                AppError::Message("Session selector state was incomplete.".to_string())
+                AppError::Message(
+                    crate::t!(
+                        "Session selector state was incomplete.",
+                        "会话选择器状态不完整。"
+                    )
+                    .to_string(),
+                )
             });
         }
         if self.prefixed.count > 1 {
@@ -706,9 +826,9 @@ impl<'a> SessionSelectorResolver<'a> {
                 &self.prefixed.choices,
             ));
         }
-        Err(AppError::Message(format!(
-            "Session '{}' was not found.",
-            self.selector
+        Err(AppError::Message(crate::t!(
+            format!("Session '{}' was not found.", self.selector),
+            format!("未找到会话“{}”。", self.selector)
         )))
     }
 }
@@ -720,8 +840,9 @@ fn resolve_session_manifest(
     let mut resolver = SessionSelectorResolver::new(selector)?;
     for page_index in 0..reader.page_count() {
         let page = reader.load_page(page_index).ok_or_else(|| {
-            AppError::Message(format!(
-                "Session page {page_index} is unavailable while resolving '{selector}'."
+            AppError::Message(crate::t!(
+                format!("Session page {page_index} is unavailable while resolving '{selector}'."),
+                format!("解析“{selector}”时，会话第 {page_index} 页不可用。")
             ))
         })?;
         for session in page.rows {
@@ -748,8 +869,9 @@ fn ambiguous_selector_error(selector: &str, count: usize, choices: &[String]) ->
     } else {
         ""
     };
-    AppError::Message(format!(
-        "Session selector '{selector}' is ambiguous: {choices}{suffix}"
+    AppError::Message(crate::t!(
+        format!("Session selector '{selector}' is ambiguous: {choices}{suffix}"),
+        format!("会话选择条件“{selector}”有歧义：{choices}{suffix}")
     ))
 }
 
@@ -770,7 +892,7 @@ fn parse_scoped_selector(selector: &str) -> Option<(String, String)> {
 
 fn parse_session_provider(value: &str) -> Result<AppType, String> {
     app_type_from_provider_id(value).ok_or_else(|| {
-        format!("unsupported provider '{value}'. Allowed: claude, codex, gemini, opencode, openclaw, hermes, pi")
+        crate::t!(format!("unsupported provider '{value}'. Allowed: claude, codex, gemini, opencode, openclaw, hermes, pi"), format!("不支持供应商“{value}”。可用值：claude、codex、gemini、opencode、openclaw、hermes、pi"))
     })
 }
 
@@ -787,7 +909,13 @@ fn load_session_messages(session: &SessionMeta) -> (Option<SessionMessageBatch>,
     else {
         return (
             None,
-            Some("Session source path is not available; messages cannot be loaded.".to_string()),
+            Some(
+                crate::t!(
+                    "Session source path is not available; messages cannot be loaded.",
+                    "会话源路径不可用，无法加载消息。"
+                )
+                .to_string(),
+            ),
         );
     };
 
@@ -804,64 +932,161 @@ fn required_source_path(session: &SessionMeta) -> Result<&str, AppError> {
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| {
             AppError::Message(
-                "Session source path is not available; this operation cannot continue.".to_string(),
+                crate::t!(
+                    "Session source path is not available; this operation cannot continue.",
+                    "会话源路径不可用，无法继续操作。"
+                )
+                .to_string(),
             )
         })
 }
 
 fn print_session_overview(session: &SessionMeta) {
-    println!("Provider: {}", session.provider_id);
-    println!("Session:  {}", session.session_id);
-    println!("Title:    {}", session_title(session));
     println!(
-        "Summary:  {}",
-        session
-            .summary
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("-")
+        "{}",
+        crate::t!(
+            format!("Provider: {}", session.provider_id),
+            format!("供应商：{}", session.provider_id)
+        )
     );
     println!(
-        "Time:     {}",
-        format_session_time(session.last_active_at.or(session.created_at))
+        "{}",
+        crate::t!(
+            format!("Session:  {}", session.session_id),
+            format!("会话：{}", session.session_id)
+        )
     );
     println!(
-        "Workdir:  {}",
-        session
-            .project_dir
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("-")
+        "{}",
+        crate::t!(
+            format!("Title:    {}", session_title(session)),
+            format!("标题：{}", session_title(session))
+        )
     );
     println!(
-        "Source:   {}",
-        session
-            .source_path
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("-")
+        "{}",
+        crate::t!(
+            format!(
+                "Summary:  {}",
+                session
+                    .summary
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            ),
+            format!(
+                "摘要：{}",
+                session
+                    .summary
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            )
+        )
     );
     println!(
-        "Resume:   {}",
-        session
-            .resume_command
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or("-")
+        "{}",
+        crate::t!(
+            format!(
+                "Time:     {}",
+                format_session_time(session.last_active_at.or(session.created_at))
+            ),
+            format!(
+                "时间：{}",
+                format_session_time(session.last_active_at.or(session.created_at))
+            )
+        )
     );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Workdir:  {}",
+                session
+                    .project_dir
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            ),
+            format!(
+                "工作目录：{}",
+                session
+                    .project_dir
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Source:   {}",
+                session
+                    .source_path
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            ),
+            format!(
+                "来源：{}",
+                session
+                    .source_path
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Resume:   {}",
+                session
+                    .resume_command
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            ),
+            format!(
+                "恢复命令：{}",
+                session
+                    .resume_command
+                    .as_deref()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or("-")
+            )
+        )
+    );
+}
+
+fn session_role_label(role: &str) -> &str {
+    match role {
+        "user" => crate::t!("user", "用户"),
+        "assistant" => crate::t!("assistant", "助手"),
+        "system" => crate::t!("system", "系统"),
+        "tool" => crate::t!("tool", "工具"),
+        other => other,
+    }
 }
 
 fn print_message_table(messages: &[SessionMessage]) {
     if messages.is_empty() {
-        println!("{}", info("No messages found."));
+        println!("{}", info(crate::t!("No messages found.", "未找到消息。")));
         return;
     }
 
     let mut table = create_table();
-    table.set_header(vec!["Role", "Time", "Content"]);
+    table.set_header(vec![
+        crate::t!("Role", "角色"),
+        crate::t!("Time", "时间"),
+        crate::t!("Content", "内容"),
+    ]);
     for message in messages {
         table.add_row(vec![
-            message.role.clone(),
+            session_role_label(&message.role).to_string(),
             format_session_time(message.ts),
             collapse_message_preview(&message.content),
         ]);
@@ -874,7 +1099,10 @@ fn print_message_batch(batch: &SessionMessageBatch) {
     if batch.truncated {
         println!(
             "{}",
-            warning("Showing a bounded message preview; additional content was truncated.")
+            warning(crate::t!(
+                "Showing a bounded message preview; additional content was truncated.",
+                "当前显示消息预览，超出长度的内容已截断。"
+            ))
         );
     }
 }
@@ -993,6 +1221,38 @@ fn shell_command(command: &str) -> Command {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sessions_cli_language_errors_roles_and_help_follow_selected_language() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, empty, role, help_text) in [
+            (
+                Language::English,
+                "session selector cannot be empty",
+                "assistant",
+                "List saved assistant sessions",
+            ),
+            (
+                Language::Chinese,
+                "会话选择条件不能为空",
+                "助手",
+                "列出已保存的助手会话",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            let error = match SessionSelectorResolver::new("") {
+                Err(error) => error,
+                Ok(_) => panic!("empty selector accepted"),
+            };
+            assert!(error.to_string().contains(empty));
+            assert_eq!(session_role_label("assistant"), role);
+            assert_eq!(session_role_label("external-role"), "external-role");
+            let mut command = <SessionsCommand as clap::Subcommand>::augment_subcommands(
+                clap::Command::new("sessions"),
+            );
+            assert!(command.render_long_help().to_string().contains(help_text));
+        }
+    }
+
     use super::*;
 
     fn meta(provider_id: &str, session_id: &str) -> SessionMeta {

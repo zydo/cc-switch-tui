@@ -10,6 +10,30 @@ impl App {
             return Some(action);
         }
 
+        if let Overlay::Confirm(ConfirmOverlay {
+            action:
+                ConfirmAction::ProviderRoutingChoice {
+                    app_type,
+                    provider_id,
+                    temporary,
+                },
+            ..
+        }) = &self.overlay
+        {
+            let action = match key.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Char('c' | 'C') => Action::None,
+                KeyCode::Char('d' | 'D' | 'r' | 'R') => Action::ProviderRoutingChoice {
+                    app_type: app_type.clone(),
+                    id: provider_id.clone(),
+                    temporary: *temporary,
+                    enable_routing: matches!(key.code, KeyCode::Char('r' | 'R')),
+                },
+                _ => return Some(Action::None),
+            };
+            self.close_overlay();
+            return Some(action);
+        }
+
         if let Some(action) = self.handle_confirm_overlay_key(key, data) {
             return Some(action);
         }
@@ -198,6 +222,7 @@ impl App {
                             selected: *selected,
                         }
                     }
+                    ConfirmAction::ProviderRoutingChoice { .. } => Action::None,
                     ConfirmAction::ProviderApiFormatProxyNotice => Action::None,
                     ConfirmAction::CommonConfigNotice => Action::ConfirmCommonConfigNotice,
                     ConfirmAction::UsageQueryNotice => Action::ConfirmUsageQueryNotice,
@@ -592,7 +617,13 @@ impl App {
             TextSubmit::UsageCustomRange => match data::parse_usage_custom_range(&raw) {
                 Ok(range) => Action::UsageCustomRange { range },
                 Err(err) => {
-                    self.push_toast(format!("Invalid custom range: {err}"), ToastKind::Warning);
+                    self.push_toast(
+                        crate::t!(
+                            format!("Invalid custom range: {err}"),
+                            format!("自定义时间范围无效：{err}")
+                        ),
+                        ToastKind::Warning,
+                    );
                     self.overlay = Overlay::TextInput(TextInputState {
                         title: if crate::cli::i18n::is_chinese() {
                             "自定义时间区间".to_string()

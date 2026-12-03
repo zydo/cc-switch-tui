@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+// The included production adapter uses the shared language-aware message macro.
+use cc_switch_lib::t;
+
 use serde_json::json;
 use serial_test::serial;
 use std::collections::HashMap;

@@ -218,40 +218,40 @@ struct CopilotModelsResponseItem {
 /// Copilot 认证错误
 #[derive(Debug, thiserror::Error)]
 pub enum CopilotAuthError {
-    #[error("设备码流程未启动")]
+    #[error("{label}", label = crate::t!("Device code flow has not started", "设备码流程未启动"))]
     DeviceFlowNotStarted,
 
-    #[error("等待用户授权中")]
+    #[error("{label}", label = crate::t!("Waiting for user authorization", "等待用户授权中"))]
     AuthorizationPending,
 
-    #[error("用户拒绝授权")]
+    #[error("{label}", label = crate::t!("User denied authorization", "用户拒绝授权"))]
     AccessDenied,
 
-    #[error("设备码已过期")]
+    #[error("{label}", label = crate::t!("Device code expired", "设备码已过期"))]
     ExpiredToken,
 
-    #[error("GitHub 令牌无效或已过期")]
+    #[error("{label}", label = crate::t!("GitHub token is invalid or expired", "GitHub 令牌无效或已过期"))]
     GitHubTokenInvalid,
 
-    #[error("Copilot 令牌获取失败: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Failed to obtain Copilot token", "Copilot 令牌获取失败"))]
     CopilotTokenFetchFailed(String),
 
-    #[error("网络错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Network error", "网络错误"))]
     NetworkError(String),
 
-    #[error("解析错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Parse error", "解析错误"))]
     ParseError(String),
 
-    #[error("IO 错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("IO error", "IO 错误"))]
     IoError(String),
 
-    #[error("用户未订阅 Copilot")]
+    #[error("{label}", label = crate::t!("No Copilot subscription", "用户未订阅 Copilot"))]
     NoCopilotSubscription,
 
-    #[error("账号不存在: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Account not found", "账号不存在"))]
     AccountNotFound(String),
 
-    #[error("无效的 GitHub 域名: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Invalid GitHub domain", "无效的 GitHub 域名"))]
     InvalidDomain(String),
 }
 
@@ -613,8 +613,9 @@ impl CopilotAuthManager {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(CopilotAuthError::NetworkError(format!(
-                "GitHub 设备码请求失败: {status} - {text}"
+            return Err(CopilotAuthError::NetworkError(crate::t!(
+                format!("GitHub device code request failed: {status} - {text}"),
+                format!("GitHub 设备码请求失败: {status} - {text}")
             )));
         }
 
@@ -676,9 +677,11 @@ impl CopilotAuthManager {
         }
 
         // 获取 access_token
-        let access_token = oauth_response
-            .access_token
-            .ok_or_else(|| CopilotAuthError::ParseError("缺少 access_token".to_string()))?;
+        let access_token = oauth_response.access_token.ok_or_else(|| {
+            CopilotAuthError::ParseError(
+                crate::t!("Missing access_token", "缺少 access_token").to_string(),
+            )
+        })?;
 
         log::info!("[CopilotAuth] OAuth Token 获取成功");
 
@@ -771,7 +774,9 @@ impl CopilotAuthManager {
         // 返回新 token
         let tokens = self.copilot_tokens.read().await;
         tokens.get(account_id).map(|t| t.token.clone()).ok_or(
-            CopilotAuthError::CopilotTokenFetchFailed("刷新后仍无令牌".to_string()),
+            CopilotAuthError::CopilotTokenFetchFailed(
+                crate::t!("No token available after refresh", "刷新后仍无令牌").to_string(),
+            ),
         )
     }
 
@@ -841,8 +846,9 @@ impl CopilotAuthManager {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(CopilotAuthError::CopilotTokenFetchFailed(format!(
-                "获取模型列表失败: {status} - {text}"
+            return Err(CopilotAuthError::CopilotTokenFetchFailed(crate::t!(
+                format!("Failed to fetch model list: {status} - {text}"),
+                format!("获取模型列表失败: {status} - {text}")
             )));
         }
 
@@ -931,8 +937,9 @@ impl CopilotAuthManager {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(CopilotAuthError::CopilotTokenFetchFailed(format!(
-                "获取使用量失败: {status} - {text}"
+            return Err(CopilotAuthError::CopilotTokenFetchFailed(crate::t!(
+                format!("Failed to fetch usage: {status} - {text}"),
+                format!("获取使用量失败: {status} - {text}")
             )));
         }
 
@@ -1043,9 +1050,9 @@ impl CopilotAuthManager {
         }
 
         if !response.status().is_success() {
-            return Err(CopilotAuthError::CopilotTokenFetchFailed(format!(
-                "获取 API 端点失败: {}",
-                response.status()
+            return Err(CopilotAuthError::CopilotTokenFetchFailed(crate::t!(
+                format!("Failed to fetch API endpoint: {}", response.status()),
+                format!("获取 API 端点失败: {}", response.status())
             )));
         }
 
@@ -1248,14 +1255,19 @@ impl CopilotAuthManager {
             fs::create_dir_all(parent)?;
         }
 
-        let parent = self
-            .storage_path
-            .parent()
-            .ok_or_else(|| CopilotAuthError::IoError("无效的存储路径".to_string()))?;
+        let parent = self.storage_path.parent().ok_or_else(|| {
+            CopilotAuthError::IoError(
+                crate::t!("Invalid storage path", "无效的存储路径").to_string(),
+            )
+        })?;
         let file_name = self
             .storage_path
             .file_name()
-            .ok_or_else(|| CopilotAuthError::IoError("无效的存储文件名".to_string()))?
+            .ok_or_else(|| {
+                CopilotAuthError::IoError(
+                    crate::t!("Invalid storage filename", "无效的存储文件名").to_string(),
+                )
+            })?
             .to_string_lossy()
             .to_string();
         let ts = std::time::SystemTime::now()
@@ -2135,5 +2147,20 @@ mod tests {
 
         let account = GitHubAccount::from(&data);
         assert_eq!(account.id, "company.ghe.com:99999");
+    }
+}
+
+#[cfg(test)]
+mod localized_error_tests {
+    use super::*;
+    use crate::i18n::{use_test_language, Language};
+
+    #[test]
+    fn account_errors_follow_the_selected_language() {
+        let error = CopilotAuthError::AccountNotFound("account-id".to_string());
+        let _language = use_test_language(Language::English);
+        assert_eq!(error.to_string(), "Account not found: account-id");
+        let _language = use_test_language(Language::Chinese);
+        assert_eq!(error.to_string(), "账号不存在: account-id");
     }
 }

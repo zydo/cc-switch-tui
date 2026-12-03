@@ -135,8 +135,14 @@ pub(crate) fn build_handoff_command(
 ) -> std::process::Command {
     let mut command = std::process::Command::new("/bin/sh");
     command.arg("-c").arg(
-        "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\"",
-    );
+        "claude_bin=\"$1\"; settings_path=\"$2\"; shift 2; exit_status=0; cleanup() { rm -f -- \"$settings_path\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Claude settings file: $settings_path\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; \"$claude_bin\" --settings \"$settings_path\" \"$@\"; exit_status=$?; cleanup; exit \"$exit_status\""
+    .replace(
+        "cc-switch-tui: failed to remove temporary Claude settings file: $settings_path",
+        crate::t!(
+            "cc-switch-tui: failed to remove temporary Claude settings file: $settings_path",
+            "cc-switch-tui: 删除临时 Claude 设置文件失败：$settings_path"
+        ),
+    ));
     command.arg("cc-switch-tui-claude-handoff");
     command.arg(&prepared.executable);
     command.arg(&prepared.settings_path);
@@ -435,6 +441,47 @@ mod tests {
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("failed to remove temporary Claude settings file"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn claude_handoff_failure_language_preserves_cleanup_failure_status() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected, unexpected) in [
+            (
+                Language::English,
+                "failed to remove temporary Claude settings file",
+                "删除临时 Claude",
+            ),
+            (
+                Language::Chinese,
+                "删除临时 Claude 设置文件失败",
+                "failed to remove temporary",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            let temp_dir = TempDir::new().unwrap();
+            let executable = write_test_executable(
+                &temp_dir,
+                "claude-stub.sh",
+                "printf '%s\\n' upstream-detail >&2; exit 0",
+            );
+            let prepared = PreparedClaudeLaunch {
+                executable,
+                settings_path: PathBuf::from("."),
+            };
+            let output = build_handoff_command(&prepared, &[])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .current_dir(temp_dir.path())
+                .output()
+                .unwrap();
+            assert!(!output.status.success());
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(expected), "{stderr}");
+            assert!(stderr.contains("upstream-detail"), "{stderr}");
+            assert!(!stderr.contains(unexpected), "{stderr}");
+        }
     }
 
     #[test]

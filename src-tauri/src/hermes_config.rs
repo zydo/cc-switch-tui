@@ -187,8 +187,12 @@ pub fn read_hermes_config() -> Result<serde_yaml::Value, AppError> {
         return Ok(serde_yaml::Value::Mapping(serde_yaml::Mapping::new()));
     }
 
-    serde_yaml::from_str(&content)
-        .map_err(|e| AppError::Config(format!("Failed to parse Hermes config as YAML: {e}")))
+    serde_yaml::from_str(&content).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse Hermes config as YAML: {e}"),
+            format!("无法将 Hermes 配置解析为 YAML: {e}")
+        ))
+    })
 }
 
 /// Read the Hermes config file as `serde_json::Value` for service-layer
@@ -204,18 +208,34 @@ pub fn read_hermes_config_json() -> Result<Value, AppError> {
 
 /// Convert `serde_yaml::Value` to `serde_json::Value`.
 pub fn yaml_to_json(yaml: &serde_yaml::Value) -> Result<Value, AppError> {
-    let yaml_str = serde_yaml::to_string(yaml)
-        .map_err(|e| AppError::Config(format!("Failed to serialize YAML value: {e}")))?;
-    serde_yaml::from_str::<Value>(&yaml_str)
-        .map_err(|e| AppError::Config(format!("Failed to convert YAML to JSON: {e}")))
+    let yaml_str = serde_yaml::to_string(yaml).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to serialize YAML value: {e}"),
+            format!("序列化 YAML 值失败: {e}")
+        ))
+    })?;
+    serde_yaml::from_str::<Value>(&yaml_str).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to convert YAML to JSON: {e}"),
+            format!("将 YAML 转换为 JSON 失败: {e}")
+        ))
+    })
 }
 
 /// Convert `serde_json::Value` to `serde_yaml::Value`.
 pub fn json_to_yaml(json: &Value) -> Result<serde_yaml::Value, AppError> {
-    let json_str = serde_json::to_string(json)
-        .map_err(|e| AppError::Config(format!("Failed to serialize JSON value: {e}")))?;
-    serde_yaml::from_str(&json_str)
-        .map_err(|e| AppError::Config(format!("Failed to convert JSON to YAML: {e}")))
+    let json_str = serde_json::to_string(json).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to serialize JSON value: {e}"),
+            format!("序列化 JSON 值失败: {e}")
+        ))
+    })?;
+    serde_yaml::from_str(&json_str).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to convert JSON to YAML: {e}"),
+            format!("将 JSON 转换为 YAML 失败: {e}")
+        ))
+    })
 }
 
 // ============================================================================
@@ -270,8 +290,12 @@ fn find_yaml_section_range(raw: &str, section_key: &str) -> Option<(usize, usize
 fn serialize_yaml_section(key: &str, value: &serde_yaml::Value) -> Result<String, AppError> {
     let mut section = serde_yaml::Mapping::new();
     section.insert(serde_yaml::Value::String(key.to_string()), value.clone());
-    serde_yaml::to_string(&serde_yaml::Value::Mapping(section))
-        .map_err(|e| AppError::Config(format!("Failed to serialize YAML section '{key}': {e}")))
+    serde_yaml::to_string(&serde_yaml::Value::Mapping(section)).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to serialize YAML section '{key}': {e}"),
+            format!("序列化 YAML 配置段 '{key}' 失败: {e}")
+        ))
+    })
 }
 
 /// Replace the named section in `raw`. If the section is absent, append it
@@ -370,9 +394,12 @@ fn write_yaml_section_to_config(
     section_key: &str,
     value: &serde_yaml::Value,
 ) -> Result<HermesWriteOutcome, AppError> {
-    let _guard = hermes_write_lock()
-        .lock()
-        .map_err(|e| AppError::Config(format!("Failed to acquire Hermes write lock: {e}")))?;
+    let _guard = hermes_write_lock().lock().map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to acquire Hermes write lock: {e}"),
+            format!("获取 Hermes 写入锁失败: {e}")
+        ))
+    })?;
     write_yaml_section_to_config_locked(section_key, value)
 }
 
@@ -887,8 +914,12 @@ pub fn get_model_config() -> Result<Option<HermesModelConfig>, AppError> {
         return Ok(None);
     };
     let json_val = yaml_to_json(model_value)?;
-    let model = serde_json::from_value(json_val)
-        .map_err(|e| AppError::Config(format!("Failed to parse Hermes model config: {e}")))?;
+    let model = serde_json::from_value(json_val).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse Hermes model config: {e}"),
+            format!("解析 Hermes 模型配置失败: {e}")
+        ))
+    })?;
     Ok(Some(model))
 }
 
@@ -935,9 +966,12 @@ pub fn update_mcp_servers_yaml<F>(updater: F) -> Result<(), AppError>
 where
     F: FnOnce(&mut serde_yaml::Mapping) -> Result<(), AppError>,
 {
-    let _guard = hermes_write_lock()
-        .lock()
-        .map_err(|e| AppError::Config(format!("Failed to acquire Hermes write lock: {e}")))?;
+    let _guard = hermes_write_lock().lock().map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to acquire Hermes write lock: {e}"),
+            format!("获取 Hermes 写入锁失败: {e}")
+        ))
+    })?;
     let config = read_hermes_config()?;
     let mut servers = config
         .get("mcp_servers")

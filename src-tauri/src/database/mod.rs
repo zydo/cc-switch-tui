@@ -119,9 +119,12 @@ fn reject_hardlinked_database_file(path: &Path, meta: &std::fs::Metadata) -> Res
     use std::os::unix::fs::MetadataExt;
 
     if meta.nlink() > 1 {
-        return Err(AppError::InvalidInput(format!(
-            "数据库文件不能有多个硬链接: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Database file cannot have multiple hard links: {}",
+                path.display()
+            ),
+            format!("数据库文件不能有多个硬链接: {}", path.display())
         )));
     }
 
@@ -132,15 +135,18 @@ fn reject_hardlinked_database_file(path: &Path, meta: &std::fs::Metadata) -> Res
 fn validate_existing_database_file(path: &Path) -> Result<(), AppError> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| AppError::io(path, e))?;
     if meta.file_type().is_symlink() {
-        return Err(AppError::InvalidInput(format!(
-            "数据库文件不能是符号链接: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Database file cannot be a symbolic link: {}",
+                path.display()
+            ),
+            format!("数据库文件不能是符号链接: {}", path.display())
         )));
     }
     if !meta.is_file() {
-        return Err(AppError::InvalidInput(format!(
-            "数据库路径不是普通文件: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("Database path is not a regular file: {}", path.display()),
+            format!("数据库路径不是普通文件: {}", path.display())
         )));
     }
 
@@ -151,15 +157,21 @@ fn validate_existing_database_file(path: &Path) -> Result<(), AppError> {
 fn validate_existing_database_init_lock(path: &Path) -> Result<(), AppError> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| AppError::io(path, e))?;
     if meta.file_type().is_symlink() {
-        return Err(AppError::InvalidInput(format!(
-            "数据库初始化锁不能是符号链接: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Database initialization lock cannot be a symbolic link: {}",
+                path.display()
+            ),
+            format!("数据库初始化锁不能是符号链接: {}", path.display())
         )));
     }
     if !meta.is_file() {
-        return Err(AppError::InvalidInput(format!(
-            "数据库初始化锁不是普通文件: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Database initialization lock is not a regular file: {}",
+                path.display()
+            ),
+            format!("数据库初始化锁不是普通文件: {}", path.display())
         )));
     }
 
@@ -194,9 +206,12 @@ fn acquire_database_init_lock(config_dir: &Path) -> Result<DatabaseInitLock, App
 
     let meta = file.metadata().map_err(|e| AppError::io(&path, e))?;
     if !meta.is_file() {
-        return Err(AppError::InvalidInput(format!(
-            "数据库初始化锁不是普通文件: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Database initialization lock is not a regular file: {}",
+                path.display()
+            ),
+            format!("数据库初始化锁不是普通文件: {}", path.display())
         )));
     }
     reject_hardlinked_database_file(&path, &meta)?;
@@ -213,8 +228,12 @@ fn acquire_database_init_lock(config_dir: &Path) -> Result<DatabaseInitLock, App
 
 /// 安全地序列化 JSON，避免 unwrap panic
 pub(crate) fn to_json_string<T: Serialize>(value: &T) -> Result<String, AppError> {
-    serde_json::to_string(value)
-        .map_err(|e| AppError::Config(format!("JSON serialization failed: {e}")))
+    serde_json::to_string(value).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("JSON serialization failed: {e}"),
+            format!("JSON 序列化失败: {e}")
+        ))
+    })
 }
 
 // Create folders with 0o700 permissions.
@@ -264,9 +283,12 @@ fn normalize_path_lexically(path: &Path) -> Result<PathBuf, AppError> {
             Component::CurDir => {}
             Component::ParentDir => {
                 if !normalized.pop() {
-                    return Err(AppError::InvalidInput(format!(
-                        "路径包含无效的父目录组件: {}",
-                        path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Path contains an invalid parent directory component: {}",
+                            path.display()
+                        ),
+                        format!("路径包含无效的父目录组件: {}", path.display())
                     )));
                 }
             }
@@ -298,16 +320,22 @@ fn create_secure_dir_all_no_symlink(path: &Path) -> Result<bool, AppError> {
                             current = resolved;
                             continue;
                         }
-                        return Err(AppError::InvalidInput(format!(
-                            "配置目录路径不能包含符号链接: {}",
-                            current.display()
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Configuration directory path cannot contain symbolic links: {}",
+                                current.display()
+                            ),
+                            format!("配置目录路径不能包含符号链接: {}", current.display())
                         )));
                     }
                     Ok(meta) if meta.is_dir() => {}
                     Ok(_) => {
-                        return Err(AppError::InvalidInput(format!(
-                            "配置目录路径组件不是目录: {}",
-                            current.display()
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Configuration directory path component is not a directory: {}",
+                                current.display()
+                            ),
+                            format!("配置目录路径组件不是目录: {}", current.display())
                         )));
                     }
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -333,14 +361,20 @@ fn create_secure_dir_all_no_symlink(path: &Path) -> Result<bool, AppError> {
 #[cfg(unix)]
 fn ensure_existing_secure_dir_component(path: &Path) -> Result<(), AppError> {
     match std::fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_symlink() => Err(AppError::InvalidInput(format!(
-            "配置目录路径不能包含符号链接: {}",
-            path.display()
+        Ok(meta) if meta.file_type().is_symlink() => Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Configuration directory path cannot contain symbolic links: {}",
+                path.display()
+            ),
+            format!("配置目录路径不能包含符号链接: {}", path.display())
         ))),
         Ok(meta) if meta.is_dir() => Ok(()),
-        Ok(_) => Err(AppError::InvalidInput(format!(
-            "配置目录路径组件不是目录: {}",
-            path.display()
+        Ok(_) => Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Configuration directory path component is not a directory: {}",
+                path.display()
+            ),
+            format!("配置目录路径组件不是目录: {}", path.display())
         ))),
         Err(err) => Err(AppError::io(path, err)),
     }
@@ -366,9 +400,12 @@ fn allowed_platform_symlink_component(path: &Path) -> Result<Option<PathBuf>, Ap
 /// 安全地获取 Mutex 锁，避免 unwrap panic
 macro_rules! lock_conn {
     ($mutex:expr) => {
-        $mutex
-            .lock()
-            .map_err(|e| AppError::Database(format!("Mutex lock failed: {}", e)))?
+        $mutex.lock().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Mutex lock failed: {}", e),
+                format!("获取互斥锁失败: {}", e)
+            ))
+        })?
     };
 }
 
@@ -397,7 +434,12 @@ impl Database {
     /// 读取当前连接的 `auto_vacuum` 模式（0=NONE, 1=FULL, 2=INCREMENTAL）。
     pub(crate) fn get_auto_vacuum_mode(conn: &Connection) -> Result<i32, AppError> {
         conn.query_row("PRAGMA auto_vacuum;", [], |row| row.get(0))
-            .map_err(|e| AppError::Database(format!("读取 auto_vacuum 失败: {e}")))
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to read auto_vacuum: {e}"),
+                    format!("读取 auto_vacuum 失败: {e}")
+                ))
+            })
     }
 
     /// 判断库中是否已存在用户表（用于区分全新库与存量库）。
@@ -408,7 +450,7 @@ impl Database {
                 [],
                 |row| row.get(0),
             )
-            .map_err(|e| AppError::Database(format!("读取表数量失败: {e}")))?;
+            .map_err(|e| AppError::Database(crate::t!(format!("Failed to read table count: {e}"), format!("读取表数量失败: {e}"))))?;
         Ok(count > 0)
     }
 
@@ -428,17 +470,30 @@ impl Database {
 
         let has_tables = Self::has_user_tables(conn)?;
         conn.execute("PRAGMA auto_vacuum = INCREMENTAL;", [])
-            .map_err(|e| AppError::Database(format!("设置 auto_vacuum 失败: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to set auto_vacuum: {e}"),
+                    format!("设置 auto_vacuum 失败: {e}")
+                ))
+            })?;
 
         // 全新库（尚无用户表）设置 pragma 即可生效，无需 VACUUM。
         if !has_tables {
             return Ok(false);
         }
 
-        conn.execute("VACUUM;", [])
-            .map_err(|e| AppError::Database(format!("执行 VACUUM 失败: {e}")))?;
-        conn.execute("PRAGMA foreign_keys = ON;", [])
-            .map_err(|e| AppError::Database(format!("恢复 foreign_keys 失败: {e}")))?;
+        conn.execute("VACUUM;", []).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to execute VACUUM: {e}"),
+                format!("执行 VACUUM 失败: {e}")
+            ))
+        })?;
+        conn.execute("PRAGMA foreign_keys = ON;", []).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to restore foreign_keys: {e}"),
+                format!("恢复 foreign_keys 失败: {e}")
+            ))
+        })?;
         Ok(true)
     }
 
@@ -651,8 +706,11 @@ impl Database {
         if version > 0 && version < SCHEMA_VERSION && !pre_migration_backup_created {
             log::info!("Creating pre-migration database backup (v{version} -> v{SCHEMA_VERSION})");
             db.backup_database_file().map_err(|err| {
-                AppError::Database(format!(
-                    "Pre-migration backup failed; database migration was not started: {err}"
+                AppError::Database(crate::t!(
+                    format!(
+                        "Pre-migration backup failed; database migration was not started: {err}"
+                    ),
+                    format!("迁移前备份失败；未开始数据库迁移: {err}")
                 ))
             })?;
         }
@@ -701,8 +759,11 @@ impl Database {
         Self::backup_database_path(path)
             .map(|backup| backup.is_some())
             .map_err(|error| {
-                AppError::Database(format!(
-                    "Pre-migration backup failed; database migration was not started: {error}"
+                AppError::Database(crate::t!(
+                    format!(
+                        "Pre-migration backup failed; database migration was not started: {error}"
+                    ),
+                    format!("迁移前备份失败；未开始数据库迁移: {error}")
                 ))
             })
     }
@@ -744,9 +805,9 @@ impl Database {
     ) -> Result<Self, AppError> {
         let db_path = database_path()?;
         if !db_path.exists() {
-            return Err(AppError::Database(format!(
-                "database is not initialized: {}",
-                db_path.display()
+            return Err(AppError::Database(crate::t!(
+                format!("database is not initialized: {}", db_path.display()),
+                format!("数据库尚未初始化: {}", db_path.display())
             )));
         }
         #[cfg(unix)]
@@ -763,9 +824,9 @@ impl Database {
             return Err(Self::future_schema_error(version));
         }
         if version != SCHEMA_VERSION {
-            return Err(AppError::Database(format!(
-                "database schema version {version} requires initialization before snapshot reads; current schema version is {SCHEMA_VERSION}"
-            )));
+            return Err(AppError::Database(crate::t!(format!("database schema version {version} requires initialization before snapshot reads; current schema version is {SCHEMA_VERSION}"
+            ), format!("数据库结构版本 {version} 需要初始化后才能读取快照；当前结构版本为 {SCHEMA_VERSION}"
+            ))));
         }
 
         Ok(Self {
@@ -965,11 +1026,19 @@ impl Database {
     pub(crate) fn reopen_for_import(&self) -> Result<Self, AppError> {
         let Some(db_path) = self.db_path.clone() else {
             return Err(AppError::Database(
-                "内存数据库无法重开独立导入连接".to_string(),
+                crate::t!(
+                    "Cannot reopen an independent import connection for an in-memory database",
+                    "内存数据库无法重开独立导入连接"
+                )
+                .to_string(),
             ));
         };
-        let conn = Connection::open_with_flags(&db_path, database_open_flags())
-            .map_err(|e| AppError::Database(format!("重开数据库连接失败: {e}")))?;
+        let conn = Connection::open_with_flags(&db_path, database_open_flags()).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to reopen database connection: {e}"),
+                format!("重开数据库连接失败: {e}")
+            ))
+        })?;
         Self::configure_connection(&conn)?;
         conn.pragma_update(None, "journal_mode", "WAL")
             .map_err(|e| AppError::Database(e.to_string()))?;

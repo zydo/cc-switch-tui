@@ -7,7 +7,6 @@ use crate::app_config::AppType;
 use crate::error::AppError;
 use crate::provider::{Provider, UsageData, UsageResult, UsageScript};
 use crate::proxy::providers::copilot_auth::CopilotAuthManager;
-use crate::settings;
 use crate::store::AppState;
 use crate::usage_script::{self, UsageQueryTemplate};
 
@@ -66,20 +65,7 @@ impl ProviderService {
                 })
             }
             Err(err) => {
-                let lang = settings::get_settings()
-                    .language
-                    .unwrap_or_else(|| "zh".to_string());
-
-                let msg = match err {
-                    AppError::Localized { zh, en, .. } => {
-                        if lang == "en" {
-                            en
-                        } else {
-                            zh
-                        }
-                    }
-                    other => other.to_string(),
-                };
+                let msg = err.to_string();
 
                 Ok(UsageResult {
                     success: false,
@@ -157,10 +143,12 @@ impl ProviderService {
         app_type: AppType,
         provider_id: &str,
     ) -> Result<UsageResult, String> {
-        let providers = state
-            .db
-            .get_all_providers(app_type.as_str())
-            .map_err(|e| format!("Failed to get providers: {e}"))?;
+        let providers = state.db.get_all_providers(app_type.as_str()).map_err(|e| {
+            crate::t!(
+                format!("Failed to get providers: {e}"),
+                format!("获取供应商失败: {e}")
+            )
+        })?;
         let provider = providers.get(provider_id);
         let usage_script = provider
             .and_then(|p| p.meta.as_ref())
@@ -176,7 +164,9 @@ impl ProviderService {
 
         if template == Some(UsageQueryTemplate::TokenPlan) {
             let Some((provider, usage_script)) = provider.zip(usage_script) else {
-                return Err("Usage script is not configured".to_string());
+                return Err(
+                    crate::t!("Usage script is not configured", "未配置用量查询脚本").to_string(),
+                );
             };
             let (api_key, base_url) =
                 Self::resolve_usage_script_credentials(provider, &app_type, usage_script)
@@ -184,7 +174,12 @@ impl ProviderService {
 
             let quota = crate::services::coding_plan::get_coding_plan_quota(&base_url, &api_key)
                 .await
-                .map_err(|e| format!("Failed to query coding plan: {e}"))?;
+                .map_err(|e| {
+                    crate::t!(
+                        format!("Failed to query coding plan: {e}"),
+                        format!("查询编程套餐失败: {e}")
+                    )
+                })?;
 
             if !quota.success {
                 return Ok(UsageResult {
@@ -223,7 +218,9 @@ impl ProviderService {
 
         if template == Some(UsageQueryTemplate::Balance) {
             let Some((provider, usage_script)) = provider.zip(usage_script) else {
-                return Err("Usage script is not configured".to_string());
+                return Err(
+                    crate::t!("Usage script is not configured", "未配置用量查询脚本").to_string(),
+                );
             };
             let (api_key, base_url) =
                 Self::resolve_usage_script_credentials(provider, &app_type, usage_script)
@@ -231,27 +228,37 @@ impl ProviderService {
 
             return crate::services::balance::get_balance(&base_url, &api_key)
                 .await
-                .map_err(|e| format!("Failed to query balance: {e}"));
+                .map_err(|e| {
+                    crate::t!(
+                        format!("Failed to query balance: {e}"),
+                        format!("查询余额失败: {e}")
+                    )
+                });
         }
 
         if template == Some(UsageQueryTemplate::OfficialSubscription) {
             let tool = provider
                 .and_then(|provider| provider.official_subscription_tool(&app_type))
                 .ok_or_else(|| {
-                    "Official subscription Usage Query is only available for official providers"
+                    crate::t!("Official subscription Usage Query is only available for official providers", "官方订阅用量查询仅适用于官方供应商")
                         .to_string()
                 })?;
             if !usage_script.is_some_and(|script| script.enabled) {
                 return Ok(UsageResult {
                     success: false,
                     data: None,
-                    error: Some("Usage query is disabled".to_string()),
+                    error: Some(crate::t!("Usage query is disabled", "用量查询未启用").to_string()),
                 });
             }
 
             let quota = crate::services::subscription::get_subscription_quota(tool)
                 .await
-                .map_err(|e| format!("Failed to query subscription quota: {e}"))?;
+                .map_err(|e| {
+                    crate::t!(
+                        format!("Failed to query subscription quota: {e}"),
+                        format!("查询订阅额度失败: {e}")
+                    )
+                })?;
 
             if !quota.success {
                 return Ok(UsageResult {
@@ -302,11 +309,18 @@ impl ProviderService {
             Some(account_id) => auth_manager
                 .fetch_usage_for_account(account_id)
                 .await
-                .map_err(|e| format!("Failed to fetch Copilot usage: {e}"))?,
-            None => auth_manager
-                .fetch_usage()
-                .await
-                .map_err(|e| format!("Failed to fetch Copilot usage: {e}"))?,
+                .map_err(|e| {
+                    crate::t!(
+                        format!("Failed to fetch Copilot usage: {e}"),
+                        format!("获取 Copilot 用量失败: {e}")
+                    )
+                })?,
+            None => auth_manager.fetch_usage().await.map_err(|e| {
+                crate::t!(
+                    format!("Failed to fetch Copilot usage: {e}"),
+                    format!("获取 Copilot 用量失败: {e}")
+                )
+            })?,
         };
         let premium = &usage.quota_snapshots.premium_interactions;
         let used = premium.entitlement - premium.remaining;
@@ -480,7 +494,12 @@ impl ProviderService {
                 .settings_config
                 .get("apiKey")
                 .and_then(Value::as_str)
-                .ok_or_else(|| AppError::InvalidInput("Pi provider API key is missing".to_string()))
+                .ok_or_else(|| {
+                    AppError::InvalidInput(
+                        crate::t!("Pi provider API key is missing", "Pi 供应商缺少 API 密钥")
+                            .to_string(),
+                    )
+                })
                 .map(str::to_string),
             AppType::GrokBuild => provider
                 .settings_config

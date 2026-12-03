@@ -12,41 +12,52 @@ use crate::store::AppState;
 #[derive(Subcommand, Debug, Clone)]
 pub enum CommonConfigCommand {
     /// Show current common config snippet
+    #[command(about = crate::t!("Show current common config snippet", "显示当前通用配置片段"), long_about = crate::t!("Show current common config snippet", "显示当前通用配置片段"))]
     Show,
     /// Format a common config snippet and print the normalized result
+    #[command(about = crate::t!("Format a common config snippet and print the normalized result", "格式化通用配置片段并输出规范化结果"), long_about = crate::t!("Format a common config snippet and print the normalized result", "格式化通用配置片段并输出规范化结果"))]
     Format {
         /// Inline snippet text (Claude/Gemini/OpenCode/OpenClaw: JSON object; Codex: TOML)
+        #[arg(help = crate::t!("Inline snippet text (Claude/Gemini/OpenCode/OpenClaw: JSON object; Codex: TOML)", "内联配置片段（Claude/Gemini/OpenCode/OpenClaw 使用 JSON 对象；Codex 使用 TOML）"), long_help = crate::t!("Inline snippet text (Claude/Gemini/OpenCode/OpenClaw: JSON object; Codex: TOML)", "内联配置片段（Claude/Gemini/OpenCode/OpenClaw 使用 JSON 对象；Codex 使用 TOML）"))]
         #[arg(long = "snippet", value_name = "SNIPPET", conflicts_with = "file")]
         snippet: Option<String>,
 
         /// Read snippet text from file using the selected app's format rules
+        #[arg(help = crate::t!("Read snippet text from file using the selected app's format rules", "按所选应用的格式规则从文件读取配置片段"), long_help = crate::t!("Read snippet text from file using the selected app's format rules", "按所选应用的格式规则从文件读取配置片段"))]
         #[arg(long, conflicts_with = "snippet")]
         file: Option<std::path::PathBuf>,
     },
     /// Extract a common config snippet from a provider or settings payload
+    #[command(about = crate::t!("Extract a common config snippet from a provider or settings payload", "从供应商或设置数据中提取通用配置片段"), long_about = crate::t!("Extract a common config snippet from a provider or settings payload", "从供应商或设置数据中提取通用配置片段"))]
     Extract {
         /// Provider ID to extract from; defaults to the current provider
+        #[arg(help = crate::t!("Provider ID to extract from; defaults to the current provider", "来源供应商 ID；默认为当前供应商"), long_help = crate::t!("Provider ID to extract from; defaults to the current provider", "来源供应商 ID；默认为当前供应商"))]
         #[arg(long)]
         provider: Option<String>,
 
         /// Inline settingsConfig JSON payload to extract from
+        #[arg(help = crate::t!("Inline settingsConfig JSON payload to extract from", "用于提取的内联 settingsConfig JSON 数据"), long_help = crate::t!("Inline settingsConfig JSON payload to extract from", "用于提取的内联 settingsConfig JSON 数据"))]
         #[arg(long = "settings-config", value_name = "JSON", conflicts_with_all = ["provider", "file"])]
         settings_config: Option<String>,
 
         /// Read settingsConfig JSON payload from file
+        #[arg(help = crate::t!("Read settingsConfig JSON payload from file", "从文件读取 settingsConfig JSON 数据"), long_help = crate::t!("Read settingsConfig JSON payload from file", "从文件读取 settingsConfig JSON 数据"))]
         #[arg(long, conflicts_with_all = ["provider", "settings_config"])]
         file: Option<std::path::PathBuf>,
 
         /// Save the extracted snippet as the app's common config
+        #[arg(help = crate::t!("Save the extracted snippet as the app's common config", "将提取的片段保存为此应用的通用配置"), long_help = crate::t!("Save the extracted snippet as the app's common config", "将提取的片段保存为此应用的通用配置"))]
         #[arg(long)]
         save: bool,
     },
     /// Set common config snippet for the selected app
+    #[command(about = crate::t!("Set common config snippet for the selected app", "设置所选应用的通用配置片段"), long_about = crate::t!("Set common config snippet for the selected app", "设置所选应用的通用配置片段"))]
     #[command(
-        after_long_help = "Compatibility:\n  --json <SNIPPET>  Legacy alias for --snippet <SNIPPET>."
+        after_long_help = crate::t!("Compatibility:\n  --json <SNIPPET>  Legacy alias for --snippet <SNIPPET>.", "兼容性：\n  --json <SNIPPET>  --snippet <SNIPPET> 的旧版别名。")
     )]
     Set {
         /// Inline snippet text (Claude/Gemini/OpenCode: JSON object; Codex: TOML)
+        #[arg(help = crate::t!("Inline snippet text (Claude/Gemini/OpenCode: JSON object; Codex: TOML)", "内联配置片段（Claude/Gemini/OpenCode 使用 JSON 对象；Codex 使用 TOML）"), long_help = crate::t!("Inline snippet text (Claude/Gemini/OpenCode: JSON object; Codex: TOML)", "内联配置片段（Claude/Gemini/OpenCode 使用 JSON 对象；Codex 使用 TOML）"))]
         #[arg(
             long = "snippet",
             alias = "json",
@@ -56,16 +67,20 @@ pub enum CommonConfigCommand {
         snippet: Option<String>,
 
         /// Read snippet text from file using the selected app's format rules
+        #[arg(help = crate::t!("Read snippet text from file using the selected app's format rules", "按所选应用的格式规则从文件读取配置片段"), long_help = crate::t!("Read snippet text from file using the selected app's format rules", "按所选应用的格式规则从文件读取配置片段"))]
         #[arg(long, conflicts_with = "snippet")]
         file: Option<std::path::PathBuf>,
 
         /// Compatibility flag; changes already try to refresh the current live config when applicable
+        #[arg(help = crate::t!("Compatibility flag; changes already try to refresh the current live config when applicable", "兼容参数；更改配置时已会在适用情况下尝试刷新当前应用配置"), long_help = crate::t!("Compatibility flag; changes already try to refresh the current live config when applicable", "兼容参数；更改配置时已会在适用情况下尝试刷新当前应用配置"))]
         #[arg(long)]
         apply: bool,
     },
     /// Clear common config snippet for the selected app
+    #[command(about = crate::t!("Clear common config snippet for the selected app", "清除所选应用的通用配置片段"), long_about = crate::t!("Clear common config snippet for the selected app", "清除所选应用的通用配置片段"))]
     Clear {
         /// Compatibility flag; clearing already tries to refresh the current live config when applicable
+        #[arg(help = crate::t!("Compatibility flag; clearing already tries to refresh the current live config when applicable", "兼容参数；清除配置时已会在适用情况下尝试刷新当前应用配置"), long_help = crate::t!("Compatibility flag; clearing already tries to refresh the current live config when applicable", "兼容参数；清除配置时已会在适用情况下尝试刷新当前应用配置"))]
         #[arg(long)]
         apply: bool,
     },
@@ -148,7 +163,13 @@ fn show(app_type: AppType) -> Result<(), AppError> {
 
     println!("{}", highlight(texts::config_common_snippet_title()));
     println!("{}", "=".repeat(50));
-    println!("App: {}", app_type.as_str());
+    println!(
+        "{}",
+        crate::t!(
+            format!("App: {}", app_type.as_str()),
+            format!("应用：{}", app_type.as_str())
+        )
+    );
     println!();
 
     match snippet {
@@ -176,7 +197,11 @@ fn read_required_text(
 fn ensure_common_config_mutation_supported(app_type: &AppType) -> Result<(), AppError> {
     if matches!(app_type, AppType::Pi) {
         return Err(AppError::InvalidInput(
-            "Pi does not support common config snippets".to_string(),
+            crate::t!(
+                "Pi does not support common config snippets",
+                "Pi 不支持通用配置片段"
+            )
+            .to_string(),
         ));
     }
     Ok(())
@@ -337,9 +362,12 @@ fn clear(app_type: AppType, _apply: bool) -> Result<(), AppError> {
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Common config snippet cleared for app '{}'",
-            app_type.as_str()
+        success(&crate::t!(
+            format!(
+                "✓ Common config snippet cleared for app '{}'",
+                app_type.as_str()
+            ),
+            format!("✓ 已清除应用“{}”的通用配置片段", app_type.as_str())
         ))
     );
 

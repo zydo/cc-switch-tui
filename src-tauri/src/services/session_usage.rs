@@ -135,9 +135,12 @@ impl Drop for SessionSyncGuard {
 fn open_session_sync_lock(path: &Path) -> Result<File, AppError> {
     #[cfg(not(unix))]
     if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-        return Err(AppError::InvalidInput(format!(
-            "会话用量同步锁不能是符号链接: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Session usage sync lock cannot be a symbolic link: {}",
+                path.display()
+            ),
+            format!("会话用量同步锁不能是符号链接: {}", path.display())
         )));
     }
 
@@ -167,9 +170,12 @@ fn open_session_sync_lock(path: &Path) -> Result<File, AppError> {
 
     let metadata = file.metadata().map_err(|error| AppError::io(path, error))?;
     if !metadata.is_file() {
-        return Err(AppError::InvalidInput(format!(
-            "会话用量同步锁不是普通文件: {}",
-            path.display()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Session usage sync lock is not a regular file: {}",
+                path.display()
+            ),
+            format!("会话用量同步锁不是普通文件: {}", path.display())
         )));
     }
 
@@ -179,9 +185,12 @@ fn open_session_sync_lock(path: &Path) -> Result<File, AppError> {
         use std::os::unix::fs::PermissionsExt;
 
         if metadata.nlink() != 1 {
-            return Err(AppError::InvalidInput(format!(
-                "会话用量同步锁不能是硬链接: {}",
-                path.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Session usage sync lock cannot be a hard link: {}",
+                    path.display()
+                ),
+                format!("会话用量同步锁不能是硬链接: {}", path.display())
             )));
         }
 
@@ -437,7 +446,10 @@ pub(crate) fn run_session_usage_sync_cycle(
         }
         Ok(_) => log::debug!("No missing usage costs to backfill ({context})"),
         Err(error) => {
-            let message = format!("Usage cost backfill failed: {error}");
+            let message = crate::t!(
+                format!("Usage cost backfill failed: {error}"),
+                format!("用量成本回填失败: {error}")
+            );
             log::warn!("{message} ({context})");
             result.errors.push(message);
         }
@@ -529,7 +541,12 @@ fn load_claude_sync_states(db: &Database) -> Result<HashMap<String, ClaudeSyncSt
                     last_tail_fingerprint
              FROM session_log_sync",
         )
-        .map_err(|e| AppError::Database(format!("预取 Claude 同步游标失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to prefetch Claude sync cursor: {e}"),
+                format!("预取 Claude 同步游标失败: {e}")
+            ))
+        })?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
@@ -542,9 +559,18 @@ fn load_claude_sync_states(db: &Database) -> Result<HashMap<String, ClaudeSyncSt
                 },
             ))
         })
-        .map_err(|e| AppError::Database(format!("预取 Claude 同步游标失败: {e}")))?;
-    rows.collect::<Result<HashMap<_, _>, _>>()
-        .map_err(|e| AppError::Database(format!("预取 Claude 同步游标失败: {e}")))
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to prefetch Claude sync cursor: {e}"),
+                format!("预取 Claude 同步游标失败: {e}")
+            ))
+        })?;
+    rows.collect::<Result<HashMap<_, _>, _>>().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to prefetch Claude sync cursor: {e}"),
+            format!("预取 Claude 同步游标失败: {e}")
+        ))
+    })
 }
 
 /// 同步 Claude Code 会话日志到使用统计数据库
@@ -718,9 +744,12 @@ fn legacy_cursor_hint(
         let mut raw = Vec::new();
         for _ in 0..state.last_line_offset {
             raw.clear();
-            let read = reader
-                .read_until(b'\n', &mut raw)
-                .map_err(|e| AppError::Config(format!("读取 Claude 旧行游标失败: {e}")))?;
+            let read = reader.read_until(b'\n', &mut raw).map_err(|e| {
+                AppError::Config(crate::t!(
+                    format!("Failed to read legacy Claude line cursor: {e}"),
+                    format!("读取 Claude 旧行游标失败: {e}")
+                ))
+            })?;
             if read == 0 {
                 break;
             }
@@ -728,8 +757,13 @@ fn legacy_cursor_hint(
         }
     }
 
-    let parser_state = serde_json::to_string(&ClaudeResumeState { session_id: None })
-        .map_err(|e| AppError::Config(format!("序列化 Claude 续传状态失败: {e}")))?;
+    let parser_state =
+        serde_json::to_string(&ClaudeResumeState { session_id: None }).map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to serialize Claude resume state: {e}"),
+                format!("序列化 Claude 续传状态失败: {e}")
+            ))
+        })?;
     resume_hint_from_shared_cursor(
         file,
         file_path,
@@ -738,7 +772,15 @@ fn legacy_cursor_hint(
         byte_offset,
         parser_state,
     )
-    .ok_or_else(|| AppError::Config("无法转换 Claude 旧行游标".to_string()))
+    .ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "Failed to convert legacy Claude line cursor",
+                "无法转换 Claude 旧行游标"
+            )
+            .to_string(),
+        )
+    })
 }
 
 /// Resolve a legacy or v18 Claude cursor and retain the validated descriptor
@@ -750,8 +792,12 @@ fn resolve_claude_cursor(
     resume_line_offset: i64,
     matching_sidecar: Option<&SyncResumeHint>,
 ) -> Result<ClaudeCursorResolution, AppError> {
-    let metadata = fs::metadata(file_path)
-        .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+    let metadata = fs::metadata(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to read file metadata: {e}"),
+            format!("无法读取文件元数据: {e}")
+        ))
+    })?;
     let file_modified = metadata_modified_nanos(&metadata);
     if file_modified <= state.last_modified {
         if state.last_byte_offset.is_none() {
@@ -771,11 +817,18 @@ fn resolve_claude_cursor(
         }
     }
 
-    let mut file =
-        File::open(file_path).map_err(|e| AppError::Config(format!("无法打开文件: {e}")))?;
-    let metadata = file
-        .metadata()
-        .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+    let mut file = File::open(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to open file: {e}"),
+            format!("无法打开文件: {e}")
+        ))
+    })?;
+    let metadata = file.metadata().map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to read file metadata: {e}"),
+            format!("无法读取文件元数据: {e}")
+        ))
+    })?;
     let file_modified = metadata_modified_nanos(&metadata);
     let file_size = metadata.len();
     let Some(raw_offset) = state.last_byte_offset else {
@@ -796,24 +849,46 @@ fn resolve_claude_cursor(
     let byte_offset = u64::try_from(raw_offset).ok();
     let mut rewrite_reason = match byte_offset {
         Some(offset) if offset <= file_size => None,
-        _ => Some("截断"),
+        _ => Some(crate::t!("truncated", "截断")),
     };
 
     if let Some(offset) = byte_offset.filter(|offset| *offset <= file_size) {
         if let Some(expected) = state.last_tail_fingerprint {
-            let actual = shared_tail_fingerprint_from_file(&mut file, offset)
-                .ok_or_else(|| AppError::Config("无法读取 Claude 游标边界尾部".to_string()))?;
+            let actual = shared_tail_fingerprint_from_file(&mut file, offset).ok_or_else(|| {
+                AppError::Config(
+                    crate::t!(
+                        "Failed to read Claude cursor boundary tail",
+                        "无法读取 Claude 游标边界尾部"
+                    )
+                    .to_string(),
+                )
+            })?;
             if actual != expected {
-                rewrite_reason = Some("重写");
+                rewrite_reason = Some(crate::t!("rewritten", "重写"));
             }
         }
     }
 
     if let Some(reason) = rewrite_reason {
-        let fingerprint = shared_tail_fingerprint_from_file(&mut file, file_size)
-            .ok_or_else(|| AppError::Config("无法读取 Claude 文件尾部".to_string()))?;
-        let pinned_offset = i64::try_from(file_size)
-            .map_err(|_| AppError::Config("Claude 会话日志过大，无法保存字节游标".to_string()))?;
+        let fingerprint =
+            shared_tail_fingerprint_from_file(&mut file, file_size).ok_or_else(|| {
+                AppError::Config(
+                    crate::t!(
+                        "Failed to read Claude file tail",
+                        "无法读取 Claude 文件尾部"
+                    )
+                    .to_string(),
+                )
+            })?;
+        let pinned_offset = i64::try_from(file_size).map_err(|_| {
+            AppError::Config(
+                crate::t!(
+                    "Claude session log is too large to save a byte cursor",
+                    "Claude 会话日志过大，无法保存字节游标"
+                )
+                .to_string(),
+            )
+        })?;
         let conn = lock_conn!(db.conn);
         update_claude_sync_state_conn(
             &conn,
@@ -822,9 +897,9 @@ fn resolve_claude_cursor(
             pinned_offset,
             Some(fingerprint),
         )?;
-        return Err(AppError::Config(format!(
-            "检测到文件被外部{reason}，改写区间已跳过以防重复计数（不会再导入）"
-        )));
+        return Err(AppError::Config(crate::t!(format!("External file change detected ({reason}); rewritten content was skipped to prevent double counting and will not be imported again"
+        ), format!("检测到文件被外部{reason}，改写区间已跳过以防重复计数（不会再导入）"
+        ))));
     }
 
     let byte_offset = byte_offset.unwrap_or_default();
@@ -834,8 +909,13 @@ fn resolve_claude_cursor(
             hint: None,
         });
     }
-    let parser_state = serde_json::to_string(&ClaudeResumeState { session_id: None })
-        .map_err(|e| AppError::Config(format!("序列化 Claude 续传状态失败: {e}")))?;
+    let parser_state =
+        serde_json::to_string(&ClaudeResumeState { session_id: None }).map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to serialize Claude resume state: {e}"),
+                format!("序列化 Claude 续传状态失败: {e}")
+            ))
+        })?;
     let hint = resume_hint_from_shared_cursor(
         &mut file,
         &file_path.to_string_lossy(),
@@ -844,7 +924,15 @@ fn resolve_claude_cursor(
         byte_offset,
         parser_state,
     )
-    .ok_or_else(|| AppError::Config("无法建立 Claude 字节续传提示".to_string()))?;
+    .ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "Failed to create Claude byte resume hint",
+                "无法建立 Claude 字节续传提示"
+            )
+            .to_string(),
+        )
+    })?;
     Ok(ClaudeCursorResolution::Continue {
         file: Some(file),
         hint: Some(hint),
@@ -1009,9 +1097,15 @@ fn sync_single_file(
     let Some(mut outcome) = outcome else {
         return Ok((0, 0));
     };
-    let shared_tail_fingerprint = outcome
-        .shared_tail_fingerprint
-        .ok_or_else(|| AppError::Config("无法计算 Claude 游标边界指纹".to_string()))?;
+    let shared_tail_fingerprint = outcome.shared_tail_fingerprint.ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "Failed to compute Claude cursor boundary fingerprint",
+                "无法计算 Claude 游标边界指纹"
+            )
+            .to_string(),
+        )
+    })?;
 
     // 写入数据库：整文件在一个事务内完成 INSERT / 去重查询 / 同步状态更新，
     // 超大文件每 SESSION_LOG_COMMIT_BATCH 行分段提交，避免逐行 fsync。
@@ -1019,9 +1113,12 @@ fn sync_single_file(
     let mut skipped: u32 = 0;
 
     let mut guard = lock_conn!(db.conn);
-    let mut tx = guard
-        .transaction()
-        .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+    let mut tx = guard.transaction().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to begin transaction: {e}"),
+            format!("开启事务失败: {e}")
+        ))
+    })?;
     let mut since_commit: u32 = 0;
 
     for msg in messages.values() {
@@ -1052,18 +1149,32 @@ fn sync_single_file(
 
         since_commit += 1;
         if since_commit >= SESSION_LOG_COMMIT_BATCH {
-            tx.commit()
-                .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
-            tx = guard
-                .transaction()
-                .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+            tx.commit().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to commit transaction: {e}"),
+                    format!("提交事务失败: {e}")
+                ))
+            })?;
+            tx = guard.transaction().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to begin transaction: {e}"),
+                    format!("开启事务失败: {e}")
+                ))
+            })?;
             since_commit = 0;
         }
     }
 
     // 在同一事务内更新同步状态后统一提交
-    let byte_offset = i64::try_from(outcome.byte_pos)
-        .map_err(|_| AppError::Config("Claude 会话日志过大，无法保存字节游标".to_string()))?;
+    let byte_offset = i64::try_from(outcome.byte_pos).map_err(|_| {
+        AppError::Config(
+            crate::t!(
+                "Claude session log is too large to save a byte cursor",
+                "Claude 会话日志过大，无法保存字节游标"
+            )
+            .to_string(),
+        )
+    })?;
     update_claude_sync_state_conn(
         &tx,
         &file_path_str,
@@ -1071,8 +1182,12 @@ fn sync_single_file(
         byte_offset,
         Some(shared_tail_fingerprint),
     )?;
-    tx.commit()
-        .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
+    tx.commit().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to commit transaction: {e}"),
+            format!("提交事务失败: {e}")
+        ))
+    })?;
     drop(guard);
 
     // 与上游一致，字节游标建立后共享行号固定为 0；sidecar 也使用相同快照值。
@@ -1182,7 +1297,12 @@ pub(crate) fn update_sync_state_conn(
                 AND excluded.last_line_offset >= session_log_sync.last_line_offset)",
         rusqlite::params![file_path, last_modified, last_offset, now],
     )
-    .map_err(|e| AppError::Database(format!("更新同步状态失败: {e}")))?;
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to update sync state: {e}"),
+            format!("更新同步状态失败: {e}")
+        ))
+    })?;
     Ok(())
 }
 
@@ -1221,7 +1341,12 @@ fn update_claude_sync_state_conn(
             last_tail_fingerprint,
         ])
     })
-    .map_err(|e| AppError::Database(format!("更新 Claude 同步状态失败: {e}")))?;
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to update Claude sync state: {e}"),
+            format!("更新 Claude 同步状态失败: {e}")
+        ))
+    })?;
     Ok(())
 }
 
@@ -1322,7 +1447,7 @@ fn insert_session_log_entry(
             provider_type, is_streaming, cost_multiplier, created_at, data_source
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
         )
-        .map_err(|e| AppError::Database(format!("插入会话日志失败: {e}")))?;
+        .map_err(|e| AppError::Database(crate::t!(format!("Failed to insert session log: {e}"), format!("插入会话日志失败: {e}"))))?;
     let inserted_rows = stmt
         .execute(rusqlite::params![
             request_id,
@@ -1351,7 +1476,12 @@ fn insert_session_log_entry(
             created_at,
             "session_log", // data_source
         ])
-        .map_err(|e| AppError::Database(format!("插入会话日志失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to insert session log: {e}"),
+                format!("插入会话日志失败: {e}")
+            ))
+        })?;
 
     // INSERT OR IGNORE 被并发进程抢先时未写入行，计为 skipped 而非 imported
     Ok(inserted_rows > 0)
@@ -1438,7 +1568,7 @@ pub(crate) fn delete_session_logs_covered_by_proxy_log(
             crate::services::usage_stats::SESSION_PROXY_DEDUP_WINDOW_SECONDS,
         ],
     )
-    .map_err(|error| AppError::Database(format!("删除重复 session 用量日志失败: {error}")))
+    .map_err(|error| AppError::Database(crate::t!(format!("Failed to delete duplicate session usage logs: {error}"), format!("删除重复 session 用量日志失败: {error}"))))
 }
 
 #[cfg(test)]
@@ -2135,6 +2265,7 @@ mod tests {
 
     #[test]
     fn shared_v18_same_mtime_truncation_pins_cursor() -> Result<(), AppError> {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let db = Database::memory()?;
         let tmp = tempfile::tempdir().expect("tempdir");
         let first = r#"{"type":"assistant","message":{"id":"truncated-a","model":"claude-x","usage":{"input_tokens":10,"output_tokens":100},"stop_reason":"end_turn"},"timestamp":"2026-01-01T00:00:00Z","sessionId":"s1"}"#;
@@ -2209,6 +2340,7 @@ mod tests {
 
     #[test]
     fn shared_v18_rewrite_pins_cursor_without_replay() -> Result<(), AppError> {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let db = Database::memory()?;
         let tmp = tempfile::tempdir().expect("tempdir");
         let original = r#"{"type":"assistant","message":{"id":"shared-a","model":"claude-x","usage":{"input_tokens":10,"output_tokens":100},"stop_reason":"end_turn"},"timestamp":"2026-01-01T00:00:00Z","sessionId":"s1"}"#;

@@ -82,9 +82,9 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
             Err(error) => {
                 println!(
                     "{}",
-                    warning(&format!(
-                        "Pi models.json could not be read; enabled state is unavailable: {error}"
-                    ))
+                    warning(&crate::t!(format!("Pi models.json could not be read; enabled state is unavailable: {error}"
+                    ), format!("无法读取 Pi models.json，启用状态不可用：{error}"
+                    )))
                 );
                 None
             }
@@ -94,13 +94,21 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
     };
 
     if providers.is_empty() {
-        println!("{}", info("No providers found."));
+        println!(
+            "{}",
+            info(crate::t!("No providers found.", "未找到供应商。"))
+        );
         println!("{}", texts::no_providers_hint());
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["", "ID", "Name", "API URL"]);
+    table.set_header(vec![
+        "",
+        "ID",
+        crate::t!("Name", "名称"),
+        crate::t!("API URL", "API URL"),
+    ]);
 
     let mut provider_list: Vec<_> = providers.into_iter().collect();
     provider_list.sort_by(|(_, a), (_, b)| match (a.sort_index, b.sort_index) {
@@ -122,17 +130,36 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
         } else {
             " "
         };
-        let api_url = extract_api_url(&provider, &app_type).unwrap_or_else(|| "N/A".to_string());
+        let api_url = extract_api_url(&provider, &app_type)
+            .unwrap_or_else(|| crate::t!("N/A", "不可用").to_string());
 
         table.add_row(vec![current_marker.to_string(), id, provider.name, api_url]);
     }
 
     println!("{}", table);
-    println!("\n{} Application: {}", info("ℹ"), app_str);
+    println!(
+        "{}",
+        crate::t!(
+            format!("\n{} Application: {}", info("ℹ"), app_str),
+            format!("\n{} 应用：{}", info("ℹ"), app_str)
+        )
+    );
     if matches!(app_type, AppType::Pi) {
-        println!("{} ✓ = present in Pi models.json", info("→"));
+        println!(
+            "{}",
+            crate::t!(
+                format!("{} ✓ = present in Pi models.json", info("→")),
+                format!("{} ✓ = 已写入 Pi models.json", info("→"))
+            )
+        );
     } else {
-        println!("{} Current: {}", info("→"), highlight(&current_id));
+        println!(
+            "{}",
+            crate::t!(
+                format!("{} Current: {}", info("→"), highlight(&current_id)),
+                format!("{} 当前：{}", info("→"), highlight(&current_id))
+            )
+        );
     }
 
     Ok(())
@@ -141,7 +168,7 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
 pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
     if matches!(app_type, AppType::Pi) {
         return Err(AppError::InvalidInput(
-            "Pi owns the current/default provider; CC Switch TUI only manages explicit models.json entries"
+            crate::t!("Pi owns the current/default provider; CC Switch TUI only manages explicit models.json entries", "当前及默认供应商由 Pi 管理；CC Switch TUI 仅管理显式 models.json 条目")
                 .to_string(),
         ));
     }
@@ -149,11 +176,14 @@ pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
     let current_id = ProviderService::current(&state, app_type.clone())?;
     let providers = ProviderService::list(&state, app_type.clone())?;
 
-    let provider = providers
-        .get(&current_id)
-        .ok_or_else(|| AppError::Message(format!("Current provider '{}' not found", current_id)))?;
+    let provider = providers.get(&current_id).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("Current provider '{}' not found", current_id),
+            format!("未找到当前供应商“{}”", current_id)
+        ))
+    })?;
 
-    println!("{}", highlight("Current Provider"));
+    println!("{}", highlight(crate::t!("Current Provider", "当前供应商")));
     println!("{}", "═".repeat(60));
 
     println!("\n{}", highlight(texts::basic_info_section_header()));
@@ -174,15 +204,33 @@ pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
 
         println!("\n{}", highlight(texts::api_config_section_header()));
         println!(
-            "  Base URL: {}",
-            config.base_url.unwrap_or_else(|| "N/A".to_string())
+            "{}",
+            crate::t!(
+                format!(
+                    "  Base URL: {}",
+                    config.base_url.unwrap_or_else(|| "N/A".to_string())
+                ),
+                format!(
+                    "  基础 URL：{}",
+                    config.base_url.unwrap_or_else(|| "N/A".to_string())
+                )
+            )
         );
         if provider.is_codex_oauth() || provider.is_xai_oauth() {
             super::provider_input::print_managed_account_binding(provider);
         } else {
             println!(
-                "  API Key:  {}",
-                config.api_key.unwrap_or_else(|| "N/A".to_string())
+                "{}",
+                crate::t!(
+                    format!(
+                        "  API Key:  {}",
+                        config.api_key.unwrap_or_else(|| "N/A".to_string())
+                    ),
+                    format!(
+                        "  API 密钥：{}",
+                        config.api_key.unwrap_or_else(|| "N/A".to_string())
+                    )
+                )
             );
         }
 
@@ -190,42 +238,84 @@ pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
         println!(
             "  {}:   {}",
             texts::main_model_label_with_colon(),
-            config.model.unwrap_or_else(|| "default".to_string())
+            config
+                .model
+                .unwrap_or_else(|| crate::t!("default", "默认").to_string())
         );
         println!(
             "  Haiku:    {}",
-            config.haiku_model.unwrap_or_else(|| "default".to_string())
+            config
+                .haiku_model
+                .unwrap_or_else(|| crate::t!("default", "默认").to_string())
         );
         println!(
             "  Sonnet:   {}",
-            config.sonnet_model.unwrap_or_else(|| "default".to_string())
+            config
+                .sonnet_model
+                .unwrap_or_else(|| crate::t!("default", "默认").to_string())
         );
         println!(
             "  Opus:     {}",
-            config.opus_model.unwrap_or_else(|| "default".to_string())
+            config
+                .opus_model
+                .unwrap_or_else(|| crate::t!("default", "默认").to_string())
         );
         println!(
             "  Fable:    {}",
-            config.fable_model.unwrap_or_else(|| "default".to_string())
+            config
+                .fable_model
+                .unwrap_or_else(|| crate::t!("default", "默认").to_string())
         );
         println!(
-            "  Subagent: {}",
-            config
-                .subagent_model
-                .unwrap_or_else(|| "default".to_string())
+            "{}",
+            crate::t!(
+                format!(
+                    "  Subagent: {}",
+                    config
+                        .subagent_model
+                        .unwrap_or_else(|| crate::t!("default", "默认").to_string())
+                ),
+                format!(
+                    "  子代理：{}",
+                    config
+                        .subagent_model
+                        .unwrap_or_else(|| crate::t!("default", "默认").to_string())
+                )
+            )
         );
     } else {
-        println!("\n{}", highlight("API 配置 / API Configuration"));
-        let api_url = extract_api_url(provider, &app_type).unwrap_or_else(|| "N/A".to_string());
-        println!("  API URL:  {}", api_url);
+        println!(
+            "\n{}",
+            highlight(crate::t!("API Configuration", "API 配置"))
+        );
+        let api_url = extract_api_url(provider, &app_type)
+            .unwrap_or_else(|| crate::t!("N/A", "不可用").to_string());
+        println!(
+            "{}",
+            crate::t!(
+                format!("  API URL:  {}", api_url),
+                format!("  API URL：{}", api_url)
+            )
+        );
         if provider.is_codex_oauth() || provider.is_xai_oauth() {
             super::provider_input::print_managed_account_binding(provider);
         } else {
             println!(
-                "  API Key:  {}",
-                provider
-                    .configured_api_key(&app_type)
-                    .unwrap_or_else(|| "N/A".to_string())
+                "{}",
+                crate::t!(
+                    format!(
+                        "  API Key:  {}",
+                        provider
+                            .configured_api_key(&app_type)
+                            .unwrap_or_else(|| "N/A".to_string())
+                    ),
+                    format!(
+                        "  API 密钥：{}",
+                        provider
+                            .configured_api_key(&app_type)
+                            .unwrap_or_else(|| "N/A".to_string())
+                    )
+                )
             );
         }
     }
@@ -238,51 +328,87 @@ pub(crate) fn show_current(app_type: AppType) -> Result<(), AppError> {
 pub(crate) fn speedtest_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     let state = get_state()?;
     let providers = ProviderService::list(&state, app_type.clone())?;
-    let provider = providers
-        .get(id)
-        .ok_or_else(|| AppError::Message(format!("Provider '{}' not found", id)))?;
+    let provider = providers.get(id).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("Provider '{}' not found", id),
+            format!("未找到供应商“{}”", id)
+        ))
+    })?;
 
-    let api_url = extract_api_url(provider, &app_type)
-        .ok_or_else(|| AppError::Message(format!("No API URL configured for provider '{}'", id)))?;
+    let api_url = extract_api_url(provider, &app_type).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("No API URL configured for provider '{}'", id),
+            format!("供应商“{}”未配置 API URL", id)
+        ))
+    })?;
 
     println!(
         "{}",
-        info(&format!("Testing provider '{}'...", provider.name))
+        info(&crate::t!(
+            format!("Testing provider '{}'...", provider.name),
+            format!("正在测试供应商“{}”……", provider.name)
+        ))
     );
-    println!("{}", info(&format!("Endpoint: {}", api_url)));
+    println!(
+        "{}",
+        info(&crate::t!(
+            format!("Endpoint: {}", api_url),
+            format!("端点：{}", api_url)
+        ))
+    );
     println!();
 
-    let runtime = tokio::runtime::Runtime::new()
-        .map_err(|e| AppError::Message(format!("Failed to create async runtime: {}", e)))?;
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to create async runtime: {}", e),
+            format!("创建异步运行时失败：{}", e)
+        ))
+    })?;
 
     let results = runtime
         .block_on(async { SpeedtestService::test_endpoints(vec![api_url.clone()], None).await })?;
 
     if let Some(result) = results.first() {
         let mut table = create_table();
-        table.set_header(vec!["Endpoint", "Latency", "Status"]);
+        table.set_header(vec![
+            crate::t!("Endpoint", "端点"),
+            crate::t!("Latency", "延迟"),
+            crate::t!("Status", "状态"),
+        ]);
 
         let latency_str = if let Some(latency) = result.latency {
             format!("{} ms", latency)
         } else if result.error.is_some() {
-            "Failed".to_string()
+            crate::t!("Failed", "失败").to_string()
         } else {
-            "Timeout".to_string()
+            crate::t!("Timeout", "超时").to_string()
         };
 
         let status_str = result
             .status
             .map(|status| status.to_string())
-            .unwrap_or_else(|| "N/A".to_string());
+            .unwrap_or_else(|| crate::t!("N/A", "不可用").to_string());
 
         table.add_row(vec![result.url.clone(), latency_str, status_str]);
 
         println!("{}", table);
 
         if let Some(err) = &result.error {
-            println!("\n{}", error(&format!("Error: {}", err)));
+            println!(
+                "\n{}",
+                error(&crate::t!(
+                    format!("Error: {}", err),
+                    format!("错误：{}", err)
+                ))
+            );
         } else if result.latency.is_some() {
-            println!("\n{}", success("✓ Speedtest completed successfully"));
+            println!(
+                "\n{}",
+                success(crate::t!(
+                    "✓ Speedtest completed successfully",
+                    "✓ 速度测试完成"
+                ))
+            );
         }
     }
 
@@ -294,17 +420,29 @@ pub(crate) fn stream_check_provider(app_type: AppType, id: &str) -> Result<(), A
     let providers = ProviderService::list(&state, app_type.clone())?;
     let provider = providers
         .get(id)
-        .ok_or_else(|| AppError::Message(format!("Provider '{}' not found", id)))?
+        .ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Provider '{}' not found", id),
+                format!("未找到供应商“{}”", id)
+            ))
+        })?
         .clone();
     let config = state.db.get_stream_check_config()?;
 
     println!(
         "{}",
-        info(&format!("Running stream check for '{}'...", provider.name))
+        info(&crate::t!(
+            format!("Running stream check for '{}'...", provider.name),
+            format!("正在检查“{}”的流式响应……", provider.name)
+        ))
     );
 
-    let runtime = tokio::runtime::Runtime::new()
-        .map_err(|e| AppError::Message(format!("Failed to create async runtime: {}", e)))?;
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to create async runtime: {}", e),
+            format!("创建异步运行时失败：{}", e)
+        ))
+    })?;
 
     let result = runtime.block_on(async {
         StreamCheckService::check_with_retry(&app_type, &provider, &config).await
@@ -314,16 +452,28 @@ pub(crate) fn stream_check_provider(app_type: AppType, id: &str) -> Result<(), A
         .db
         .save_stream_check_log(id, &provider.name, app_type.as_str(), &result);
 
-    println!("{}", highlight("Stream Check"));
+    println!("{}", highlight(crate::t!("Stream Check", "流式检查")));
     println!("{}", "═".repeat(60));
     for line in crate::cli::tui::build_stream_check_result_lines(&provider.name, &result) {
         println!("{}", line);
     }
     println!();
     if result.success {
-        println!("{}", success("✓ Stream check completed successfully"));
+        println!(
+            "{}",
+            success(crate::t!(
+                "✓ Stream check completed successfully",
+                "✓ 流式检查完成"
+            ))
+        );
     } else {
-        println!("{}", warning("Stream check finished with errors."));
+        println!(
+            "{}",
+            warning(crate::t!(
+                "Stream check finished with errors.",
+                "流式检查完成，但发现错误。"
+            ))
+        );
     }
 
     Ok(())
@@ -332,14 +482,20 @@ pub(crate) fn stream_check_provider(app_type: AppType, id: &str) -> Result<(), A
 pub(crate) fn fetch_models_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     let state = get_state()?;
     let providers = ProviderService::list(&state, app_type.clone())?;
-    let provider = providers
-        .get(id)
-        .ok_or_else(|| AppError::Message(format!("Provider '{}' not found", id)))?;
+    let provider = providers.get(id).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("Provider '{}' not found", id),
+            format!("未找到供应商“{}”", id)
+        ))
+    })?;
     let source = model_fetch_source(provider, &app_type)?;
 
     println!(
         "{}",
-        info(&format!("Fetching models for '{}'...", provider.name))
+        info(&crate::t!(
+            format!("Fetching models for '{}'...", provider.name),
+            format!("正在获取“{}”的模型……", provider.name)
+        ))
     );
     print_model_fetch_source(&source);
     println!();
@@ -359,7 +515,13 @@ pub(crate) fn fetch_models_once(
     let target = one_off_model_fetch_target(&app_type, base_url, api_key, strategy)?;
     let source = ModelFetchSource::Http(target);
 
-    println!("{}", info("Fetching models from one-off config..."));
+    println!(
+        "{}",
+        info(crate::t!(
+            "Fetching models from one-off config...",
+            "正在使用临时配置获取模型……"
+        ))
+    );
     print_model_fetch_source(&source);
     println!();
 
@@ -372,24 +534,46 @@ pub(crate) fn fetch_models_once(
 fn print_model_fetch_source(source: &ModelFetchSource) {
     match &source {
         ModelFetchSource::Http(target) => {
-            println!("{}", info(&format!("Endpoint: {}", target.base_url)));
+            println!(
+                "{}",
+                info(&crate::t!(
+                    format!("Endpoint: {}", target.base_url),
+                    format!("端点：{}", target.base_url)
+                ))
+            );
         }
         ModelFetchSource::CodexOAuth { account_id } => {
-            println!("{}", info("Endpoint: Codex OAuth managed account"));
+            println!(
+                "{}",
+                info(crate::t!(
+                    "Endpoint: Codex OAuth managed account",
+                    "端点：Codex OAuth 托管账号"
+                ))
+            );
             if let Some(account_id) = account_id
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
             {
-                println!("{}", info(&format!("Account: {}", account_id)));
+                println!(
+                    "{}",
+                    info(&crate::t!(
+                        format!("Account: {}", account_id),
+                        format!("账号：{}", account_id)
+                    ))
+                );
             }
         }
     }
 }
 
 fn fetch_models_from_source(source: &ModelFetchSource) -> Result<Vec<String>, AppError> {
-    let runtime = tokio::runtime::Runtime::new()
-        .map_err(|e| AppError::Message(format!("Failed to create async runtime: {}", e)))?;
+    let runtime = tokio::runtime::Runtime::new().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to create async runtime: {}", e),
+            format!("创建异步运行时失败：{}", e)
+        ))
+    })?;
 
     match &source {
         ModelFetchSource::Http(target) => runtime.block_on(async {
@@ -415,12 +599,12 @@ fn fetch_models_from_source(source: &ModelFetchSource) -> Result<Vec<String>, Ap
 
 fn print_fetched_models(models: &[String]) {
     if models.is_empty() {
-        println!("{}", info("No models returned."));
+        println!("{}", info(crate::t!("No models returned.", "未返回模型。")));
         return;
     }
 
     let mut table = create_table();
-    table.set_header(vec!["#", "Model"]);
+    table.set_header(vec!["#", crate::t!("Model", "模型")]);
     for (index, model) in models.iter().enumerate() {
         table.add_row(vec![(index + 1).to_string(), model.clone()]);
     }
@@ -429,7 +613,10 @@ fn print_fetched_models(models: &[String]) {
     println!();
     println!(
         "{}",
-        success(&format!("✓ Fetched {} model(s)", models.len()))
+        success(&crate::t!(
+            format!("✓ Fetched {} model(s)", models.len()),
+            format!("✓ 已获取 {} 个模型", models.len())
+        ))
     );
 }
 
@@ -443,24 +630,34 @@ pub(crate) fn quota_provider(
 ) -> Result<(), AppError> {
     let state = get_state()?;
     let providers = ProviderService::list(&state, app_type.clone())?;
-    let provider = providers
-        .get(id)
-        .ok_or_else(|| AppError::Message(format!("Provider '{}' not found", id)))?;
+    let provider = providers.get(id).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("Provider '{}' not found", id),
+            format!("未找到供应商“{}”", id)
+        ))
+    })?;
     let provider_name = provider_display_name(&app_type, id, provider);
     let target = quota_target_for_provider(&app_type, id, provider);
     let queried_at = chrono::Utc::now().timestamp_millis();
 
     let output = if let Some(mut target) = target {
-        let runtime = tokio::runtime::Runtime::new()
-            .map_err(|e| AppError::Message(format!("Failed to create async runtime: {}", e)))?;
+        let runtime = tokio::runtime::Runtime::new().map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to create async runtime: {}", e),
+                format!("创建异步运行时失败：{}", e)
+            ))
+        })?;
 
         if reset {
             let is_codex = matches!(&target.kind, QuotaTargetKind::CodexOAuth { .. })
                 || matches!(&target.kind, QuotaTargetKind::SubscriptionTool { tool } if tool == "codex");
             if !is_codex {
                 return Err(AppError::Message(
-                    "Rate limit reset credits are only supported for Codex / OpenAI accounts."
-                        .to_string(),
+                    crate::t!(
+                        "Rate limit reset credits are only supported for Codex / OpenAI accounts.",
+                        "仅 Codex / OpenAI 账号支持限额重置卡。"
+                    )
+                    .to_string(),
                 ));
             }
 
@@ -485,12 +682,14 @@ pub(crate) fn quota_provider(
                 Ok(ProviderUsageQuota::Subscription(q)) => q,
                 Ok(_) => {
                     return Err(AppError::Message(
-                        "Unexpected quota response format".to_string(),
+                        crate::t!("Unexpected quota response format", "配额响应格式异常")
+                            .to_string(),
                     ));
                 }
                 Err(e) => {
-                    return Err(AppError::Message(format!(
-                        "Failed to query current quota: {e}"
+                    return Err(AppError::Message(crate::t!(
+                        format!("Failed to query current quota: {e}"),
+                        format!("查询当前配额失败：{e}")
                     )));
                 }
             };
@@ -523,7 +722,7 @@ pub(crate) fn quota_provider(
                         "confirmationCommand": command,
                         "targetCredit": selected_credit,
                         "availableCount": available_count,
-                        "message": "To redeem this credit and reset rate limits, run again with --confirm.",
+                        "message": crate::t!("To redeem this credit and reset rate limits, run again with --confirm.", "如需兑换此卡并重置限额，请添加 --confirm 再次运行。"),
                     });
                     println!(
                         "{}",
@@ -532,7 +731,13 @@ pub(crate) fn quota_provider(
                     return Ok(());
                 }
 
-                println!("{}", highlight("=== Rate Limit Reset Credit (Dry Run) ==="));
+                println!(
+                    "{}",
+                    highlight(crate::t!(
+                        "=== Rate Limit Reset Credit (Dry Run) ===",
+                        "=== 限额重置卡（预览）==="
+                    ))
+                );
                 println!("Provider:        {} ({})", provider_name, id);
                 if let Some(account_id) = account_id {
                     println!(
@@ -545,18 +750,39 @@ pub(crate) fn quota_provider(
                         account_id
                     );
                 }
-                println!("Credit ID:       {}", selected_credit.id);
+                println!(
+                    "{}",
+                    crate::t!(
+                        format!("Credit ID:       {}", selected_credit.id),
+                        format!("重置卡 ID：{}", selected_credit.id)
+                    )
+                );
                 if let Some(title) = &selected_credit.title {
                     println!("Title:           {}", title);
                 }
                 if let Some(expires) = &selected_credit.expires_at {
-                    println!("Expires at:      {}", expires);
+                    println!(
+                        "{}",
+                        crate::t!(
+                            format!("Expires at:      {}", expires),
+                            format!("到期时间：{}", expires)
+                        )
+                    );
                 }
-                println!("Available Cards: {}", available_count);
+                println!(
+                    "{}",
+                    crate::t!(
+                        format!("Available Cards: {}", available_count),
+                        format!("可用卡数：{}", available_count)
+                    )
+                );
                 println!();
                 println!(
                     "{}",
-                    warning("⚠ Consuming a reset credit is permanent and cannot be undone.")
+                    warning(crate::t!(
+                        "⚠ Consuming a reset credit is permanent and cannot be undone.",
+                        "⚠ 兑换重置卡后无法撤销。"
+                    ))
                 );
                 println!(
                     "{}",
@@ -586,13 +812,40 @@ pub(crate) fn quota_provider(
 
             println!(
                 "{}",
-                success("✓ Rate limit reset credit successfully redeemed!")
+                success(crate::t!(
+                    "✓ Rate limit reset credit successfully redeemed!",
+                    "✓ 已兑换限额重置卡！"
+                ))
             );
-            println!("Credit ID:         {}", result.credit_id);
-            println!("Redeem Request ID: {}", result.redeem_request_id);
-            println!("Upstream Code:     {}", result.code);
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Credit ID:         {}", result.credit_id),
+                    format!("重置卡 ID：{}", result.credit_id)
+                )
+            );
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Redeem Request ID: {}", result.redeem_request_id),
+                    format!("兑换请求 ID：{}", result.redeem_request_id)
+                )
+            );
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Upstream Code:     {}", result.code),
+                    format!("上游代码：{}", result.code)
+                )
+            );
             if let Some(win) = result.windows_reset {
-                println!("Windows Reset:     {}", win);
+                println!(
+                    "{}",
+                    crate::t!(
+                        format!("Windows Reset:     {}", win),
+                        format!("重置的窗口：{}", win)
+                    )
+                );
             }
             super::quota_reset::print_updated_quota(result.new_quota.as_ref());
             return Ok(());
@@ -622,8 +875,11 @@ pub(crate) fn quota_provider(
     } else {
         if reset {
             return Err(AppError::Message(
-                "Rate limit reset credits are only supported for Codex / OpenAI accounts."
-                    .to_string(),
+                crate::t!(
+                    "Rate limit reset credits are only supported for Codex / OpenAI accounts.",
+                    "仅 Codex / OpenAI 账号支持限额重置卡。"
+                )
+                .to_string(),
             ));
         }
         ProviderQuotaOutput {
@@ -735,11 +991,17 @@ fn script_usage_summary(result: &UsageResult) -> (String, bool, Option<String>) 
 
 fn provider_quota_text_lines(output: &ProviderQuotaOutput) -> Vec<String> {
     let mut lines = vec![
-        format!(
-            "Provider: {} ({})",
-            output.provider_name, output.provider_id
+        crate::t!(
+            format!(
+                "Provider: {} ({})",
+                output.provider_name, output.provider_id
+            ),
+            format!("供应商：{}（{}）", output.provider_name, output.provider_id)
         ),
-        format!("Application: {}", output.app.as_str()),
+        crate::t!(
+            format!("Application: {}", output.app.as_str()),
+            format!("应用：{}", output.app.as_str())
+        ),
     ];
 
     match &output.result {
@@ -760,7 +1022,10 @@ fn provider_quota_text_lines(output: &ProviderQuotaOutput) -> Vec<String> {
                 .as_deref()
                 .filter(|value| !value.trim().is_empty())
             {
-                lines.push(format!("Error: {error}"));
+                lines.push(crate::t!(
+                    format!("Error: {error}"),
+                    format!("错误：{error}")
+                ));
             }
         }
         None => {
@@ -877,13 +1142,16 @@ fn push_subscription_quota_lines(
                 .to_string(),
             );
         } else if reset_credits.available_count > 0 {
-            lines.push(format!(
-                "Reset Credits: {} available",
-                reset_credits.available_count
+            lines.push(crate::t!(
+                format!("Reset Credits: {} available", reset_credits.available_count),
+                format!("重置卡：可用 {} 张", reset_credits.available_count)
             ));
             for credit in &reset_credits.credits {
                 let expires = credit.expires_at.as_deref().unwrap_or("never");
-                let title = credit.title.as_deref().unwrap_or("Rate Limit Reset");
+                let title = credit
+                    .title
+                    .as_deref()
+                    .unwrap_or(crate::t!("Rate Limit Reset", "限额重置"));
                 lines.push(format!(
                     "  - {} (expires: {}) [{}]",
                     title, expires, credit.id
@@ -951,7 +1219,7 @@ fn push_script_usage_lines(lines: &mut Vec<String>, result: &UsageResult) {
     ));
     for (idx, item) in items.iter().enumerate() {
         let label = display_usage_plan_name(item).map_or_else(
-            || format!("Usage {}", idx + 1),
+            || crate::t!(format!("Usage {}", idx + 1), format!("用量 {}", idx + 1)),
             |name| match name.trim() {
                 "five_hour" | "weekly_limit" => quota_tier_label(name.trim()),
                 other => other.to_string(),
@@ -987,7 +1255,10 @@ fn push_optional_error(lines: &mut Vec<String>, message: Option<&String>) {
         .map(String::as_str)
         .filter(|value| !value.trim().is_empty())
     {
-        lines.push(format!("Error: {message}"));
+        lines.push(crate::t!(
+            format!("Error: {message}"),
+            format!("错误：{message}")
+        ));
     }
 }
 
@@ -1017,9 +1288,9 @@ fn model_fetch_target(
     let base_url = StreamCheckService::extract_base_url(provider, app_type)?;
     let base_url = base_url.trim().trim_end_matches('/').to_string();
     if base_url.is_empty() {
-        return Err(AppError::Message(format!(
-            "No API URL configured for provider '{}'",
-            provider.id
+        return Err(AppError::Message(crate::t!(
+            format!("No API URL configured for provider '{}'", provider.id),
+            format!("供应商“{}”未配置 API URL", provider.id)
         )));
     }
     let custom_user_agent = provider
@@ -1037,7 +1308,10 @@ fn model_fetch_target(
     match app_type {
         AppType::Claude => {
             let auth_value = StreamCheckService::extract_claude_key(provider).ok_or_else(|| {
-                AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+                AppError::Message(crate::t!(
+                    format!("Missing API key for provider '{}'", provider.id),
+                    format!("供应商“{}”缺少 API 密钥", provider.id)
+                ))
             })?;
             let strategy = if claude_uses_bearer_auth(provider, &base_url) {
                 ProviderModelFetchStrategy::Bearer
@@ -1054,18 +1328,21 @@ fn model_fetch_target(
                 strategy,
             })
         }
-        AppType::Codex => {
-            Ok(ModelFetchTarget {
-                base_url,
-                is_full_url,
-                auth_value: Some(StreamCheckService::extract_codex_key(provider).ok_or_else(
-                    || AppError::Message(format!("Missing API key for provider '{}'", provider.id)),
-                )?),
-                custom_user_agent,
-                request_headers: None,
-                strategy: ProviderModelFetchStrategy::Bearer,
-            })
-        }
+        AppType::Codex => Ok(ModelFetchTarget {
+            base_url,
+            is_full_url,
+            auth_value: Some(
+                StreamCheckService::extract_codex_key(provider).ok_or_else(|| {
+                    AppError::Message(crate::t!(
+                        format!("Missing API key for provider '{}'", provider.id),
+                        format!("供应商“{}”缺少 API 密钥", provider.id)
+                    ))
+                })?,
+            ),
+            custom_user_agent,
+            request_headers: None,
+            strategy: ProviderModelFetchStrategy::Bearer,
+        }),
         AppType::Gemini => {
             let (auth_value, strategy) = extract_gemini_model_fetch_auth(provider)?;
             Ok(ModelFetchTarget {
@@ -1085,7 +1362,10 @@ fn model_fetch_target(
                     .configured_api_key(app_type)
                     .filter(|value| !value.trim().is_empty())
                     .ok_or_else(|| {
-                        AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+                        AppError::Message(crate::t!(
+                            format!("Missing API key for provider '{}'", provider.id),
+                            format!("供应商“{}”缺少 API 密钥", provider.id)
+                        ))
                     })?,
             ),
             custom_user_agent,
@@ -1105,7 +1385,10 @@ fn model_fetch_target(
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
                     .ok_or_else(|| {
-                        AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+                        AppError::Message(crate::t!(
+                            format!("Missing API key for provider '{}'", provider.id),
+                            format!("供应商“{}”缺少 API 密钥", provider.id)
+                        ))
                     })?,
             ),
             custom_user_agent,
@@ -1125,7 +1408,10 @@ fn model_fetch_target(
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
                     .ok_or_else(|| {
-                        AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+                        AppError::Message(crate::t!(
+                            format!("Missing API key for provider '{}'", provider.id),
+                            format!("供应商“{}”缺少 API 密钥", provider.id)
+                        ))
                     })?,
             ),
             custom_user_agent,
@@ -1144,7 +1430,10 @@ fn model_fetch_target(
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
                     .ok_or_else(|| {
-                        AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+                        AppError::Message(crate::t!(
+                            format!("Missing API key for provider '{}'", provider.id),
+                            format!("供应商“{}”缺少 API 密钥", provider.id)
+                        ))
                     })?,
             ),
             custom_user_agent,
@@ -1212,7 +1501,15 @@ fn one_off_model_fetch_target(
     let base_url = base_url
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::Message("No API URL configured for one-off model fetch".into()))?
+        .ok_or_else(|| {
+            AppError::Message(
+                crate::t!(
+                    "No API URL configured for one-off model fetch",
+                    "临时模型查询配置中缺少 API URL"
+                )
+                .into(),
+            )
+        })?
         .trim_end_matches('/')
         .to_string();
     let auth_value = api_key
@@ -1306,7 +1603,10 @@ fn extract_gemini_model_fetch_auth(
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .ok_or_else(|| {
-            AppError::Message(format!("Missing API key for provider '{}'", provider.id))
+            AppError::Message(crate::t!(
+                format!("Missing API key for provider '{}'", provider.id),
+                format!("供应商“{}”缺少 API 密钥", provider.id)
+            ))
         })?;
 
     if key.starts_with("ya29.") {
@@ -1402,6 +1702,37 @@ fn simplify_model_name(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn provider_inspect_cli_language_human_summary_preserves_json_status() {
+        use crate::i18n::{use_test_language, Language};
+        let output = ProviderQuotaOutput {
+            app: AppType::Codex,
+            provider_id: "p".into(),
+            provider_name: "User name".into(),
+            target: None,
+            status: "not_available".into(),
+            available: false,
+            queried_at: 0,
+            result: None,
+            error: None,
+        };
+        for (language, provider_label, application_label) in [
+            (Language::English, "Provider:", "Application:"),
+            (Language::Chinese, "供应商：", "应用："),
+        ] {
+            let _language = use_test_language(language);
+            let lines = provider_quota_text_lines(&output);
+            assert!(lines[0].starts_with(provider_label));
+            assert!(lines[0].contains("User name"));
+            assert!(lines[1].starts_with(application_label));
+            assert!(lines[1].contains("codex"));
+            assert_eq!(
+                serde_json::to_value(&output).unwrap()["status"],
+                "not_available"
+            );
+        }
+    }
+
     use super::*;
     use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta};
     use crate::services::{ExtraUsage, QuotaTier, SubscriptionQuota};

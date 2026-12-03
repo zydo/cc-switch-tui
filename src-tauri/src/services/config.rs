@@ -55,7 +55,9 @@ impl ConfigService {
         let backup_dir = config_path
             .parent()
             .or_else(|| db_path.parent())
-            .ok_or_else(|| AppError::Config("Invalid config path".into()))?
+            .ok_or_else(|| {
+                AppError::Config(crate::t!("Invalid config path", "无效的配置路径").into())
+            })?
             .join("backups");
 
         crate::database::create_secure_dir_all(&backup_dir)?;
@@ -75,7 +77,9 @@ impl ConfigService {
     pub fn list_backups(config_path: &Path) -> Result<Vec<BackupInfo>, AppError> {
         let backup_dir = config_path
             .parent()
-            .ok_or_else(|| AppError::Config("Invalid config path".into()))?
+            .ok_or_else(|| {
+                AppError::Config(crate::t!("Invalid config path", "无效的配置路径").into())
+            })?
             .join("backups");
 
         if !backup_dir.exists() {
@@ -130,13 +134,18 @@ impl ConfigService {
         let config_path = crate::config::get_app_config_path();
         let backup_dir = config_path
             .parent()
-            .ok_or_else(|| AppError::Config("Invalid config path".into()))?
+            .ok_or_else(|| {
+                AppError::Config(crate::t!("Invalid config path", "无效的配置路径").into())
+            })?
             .join("backups");
 
         let backup_path = backup_dir.join(format!("{}.sql", backup_id));
 
         if !backup_path.exists() {
-            return Err(AppError::Message(format!("备份文件不存在: {}", backup_id)));
+            return Err(AppError::Message(crate::t!(
+                format!("Backup file does not exist: {}", backup_id),
+                format!("备份文件不存在: {}", backup_id)
+            )));
         }
 
         Self::import_config_from_path_with_warning(&backup_path, state)
@@ -248,7 +257,13 @@ impl ConfigService {
     ) -> Result<(String, Option<String>), AppError> {
         let db_path = crate::config::get_app_config_dir().join("cc-switch-tui.db");
         if !db_path.exists() {
-            return Err(AppError::Config("数据库不存在，无法导入".to_string()));
+            return Err(AppError::Config(
+                crate::t!(
+                    "Database does not exist; cannot import",
+                    "数据库不存在，无法导入"
+                )
+                .to_string(),
+            ));
         }
 
         crate::services::sync_protocol::run_with_sync_lock_sync(|| {

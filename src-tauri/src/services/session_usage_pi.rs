@@ -133,8 +133,12 @@ struct PiRequestIdentity {
 /// Import usage from every Pi session file discoverable by the session
 /// browser's current root and layout rules.
 pub fn sync_pi_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
-    let files = crate::session_manager::providers::pi::session_files()
-        .map_err(|error| AppError::Config(format!("无法发现 Pi 会话: {error}")))?;
+    let files = crate::session_manager::providers::pi::session_files().map_err(|error| {
+        AppError::Config(crate::t!(
+            format!("Failed to discover Pi sessions: {error}"),
+            format!("无法发现 Pi 会话: {error}")
+        ))
+    })?;
     Ok(sync_pi_files(db, &files))
 }
 
@@ -167,19 +171,33 @@ fn sync_pi_files(db: &Database, files: &[PathBuf]) -> SessionSyncResult {
 }
 
 fn sync_single_pi_file(db: &Database, file_path: &Path) -> Result<SessionSyncResult, AppError> {
-    let metadata = fs::symlink_metadata(file_path)
-        .map_err(|error| AppError::Config(format!("无法读取 Pi 会话文件元数据: {error}")))?;
+    let metadata = fs::symlink_metadata(file_path).map_err(|error| {
+        AppError::Config(crate::t!(
+            format!("Failed to read Pi session file metadata: {error}"),
+            format!("无法读取 Pi 会话文件元数据: {error}")
+        ))
+    })?;
     if !metadata.file_type().is_file()
         || file_path.extension().and_then(|value| value.to_str()) != Some("jsonl")
     {
         return Err(AppError::Config(
-            "Pi 会话路径不是普通 JSONL 文件".to_string(),
+            crate::t!(
+                "Pi session path is not a regular JSONL file",
+                "Pi 会话路径不是普通 JSONL 文件"
+            )
+            .to_string(),
         ));
     }
     if metadata.len() > crate::session_manager::providers::pi::MAX_SESSION_BYTES {
-        return Err(AppError::Config(format!(
-            "Pi 会话文件超过 {} 字节安全上限",
-            crate::session_manager::providers::pi::MAX_SESSION_BYTES
+        return Err(AppError::Config(crate::t!(
+            format!(
+                "Pi session file exceeds the {} byte safety limit",
+                crate::session_manager::providers::pi::MAX_SESSION_BYTES
+            ),
+            format!(
+                "Pi 会话文件超过 {} 字节安全上限",
+                crate::session_manager::providers::pi::MAX_SESSION_BYTES
+            )
         )));
     }
 
@@ -213,9 +231,12 @@ fn sync_single_pi_file(db: &Database, file_path: &Path) -> Result<SessionSyncRes
         modified,
     )?;
     let conn = lock_conn!(db.conn);
-    let tx = conn
-        .unchecked_transaction()
-        .map_err(|error| AppError::Database(format!("启动 Pi 用量导入事务失败: {error}")))?;
+    let tx = conn.unchecked_transaction().map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to begin Pi usage import transaction: {error}"),
+            format!("启动 Pi 用量导入事务失败: {error}")
+        ))
+    })?;
     let mut result = SessionSyncResult::default();
     for record in &parsed.records {
         if insert_pi_record(&tx, record)? {
@@ -226,8 +247,12 @@ fn sync_single_pi_file(db: &Database, file_path: &Path) -> Result<SessionSyncRes
     }
 
     update_pi_sync_state_on_conn(&tx, &file_path_string, revision, parsed.last_complete_line)?;
-    tx.commit()
-        .map_err(|error| AppError::Database(format!("提交 Pi 用量导入事务失败: {error}")))?;
+    tx.commit().map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to commit Pi usage import transaction: {error}"),
+            format!("提交 Pi 用量导入事务失败: {error}")
+        ))
+    })?;
     if parsed.incomplete_tail {
         result.deferred_files = 1;
     }
@@ -250,7 +275,12 @@ fn get_pi_sync_state(db: &Database, file_path: &str) -> Result<Option<PiSyncStat
             },
         )
         .optional()
-        .map_err(|error| AppError::Database(format!("读取 Pi 会话同步状态失败: {error}")))?;
+        .map_err(|error| {
+            AppError::Database(crate::t!(
+                format!("Failed to read Pi session sync state: {error}"),
+                format!("读取 Pi 会话同步状态失败: {error}")
+            ))
+        })?;
     let Some((modified_nanos, last_line_offset, encoded_revision)) = row else {
         return Ok(None);
     };
@@ -289,7 +319,12 @@ fn update_pi_sync_state_on_conn(
         "UPDATE session_log_sync SET last_synced_at = ?2 WHERE file_path = ?1",
         rusqlite::params![file_path, revision.encoded()],
     )
-    .map_err(|error| AppError::Database(format!("更新 Pi 会话同步状态失败: {error}")))?;
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to update Pi session sync state: {error}"),
+            format!("更新 Pi 会话同步状态失败: {error}")
+        ))
+    })?;
     Ok(())
 }
 
@@ -301,11 +336,20 @@ fn pi_file_revision(
     let tail_len = metadata.len().min(REVISION_TAIL_BYTES);
     let mut tail = vec![0; tail_len as usize];
     if tail_len > 0 {
-        let mut file = File::open(file_path)
-            .map_err(|error| AppError::Config(format!("无法打开 Pi 会话文件: {error}")))?;
+        let mut file = File::open(file_path).map_err(|error| {
+            AppError::Config(crate::t!(
+                format!("Failed to open Pi session file: {error}"),
+                format!("无法打开 Pi 会话文件: {error}")
+            ))
+        })?;
         file.seek(SeekFrom::Start(metadata.len() - tail_len))
             .and_then(|_| file.read_exact(&mut tail))
-            .map_err(|error| AppError::Config(format!("无法读取 Pi 会话文件尾部: {error}")))?;
+            .map_err(|error| {
+                AppError::Config(crate::t!(
+                    format!("Failed to read Pi session file tail: {error}"),
+                    format!("无法读取 Pi 会话文件尾部: {error}")
+                ))
+            })?;
     }
 
     let complete = tail.last() == Some(&b'\n');
@@ -322,11 +366,20 @@ fn pi_prefix_tail_matches(file_path: &Path, previous: PiFileRevision) -> Result<
     let tail_len = previous.file_size.min(REVISION_TAIL_BYTES);
     let mut tail = vec![0; tail_len as usize];
     if tail_len > 0 {
-        let mut file = File::open(file_path)
-            .map_err(|error| AppError::Config(format!("无法打开 Pi 会话文件: {error}")))?;
+        let mut file = File::open(file_path).map_err(|error| {
+            AppError::Config(crate::t!(
+                format!("Failed to open Pi session file: {error}"),
+                format!("无法打开 Pi 会话文件: {error}")
+            ))
+        })?;
         file.seek(SeekFrom::Start(previous.file_size - tail_len))
             .and_then(|_| file.read_exact(&mut tail))
-            .map_err(|error| AppError::Config(format!("无法校验 Pi 会话追加边界: {error}")))?;
+            .map_err(|error| {
+                AppError::Config(crate::t!(
+                    format!("Failed to validate Pi session append boundary: {error}"),
+                    format!("无法校验 Pi 会话追加边界: {error}")
+                ))
+            })?;
     }
     Ok(pi_tail_fingerprint(&tail) == previous.tail_fingerprint)
 }
@@ -346,8 +399,12 @@ fn parse_pi_file(
     snapshot_size: u64,
     file_modified_nanos: i64,
 ) -> Result<ParsedPiFile, AppError> {
-    let file = File::open(file_path)
-        .map_err(|error| AppError::Config(format!("无法打开 Pi 会话文件: {error}")))?;
+    let file = File::open(file_path).map_err(|error| {
+        AppError::Config(crate::t!(
+            format!("Failed to open Pi session file: {error}"),
+            format!("无法打开 Pi 会话文件: {error}")
+        ))
+    })?;
     let mut reader = BufReader::new(file);
     let mut buffer = String::new();
     let mut line_number = 0i64;
@@ -366,14 +423,29 @@ fn parse_pi_file(
         let read = Read::by_ref(&mut reader)
             .take(remaining)
             .read_line(&mut buffer)
-            .map_err(|error| AppError::Config(format!("无法读取 Pi 会话文件: {error}")))?;
+            .map_err(|error| {
+                AppError::Config(crate::t!(
+                    format!("Failed to read Pi session file: {error}"),
+                    format!("无法读取 Pi 会话文件: {error}")
+                ))
+            })?;
         if read == 0 {
-            return Err(AppError::Config("Pi 会话文件在读取期间被截断".to_string()));
+            return Err(AppError::Config(
+                crate::t!(
+                    "Pi session file was truncated while being read",
+                    "Pi 会话文件在读取期间被截断"
+                )
+                .to_string(),
+            ));
         }
         bytes_read = bytes_read.saturating_add(read as u64);
         if bytes_read > crate::session_manager::providers::pi::MAX_SESSION_BYTES {
             return Err(AppError::Config(
-                "Pi 会话文件读取时超过安全上限".to_string(),
+                crate::t!(
+                    "Pi session file exceeded the safety limit while being read",
+                    "Pi 会话文件读取时超过安全上限"
+                )
+                .to_string(),
             ));
         }
         let has_newline = buffer.ends_with('\n');
@@ -392,9 +464,15 @@ fn parse_pi_file(
         };
         line_number = line_number.saturating_add(1);
         if line_number > crate::session_manager::providers::pi::MAX_TREE_ENTRIES as i64 + 1 {
-            return Err(AppError::Config(format!(
-                "Pi 会话超过 {} 条 entry 安全上限",
-                crate::session_manager::providers::pi::MAX_TREE_ENTRIES
+            return Err(AppError::Config(crate::t!(
+                format!(
+                    "Pi session exceeds the safety limit of {} entries",
+                    crate::session_manager::providers::pi::MAX_TREE_ENTRIES
+                ),
+                format!(
+                    "Pi 会话超过 {} 条 entry 安全上限",
+                    crate::session_manager::providers::pi::MAX_TREE_ENTRIES
+                )
             )));
         }
         if session_id.is_some() && line_number <= start_after_line {
@@ -411,7 +489,11 @@ fn parse_pi_file(
         if session_id.is_none() {
             if value.get("type").and_then(Value::as_str) != Some("session") {
                 return Err(AppError::Config(
-                    "Pi 会话的首条有效 JSON 不是 session header".to_string(),
+                    crate::t!(
+                        "The first valid JSON entry in the Pi session is not a session header",
+                        "Pi 会话的首条有效 JSON 不是 session header"
+                    )
+                    .to_string(),
                 ));
             }
             session_id = value
@@ -420,13 +502,19 @@ fn parse_pi_file(
                 .filter(|id| crate::session_manager::providers::pi::is_valid_tree_id(id))
                 .map(str::to_string);
             if session_id.is_none() {
-                return Err(AppError::Config("Pi 会话 header 缺少 id".to_string()));
+                return Err(AppError::Config(
+                    crate::t!("Pi session header is missing id", "Pi 会话 header 缺少 id")
+                        .to_string(),
+                ));
             }
             let header_timestamp_millis = value.get("timestamp").and_then(parse_timestamp_millis);
             session_timestamp = header_timestamp_millis.map(|timestamp| timestamp / 1000);
             if let Some(byte_offset) = start_at_byte.filter(|offset| *offset >= bytes_read) {
                 reader.seek(SeekFrom::Start(byte_offset)).map_err(|error| {
-                    AppError::Config(format!("无法定位 Pi 会话增量边界: {error}"))
+                    AppError::Config(crate::t!(
+                        format!("Failed to locate Pi session incremental boundary: {error}"),
+                        format!("无法定位 Pi 会话增量边界: {error}")
+                    ))
                 })?;
                 bytes_read = byte_offset;
                 line_number = start_after_line;
@@ -444,7 +532,9 @@ fn parse_pi_file(
     }
 
     if session_id.is_none() && !incomplete_tail {
-        return Err(AppError::Config("Pi 会话没有有效 header".to_string()));
+        return Err(AppError::Config(
+            crate::t!("Pi session has no valid header", "Pi 会话没有有效 header").to_string(),
+        ));
     }
     Ok(ParsedPiFile {
         records,
@@ -767,7 +857,12 @@ fn insert_pi_record(conn: &rusqlite::Connection, record: &PiUsageRecord) -> Resu
             rusqlite::params![DATA_SOURCE, record.request_id],
             |row| row.get(0),
         )
-        .map_err(|error| AppError::Database(format!("查询 Pi 用量去重账本失败: {error}")))?;
+        .map_err(|error| {
+            AppError::Database(crate::t!(
+                format!("Failed to query Pi usage deduplication ledger: {error}"),
+                format!("查询 Pi 用量去重账本失败: {error}")
+            ))
+        })?;
     let already_seen = request_seen
         || conn
             .query_row(
@@ -779,7 +874,12 @@ fn insert_pi_record(conn: &rusqlite::Connection, record: &PiUsageRecord) -> Resu
                 rusqlite::params![DATA_SOURCE, record.semantic_id],
                 |row| row.get(0),
             )
-            .map_err(|error| AppError::Database(format!("查询 Pi 用量去重账本失败: {error}")))?;
+            .map_err(|error| {
+                AppError::Database(crate::t!(
+                    format!("Failed to query Pi usage deduplication ledger: {error}"),
+                    format!("查询 Pi 用量去重账本失败: {error}")
+                ))
+            })?;
     if already_seen {
         return Ok(false);
     }
@@ -794,7 +894,12 @@ fn insert_pi_record(conn: &rusqlite::Connection, record: &PiUsageRecord) -> Resu
             i64::from(record.has_entry_id),
         ],
     )
-    .map_err(|error| AppError::Database(format!("写入 Pi 用量去重账本失败: {error}")))?;
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to write Pi usage deduplication ledger: {error}"),
+            format!("写入 Pi 用量去重账本失败: {error}")
+        ))
+    })?;
 
     let usage = TokenUsage {
         input_tokens: record.input_tokens,
@@ -869,7 +974,12 @@ fn insert_pi_record(conn: &rusqlite::Connection, record: &PiUsageRecord) -> Resu
         ],
     )
     .map(|changed| changed > 0)
-    .map_err(|error| AppError::Database(format!("插入 Pi 会话用量失败: {error}")))
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to insert Pi session usage: {error}"),
+            format!("插入 Pi 会话用量失败: {error}")
+        ))
+    })
 }
 
 #[cfg(test)]
@@ -1518,6 +1628,7 @@ mod tests {
 
     #[test]
     fn oversized_file_is_reported_instead_of_silently_skipped() -> Result<(), AppError> {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let temp = tempfile::tempdir().expect("tempdir");
         let path = session_path(temp.path(), "oversized");
         File::create(&path)

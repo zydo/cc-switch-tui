@@ -1071,22 +1071,47 @@ fn submit_provider_add(
         }),
         _ => None,
     };
+    // Saving a routing-dependent card is not an activation request, even when
+    // another provider is already being routed. Selection owns that decision.
+    let record_only =
+        crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider);
     let result = if let Some(editor) = editor {
-        ProviderService::save_claude_from_editor(
-            &state,
-            provider,
-            editor,
-            true,
-            copy_source_id.as_deref(),
-        )
+        if record_only {
+            ProviderService::save_claude_editor_record_only(
+                &state,
+                provider,
+                editor,
+                true,
+                copy_source_id.as_deref(),
+            )
+        } else {
+            ProviderService::save_claude_from_editor(
+                &state,
+                provider,
+                editor,
+                true,
+                copy_source_id.as_deref(),
+            )
+        }
     } else if let Some(copy_source_id) = copy_source_id {
-        ProviderService::duplicate(
-            &state,
-            ctx.app.app_type.clone(),
-            &copy_source_id,
-            Some(provider),
-        )
+        if record_only {
+            ProviderService::duplicate_record_only(
+                &state,
+                ctx.app.app_type.clone(),
+                &copy_source_id,
+                Some(provider),
+            )
+        } else {
+            ProviderService::duplicate(
+                &state,
+                ctx.app.app_type.clone(),
+                &copy_source_id,
+                Some(provider),
+            )
+        }
         .map(|_| true)
+    } else if record_only {
+        ProviderService::save_record_only(&state, ctx.app.app_type.clone(), provider, true)
     } else {
         ProviderService::add(&state, ctx.app.app_type.clone(), provider)
     };
@@ -1142,6 +1167,9 @@ fn submit_provider_edit(
     }
 
     let state = load_state()?;
+    let record_only =
+        crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider)
+            && !super::providers::routing_ready(&state, &ctx.app.app_type)?;
     let editor = match ctx.app.form.as_mut() {
         Some(FormState::ProviderAdd(form)) => form.claude_editor.as_mut().map(|editor| {
             let save = editor.clone();
@@ -1151,7 +1179,13 @@ fn submit_provider_edit(
         _ => None,
     };
     let result = if let Some(editor) = editor {
-        ProviderService::save_claude_from_editor(&state, provider, editor, false, None)
+        if record_only {
+            ProviderService::save_claude_editor_record_only(&state, provider, editor, false, None)
+        } else {
+            ProviderService::save_claude_from_editor(&state, provider, editor, false, None)
+        }
+    } else if record_only {
+        ProviderService::save_record_only(&state, ctx.app.app_type.clone(), provider, false)
     } else {
         ProviderService::update(&state, ctx.app.app_type.clone(), provider)
     };
@@ -1467,7 +1501,7 @@ mod tests {
     use tempfile::{tempdir, TempDir};
 
     use crate::app_config::AppType;
-    use crate::cli::tui::app::{Action, App, Focus, Toast};
+    use crate::cli::tui::app::{Action, App, Focus, Overlay, Toast};
     use crate::cli::tui::route::Route;
     use crate::cli::tui::runtime_systems::RequestTracker;
     use crate::cli::tui::terminal::TuiTerminal;
@@ -2157,6 +2191,391 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    fn routing_save_cases() -> Vec<(AppType, Provider, ProviderAddFormState)> {
+        use crate::provider::ProviderMeta;
+        let mut cases = Vec::new();
+        for (app, template) in [
+            (AppType::Claude, "Codex"),
+            (AppType::Claude, "xAI (Grok)"),
+            (AppType::Codex, "xAI (Grok) OAuth"),
+        ] {
+            let mut form = ProviderAddFormState::new(app.clone());
+            let index = form
+                .template_labels()
+                .iter()
+                .position(|label| *label == template)
+                .unwrap();
+            form.apply_template(index, &[]);
+            let mut provider: Provider =
+                serde_json::from_value(form.to_provider_json_value()).unwrap();
+            provider.id = "routing-card".into();
+            provider.name = "Unbranded saved card".into();
+            cases.push((app, provider, form));
+        }
+        for (app, format, full_url) in [
+            (AppType::Claude, "openai_chat", false),
+            (AppType::Claude, "openai_responses", false),
+            (AppType::Claude, "gemini_native", false),
+            (AppType::Codex, "openai_chat", false),
+            (AppType::Codex, "anthropic", false),
+            (AppType::Claude, "anthropic", true),
+            (AppType::Codex, "openai_responses", true),
+        ] {
+            let settings = if app == AppType::Claude {
+                json!({"env":{"ANTHROPIC_BASE_URL":"https://route.example/v1", "ANTHROPIC_AUTH_TOKEN":"fake-key", "ANTHROPIC_MODEL":"test-model"}})
+            } else {
+                json!({"auth":{"OPENAI_API_KEY":"fake-key"}, "config":"model = \"test-model\"\nmodel_provider = \"custom\"\n[model_providers.custom]\nname = \"custom\"\nbase_url = \"https://route.example/v1\"\nwire_api = \"responses\"\n"})
+            };
+            let mut provider = Provider::with_id(
+                "routing-card".into(),
+                "Unbranded saved card".into(),
+                settings,
+                None,
+            );
+            provider.meta = Some(ProviderMeta {
+                api_format: Some(format.into()),
+                is_full_url: Some(full_url),
+                ..Default::default()
+            });
+            cases.push((app.clone(), provider, ProviderAddFormState::new(app)));
+        }
+        cases
+    }
+
+    fn routing_save_live_snapshot() -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+        let home = crate::config::get_home_dir();
+        [
+            ".claude/settings.json",
+            ".claude.json",
+            ".codex/config.toml",
+            ".codex/auth.json",
+            ".cc-switch-tui/settings.json",
+            ".cc-switch-tui/live-state.json",
+        ]
+        .into_iter()
+        .map(|name| {
+            let path = home.join(name);
+            let bytes = std::fs::read(&path).ok();
+            (path, bytes)
+        })
+        .collect()
+    }
+
+    fn seed_routing_save_live_files() {
+        let home = crate::config::get_home_dir();
+        for (name, content) in [
+            (
+                ".claude/settings.json",
+                r#"{"env":{"NATIVE_SENTINEL":"keep"}}"#,
+            ),
+            (".claude.json", r#"{"mcpServers":{}}"#),
+            (".codex/config.toml", "model = \"native-sentinel\"\n"),
+            (
+                ".codex/auth.json",
+                r#"{"OPENAI_API_KEY":"native-fake-key"}"#,
+            ),
+        ] {
+            let path = home.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+    }
+
+    #[test]
+    #[serial(home_settings)]
+    fn routing_provider_add_save_is_silent_and_keeps_selection_live_and_proxy_unchanged() {
+        for (app_type, provider, form) in routing_save_cases() {
+            let mut fixture = runtime_ctx(app_type.clone());
+            seed_routing_save_live_files();
+            let state = load_state().unwrap();
+            state
+                .db
+                .set_current_provider(app_type.as_str(), "")
+                .unwrap();
+            crate::settings::set_current_provider(&app_type, None).unwrap();
+            let current = state.db.get_current_provider(app_type.as_str()).unwrap();
+            let proxy = futures::executor::block_on(
+                state
+                    .db
+                    .get_proxy_config_for_app_or_default(app_type.as_str()),
+            )
+            .unwrap();
+            let before = routing_save_live_snapshot();
+            fixture.app.form = Some(FormState::ProviderAdd(form));
+            let mut ctx = runtime_action_ctx(&mut fixture);
+            submit_provider_add(&mut ctx, serde_json::to_string(&provider).unwrap()).unwrap();
+            assert!(matches!(ctx.app.overlay, Overlay::None));
+            assert!(ctx.app.form.is_none(), "save failed: {:?}", ctx.app.toast);
+            let row = ctx
+                .data
+                .providers
+                .rows
+                .iter()
+                .find(|row| row.id == "routing-card")
+                .expect("saved routing card");
+            assert!(crate::cli::provider_routing::provider_requires_routing(
+                &app_type,
+                &row.provider
+            ));
+            assert_eq!(
+                state.db.get_current_provider(app_type.as_str()).unwrap(),
+                current
+            );
+            assert_eq!(routing_save_live_snapshot(), before);
+            let after = futures::executor::block_on(
+                state
+                    .db
+                    .get_proxy_config_for_app_or_default(app_type.as_str()),
+            )
+            .unwrap();
+            assert_eq!(
+                serde_json::to_value(after).unwrap(),
+                serde_json::to_value(proxy).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    #[serial(home_settings)]
+    fn routing_provider_edit_save_is_silent_until_explicitly_selecting_the_same_card() {
+        for (app_type, mut provider, form) in routing_save_cases() {
+            let mut fixture = runtime_ctx(app_type.clone());
+            seed_routing_save_live_files();
+            let state = load_state().unwrap();
+            state
+                .db
+                .save_provider(app_type.as_str(), &provider)
+                .unwrap();
+            state
+                .db
+                .set_current_provider(app_type.as_str(), &provider.id)
+                .unwrap();
+            crate::settings::set_current_provider(&app_type, Some(&provider.id)).unwrap();
+            state.reload_config_snapshot_from_db().unwrap();
+            let before = routing_save_live_snapshot();
+            provider.name = "Renamed edited card".into();
+            fixture.app.form = Some(FormState::ProviderAdd(form));
+            let mut ctx = runtime_action_ctx(&mut fixture);
+            submit_provider_edit(
+                &mut ctx,
+                provider.id.clone(),
+                None,
+                serde_json::to_string(&provider).unwrap(),
+            )
+            .unwrap();
+            assert!(matches!(ctx.app.overlay, Overlay::None));
+            assert!(ctx.app.form.is_none(), "edit failed: {:?}", ctx.app.toast);
+            assert_eq!(
+                state
+                    .db
+                    .get_current_provider(app_type.as_str())
+                    .unwrap()
+                    .as_deref(),
+                Some("routing-card")
+            );
+            assert_eq!(routing_save_live_snapshot(), before);
+            assert_eq!(
+                state
+                    .db
+                    .get_provider_by_id("routing-card", app_type.as_str())
+                    .unwrap()
+                    .unwrap()
+                    .name,
+                "Renamed edited card"
+            );
+            super::super::providers::switch(&mut ctx, "routing-card".into()).unwrap();
+            assert!(
+                matches!(&ctx.app.overlay,Overlay::Confirm(confirm) if matches!(&confirm.action,crate::cli::tui::app::ConfirmAction::ProviderRoutingChoice{provider_id,temporary:false,..} if provider_id=="routing-card"))
+            );
+            assert_eq!(routing_save_live_snapshot(), before);
+            assert!(
+                !futures::executor::block_on(
+                    state
+                        .db
+                        .get_proxy_config_for_app_or_default(app_type.as_str())
+                )
+                .unwrap()
+                .enabled
+            );
+        }
+    }
+
+    #[test]
+    #[serial(home_settings)]
+    fn routing_provider_copy_of_unselected_first_card_remains_unselected_and_silent() {
+        for (app_type, mut source, mut form) in routing_save_cases() {
+            let mut fixture = runtime_ctx(app_type.clone());
+            seed_routing_save_live_files();
+            let state = load_state().unwrap();
+            // Seed precisely one saved card, without an active provider.
+            for id in state
+                .db
+                .get_all_providers(app_type.as_str())
+                .unwrap()
+                .keys()
+            {
+                state.db.delete_provider(app_type.as_str(), id).unwrap();
+            }
+            source.id = "source".into();
+            state.db.save_provider(app_type.as_str(), &source).unwrap();
+            state
+                .db
+                .set_current_provider(app_type.as_str(), "")
+                .unwrap();
+            crate::settings::set_current_provider(&app_type, None).unwrap();
+            state.reload_config_snapshot_from_db().unwrap();
+            let before = routing_save_live_snapshot();
+            form.copy_source_id = Some(source.id.clone());
+            fixture.app.form = Some(FormState::ProviderAdd(form));
+            source.id = "routing-copy".into();
+            source.name = "Copy with arbitrary name".into();
+            let mut ctx = runtime_action_ctx(&mut fixture);
+            submit_provider_add(&mut ctx, serde_json::to_string(&source).unwrap()).unwrap();
+            assert!(matches!(ctx.app.overlay, Overlay::None));
+            assert!(ctx.app.form.is_none(), "copy failed: {:?}", ctx.app.toast);
+            assert!(state
+                .db
+                .get_provider_by_id("source-copy", app_type.as_str())
+                .unwrap()
+                .is_some());
+            assert!(state
+                .db
+                .get_current_provider(app_type.as_str())
+                .unwrap()
+                .is_none());
+            assert_eq!(routing_save_live_snapshot(), before);
+            assert!(
+                !futures::executor::block_on(
+                    state
+                        .db
+                        .get_proxy_config_for_app_or_default(app_type.as_str())
+                )
+                .unwrap()
+                .enabled
+            );
+        }
+    }
+
+    #[test]
+    #[serial(home_settings)]
+    fn routing_provider_save_with_ready_proxy_does_not_select_new_card_but_keeps_active_edit_sync()
+    {
+        let (app_type, mut active, _) = routing_save_cases()
+            .into_iter()
+            .find(|(app, provider, _)| {
+                *app == AppType::Claude
+                    && provider
+                        .meta
+                        .as_ref()
+                        .and_then(|meta| meta.api_format.as_deref())
+                        == Some("openai_chat")
+            })
+            .unwrap();
+        let mut fixture = runtime_ctx(app_type.clone());
+        seed_routing_save_live_files();
+        let state = load_state().unwrap();
+        active.id = "active".into();
+        state.db.save_provider("claude", &active).unwrap();
+        state.db.set_current_provider("claude", "active").unwrap();
+        crate::settings::set_current_provider(&app_type, Some("active")).unwrap();
+        state.reload_config_snapshot_from_db().unwrap();
+        ProviderService::switch(&state, app_type.clone(), "active").unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut config = runtime.block_on(state.proxy_service.get_config()).unwrap();
+        config.listen_address = "127.0.0.1".into();
+        config.listen_port = 0;
+        let info = runtime
+            .block_on(state.proxy_service.start_with_runtime_config(config))
+            .unwrap();
+        state
+            .db
+            .set_app_proxy_preferred_port("claude", info.port)
+            .unwrap();
+        runtime
+            .block_on(state.proxy_service.set_takeover_for_app("claude", true))
+            .unwrap();
+        assert!(super::super::providers::routing_ready(&state, &app_type).unwrap());
+        let before = routing_save_live_snapshot();
+        let mut added = active.clone();
+        added.id = "new-routing-card".into();
+        added.name = "New card while routed".into();
+        fixture.app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(
+            app_type.clone(),
+        )));
+        let mut ctx = runtime_action_ctx(&mut fixture);
+        submit_provider_add(&mut ctx, serde_json::to_string(&added).unwrap()).unwrap();
+        assert!(ctx.app.form.is_none(), "add failed: {:?}", ctx.app.toast);
+        assert!(matches!(ctx.app.overlay, Overlay::None));
+        assert_eq!(
+            state.db.get_current_provider("claude").unwrap().as_deref(),
+            Some("active")
+        );
+        assert_eq!(routing_save_live_snapshot(), before);
+        active.settings_config["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] =
+            json!("edited-while-routed");
+        ctx.app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(
+            app_type.clone(),
+        )));
+        submit_provider_edit(
+            &mut ctx,
+            "active".into(),
+            None,
+            serde_json::to_string(&active).unwrap(),
+        )
+        .unwrap();
+        assert!(ctx.app.form.is_none(), "edit failed: {:?}", ctx.app.toast);
+        assert!(matches!(ctx.app.overlay, Overlay::None));
+        let live: Value = serde_json::from_slice(
+            &std::fs::read(crate::config::get_claude_settings_path()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            live["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"], "edited-while-routed",
+            "{live}"
+        );
+        runtime
+            .block_on(state.proxy_service.set_takeover_for_app("claude", false))
+            .unwrap();
+        if runtime.block_on(state.proxy_service.get_status()).running {
+            runtime.block_on(state.proxy_service.stop()).unwrap();
+        }
+        // Ordinary direct-provider edits retain their pre-existing live-sync behavior.
+        active.meta.as_mut().unwrap().api_format = Some("anthropic".into());
+        active.settings_config["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"] = json!("edited-directly");
+        ctx.app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(app_type)));
+        submit_provider_edit(
+            &mut ctx,
+            "active".into(),
+            None,
+            serde_json::to_string(&active).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            ctx.app.form.is_none(),
+            "direct edit failed: {:?}",
+            ctx.app.toast
+        );
+        assert!(matches!(ctx.app.overlay, Overlay::None));
+        let live: Value = serde_json::from_slice(
+            &std::fs::read(crate::config::get_claude_settings_path()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            live["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"], "edited-directly",
+            "{live}"
+        );
+        assert_eq!(
+            state.db.get_current_provider("claude").unwrap().as_deref(),
+            Some("active")
+        );
+        assert!(
+            !runtime
+                .block_on(state.db.get_proxy_config_for_app_or_default("claude"))
+                .unwrap()
+                .enabled
+        );
     }
 
     #[test]

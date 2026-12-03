@@ -181,8 +181,12 @@ impl Database {
         }
 
         let ids = deleted.iter().cloned().collect::<Vec<_>>();
-        let value = serde_json::to_string(&ids)
-            .map_err(|e| AppError::Database(format!("serialize deleted pricing ids: {e}")))?;
+        let value = serde_json::to_string(&ids).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("serialize deleted pricing ids: {e}"),
+                format!("序列化已删除的定价 ID 失败: {e}")
+            ))
+        })?;
         conn.execute(
             "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
             params![DELETED_MODEL_PRICING_IDS_KEY, value],
@@ -195,7 +199,10 @@ impl Database {
 fn required_pricing_field(field: &str, value: String) -> Result<String, AppError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err(AppError::InvalidInput(format!("{field} is required.")));
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("{field} is required."),
+            format!("{field} 为必填项。")
+        )));
     }
     Ok(trimmed.to_string())
 }
@@ -203,14 +210,21 @@ fn required_pricing_field(field: &str, value: String) -> Result<String, AppError
 fn pricing_decimal_field(field: &str, value: String) -> Result<String, AppError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        return Err(AppError::InvalidInput(format!("{field} is required.")));
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("{field} is required."),
+            format!("{field} 为必填项。")
+        )));
     }
-    let parsed = trimmed
-        .parse::<rust_decimal::Decimal>()
-        .map_err(|_| AppError::InvalidInput(format!("{field} must be a number.")))?;
+    let parsed = trimmed.parse::<rust_decimal::Decimal>().map_err(|_| {
+        AppError::InvalidInput(crate::t!(
+            format!("{field} must be a number."),
+            format!("{field} 必须为数字。")
+        ))
+    })?;
     if parsed < rust_decimal::Decimal::ZERO {
-        return Err(AppError::InvalidInput(format!(
-            "{field} must be non-negative."
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("{field} must be non-negative."),
+            format!("{field} 不能为负数。")
         )));
     }
     Ok(trimmed.to_string())

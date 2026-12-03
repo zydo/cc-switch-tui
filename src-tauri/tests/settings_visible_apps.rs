@@ -1,5 +1,10 @@
 #![allow(dead_code)]
 
+// The real language cache is exercised in the library, not this isolated harness.
+mod i18n {
+    pub(crate) fn sync_language_from_settings(_: Option<&str>) {}
+}
+
 use serde_json::json;
 use serial_test::serial;
 use std::ffi::OsString;

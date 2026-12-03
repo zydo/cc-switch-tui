@@ -830,3 +830,19 @@ fn fork_updater_identity_is_independent() {
         !UPDATER_PUBLIC_KEY.contains("RWQjbl+dz0AtG/FqYv8ipDCraaCRLPMS9YQB6QKcQMfx+w9KkaHiogyr")
     );
 }
+
+#[test]
+fn cli_language_update_validation_preserves_version_identifiers() {
+    use crate::i18n::{use_test_language, Language};
+    for (language, expected) in [
+        (Language::English, "Invalid version tag"),
+        (Language::Chinese, "版本标签"),
+    ] {
+        let _language = use_test_language(language);
+        let error = super::validate_target_tag("unsafe/tag")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+        assert!(error.contains("unsafe/tag"));
+    }
+}

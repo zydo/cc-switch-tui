@@ -678,23 +678,29 @@ impl SkillService {
         }
 
         let agents_dir = root.parent().ok_or_else(|| {
-            AppError::InvalidInput(format!(
-                "Invalid Unified Skill storage path: {}",
-                root.display()
+            AppError::InvalidInput(crate::t!(
+                format!("Invalid Unified Skill storage path: {}", root.display()),
+                format!("无效的统一技能存储路径: {}", root.display())
             ))
         })?;
         for path in [agents_dir, root] {
             match fs::symlink_metadata(path) {
                 Ok(metadata) if metadata.file_type().is_symlink() => {
-                    return Err(AppError::InvalidInput(format!(
-                        "Unified Skill storage cannot use a symbolic link: {}",
-                        path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Unified Skill storage cannot use a symbolic link: {}",
+                            path.display()
+                        ),
+                        format!("统一技能存储不能使用符号链接: {}", path.display())
                     )));
                 }
                 Ok(metadata) if !metadata.is_dir() => {
-                    return Err(AppError::InvalidInput(format!(
-                        "Unified Skill storage requires a directory: {}",
-                        path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Unified Skill storage requires a directory: {}",
+                            path.display()
+                        ),
+                        format!("统一技能存储必须为目录: {}", path.display())
                     )));
                 }
                 Ok(_) => {}
@@ -793,11 +799,19 @@ impl SkillService {
     fn get_distinct_app_skills_dir(ssot_dir: &Path, app: &AppType) -> Result<PathBuf, AppError> {
         let app_dir = Self::get_app_skills_dir(app)?;
         if Self::paths_overlap(ssot_dir, &app_dir) {
-            return Err(AppError::InvalidInput(format!(
-                "Skill storage directory cannot overlap the {} Skills directory: {} and {}",
-                app.as_str(),
-                ssot_dir.display(),
-                app_dir.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Skill storage directory cannot overlap the {} Skills directory: {} and {}",
+                    app.as_str(),
+                    ssot_dir.display(),
+                    app_dir.display()
+                ),
+                format!(
+                    "技能存储目录不能与 {} 技能目录重叠: {} 和 {}",
+                    app.as_str(),
+                    ssot_dir.display(),
+                    app_dir.display()
+                )
             )));
         }
         Ok(app_dir)
@@ -1081,7 +1095,14 @@ impl SkillService {
     #[cfg(unix)]
     fn create_symlink(src: &Path, dest: &Path) -> Result<(), AppError> {
         std::os::unix::fs::symlink(src, dest).map_err(|e| AppError::IoContext {
-            context: format!("创建符号链接失败 ({} -> {})", src.display(), dest.display()),
+            context: crate::t!(
+                format!(
+                    "Failed to create symbolic link ({} -> {})",
+                    src.display(),
+                    dest.display()
+                ),
+                format!("创建符号链接失败 ({} -> {})", src.display(), dest.display())
+            ),
             source: e,
         })
     }
@@ -1089,7 +1110,14 @@ impl SkillService {
     #[cfg(windows)]
     fn create_symlink(src: &Path, dest: &Path) -> Result<(), AppError> {
         std::os::windows::fs::symlink_dir(src, dest).map_err(|e| AppError::IoContext {
-            context: format!("创建符号链接失败 ({} -> {})", src.display(), dest.display()),
+            context: crate::t!(
+                format!(
+                    "Failed to create symbolic link ({} -> {})",
+                    src.display(),
+                    dest.display()
+                ),
+                format!("创建符号链接失败 ({} -> {})", src.display(), dest.display())
+            ),
             source: e,
         })
     }
@@ -1129,9 +1157,9 @@ impl SkillService {
         }
 
         if !dir.is_dir() {
-            return Err(AppError::Message(format!(
-                "Skill directory not found: {}",
-                dir.display()
+            return Err(AppError::Message(crate::t!(
+                format!("Skill directory not found: {}", dir.display()),
+                format!("未找到技能目录: {}", dir.display())
             )));
         }
         let mut entries = Vec::new();
@@ -1205,9 +1233,15 @@ impl SkillService {
                 }
             }
         }
-        Err(AppError::InvalidInput(format!(
-            "Pi skill destination already exists and is not managed by CC Switch TUI: {}",
-            destination.display()
+        Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Pi skill destination already exists and is not managed by CC Switch TUI: {}",
+                destination.display()
+            ),
+            format!(
+                "Pi 技能目标已存在，且不由 CC Switch TUI 管理: {}",
+                destination.display()
+            )
         )))
     }
 
@@ -1317,17 +1351,19 @@ impl SkillService {
 
     fn validate_sync_source_dir(source: &Path, directory: &str) -> Result<(), AppError> {
         if !source.is_dir() {
-            return Err(AppError::Message(format!(
-                "Skill 不存在于 SSOT: {directory}"
+            return Err(AppError::Message(crate::t!(
+                format!("Skill does not exist in SSOT: {directory}"),
+                format!("Skill 不存在于 SSOT: {directory}")
             )));
         }
 
         let manifest = source.join("SKILL.md");
         if !manifest.is_file() {
-            return Err(AppError::Message(format!(
-                "Skill 源目录缺少 SKILL.md，拒绝同步以避免覆盖目标目录: {}",
+            return Err(AppError::Message(crate::t!(format!("Skill source directory is missing SKILL.md; refusing to sync to avoid overwriting the destination: {}",
                 source.display()
-            )));
+            ), format!("Skill 源目录缺少 SKILL.md，拒绝同步以避免覆盖目标目录: {}",
+                source.display()
+            ))));
         }
 
         Ok(())
@@ -1337,7 +1373,10 @@ impl SkillService {
         Self::validate_sync_source_dir(source, directory)?;
 
         let parent = dest.parent().ok_or_else(|| {
-            AppError::InvalidInput(format!("Invalid Skill destination: {}", dest.display()))
+            AppError::InvalidInput(crate::t!(
+                format!("Invalid Skill destination: {}", dest.display()),
+                format!("无效的技能目标: {}", dest.display())
+            ))
         })?;
         fs::create_dir_all(parent).map_err(|error| AppError::io(parent, error))?;
 
@@ -1364,10 +1403,17 @@ impl SkillService {
         if let Err(error) = fs::rename(&tmp, dest) {
             let _ = Self::remove_path(&tmp);
             return Err(AppError::IoContext {
-                context: format!(
-                    "替换 Skill 目录失败: {} -> {}",
-                    tmp.display(),
-                    dest.display()
+                context: crate::t!(
+                    format!(
+                        "Failed to replace Skill directory: {} -> {}",
+                        tmp.display(),
+                        dest.display()
+                    ),
+                    format!(
+                        "替换 Skill 目录失败: {} -> {}",
+                        tmp.display(),
+                        dest.display()
+                    )
                 ),
                 source: error,
             });
@@ -1440,9 +1486,12 @@ impl SkillService {
             && (dest.exists() || Self::is_symlink(&dest))
             && !Self::pi_skill_destination_is_managed(&source, &dest)
         {
-            return Err(AppError::InvalidInput(format!(
-                "Pi skill destination changed outside CC Switch TUI and was preserved: {}",
-                dest.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Pi skill destination changed outside CC Switch TUI and was preserved: {}",
+                    dest.display()
+                ),
+                format!("Pi 技能目标已被其他程序更改，已保留: {}", dest.display())
             )));
         }
         if source == dest {
@@ -1473,7 +1522,10 @@ impl SkillService {
         let had_previous = fs::symlink_metadata(&dest).is_ok();
         if had_previous {
             fs::rename(&dest, &previous).map_err(|e| AppError::IoContext {
-                context: format!("Failed to stage app Skill: {}", dest.display()),
+                context: crate::t!(
+                    format!("Failed to stage app Skill: {}", dest.display()),
+                    format!("暂存应用技能失败: {}", dest.display())
+                ),
                 source: e,
             })?;
         }
@@ -1481,10 +1533,11 @@ impl SkillService {
             if had_previous {
                 if let Err(rollback) = fs::rename(&previous, &dest) {
                     let preserved = staging.keep();
-                    return Err(AppError::Message(format!(
-                        "Skill deployment failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
+                    return Err(AppError::Message(crate::t!(format!("Skill deployment failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
                         preserved.join("previous").display()
-                    )));
+                    ), format!("技能部署失败（{error}）；回滚失败（{rollback}）。原文件仍保存在 {}",
+                        preserved.join("previous").display()
+                    ))));
                 }
             }
             return Err(AppError::io(&dest, error));
@@ -1501,9 +1554,12 @@ impl SkillService {
         match deployment {
             PiSkillDeployment::Symlink { expected_target } => {
                 if !Self::is_symlink(destination) {
-                    return Err(AppError::InvalidInput(format!(
-                        "Pi skill destination changed during update: {}",
-                        destination.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Pi skill destination changed during update: {}",
+                            destination.display()
+                        ),
+                        format!("Pi 技能目标在更新期间已更改: {}", destination.display())
                     )));
                 }
                 let target =
@@ -1517,9 +1573,12 @@ impl SkillService {
                         .unwrap_or(target)
                 };
                 if &resolved != expected_target {
-                    return Err(AppError::InvalidInput(format!(
-                        "Pi skill destination changed during update: {}",
-                        destination.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Pi skill destination changed during update: {}",
+                            destination.display()
+                        ),
+                        format!("Pi 技能目标在更新期间已更改: {}", destination.display())
                     )));
                 }
                 Ok(())
@@ -1532,9 +1591,12 @@ impl SkillService {
                         Ok(current_hash) if &current_hash == expected_hash
                     )
                 {
-                    return Err(AppError::InvalidInput(format!(
-                        "Pi skill destination changed during update: {}",
-                        destination.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Pi skill destination changed during update: {}",
+                            destination.display()
+                        ),
+                        format!("Pi 技能目标在更新期间已更改: {}", destination.display())
                     )));
                 }
 
@@ -1543,9 +1605,9 @@ impl SkillService {
                         .file_name()
                         .and_then(OsStr::to_str)
                         .ok_or_else(|| {
-                            AppError::InvalidInput(format!(
-                                "Invalid Pi Skill destination: {}",
-                                destination.display()
+                            AppError::InvalidInput(crate::t!(
+                                format!("Invalid Pi Skill destination: {}", destination.display()),
+                                format!("无效的 Pi 技能目标: {}", destination.display())
                             ))
                         })?;
                 Self::replace_dest_with_copy(source, destination, directory)
@@ -1566,10 +1628,11 @@ impl SkillService {
             if matches!(app, AppType::Pi) {
                 let source = Self::get_ssot_dir()?.join(directory);
                 if !Self::pi_skill_destination_is_managed(&source, &path) {
-                    return Err(AppError::InvalidInput(format!(
-                        "Pi skill destination changed outside CC Switch TUI and was preserved: {}",
+                    return Err(AppError::InvalidInput(crate::t!(format!("Pi skill destination changed outside CC Switch TUI and was preserved: {}",
                         path.display()
-                    )));
+                    ), format!("Pi 技能目标已被其他程序更改，已保留: {}",
+                        path.display()
+                    ))));
                 }
             }
             Self::remove_path(&path)?;
@@ -1700,9 +1763,12 @@ impl SkillService {
                     .file_type()
                     .map_err(|error| AppError::io(&path, error))?;
                 if file_type.is_symlink() {
-                    return Err(AppError::InvalidInput(format!(
-                        "Skill storage migration does not follow symbolic links: {}",
-                        path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Skill storage migration does not follow symbolic links: {}",
+                            path.display()
+                        ),
+                        format!("技能存储迁移不跟随符号链接: {}", path.display())
                     )));
                 }
                 if file_type.is_dir() {
@@ -1730,9 +1796,12 @@ impl SkillService {
                     hasher.update(content_len.to_le_bytes());
                     hasher.update(content_hasher.finalize());
                 } else {
-                    return Err(AppError::InvalidInput(format!(
-                        "Unsupported file type in Skill storage migration: {}",
-                        path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Unsupported file type in Skill storage migration: {}",
+                            path.display()
+                        ),
+                        format!("技能存储迁移中存在不支持的文件类型: {}", path.display())
                     )));
                 }
             }
@@ -1741,9 +1810,12 @@ impl SkillService {
 
         let metadata = fs::symlink_metadata(dir).map_err(|error| AppError::io(dir, error))?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
-            return Err(AppError::InvalidInput(format!(
-                "Skill storage migration requires a real directory: {}",
-                dir.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Skill storage migration requires a real directory: {}",
+                    dir.display()
+                ),
+                format!("技能存储迁移需要真实目录: {}", dir.display())
             )));
         }
         let mut hasher = Sha256::new();
@@ -1771,9 +1843,12 @@ impl SkillService {
     fn copy_migration_tree(src: &Path, dest: &Path) -> Result<(), AppError> {
         let metadata = fs::symlink_metadata(src).map_err(|error| AppError::io(src, error))?;
         if metadata.file_type().is_symlink() || !metadata.is_dir() {
-            return Err(AppError::InvalidInput(format!(
-                "Skill storage migration requires a real directory: {}",
-                src.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Skill storage migration requires a real directory: {}",
+                    src.display()
+                ),
+                format!("技能存储迁移需要真实目录: {}", src.display())
             )));
         }
 
@@ -1790,9 +1865,12 @@ impl SkillService {
                 .file_type()
                 .map_err(|error| AppError::io(&source, error))?;
             if file_type.is_symlink() {
-                return Err(AppError::InvalidInput(format!(
-                    "Skill storage migration does not follow symbolic links: {}",
-                    source.display()
+                return Err(AppError::InvalidInput(crate::t!(
+                    format!(
+                        "Skill storage migration does not follow symbolic links: {}",
+                        source.display()
+                    ),
+                    format!("技能存储迁移不跟随符号链接: {}", source.display())
                 )));
             }
             if file_type.is_dir() {
@@ -1800,9 +1878,12 @@ impl SkillService {
             } else if file_type.is_file() {
                 fs::copy(&source, &target).map_err(|error| AppError::io(&target, error))?;
             } else {
-                return Err(AppError::InvalidInput(format!(
-                    "Unsupported file type in Skill storage migration: {}",
-                    source.display()
+                return Err(AppError::InvalidInput(crate::t!(
+                    format!(
+                        "Unsupported file type in Skill storage migration: {}",
+                        source.display()
+                    ),
+                    format!("技能存储迁移中存在不支持的文件类型: {}", source.display())
                 )));
             }
         }
@@ -1825,15 +1906,18 @@ impl SkillService {
                 if token == journal.token {
                     Ok(true)
                 } else {
-                    Err(AppError::InvalidInput(format!(
-                        "Skill migration marker does not match the active migration: {}",
-                        marker.display()
+                    Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Skill migration marker does not match the active migration: {}",
+                            marker.display()
+                        ),
+                        format!("技能迁移标记与当前迁移不一致: {}", marker.display())
                     )))
                 }
             }
-            Ok(_) => Err(AppError::InvalidInput(format!(
-                "Invalid Skill migration marker: {}",
-                marker.display()
+            Ok(_) => Err(AppError::InvalidInput(crate::t!(
+                format!("Invalid Skill migration marker: {}", marker.display()),
+                format!("无效的技能迁移标记: {}", marker.display())
             ))),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(AppError::io(&marker, error)),
@@ -1865,9 +1949,9 @@ impl SkillService {
         let next = staging.path().join("next");
         Self::copy_migration_tree(src, &next)?;
         if Self::migration_tree_hash(src)? != Self::migration_tree_hash(&next)? {
-            return Err(AppError::Message(format!(
-                "Skill changed while it was being copied: {}",
-                src.display()
+            return Err(AppError::Message(crate::t!(
+                format!("Skill changed while it was being copied: {}", src.display()),
+                format!("技能在复制期间已更改: {}", src.display())
             )));
         }
         let marker = next.join(Self::migration_marker_name(journal));
@@ -1913,9 +1997,12 @@ impl SkillService {
             if Self::paths_equal(&target, old_source) || Self::paths_equal(&target, new_source) {
                 return Ok(MigrationDeploymentAction::Refresh);
             }
-            return Err(AppError::InvalidInput(format!(
-                "Refusing to replace an unmanaged Skill deployment: {}",
-                destination.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Refusing to replace an unmanaged Skill deployment: {}",
+                    destination.display()
+                ),
+                format!("拒绝替换不受管理的技能部署: {}", destination.display())
             )));
         }
         if metadata.is_dir() && Self::migration_tree_hash(destination)? == expected_hash {
@@ -1923,9 +2010,12 @@ impl SkillService {
             // the current content, leave it byte-for-byte untouched.
             return Ok(MigrationDeploymentAction::AlreadyCurrent);
         }
-        Err(AppError::InvalidInput(format!(
-            "Refusing to replace an unmanaged Skill deployment: {}",
-            destination.display()
+        Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Refusing to replace an unmanaged Skill deployment: {}",
+                destination.display()
+            ),
+            format!("拒绝替换不受管理的技能部署: {}", destination.display())
         )))
     }
 
@@ -1966,9 +2056,12 @@ impl SkillService {
             Err(error) => return Err(AppError::io(&path, error)),
         };
         serde_json::from_str(&raw).map(Some).map_err(|error| {
-            AppError::InvalidInput(format!(
-                "Invalid Skill storage migration journal {}: {error}",
-                path.display()
+            AppError::InvalidInput(crate::t!(
+                format!(
+                    "Invalid Skill storage migration journal {}: {error}",
+                    path.display()
+                ),
+                format!("无效的技能存储迁移日志 {}: {error}", path.display())
             ))
         })
     }
@@ -1999,7 +2092,7 @@ impl SkillService {
             return Ok(());
         }
         Err(AppError::InvalidInput(
-            "Managed Skills changed during an unfinished storage migration; finish or recover that migration before installing or removing Skills"
+            crate::t!("Managed Skills changed during an unfinished storage migration; finish or recover that migration before installing or removing Skills", "未完成的存储迁移期间受管理技能已更改；请先完成或恢复迁移，再安装或移除技能")
                 .to_string(),
         ))
     }
@@ -2041,10 +2134,17 @@ impl SkillService {
         Self::validate_storage_root(old_location, &old_dir)?;
         Self::validate_storage_root(target, &new_dir)?;
         if Self::paths_overlap(&old_dir, &new_dir) {
-            return Err(AppError::InvalidInput(format!(
-                "Skill storage directories cannot be equal or overlap: {} and {}",
-                old_dir.display(),
-                new_dir.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Skill storage directories cannot be equal or overlap: {} and {}",
+                    old_dir.display(),
+                    new_dir.display()
+                ),
+                format!(
+                    "技能存储目录不能相同或重叠: {} 和 {}",
+                    old_dir.display(),
+                    new_dir.display()
+                )
             )));
         }
         Self::validate_skill_storage_destination(&old_dir)?;
@@ -2064,10 +2164,11 @@ impl SkillService {
                 || active.target != target
                 || (current != active.source && current != active.target)
             {
-                return Err(AppError::InvalidInput(format!(
-                    "An unfinished Skill storage migration from {:?} to {:?} must be reconciled before starting another migration",
+                return Err(AppError::InvalidInput(crate::t!(format!("An unfinished Skill storage migration from {:?} to {:?} must be reconciled before starting another migration",
                     active.source, active.target
-                )));
+                ), format!("开始其他迁移前，必须先处理从 {:?} 到 {:?} 的未完成技能存储迁移",
+                    active.source, active.target
+                ))));
             }
             if current == active.source {
                 Self::ensure_journal_matches_index(active, &index)?;
@@ -2087,16 +2188,22 @@ impl SkillService {
                 let src = old_dir.join(&directory);
                 let dst = new_dir.join(&directory);
                 let source_hash = Self::migration_tree_hash_if_present(&src)?.ok_or_else(|| {
-                    AppError::InvalidInput(format!(
-                        "Managed Skill is missing from the current storage: {}",
-                        skill.directory
+                    AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Managed Skill is missing from the current storage: {}",
+                            skill.directory
+                        ),
+                        format!("当前存储中缺少受管理技能: {}", skill.directory)
                     ))
                 })?;
                 match fs::symlink_metadata(&dst) {
                     Ok(_) => {
-                        return Err(AppError::InvalidInput(format!(
-                            "Refusing to claim a pre-existing Skill migration target: {}",
-                            dst.display()
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Refusing to claim a pre-existing Skill migration target: {}",
+                                dst.display()
+                            ),
+                            format!("拒绝接管已存在的技能迁移目标: {}", dst.display())
                         )));
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -2124,15 +2231,21 @@ impl SkillService {
                     if let Some(active) = &journal {
                         if Self::migration_marker_matches(&dst, active)? {
                             let expected = active.hashes.get(&directory).ok_or_else(|| {
-                                AppError::InvalidInput(format!(
-                                    "Skill is missing from the active migration journal: {}",
-                                    skill.directory
+                                AppError::InvalidInput(crate::t!(
+                                    format!(
+                                        "Skill is missing from the active migration journal: {}",
+                                        skill.directory
+                                    ),
+                                    format!("当前迁移日志中缺少技能: {}", skill.directory)
                                 ))
                             })?;
                             if &Self::migration_target_hash(&dst, active)? != expected {
-                                return Err(AppError::InvalidInput(format!(
-                                    "Interrupted Skill migration target changed: {}",
-                                    dst.display()
+                                return Err(AppError::InvalidInput(crate::t!(
+                                    format!(
+                                        "Interrupted Skill migration target changed: {}",
+                                        dst.display()
+                                    ),
+                                    format!("已中断的技能迁移目标发生更改: {}", dst.display())
                                 )));
                             }
                         }
@@ -2140,54 +2253,78 @@ impl SkillService {
                 }
                 Some(_) => {
                     let active = journal.as_ref().ok_or_else(|| {
-                        AppError::InvalidInput(format!(
-                            "Refusing to claim a pre-existing Skill migration target: {}",
-                            dst.display()
+                        AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Refusing to claim a pre-existing Skill migration target: {}",
+                                dst.display()
+                            ),
+                            format!("拒绝接管已存在的技能迁移目标: {}", dst.display())
                         ))
                     })?;
                     if !Self::migration_marker_matches(&dst, active)? {
-                        return Err(AppError::InvalidInput(format!(
-                            "Refusing to claim a pre-existing Skill migration target: {}",
-                            dst.display()
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Refusing to claim a pre-existing Skill migration target: {}",
+                                dst.display()
+                            ),
+                            format!("拒绝接管已存在的技能迁移目标: {}", dst.display())
                         )));
                     }
                     let expected = active.hashes.get(&directory).ok_or_else(|| {
-                        AppError::InvalidInput(format!(
-                            "Skill is missing from the active migration journal: {}",
-                            skill.directory
+                        AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Skill is missing from the active migration journal: {}",
+                                skill.directory
+                            ),
+                            format!("当前迁移日志中缺少技能: {}", skill.directory)
                         ))
                     })?;
                     if &Self::migration_target_hash(&dst, active)? != expected {
-                        return Err(AppError::InvalidInput(format!(
-                            "Interrupted Skill migration target changed: {}",
-                            dst.display()
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Interrupted Skill migration target changed: {}",
+                                dst.display()
+                            ),
+                            format!("已中断的技能迁移目标发生更改: {}", dst.display())
                         )));
                     }
                     if Self::migration_tree_hash(&src)? != *expected {
-                        return Err(AppError::InvalidInput(format!(
-                            "Skill changed during an unfinished storage migration: {}",
-                            skill.directory
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Skill changed during an unfinished storage migration: {}",
+                                skill.directory
+                            ),
+                            format!("技能在未完成的存储迁移期间已更改: {}", skill.directory)
                         )));
                     }
                     result.skipped_count += 1;
                 }
                 None => {
                     let active = journal.as_ref().ok_or_else(|| {
-                        AppError::InvalidInput(format!(
-                            "Managed Skill is missing from both storage locations: {}",
-                            skill.directory
+                        AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Managed Skill is missing from both storage locations: {}",
+                                skill.directory
+                            ),
+                            format!("两个存储位置都缺少受管理技能: {}", skill.directory)
                         ))
                     })?;
                     let expected = active.hashes.get(&directory).ok_or_else(|| {
-                        AppError::InvalidInput(format!(
-                            "Skill is missing from the active migration journal: {}",
-                            skill.directory
+                        AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Skill is missing from the active migration journal: {}",
+                                skill.directory
+                            ),
+                            format!("当前迁移日志中缺少技能: {}", skill.directory)
                         ))
                     })?;
                     if Self::migration_tree_hash(&src)? != *expected {
-                        return Err(AppError::InvalidInput(format!(
-                            "Skill changed during an unfinished storage migration: {}",
-                            skill.directory
+                        return Err(AppError::InvalidInput(crate::t!(
+                            format!(
+                                "Skill changed during an unfinished storage migration: {}",
+                                skill.directory
+                            ),
+                            format!("技能在未完成的存储迁移期间已更改: {}", skill.directory)
                         )));
                     }
                     copies.push((src, dst));
@@ -2249,9 +2386,12 @@ impl SkillService {
                         Ok(Some(hash)) => hash,
                         Ok(None) => continue,
                         Err(error) => {
-                            result.errors.push(format!(
-                                "{}: could not verify the old copy; it was preserved: {error}",
-                                skill.directory
+                            result.errors.push(crate::t!(
+                                format!(
+                                    "{}: could not verify the old copy; it was preserved: {error}",
+                                    skill.directory
+                                ),
+                                format!("{}: 无法校验旧副本；已保留: {error}", skill.directory)
                             ));
                             continue;
                         }
@@ -2259,10 +2399,11 @@ impl SkillService {
                     let target_hash = match Self::migration_tree_hash(&target_path) {
                         Ok(hash) => hash,
                         Err(error) => {
-                            result.errors.push(format!(
-                            "{}: could not verify the new copy; the old copy was preserved: {error}",
+                            result.errors.push(crate::t!(format!("{}: could not verify the new copy; the old copy was preserved: {error}",
                             skill.directory
-                        ));
+                        ), format!("{}: 无法校验新副本；已保留旧副本: {error}",
+                            skill.directory
+                        )));
                             continue;
                         }
                     };
@@ -2270,16 +2411,22 @@ impl SkillService {
                     if (current == active.target && !source_is_original)
                         || (current != active.target && source_hash != target_hash)
                     {
-                        result.errors.push(format!(
-                            "{}: old and new copies differ; the old copy was preserved",
-                            skill.directory
+                        result.errors.push(crate::t!(
+                            format!(
+                                "{}: old and new copies differ; the old copy was preserved",
+                                skill.directory
+                            ),
+                            format!("{}: 新旧副本不同；已保留旧副本", skill.directory)
                         ));
                         continue;
                     }
                     if let Err(error) = Self::remove_path(&source) {
-                        result.errors.push(format!(
-                            "{}: failed to remove the old copy: {error}",
-                            skill.directory
+                        result.errors.push(crate::t!(
+                            format!(
+                                "{}: failed to remove the old copy: {error}",
+                                skill.directory
+                            ),
+                            format!("{}: 移除旧副本失败: {error}", skill.directory)
                         ));
                     }
                 }
@@ -2288,8 +2435,11 @@ impl SkillService {
 
         if result.errors.is_empty() && journal.is_some() {
             if let Err(error) = Self::clear_storage_migration_journal() {
-                result.errors.push(format!(
-                    "failed to clear the completed Skill storage migration journal: {error}"
+                result.errors.push(crate::t!(
+                    format!(
+                        "failed to clear the completed Skill storage migration journal: {error}"
+                    ),
+                    format!("清理已完成的技能存储迁移日志失败: {error}")
                 ));
             }
         }
@@ -2336,9 +2486,9 @@ impl SkillService {
         }
 
         if !dir.is_dir() {
-            return Err(AppError::Message(format!(
-                "Skill directory not found: {}",
-                dir.display()
+            return Err(AppError::Message(crate::t!(
+                format!("Skill directory not found: {}", dir.display()),
+                format!("未找到技能目录: {}", dir.display())
             )));
         }
 
@@ -2423,8 +2573,9 @@ impl SkillService {
     fn require_valid_directory(directory: &str) -> Result<String, AppError> {
         match Self::sanitize_install_name(directory) {
             Some(normalized) if normalized == directory => Ok(normalized),
-            _ => Err(AppError::InvalidInput(format!(
-                "Invalid Skill directory (possible path traversal): {directory:?}"
+            _ => Err(AppError::InvalidInput(crate::t!(
+                format!("Invalid Skill directory (possible path traversal): {directory:?}"),
+                format!("无效的技能目录（可能存在路径穿越）: {directory:?}")
             ))),
         }
     }
@@ -2524,15 +2675,23 @@ impl SkillService {
         }
 
         let detail = if matches.is_empty() && !root_is_skill {
-            "not found"
+            crate::t!("not found", "未找到")
         } else {
-            "ambiguous"
+            crate::t!("ambiguous", "不唯一")
         };
-        Err(AppError::Message(format!(
-            "Remote Skill directory '{}' is {detail} in {}/{}",
-            skill.directory,
-            skill.repo_owner.as_deref().unwrap_or("unknown"),
-            skill.repo_name.as_deref().unwrap_or("unknown")
+        Err(AppError::Message(crate::t!(
+            format!(
+                "Remote Skill directory '{}' is {detail} in {}/{}",
+                skill.directory,
+                skill.repo_owner.as_deref().unwrap_or("unknown"),
+                skill.repo_name.as_deref().unwrap_or("unknown")
+            ),
+            format!(
+                "远端技能目录 '{}' 在 {}/{} 中的状态为 {detail}",
+                skill.directory,
+                skill.repo_owner.as_deref().unwrap_or("unknown"),
+                skill.repo_name.as_deref().unwrap_or("unknown")
+            )
         )))
     }
 
@@ -2584,9 +2743,10 @@ impl SkillService {
                     continue;
                 }
                 Err(_) => {
-                    result
-                        .failures
-                        .push(format!("{owner}/{name}: update check timed out"));
+                    result.failures.push(crate::t!(
+                        format!("{owner}/{name}: update check timed out"),
+                        format!("{owner}/{name}: 检查更新超时")
+                    ));
                     continue;
                 }
             };
@@ -2670,7 +2830,10 @@ impl SkillService {
         }
         if let Some(previous) = previous {
             fs::rename(previous, dest).map_err(|e| AppError::IoContext {
-                context: format!("Failed to restore Skill directory: {}", dest.display()),
+                context: crate::t!(
+                    format!("Failed to restore Skill directory: {}", dest.display()),
+                    format!("恢复技能目录失败: {}", dest.display())
+                ),
                 source: e,
             })?;
         }
@@ -2680,17 +2843,21 @@ impl SkillService {
     /// Update one repository-backed Skill after an explicit user action.
     async fn update_skill(&self, skill_id: &str) -> Result<SkillUpdateOutcome, AppError> {
         let db = Database::init()?;
-        let mut skill = db
-            .get_installed_skill(skill_id)?
-            .ok_or_else(|| AppError::Message(format!("Skill not found: {skill_id}")))?;
+        let mut skill = db.get_installed_skill(skill_id)?.ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Skill not found: {skill_id}"),
+                format!("未找到技能: {skill_id}")
+            ))
+        })?;
         let directory = Self::require_valid_directory(&skill.directory)?;
         skill.apps.pi = Self::skill_exists_in_app(&skill.directory, &AppType::Pi);
 
         let (owner, name) = match (&skill.repo_owner, &skill.repo_name) {
             (Some(owner), Some(name)) => (owner.clone(), name.clone()),
             _ => {
-                return Err(AppError::InvalidInput(format!(
-                    "Cannot update local Skill: {skill_id}"
+                return Err(AppError::InvalidInput(crate::t!(
+                    format!("Cannot update local Skill: {skill_id}"),
+                    format!("无法更新本地技能: {skill_id}")
                 )))
             }
         };
@@ -2710,13 +2877,24 @@ impl SkillService {
         )
         .await
         .map_err(|_| {
-            AppError::Message(format!("Timed out downloading {owner}/{name} for update"))
+            AppError::Message(crate::t!(
+                format!("Timed out downloading {owner}/{name} for update"),
+                format!("为更新下载 {owner}/{name} 时超时")
+            ))
         })??;
         let temp_dir = DownloadedRepoGuard::new(temp_dir);
         let source = Self::resolve_update_source(temp_dir.path(), &skill, Some(&used_branch))?;
         let source_relative = source
             .strip_prefix(temp_dir.path())
-            .map_err(|_| AppError::Message("Remote Skill source escaped its repository".into()))?
+            .map_err(|_| {
+                AppError::Message(
+                    crate::t!(
+                        "Remote Skill source escaped its repository",
+                        "远端技能源超出仓库范围"
+                    )
+                    .into(),
+                )
+            })?
             .to_path_buf();
 
         let content_hash = Self::compute_dir_hash(&source)?;
@@ -2726,7 +2904,10 @@ impl SkillService {
         // final replacement, metadata write, and app refresh as one mutation.
         let _state_guard = skill_state_write_guard();
         let mut current = db.get_installed_skill(skill_id)?.ok_or_else(|| {
-            AppError::Message(format!("Skill was removed during update: {skill_id}"))
+            AppError::Message(crate::t!(
+                format!("Skill was removed during update: {skill_id}"),
+                format!("技能在更新期间已被移除: {skill_id}")
+            ))
         })?;
         current.apps.pi = Self::skill_exists_in_app(&current.directory, &AppType::Pi);
         if current.directory != skill.directory
@@ -2738,8 +2919,9 @@ impl SkillService {
             || current.updated_at != skill.updated_at
             || current.installed_at != skill.installed_at
         {
-            return Err(AppError::Message(format!(
-                "Skill changed during update; run the update again: {skill_id}"
+            return Err(AppError::Message(crate::t!(
+                format!("Skill changed during update; run the update again: {skill_id}"),
+                format!("技能在更新期间已更改；请重新执行更新: {skill_id}")
             )));
         }
         let ssot_dir = Self::get_ssot_dir()?;
@@ -2762,7 +2944,10 @@ impl SkillService {
         let had_previous = fs::symlink_metadata(&dest).is_ok();
         if had_previous {
             fs::rename(&dest, &previous).map_err(|e| AppError::IoContext {
-                context: format!("Failed to stage existing Skill: {}", dest.display()),
+                context: crate::t!(
+                    format!("Failed to stage existing Skill: {}", dest.display()),
+                    format!("暂存现有技能失败: {}", dest.display())
+                ),
                 source: e,
             })?;
         }
@@ -2770,10 +2955,11 @@ impl SkillService {
             if had_previous {
                 if let Err(rollback) = fs::rename(&previous, &dest) {
                     let preserved = staging.keep();
-                    return Err(AppError::Message(format!(
-                        "Skill update failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
+                    return Err(AppError::Message(crate::t!(format!("Skill update failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
                         preserved.join("previous").display()
-                    )));
+                    ), format!("技能更新失败（{error}）；回滚失败（{rollback}）。原文件仍保存在 {}",
+                        preserved.join("previous").display()
+                    ))));
                 }
             }
             return Err(AppError::io(&dest, error));
@@ -2806,10 +2992,11 @@ impl SkillService {
                 Self::restore_previous_update(&dest, had_previous.then_some(previous.as_path()))
             {
                 let preserved = staging.keep();
-                return Err(AppError::Message(format!(
-                    "Skill metadata update failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
+                return Err(AppError::Message(crate::t!(format!("Skill metadata update failed ({error}); rollback failed ({rollback}). Previous files remain at {}",
                     preserved.join("previous").display()
-                )));
+                ), format!("技能元数据更新失败（{error}）；回滚失败（{rollback}）。原文件仍保存在 {}",
+                    preserved.join("previous").display()
+                ))));
             }
             return Err(error);
         }
@@ -2863,10 +3050,11 @@ impl SkillService {
                     if !outcome.deployment_failures.is_empty() {
                         result.failures.push(SkillUpdateFailure {
                             id: outcome.skill.id.clone(),
-                            error: format!(
-                                "content updated, but app deployment failed; retry the update or run `cc-switch-tui skills sync`: {}",
+                            error: crate::t!(format!("content updated, but app deployment failed; retry the update or run `cc-switch-tui skills sync`: {}",
                                 outcome.deployment_failures.join("; ")
-                            ),
+                            ), format!("内容已更新，但应用部署失败；请重试更新或运行 `cc-switch-tui skills sync`: {}",
+                                outcome.deployment_failures.join("; ")
+                            )),
                         });
                     }
                     result.updated.push(outcome.skill);
@@ -3005,8 +3193,14 @@ impl SkillService {
         if let Err(error) = Self::sync_to_app_dir(&installed.directory, app, sync_method) {
             if let Err(rollback_error) = db.delete_skill(&installed.id) {
                 log::error!(
-                    "Failed to roll back Skill {} after sync error: {rollback_error}",
-                    installed.id
+                    "{}",
+                    crate::t!(
+                        format!(
+                            "Failed to roll back Skill {} after sync error: {rollback_error}",
+                            installed.id
+                        ),
+                        format!("同步出错后回滚技能 {} 失败: {rollback_error}", installed.id)
+                    )
                 );
             }
             return Err(error);
@@ -3018,13 +3212,17 @@ impl SkillService {
         let _state_guard = skill_state_write_guard();
         let mut index = Self::load_index_unlocked()?;
         let Some(dir) = Self::resolve_directory_from_input(&index, directory_or_id) else {
-            return Err(AppError::Message(format!(
-                "未找到已安装的 Skill: {directory_or_id}"
+            return Err(AppError::Message(crate::t!(
+                format!("Installed Skill not found: {directory_or_id}"),
+                format!("未找到已安装的 Skill: {directory_or_id}")
             )));
         };
 
         let Some(record) = index.skills.get_mut(&dir) else {
-            return Err(AppError::Message(format!("未找到已安装的 Skill: {dir}")));
+            return Err(AppError::Message(crate::t!(
+                format!("Installed Skill not found: {dir}"),
+                format!("未找到已安装的 Skill: {dir}")
+            )));
         };
 
         if !Self::app_supports_skills(app) {
@@ -3047,13 +3245,17 @@ impl SkillService {
         let _state_guard = skill_state_write_guard();
         let mut index = Self::load_index_unlocked()?;
         let Some(dir) = Self::resolve_directory_from_input(&index, directory_or_id) else {
-            return Err(AppError::Message(format!(
-                "未找到已安装的 Skill: {directory_or_id}"
+            return Err(AppError::Message(crate::t!(
+                format!("Installed Skill not found: {directory_or_id}"),
+                format!("未找到已安装的 Skill: {directory_or_id}")
             )));
         };
 
         let Some(record) = index.skills.get_mut(&dir) else {
-            return Err(AppError::Message(format!("未找到已安装的 Skill: {dir}")));
+            return Err(AppError::Message(crate::t!(
+                format!("Installed Skill not found: {dir}"),
+                format!("未找到已安装的 Skill: {dir}")
+            )));
         };
 
         let before = record.apps.clone();
@@ -3084,15 +3286,17 @@ impl SkillService {
         let _state_guard = skill_state_write_guard();
         let index = Self::load_index_unlocked()?;
         let Some(dir) = Self::resolve_directory_from_input(&index, directory_or_id) else {
-            return Err(AppError::Message(format!(
-                "未找到已安装的 Skill: {directory_or_id}"
+            return Err(AppError::Message(crate::t!(
+                format!("Installed Skill not found: {directory_or_id}"),
+                format!("未找到已安装的 Skill: {directory_or_id}")
             )));
         };
-        let record = index
-            .skills
-            .get(&dir)
-            .cloned()
-            .ok_or_else(|| AppError::Message(format!("未找到已安装的 Skill: {dir}")))?;
+        let record = index.skills.get(&dir).cloned().ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Installed Skill not found: {dir}"),
+                format!("未找到已安装的 Skill: {dir}")
+            ))
+        })?;
 
         match Self::require_valid_directory(&record.directory) {
             Ok(directory) => {
@@ -3130,7 +3334,9 @@ impl SkillService {
     pub async fn install(&self, spec: &str, app: &AppType) -> Result<InstalledSkill, AppError> {
         let spec = spec.trim();
         if spec.is_empty() {
-            return Err(AppError::InvalidInput("Skill 不能为空".to_string()));
+            return Err(AppError::InvalidInput(
+                crate::t!("Skill cannot be empty", "Skill 不能为空").to_string(),
+            ));
         }
 
         let mut index = Self::load_index()?;
@@ -3142,18 +3348,18 @@ impl SkillService {
         // Repository sources may be nested, but the installed directory is one safe segment.
         let source_rel =
             Self::sanitize_skill_source_path(&discoverable.directory).ok_or_else(|| {
-                AppError::InvalidInput(format!(
-                    "Invalid Skill directory: {:?}",
-                    discoverable.directory
+                AppError::InvalidInput(crate::t!(
+                    format!("Invalid Skill directory: {:?}", discoverable.directory),
+                    format!("无效的技能目录: {:?}", discoverable.directory)
                 ))
             })?;
         let install_name = source_rel
             .file_name()
             .and_then(|name| Self::sanitize_install_name(&name.to_string_lossy()))
             .ok_or_else(|| {
-                AppError::InvalidInput(format!(
-                    "Invalid Skill directory: {:?}",
-                    discoverable.directory
+                AppError::InvalidInput(crate::t!(
+                    format!("Invalid Skill directory: {:?}", discoverable.directory),
+                    format!("无效的技能目录: {:?}", discoverable.directory)
                 ))
             })?;
 
@@ -3217,7 +3423,13 @@ impl SkillService {
             }
 
             let source_relative = source.strip_prefix(temp_dir.path()).map_err(|_| {
-                AppError::Message("Remote Skill source escaped its repository".into())
+                AppError::Message(
+                    crate::t!(
+                        "Remote Skill source escaped its repository",
+                        "远端技能源超出仓库范围"
+                    )
+                    .into(),
+                )
             })?;
             let relative_path = source_relative.to_string_lossy().replace('\\', "/");
             let doc_path = if relative_path.is_empty() {
@@ -3249,7 +3461,13 @@ impl SkillService {
                 .as_ref()
                 .map(|(_, source)| source)
                 .ok_or_else(|| {
-                    AppError::Message("Skill directory changed during install; retry".into())
+                    AppError::Message(
+                        crate::t!(
+                            "Skill directory changed during install; retry",
+                            "技能目录在安装期间已更改；请重试"
+                        )
+                        .into(),
+                    )
                 })?;
             Self::copy_dir_recursive(source, &dest)?;
         }
@@ -3305,8 +3523,9 @@ impl SkillService {
         match matches.len() {
             0 => self.resolve_skills_sh_install_spec(spec).await,
             1 => Ok(matches[0].clone()),
-            _ => Err(AppError::Message(format!(
-                "Skill 名称不唯一，请使用完整 key（owner/name:directory）: {spec}"
+            _ => Err(AppError::Message(crate::t!(
+                format!("Skill name is ambiguous; use the full key (owner/name:directory): {spec}"),
+                format!("Skill 名称不唯一，请使用完整 key（owner/name:directory）: {spec}")
             ))),
         }
     }
@@ -3336,10 +3555,14 @@ impl SkillService {
             .collect();
 
         match matches.len() {
-            0 => Err(AppError::Message(format!("未找到可安装的 Skill: {spec}"))),
+            0 => Err(AppError::Message(crate::t!(
+                format!("No installable Skill found: {spec}"),
+                format!("未找到可安装的 Skill: {spec}")
+            ))),
             1 => Ok(matches[0].clone().into()),
-            _ => Err(AppError::Message(format!(
-                "Skill 名称不唯一，请使用完整 key: {spec}"
+            _ => Err(AppError::Message(crate::t!(
+                format!("Skill name is ambiguous; use the full key: {spec}"),
+                format!("Skill 名称不唯一，请使用完整 key: {spec}")
             ))),
         }
     }
@@ -3570,7 +3793,12 @@ impl SkillService {
                 ("offset", &offset.to_string()),
             ],
         )
-        .map_err(|e| AppError::Message(format!("Invalid skills.sh search URL: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Invalid skills.sh search URL: {e}"),
+                format!("无效的 skills.sh 搜索 URL: {e}")
+            ))
+        })?;
 
         let response = crate::proxy::http_client::get()
             .get(url)
@@ -3578,12 +3806,27 @@ impl SkillService {
             .timeout(std::time::Duration::from_secs(10))
             .send()
             .await
-            .map_err(|e| AppError::Message(format!("skills.sh search request failed: {e}")))?
+            .map_err(|e| {
+                AppError::Message(crate::t!(
+                    format!("skills.sh search request failed: {e}"),
+                    format!("skills.sh 搜索请求失败: {e}")
+                ))
+            })?
             .error_for_status()
-            .map_err(|e| AppError::Message(format!("skills.sh search failed: {e}")))?
+            .map_err(|e| {
+                AppError::Message(crate::t!(
+                    format!("skills.sh search failed: {e}"),
+                    format!("skills.sh 搜索失败: {e}")
+                ))
+            })?
             .json::<SkillsShApiResponse>()
             .await
-            .map_err(|e| AppError::Message(format!("Failed to parse skills.sh response: {e}")))?;
+            .map_err(|e| {
+                AppError::Message(crate::t!(
+                    format!("Failed to parse skills.sh response: {e}"),
+                    format!("解析 skills.sh 响应失败: {e}")
+                ))
+            })?;
 
         let skills = response
             .skills
@@ -3674,10 +3917,17 @@ impl SkillService {
         if !path.exists() {
             return Ok(None);
         }
-        let content = fs::read_to_string(&path)
-            .map_err(|e| AppError::Message(format!("Failed to read skills discover cache: {e}")))?;
+        let content = fs::read_to_string(&path).map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to read skills discover cache: {e}"),
+                format!("读取技能发现缓存失败: {e}")
+            ))
+        })?;
         let cache: SkillsDiscoverCache = serde_json::from_str(&content).map_err(|e| {
-            AppError::Message(format!("Failed to parse skills discover cache: {e}"))
+            AppError::Message(crate::t!(
+                format!("Failed to parse skills discover cache: {e}"),
+                format!("解析技能发现缓存失败: {e}")
+            ))
         })?;
         if cache.version == SKILLS_DISCOVER_CACHE_VERSION && cache.repos_fingerprint == fingerprint
         {
@@ -3738,7 +3988,10 @@ impl SkillService {
         let path = Self::discover_cache_path();
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(|e| {
-                AppError::Message(format!("Failed to create skills cache dir: {e}"))
+                AppError::Message(crate::t!(
+                    format!("Failed to create skills cache dir: {e}"),
+                    format!("创建技能缓存目录失败: {e}")
+                ))
             })?;
         }
         let cache = SkillsDiscoverCache {
@@ -3747,10 +4000,17 @@ impl SkillService {
             skills: skills.to_vec(),
         };
         let content = serde_json::to_string_pretty(&cache).map_err(|e| {
-            AppError::Message(format!("Failed to encode skills discover cache: {e}"))
+            AppError::Message(crate::t!(
+                format!("Failed to encode skills discover cache: {e}"),
+                format!("编码技能发现缓存失败: {e}")
+            ))
         })?;
-        fs::write(path, content)
-            .map_err(|e| AppError::Message(format!("Failed to write skills discover cache: {e}")))
+        fs::write(path, content).map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to write skills discover cache: {e}"),
+                format!("写入技能发现缓存失败: {e}")
+            ))
+        })
     }
 }
 

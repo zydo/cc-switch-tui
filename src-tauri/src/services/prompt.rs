@@ -12,7 +12,12 @@ fn get_unix_timestamp() -> Result<i64, AppError> {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
-        .map_err(|e| AppError::Message(format!("Failed to get system time: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to get system time: {e}"),
+                format!("获取系统时间失败: {e}")
+            ))
+        })
 }
 
 pub struct PromptService;
@@ -21,7 +26,9 @@ impl PromptService {
     pub fn validate_prompt_id(id: &str) -> Result<(), AppError> {
         let trimmed = id.trim();
         if trimmed.is_empty() {
-            return Err(AppError::InvalidInput("提示词 ID 不能为空".to_string()));
+            return Err(AppError::InvalidInput(
+                crate::t!("Prompt ID cannot be empty", "提示词 ID 不能为空").to_string(),
+            ));
         }
 
         if !trimmed
@@ -29,7 +36,11 @@ impl PromptService {
             .all(|c| c.is_alphanumeric() || matches!(c, '.' | '_' | '-'))
         {
             return Err(AppError::InvalidInput(
-                "提示词 ID 只能包含字母、数字、点、下划线和连字符".to_string(),
+                crate::t!(
+                    "Prompt ID may only contain letters, digits, dots, underscores, and hyphens",
+                    "提示词 ID 只能包含字母、数字、点、下划线和连字符"
+                )
+                .to_string(),
             ));
         }
 
@@ -110,7 +121,10 @@ impl PromptService {
 
         if let Some(prompt) = prompts.get(id) {
             if prompt.enabled {
-                return Err(AppError::InvalidInput("无法删除已启用的提示词".to_string()));
+                return Err(AppError::InvalidInput(
+                    crate::t!("Cannot delete an active prompt", "无法删除已启用的提示词")
+                        .to_string(),
+                ));
             }
         }
 
@@ -126,7 +140,10 @@ impl PromptService {
     ) -> Result<(), AppError> {
         let prompts = Self::get_prompts(state, app.clone())?;
         let Some(existing) = prompts.get(id) else {
-            return Err(AppError::InvalidInput(format!("提示词 {id} 不存在")));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt {id} does not exist"),
+                format!("提示词 {id} 不存在")
+            )));
         };
         Self::update_prompt_metadata(state, app, id, id, name, existing.description.clone())?;
         Ok(())
@@ -157,7 +174,9 @@ impl PromptService {
 
         let trimmed = name.trim();
         if trimmed.is_empty() {
-            return Err(AppError::InvalidInput("提示词名称不能为空".to_string()));
+            return Err(AppError::InvalidInput(
+                crate::t!("Prompt name cannot be empty", "提示词名称不能为空").to_string(),
+            ));
         }
 
         // Pi persists `enabled = false` in SQLite because the native AGENTS.md
@@ -170,11 +189,17 @@ impl PromptService {
             state.db.get_prompts(app.as_str())?
         };
         if old_id != new_id && prompts.contains_key(new_id) {
-            return Err(AppError::InvalidInput(format!("提示词 ID {new_id} 已存在")));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt ID {new_id} already exists"),
+                format!("提示词 ID {new_id} 已存在")
+            )));
         }
 
         let Some(existing) = prompts.get(old_id) else {
-            return Err(AppError::InvalidInput(format!("提示词 {old_id} 不存在")));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt {old_id} does not exist"),
+                format!("提示词 {old_id} 不存在")
+            )));
         };
 
         let mut prompt = existing.clone();
@@ -224,7 +249,9 @@ impl PromptService {
     ) -> Result<Prompt, AppError> {
         let trimmed_name = name.trim();
         if trimmed_name.is_empty() {
-            return Err(AppError::InvalidInput("提示词名称不能为空".to_string()));
+            return Err(AppError::InvalidInput(
+                crate::t!("Prompt name cannot be empty", "提示词名称不能为空").to_string(),
+            ));
         }
 
         let existing_ids = Self::get_prompts(state, app.clone())?
@@ -236,7 +263,10 @@ impl PromptService {
         };
         Self::validate_prompt_id(&id)?;
         if existing_ids.contains(&id) {
-            return Err(AppError::InvalidInput(format!("提示词 ID {id} 已存在")));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt ID {id} already exists"),
+                format!("提示词 ID {id} 已存在")
+            )));
         }
 
         let timestamp = get_unix_timestamp()?;
@@ -288,12 +318,24 @@ impl PromptService {
                             let backup_id = format!("backup-{timestamp}");
                             let backup_prompt = Prompt {
                                 id: backup_id.clone(),
-                                name: format!(
-                                    "原始提示词 {}",
-                                    chrono::Local::now().format("%Y-%m-%d %H:%M")
+                                name: crate::t!(
+                                    format!(
+                                        "Original prompt {}",
+                                        chrono::Local::now().format("%Y-%m-%d %H:%M")
+                                    ),
+                                    format!(
+                                        "原始提示词 {}",
+                                        chrono::Local::now().format("%Y-%m-%d %H:%M")
+                                    )
                                 ),
                                 content: live_content,
-                                description: Some("自动备份的原始提示词".to_string()),
+                                description: Some(
+                                    crate::t!(
+                                        "Automatically backed up original prompt",
+                                        "自动备份的原始提示词"
+                                    )
+                                    .to_string(),
+                                ),
                                 enabled: false,
                                 created_at: Some(timestamp),
                                 updated_at: Some(timestamp),
@@ -312,7 +354,10 @@ impl PromptService {
         }
 
         let Some(prompt) = prompts.get_mut(id) else {
-            return Err(AppError::InvalidInput(format!("提示词 {id} 不存在")));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt {id} does not exist"),
+                format!("提示词 {id} 不存在")
+            )));
         };
         prompt.enabled = true;
         write_text_file(&target_path, &prompt.content)?;
@@ -326,12 +371,17 @@ impl PromptService {
 
     pub fn disable_prompt(state: &AppState, app: AppType, id: &str) -> Result<(), AppError> {
         if matches!(app, AppType::Pi) {
-            let mut prompt = get_pi_prompts(state)?
-                .get(id)
-                .cloned()
-                .ok_or_else(|| AppError::InvalidInput(format!("提示词 {id} 不存在")))?;
+            let mut prompt = get_pi_prompts(state)?.get(id).cloned().ok_or_else(|| {
+                AppError::InvalidInput(crate::t!(
+                    format!("Prompt {id} does not exist"),
+                    format!("提示词 {id} 不存在")
+                ))
+            })?;
             if !prompt.enabled {
-                return Err(AppError::InvalidInput(format!("提示词 {id} 未激活")));
+                return Err(AppError::InvalidInput(crate::t!(
+                    format!("Prompt {id} is not active"),
+                    format!("提示词 {id} 未激活")
+                )));
             }
             prompt.enabled = false;
             return upsert_pi_prompt(state, id, prompt);
@@ -341,10 +391,16 @@ impl PromptService {
         let mut prompts = state.db.get_prompts(app_key)?;
 
         let Some(prompt) = prompts.get_mut(id) else {
-            return Err(AppError::InvalidInput(format!("提示词 {} 不存在", id)));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt {} does not exist", id),
+                format!("提示词 {} 不存在", id)
+            )));
         };
         if !prompt.enabled {
-            return Err(AppError::InvalidInput(format!("提示词 {} 未激活", id)));
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("Prompt {} is not active", id),
+                format!("提示词 {} 未激活", id)
+            )));
         }
 
         prompt.enabled = false;
@@ -363,11 +419,17 @@ impl PromptService {
             PiAgentsFileGuard::acquire()?
                 .read()?
                 .content
-                .ok_or_else(|| AppError::Message("提示词文件不存在".to_string()))?
+                .ok_or_else(|| {
+                    AppError::Message(
+                        crate::t!("Prompt file does not exist", "提示词文件不存在").to_string(),
+                    )
+                })?
         } else {
             let file_path = prompt_file_path(&app)?;
             if !file_path.exists() {
-                return Err(AppError::Message("提示词文件不存在".to_string()));
+                return Err(AppError::Message(
+                    crate::t!("Prompt file does not exist", "提示词文件不存在").to_string(),
+                ));
             }
             std::fs::read_to_string(&file_path).map_err(|e| AppError::io(&file_path, e))?
         };
@@ -376,12 +438,24 @@ impl PromptService {
         let id = format!("imported-{timestamp}");
         let prompt = Prompt {
             id: id.clone(),
-            name: format!(
-                "导入的提示词 {}",
-                chrono::Local::now().format("%Y-%m-%d %H:%M")
+            name: crate::t!(
+                format!(
+                    "Imported prompt {}",
+                    chrono::Local::now().format("%Y-%m-%d %H:%M")
+                ),
+                format!(
+                    "导入的提示词 {}",
+                    chrono::Local::now().format("%Y-%m-%d %H:%M")
+                )
             ),
             content,
-            description: Some("从现有配置文件导入".to_string()),
+            description: Some(
+                crate::t!(
+                    "Imported from existing configuration file",
+                    "从现有配置文件导入"
+                )
+                .to_string(),
+            ),
             enabled: false,
             created_at: Some(timestamp),
             updated_at: Some(timestamp),
@@ -479,7 +553,11 @@ fn get_pi_prompts(state: &AppState) -> Result<IndexMap<String, Prompt>, AppError
 fn upsert_pi_prompt(state: &AppState, id: &str, prompt: Prompt) -> Result<(), AppError> {
     if prompt.id != id {
         return Err(AppError::InvalidInput(
-            "Pi prompt id does not match the requested id".to_string(),
+            crate::t!(
+                "Pi prompt id does not match the requested id",
+                "Pi 提示词 id 与请求的 id 不一致"
+            )
+            .to_string(),
         ));
     }
 
@@ -495,7 +573,11 @@ fn upsert_pi_prompt(state: &AppState, id: &str, prompt: Prompt) -> Result<(), Ap
 
     if requested_active && !was_active {
         return Err(AppError::Conflict(
-            "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it".to_string(),
+            crate::t!(
+                "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it",
+                "Pi AGENTS.md 已被其他程序更改；请重新加载后再编辑"
+            )
+            .to_string(),
         ));
     }
 
@@ -524,9 +606,9 @@ fn persist_pi_prompt_with_native_update(
             None => state.db.delete_prompt(AppType::Pi.as_str(), id),
         };
         if let Err(rollback_error) = rollback {
-            return Err(AppError::Message(format!(
-                "Pi prompt update failed ({native_error}); database rollback also failed: {rollback_error}"
-            )));
+            return Err(AppError::Message(crate::t!(format!("Pi prompt update failed ({native_error}); database rollback also failed: {rollback_error}"
+            ), format!("Pi 提示词更新失败（{native_error}）；数据库回滚也失败: {rollback_error}"
+            ))));
         }
         return Err(native_error);
     }
@@ -536,16 +618,22 @@ fn persist_pi_prompt_with_native_update(
 fn rename_pi_prompt(state: &AppState, old_id: &str, prompt: Prompt) -> Result<(), AppError> {
     let guard = PiAgentsFileGuard::acquire()?;
     let prompts = state.db.get_prompts(AppType::Pi.as_str())?;
-    let previous = prompts
-        .get(old_id)
-        .cloned()
-        .ok_or_else(|| AppError::InvalidInput(format!("提示词 {old_id} 不存在")))?;
+    let previous = prompts.get(old_id).cloned().ok_or_else(|| {
+        AppError::InvalidInput(crate::t!(
+            format!("Prompt {old_id} does not exist"),
+            format!("提示词 {old_id} 不存在")
+        ))
+    })?;
     let snapshot = guard.read()?;
     let was_active =
         pi_active_prompt_id(&prompts, snapshot.content.as_deref()).as_deref() == Some(old_id);
     if prompt.enabled && !was_active {
         return Err(AppError::Conflict(
-            "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it".to_string(),
+            crate::t!(
+                "Pi AGENTS.md changed outside CC Switch TUI; reload before editing it",
+                "Pi AGENTS.md 已被其他程序更改；请重新加载后再编辑"
+            )
+            .to_string(),
         ));
     }
 
@@ -566,9 +654,9 @@ fn rename_pi_prompt(state: &AppState, old_id: &str, prompt: Prompt) -> Result<()
         let restore_old = state.db.save_prompt(AppType::Pi.as_str(), &previous);
         let remove_new = state.db.delete_prompt(AppType::Pi.as_str(), &stored.id);
         if let Err(rollback_error) = restore_old.and(remove_new) {
-            return Err(AppError::Message(format!(
-                "Pi prompt rename failed ({native_error}); database rollback also failed: {rollback_error}"
-            )));
+            return Err(AppError::Message(crate::t!(format!("Pi prompt rename failed ({native_error}); database rollback also failed: {rollback_error}"
+            ), format!("Pi 提示词重命名失败（{native_error}）；数据库回滚也失败: {rollback_error}"
+            ))));
         }
         return Err(native_error);
     }
@@ -578,10 +666,12 @@ fn rename_pi_prompt(state: &AppState, old_id: &str, prompt: Prompt) -> Result<()
 fn enable_pi_prompt(state: &AppState, id: &str) -> Result<(), AppError> {
     let guard = PiAgentsFileGuard::acquire()?;
     let prompts = state.db.get_prompts(AppType::Pi.as_str())?;
-    let target = prompts
-        .get(id)
-        .cloned()
-        .ok_or_else(|| AppError::InvalidInput(format!("提示词 {id} 不存在")))?;
+    let target = prompts.get(id).cloned().ok_or_else(|| {
+        AppError::InvalidInput(crate::t!(
+            format!("Prompt {id} does not exist"),
+            format!("提示词 {id} 不存在")
+        ))
+    })?;
     let snapshot = guard.read()?;
 
     if let Some(content) = snapshot.content.as_ref() {
@@ -590,12 +680,24 @@ fn enable_pi_prompt(state: &AppState, id: &str) -> Result<(), AppError> {
             let timestamp = get_unix_timestamp()?;
             let backup = Prompt {
                 id: unique_pi_backup_id(&prompts, timestamp),
-                name: format!(
-                    "原始提示词 {}",
-                    chrono::Local::now().format("%Y-%m-%d %H:%M")
+                name: crate::t!(
+                    format!(
+                        "Original prompt {}",
+                        chrono::Local::now().format("%Y-%m-%d %H:%M")
+                    ),
+                    format!(
+                        "原始提示词 {}",
+                        chrono::Local::now().format("%Y-%m-%d %H:%M")
+                    )
                 ),
                 content: content.clone(),
-                description: Some("自动备份的原始提示词".to_string()),
+                description: Some(
+                    crate::t!(
+                        "Automatically backed up original prompt",
+                        "自动备份的原始提示词"
+                    )
+                    .to_string(),
+                ),
                 enabled: false,
                 created_at: Some(timestamp),
                 updated_at: Some(timestamp),
@@ -612,7 +714,9 @@ fn delete_pi_prompt(state: &AppState, id: &str) -> Result<(), AppError> {
     let prompts = state.db.get_prompts(AppType::Pi.as_str())?;
     let snapshot = guard.read()?;
     if pi_active_prompt_id(&prompts, snapshot.content.as_deref()).as_deref() == Some(id) {
-        return Err(AppError::InvalidInput("无法删除已启用的提示词".to_string()));
+        return Err(AppError::InvalidInput(
+            crate::t!("Cannot delete an active prompt", "无法删除已启用的提示词").to_string(),
+        ));
     }
     state.db.delete_prompt(AppType::Pi.as_str(), id)?;
     Ok(())
@@ -899,6 +1003,7 @@ mod tests {
     #[test]
     #[serial]
     fn update_prompt_metadata_rejects_id_conflict() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let _home = TempHome::new();
         let state = state_with_config(MultiAppConfig::default());
 

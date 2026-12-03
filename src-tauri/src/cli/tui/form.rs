@@ -161,22 +161,6 @@ impl ClaudeApiFormat {
                 }
             })
     }
-
-    pub fn requires_proxy_for_app(self, app_type: &AppType) -> bool {
-        match app_type {
-            AppType::Codex => {
-                matches!(
-                    self,
-                    ClaudeApiFormat::OpenAiChat | ClaudeApiFormat::Anthropic
-                )
-            }
-            _ => self.requires_proxy(),
-        }
-    }
-
-    pub fn requires_proxy(self) -> bool {
-        !matches!(self, ClaudeApiFormat::Anthropic)
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

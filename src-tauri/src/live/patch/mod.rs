@@ -187,10 +187,11 @@ impl From<LiveWriteError> for crate::error::AppError {
                 ),
             ),
             LiveWriteError::Io { path, source } => AppError::io(&path, source),
-            LiveWriteError::Conflict { path } => AppError::Conflict(format!(
-                "{} 在写入过程中一直被其他程序修改",
+            LiveWriteError::Conflict { path } => AppError::Conflict(crate::t!(format!("{} kept changing while it was being written",
                 path.display()
-            )),
+            ), format!("{} 在写入过程中一直被其他程序修改",
+                path.display()
+            ))),
             LiveWriteError::Route { profile, key } => AppError::localized(
                 "provider.codex.config.profile_overrides_route",
                 format!(
@@ -243,7 +244,7 @@ pub(crate) fn decode_utf8<'a>(path: &Path, bytes: &'a [u8]) -> Result<&'a str, L
             path: path.to_path_buf(),
             line,
             column,
-            message: "不是 UTF-8 文本".to_string(),
+            message: crate::t!("Not UTF-8 text", "不是 UTF-8 文本").to_string(),
         }
     })
 }

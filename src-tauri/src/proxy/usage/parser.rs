@@ -107,7 +107,7 @@ pub fn error_message_from_response_bytes(body: &[u8]) -> Option<String> {
 
 pub fn parse_stream_usage(app_type: &AppType, events: &[Value]) -> Option<ParsedUsage> {
     let usage = match app_type {
-        AppType::Codex => TokenUsage::from_codex_stream_events_auto(events),
+        AppType::Codex | AppType::GrokBuild => TokenUsage::from_codex_stream_events_auto(events),
         AppType::Gemini => TokenUsage::from_gemini_stream_chunks(events),
         _ => TokenUsage::from_claude_stream_events(events),
     }?;
@@ -227,7 +227,7 @@ fn next_sse_block_boundary(buffer: &str) -> Option<(usize, usize)> {
 
 fn parse_response_value(app_type: &AppType, body: &Value) -> Option<ParsedUsage> {
     let usage = match app_type {
-        AppType::Codex => TokenUsage::from_codex_response_auto(body),
+        AppType::Codex | AppType::GrokBuild => TokenUsage::from_codex_response_auto(body),
         AppType::Gemini => TokenUsage::from_gemini_response(body),
         _ => TokenUsage::from_claude_response(body),
     }?;

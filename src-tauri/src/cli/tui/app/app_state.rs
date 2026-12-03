@@ -96,6 +96,12 @@ pub enum Action {
     ProviderSwitch {
         id: String,
     },
+    ProviderRoutingChoice {
+        app_type: AppType,
+        id: String,
+        temporary: bool,
+        enable_routing: bool,
+    },
     ProviderRemoveFromConfig {
         id: String,
     },

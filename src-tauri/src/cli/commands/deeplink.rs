@@ -8,13 +8,14 @@ use crate::store::AppState;
 #[derive(Args, Debug, Clone)]
 pub struct DeeplinkCommand {
     /// The ccswitch://v1/import?... URL to import
+    #[arg(help = crate::t!("The ccswitch://v1/import?... URL to import", "要导入的 ccswitch://v1/import?... URL"), long_help = crate::t!("The ccswitch://v1/import?... URL to import", "要导入的 ccswitch://v1/import?... URL"))]
     pub url: String,
 }
 
 pub fn execute(cmd: DeeplinkCommand, app: Option<AppType>) -> Result<(), AppError> {
     if app.is_some() {
         return Err(AppError::InvalidInput(
-            "`--app` cannot be used with `deeplink`; target app(s) must be encoded in the URL via `app` or `apps`."
+            crate::t!("`--app` cannot be used with `deeplink`; target app(s) must be encoded in the URL via `app` or `apps`.", "`--app` 不能与 `deeplink` 一起使用；目标应用必须通过 URL 中的 `app` 或 `apps` 指定。")
                 .to_string(),
         ));
     }
@@ -27,8 +28,9 @@ pub fn execute(cmd: DeeplinkCommand, app: Option<AppType>) -> Result<(), AppErro
         "mcp" => import_mcp(&state, request),
         "prompt" => import_prompt(&state, request),
         "skill" => import_skill(&state, request),
-        other => Err(AppError::InvalidInput(format!(
-            "Unsupported resource type: {other}"
+        other => Err(AppError::InvalidInput(crate::t!(
+            format!("Unsupported resource type: {other}"),
+            format!("不支持的资源类型：{other}")
         ))),
     }
 }
@@ -45,12 +47,19 @@ fn import_provider(
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Imported provider '{name}' (id: {provider_id}) for {app_label}"
+        success(&crate::t!(
+            format!("✓ Imported provider '{name}' (id: {provider_id}) for {app_label}"),
+            format!("✓ 已为 {app_label} 导入供应商“{name}”（ID：{provider_id}）")
         ))
     );
     if switched {
-        println!("{}", info(&format!("  Switched to '{provider_id}'")));
+        println!(
+            "{}",
+            info(&crate::t!(
+                format!("  Switched to '{provider_id}'"),
+                format!("  已切换至“{provider_id}”")
+            ))
+        );
     }
     Ok(())
 }
@@ -61,9 +70,15 @@ fn import_mcp(state: &AppState, request: crate::DeepLinkImportRequest) -> Result
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Imported {} MCP server(s) for {apps_label}",
-            result.imported_count
+        success(&crate::t!(
+            format!(
+                "✓ Imported {} MCP server(s) for {apps_label}",
+                result.imported_count
+            ),
+            format!(
+                "✓ 已为 {apps_label} 导入 {} 个 MCP 服务器",
+                result.imported_count
+            )
         ))
     );
     for id in &result.imported_ids {
@@ -87,12 +102,19 @@ fn import_prompt(state: &AppState, request: crate::DeepLinkImportRequest) -> Res
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Imported prompt '{name}' (id: {prompt_id}) for {app_label}"
+        success(&crate::t!(
+            format!("✓ Imported prompt '{name}' (id: {prompt_id}) for {app_label}"),
+            format!("✓ 已为 {app_label} 导入提示词“{name}”（ID：{prompt_id}）")
         ))
     );
     if enabled {
-        println!("{}", info(&format!("  Enabled '{prompt_id}'")));
+        println!(
+            "{}",
+            info(&crate::t!(
+                format!("  Enabled '{prompt_id}'"),
+                format!("  已启用“{prompt_id}”")
+            ))
+        );
     }
     Ok(())
 }
@@ -100,7 +122,13 @@ fn import_prompt(state: &AppState, request: crate::DeepLinkImportRequest) -> Res
 fn import_skill(state: &AppState, request: crate::DeepLinkImportRequest) -> Result<(), AppError> {
     let repo_id = crate::import_skill_from_deeplink(state, request)?;
 
-    println!("{}", success(&format!("✓ Added skill repo '{repo_id}'")));
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("✓ Added skill repo '{repo_id}'"),
+            format!("✓ 已添加技能仓库“{repo_id}”")
+        ))
+    );
     Ok(())
 }
 

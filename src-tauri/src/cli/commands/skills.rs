@@ -180,7 +180,12 @@ fn run_async<T>(fut: impl Future<Output = Result<T, AppError>>) -> Result<T, App
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| AppError::Message(format!("Failed to create runtime: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to create runtime: {e}"),
+                format!("创建运行时失败：{e}")
+            ))
+        })?
         .block_on(fut)
 }
 
@@ -188,7 +193,7 @@ fn search_market(query: &str, limit: usize, offset: usize) -> Result<(), AppErro
     let query = query.trim();
     if query.is_empty() {
         return Err(AppError::Message(
-            "Search query cannot be empty".to_string(),
+            crate::t!("Search query cannot be empty", "搜索内容不能为空").to_string(),
         ));
     }
 
@@ -196,12 +201,24 @@ fn search_market(query: &str, limit: usize, offset: usize) -> Result<(), AppErro
     let result = run_async(service.search_skills_sh(query, limit, offset))?;
 
     if result.skills.is_empty() {
-        println!("{}", info("No skills found on skills.sh."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No skills found on skills.sh.",
+                "skills.sh 上未找到技能。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["Key", "Directory", "Name", "Installs", "Repo"]);
+    table.set_header(vec![
+        crate::t!("Key", "标识"),
+        crate::t!("Directory", "目录"),
+        crate::t!("Name", "名称"),
+        crate::t!("Installs", "安装量"),
+        crate::t!("Repo", "仓库"),
+    ]);
     for skill in result.skills {
         table.add_row(vec![
             skill.key,
@@ -215,12 +232,17 @@ fn search_market(query: &str, limit: usize, offset: usize) -> Result<(), AppErro
     println!("{}", table);
     println!(
         "{}",
-        info(&format!(
+        info(&crate::t!(format!(
             "Showing skills.sh results {}-{} of {}. Install with: cc-switch-tui skills install <key>",
             offset + 1,
             offset + limit.min(result.total_count.saturating_sub(offset)),
             result.total_count
-        ))
+        ), format!(
+            "正在显示 skills.sh 结果 {}–{}，共 {} 项。安装命令：cc-switch-tui skills install <key>",
+            offset + 1,
+            offset + limit.min(result.total_count.saturating_sub(offset)),
+            result.total_count
+        )))
     );
     Ok(())
 }
@@ -229,14 +251,20 @@ fn list_installed() -> Result<(), AppError> {
     let skills = SkillService::list_installed()?;
 
     if skills.is_empty() {
-        println!("{}", info("No installed skills found."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No installed skills found.",
+                "未找到已安装的技能。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
     table.set_header(vec![
-        "Directory",
-        "Name",
+        crate::t!("Directory", "目录"),
+        crate::t!("Name", "名称"),
         "Claude",
         "Codex",
         "Gemini",
@@ -275,12 +303,16 @@ fn discover_skills(query: Option<&str>) -> Result<(), AppError> {
     }
 
     if skills.is_empty() {
-        println!("{}", info("No skills found."));
+        println!("{}", info(crate::t!("No skills found.", "未找到技能。")));
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["", "Directory", "Name"]);
+    table.set_header(vec![
+        "",
+        crate::t!("Directory", "目录"),
+        crate::t!("Name", "名称"),
+    ]);
     for skill in skills {
         table.add_row(vec![
             if skill.installed { "✓" } else { " " }.to_string(),
@@ -298,10 +330,17 @@ fn install_skill(app_type: &AppType, spec: &str) -> Result<(), AppError> {
     let installed = run_async(service.install(spec, app_type))?;
     println!(
         "{}",
-        success(&format!(
-            "✓ Installed skill '{}' (enabled for {})",
-            installed.directory,
-            app_type.as_str()
+        success(&crate::t!(
+            format!(
+                "✓ Installed skill '{}' (enabled for {})",
+                installed.directory,
+                app_type.as_str()
+            ),
+            format!(
+                "✓ 已安装技能 '{}'（已为 {} 启用）",
+                installed.directory,
+                app_type.as_str()
+            )
         ))
     );
     Ok(())
@@ -313,11 +352,20 @@ fn check_skill_updates() -> Result<(), AppError> {
 
     if result.updates.is_empty() {
         if result.failures.is_empty() {
-            println!("{}", info("All repository-backed skills are up to date."));
+            println!(
+                "{}",
+                info(crate::t!(
+                    "All repository-backed skills are up to date.",
+                    "所有来自仓库的技能均为最新。"
+                ))
+            );
         }
     } else {
         let mut table = create_table();
-        table.set_header(vec!["Directory", "Name"]);
+        table.set_header(vec![
+            crate::t!("Directory", "目录"),
+            crate::t!("Name", "名称"),
+        ]);
         for update in &result.updates {
             table.add_row(vec![update.directory.clone(), update.name.clone()]);
         }
@@ -327,9 +375,9 @@ fn check_skill_updates() -> Result<(), AppError> {
     if result.failures.is_empty() {
         Ok(())
     } else {
-        Err(AppError::Message(format!(
-            "Update check incomplete:\n{}",
-            result.failures.join("\n")
+        Err(AppError::Message(crate::t!(
+            format!("Update check incomplete:\n{}", result.failures.join("\n")),
+            format!("更新检查未完成：\n{}", result.failures.join("\n"))
         )))
     }
 }
@@ -346,8 +394,11 @@ fn update_skills(spec: Option<&str>, all: bool) -> Result<(), AppError> {
             .map(|update| update.id)
             .collect::<Vec<_>>()
     } else {
-        let spec =
-            spec.ok_or_else(|| AppError::InvalidInput("Provide a skill or use --all".to_string()))?;
+        let spec = spec.ok_or_else(|| {
+            AppError::InvalidInput(
+                crate::t!("Provide a skill or use --all", "请指定技能或使用 --all").to_string(),
+            )
+        })?;
         let index = SkillService::load_index()?;
         let skill = index
             .skills
@@ -355,18 +406,35 @@ fn update_skills(spec: Option<&str>, all: bool) -> Result<(), AppError> {
             .find(|skill| {
                 skill.directory.eq_ignore_ascii_case(spec) || skill.id.eq_ignore_ascii_case(spec)
             })
-            .ok_or_else(|| AppError::Message(format!("Skill not found: {spec}")))?;
+            .ok_or_else(|| {
+                AppError::Message(crate::t!(
+                    format!("Skill not found: {spec}"),
+                    format!("未找到技能：{spec}")
+                ))
+            })?;
         vec![skill.id.clone()]
     };
 
     if ids.is_empty() {
         if check_failures.is_empty() {
-            println!("{}", info("All repository-backed skills are up to date."));
+            println!(
+                "{}",
+                info(crate::t!(
+                    "All repository-backed skills are up to date.",
+                    "所有来自仓库的技能均为最新。"
+                ))
+            );
             return Ok(());
         }
-        return Err(AppError::Message(format!(
-            "No updates were applied because the update check was incomplete:\n{}",
-            check_failures.join("\n")
+        return Err(AppError::Message(crate::t!(
+            format!(
+                "No updates were applied because the update check was incomplete:\n{}",
+                check_failures.join("\n")
+            ),
+            format!(
+                "更新检查未完成，未应用任何更新：\n{}",
+                check_failures.join("\n")
+            )
         )));
     }
 
@@ -374,7 +442,10 @@ fn update_skills(spec: Option<&str>, all: bool) -> Result<(), AppError> {
     if !batch.updated.is_empty() {
         println!(
             "{}",
-            success(&format!("✓ Updated {} skill(s)", batch.updated.len()))
+            success(&crate::t!(
+                format!("✓ Updated {} skill(s)", batch.updated.len()),
+                format!("✓ 已更新 {} 个技能", batch.updated.len())
+            ))
         );
     }
 
@@ -388,16 +459,25 @@ fn update_skills(spec: Option<&str>, all: bool) -> Result<(), AppError> {
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(AppError::Message(format!(
-            "Some skill updates need attention:\n{}",
-            failures.join("\n")
+        Err(AppError::Message(crate::t!(
+            format!(
+                "Some skill updates need attention:\n{}",
+                failures.join("\n")
+            ),
+            format!("部分技能更新需要处理：\n{}", failures.join("\n"))
         )))
     }
 }
 
 fn uninstall_skill(spec: &str) -> Result<(), AppError> {
     SkillService::uninstall(spec)?;
-    println!("{}", success(&format!("✓ Uninstalled skill '{spec}'")));
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("✓ Uninstalled skill '{spec}'"),
+            format!("✓ 已卸载技能 '{spec}'")
+        ))
+    );
     Ok(())
 }
 
@@ -407,17 +487,33 @@ fn toggle_skill(
     raw_apps: &[String],
     enabled: bool,
 ) -> Result<(), AppError> {
-    let apps = app_targets_or_default(raw_apps, app_type.clone(), "Skills")?;
+    let apps = app_targets_or_default(raw_apps, app_type.clone(), crate::t!("Skills", "技能"))?;
     for app in &apps {
         SkillService::toggle_app(spec, app, enabled)?;
     }
     println!(
         "{}",
-        success(&format!(
-            "✓ {} '{}' for {}",
-            if enabled { "Enabled" } else { "Disabled" },
-            spec,
-            app_target_names(&apps)
+        success(&crate::t!(
+            format!(
+                "✓ {} '{}' for {}",
+                if enabled {
+                    crate::t!("Enabled", "启用")
+                } else {
+                    crate::t!("Disabled", "禁用")
+                },
+                spec,
+                app_target_names(&apps)
+            ),
+            format!(
+                "✓ 已{} '{}'，应用：{}",
+                if enabled {
+                    crate::t!("Enabled", "启用")
+                } else {
+                    crate::t!("Disabled", "禁用")
+                },
+                spec,
+                app_target_names(&apps)
+            )
         ))
     );
     Ok(())
@@ -428,20 +524,30 @@ fn sync_skills(app: Option<&AppType>) -> Result<(), AppError> {
         ensure_supported_skills_app(app, "sync")?;
     }
     SkillService::sync_all_enabled(app)?;
-    println!("{}", success("✓ Skills synced successfully"));
+    println!(
+        "{}",
+        success(crate::t!("✓ Skills synced successfully", "✓ 技能同步成功"))
+    );
     Ok(())
 }
 
 fn set_skill_apps(spec: &str, raw_apps: &[String]) -> Result<(), AppError> {
-    let targets = parse_app_targets(raw_apps, "Skills")?;
+    let targets = parse_app_targets(raw_apps, crate::t!("Skills", "技能"))?;
     let apps = skill_apps_from_targets(&targets);
     SkillService::set_apps(spec, apps)?;
     println!(
         "{}",
-        success(&format!(
-            "✓ Set skill '{}' apps to {}",
-            spec,
-            app_target_names(&targets)
+        success(&crate::t!(
+            format!(
+                "✓ Set skill '{}' apps to {}",
+                spec,
+                app_target_names(&targets)
+            ),
+            format!(
+                "✓ 已将技能 '{}' 的应用设置为 {}",
+                spec,
+                app_target_names(&targets)
+            )
         ))
     );
     Ok(())
@@ -450,12 +556,22 @@ fn set_skill_apps(spec: &str, raw_apps: &[String]) -> Result<(), AppError> {
 fn scan_unmanaged() -> Result<(), AppError> {
     let skills = SkillService::scan_unmanaged()?;
     if skills.is_empty() {
-        println!("{}", info("No unmanaged skills found."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No unmanaged skills found.",
+                "未找到未托管的技能。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["Directory", "Found In", "Name"]);
+    table.set_header(vec![
+        crate::t!("Directory", "目录"),
+        crate::t!("Found In", "发现位置"),
+        crate::t!("Name", "名称"),
+    ]);
     for s in skills {
         table.add_row(vec![s.directory, s.found_in.join(", "), s.name]);
     }
@@ -466,14 +582,18 @@ fn scan_unmanaged() -> Result<(), AppError> {
 fn import_from_apps(raw_apps: Vec<String>, directories: Vec<String>) -> Result<(), AppError> {
     if directories.is_empty() {
         return Err(AppError::InvalidInput(
-            "Please provide at least one directory".to_string(),
+            crate::t!(
+                "Please provide at least one directory",
+                "请至少提供一个目录"
+            )
+            .to_string(),
         ));
     }
 
     let imported = if raw_apps.is_empty() {
         SkillService::import_from_app_dirs(directories)?
     } else {
-        let targets = parse_app_targets(&raw_apps, "Skills")?;
+        let targets = parse_app_targets(&raw_apps, crate::t!("Skills", "技能"))?;
         let apps = skill_apps_from_targets(&targets);
         let imports = directories
             .into_iter()
@@ -486,7 +606,10 @@ fn import_from_apps(raw_apps: Vec<String>, directories: Vec<String>) -> Result<(
     };
     println!(
         "{}",
-        success(&format!("✓ Imported {} skill(s) into SSOT", imported.len()))
+        success(&crate::t!(
+            format!("✓ Imported {} skill(s) into SSOT", imported.len()),
+            format!("✓ 已将 {} 个技能导入统一技能源", imported.len())
+        ))
     );
     Ok(())
 }
@@ -501,9 +624,15 @@ fn skill_apps_from_targets(targets: &[AppType]) -> SkillApps {
 
 fn ensure_supported_skills_app(app: &AppType, action: &str) -> Result<(), AppError> {
     if matches!(app, AppType::OpenClaw) {
-        return Err(AppError::InvalidInput(format!(
-            "Skills {action} does not support openclaw yet. Supported apps: {}",
-            supported_app_target_labels()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Skills {action} does not support openclaw yet. Supported apps: {}",
+                supported_app_target_labels()
+            ),
+            format!(
+                "技能 {action} 尚不支持 openclaw。支持的应用：{}",
+                supported_app_target_labels()
+            )
         )));
     }
     Ok(())
@@ -516,26 +645,63 @@ fn show_skill_info(spec: &str) -> Result<(), AppError> {
         .skills
         .values()
         .find(|s| s.directory.eq_ignore_ascii_case(spec) || s.id.eq_ignore_ascii_case(spec))
-        .ok_or_else(|| AppError::Message(format!("Skill not found: {spec}")))?;
+        .ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Skill not found: {spec}"),
+                format!("未找到技能：{spec}")
+            ))
+        })?;
 
-    println!("{}", highlight("Skill"));
-    println!("Directory: {}", record.directory);
-    println!("Name:      {}", record.name);
+    println!("{}", highlight(crate::t!("Skill", "技能")));
+    println!(
+        "{}",
+        crate::t!(
+            format!("Directory: {}", record.directory),
+            format!("目录：{}", record.directory)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Name:      {}", record.name),
+            format!("名称：    {}", record.name)
+        )
+    );
     if let Some(desc) = record
         .description
         .as_deref()
         .filter(|s| !s.trim().is_empty())
     {
-        println!("Desc:      {}", desc);
+        println!(
+            "{}",
+            crate::t!(
+                format!("Desc:      {}", desc),
+                format!("说明：    {}", desc)
+            )
+        );
     }
     println!(
-        "Enabled:   claude={} codex={} gemini={} opencode={} hermes={} pi={}",
-        record.apps.claude,
-        record.apps.codex,
-        record.apps.gemini,
-        record.apps.opencode,
-        record.apps.hermes,
-        record.apps.pi
+        "{}",
+        crate::t!(
+            format!(
+                "Enabled:   claude={} codex={} gemini={} opencode={} hermes={} pi={}",
+                enabled_label(record.apps.claude),
+                enabled_label(record.apps.codex),
+                enabled_label(record.apps.gemini),
+                enabled_label(record.apps.opencode),
+                enabled_label(record.apps.hermes),
+                record.apps.pi
+            ),
+            format!(
+                "启用状态：claude={} codex={} gemini={} opencode={} hermes={} pi={}",
+                enabled_label(record.apps.claude),
+                enabled_label(record.apps.codex),
+                enabled_label(record.apps.gemini),
+                enabled_label(record.apps.opencode),
+                enabled_label(record.apps.hermes),
+                record.apps.pi
+            )
+        )
     );
 
     Ok(())
@@ -555,12 +721,22 @@ fn list_repos() -> Result<(), AppError> {
     let repos = SkillService::list_repos()?;
 
     if repos.is_empty() {
-        println!("{}", info("No skill repos configured."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No skill repos configured.",
+                "尚未配置技能仓库。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["Enabled", "Repo", "Branch"]);
+    table.set_header(vec![
+        crate::t!("Enabled", "启用"),
+        crate::t!("Repo", "仓库"),
+        crate::t!("Branch", "分支"),
+    ]);
     for repo in repos {
         table.add_row(vec![
             if repo.enabled { "✓" } else { " " }.to_string(),
@@ -575,30 +751,50 @@ fn list_repos() -> Result<(), AppError> {
 fn add_repo(_url: &str) -> Result<(), AppError> {
     let repo = parse_repo_spec(_url)?;
     SkillService::upsert_repo(repo)?;
-    println!("{}", success("✓ Repository added."));
+    println!(
+        "{}",
+        success(crate::t!("✓ Repository added.", "✓ 已添加仓库。"))
+    );
     Ok(())
 }
 
 fn remove_repo(_url: &str) -> Result<(), AppError> {
     let repo = parse_repo_spec(_url)?;
     SkillService::remove_repo(&repo.owner, &repo.name)?;
-    println!("{}", success("✓ Repository removed."));
+    println!(
+        "{}",
+        success(crate::t!("✓ Repository removed.", "✓ 已移除仓库。"))
+    );
     Ok(())
 }
 
 fn set_repo_enabled(url: &str, enabled: bool) -> Result<(), AppError> {
     let repo = parse_repo_spec(url)?;
     if !SkillService::set_repo_enabled(&repo.owner, &repo.name, enabled)? {
-        return Err(AppError::Message(format!(
-            "Repository not found: {}/{}",
-            repo.owner, repo.name
+        return Err(AppError::Message(crate::t!(
+            format!("Repository not found: {}/{}", repo.owner, repo.name),
+            format!("未找到仓库：{}/{}", repo.owner, repo.name)
         )));
     }
     println!(
         "{}",
-        success(&format!(
-            "✓ Repository {}.",
-            if enabled { "enabled" } else { "disabled" }
+        success(&crate::t!(
+            format!(
+                "✓ Repository {}.",
+                if enabled {
+                    crate::t!("enabled", "启用")
+                } else {
+                    crate::t!("disabled", "禁用")
+                }
+            ),
+            format!(
+                "✓ 仓库已{}。",
+                if enabled {
+                    crate::t!("enabled", "启用")
+                } else {
+                    crate::t!("disabled", "禁用")
+                }
+            )
         ))
     );
     Ok(())
@@ -610,16 +806,38 @@ fn sync_method(method: Option<SyncMethod>) -> Result<(), AppError> {
             SkillService::set_sync_method(method)?;
             println!(
                 "{}",
-                success(&format!("✓ Skill sync method set to {method:?}"))
+                success(&crate::t!(
+                    format!("✓ Skill sync method set to {}", sync_method_label(method)),
+                    format!("✓ 技能同步方式已设置为 {}", sync_method_label(method))
+                ))
             );
         }
         None => {
             let method = SkillService::get_sync_method()?;
-            println!("{}", highlight("Skill Sync Method"));
-            println!("{method:?}");
+            println!(
+                "{}",
+                highlight(crate::t!("Skill Sync Method", "技能同步方式"))
+            );
+            println!("{}", sync_method_label(method));
         }
     }
     Ok(())
+}
+
+fn enabled_label(enabled: bool) -> &'static str {
+    if enabled {
+        crate::t!("true", "是")
+    } else {
+        crate::t!("false", "否")
+    }
+}
+
+fn sync_method_label(method: crate::services::skill::SyncMethod) -> &'static str {
+    match method {
+        crate::services::skill::SyncMethod::Auto => crate::t!("Auto", "自动"),
+        crate::services::skill::SyncMethod::Symlink => crate::t!("Symlink", "符号链接"),
+        crate::services::skill::SyncMethod::Copy => crate::t!("Copy", "复制"),
+    }
 }
 
 fn storage_location(location: Option<SkillStorageLocation>) -> Result<(), AppError> {
@@ -666,7 +884,7 @@ fn parse_repo_spec(raw: &str) -> Result<SkillRepo, AppError> {
     let raw = raw.trim().trim_end_matches('/');
     if raw.is_empty() {
         return Err(AppError::InvalidInput(
-            "Repository cannot be empty".to_string(),
+            crate::t!("Repository cannot be empty", "仓库不能为空").to_string(),
         ));
     }
 
@@ -686,7 +904,11 @@ fn parse_repo_spec(raw: &str) -> Result<SkillRepo, AppError> {
 
     let Some((owner, name)) = path.split_once('/') else {
         return Err(AppError::InvalidInput(
-            "Invalid repo format. Use owner/name or https://github.com/owner/name".to_string(),
+            crate::t!(
+                "Invalid repo format. Use owner/name or https://github.com/owner/name",
+                "仓库格式无效。请使用 owner/name 或 https://github.com/owner/name"
+            )
+            .to_string(),
         ));
     };
 
@@ -701,6 +923,24 @@ fn parse_repo_spec(raw: &str) -> Result<SkillRepo, AppError> {
 #[cfg(test)]
 mod tests {
     use super::parse_repo_spec;
+    #[test]
+    fn cli_language_skill_repository_validation_preserves_identifiers() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, empty, invalid) in [
+            (
+                Language::English,
+                "Repository cannot be empty",
+                "Invalid repo format",
+            ),
+            (Language::Chinese, "仓库不能为空", "仓库格式无效"),
+        ] {
+            let _language = use_test_language(language);
+            assert!(parse_repo_spec("").unwrap_err().to_string().contains(empty));
+            let error = parse_repo_spec("owner-only").unwrap_err().to_string();
+            assert!(error.contains(invalid), "{error}");
+            assert!(error.contains("owner/name"));
+        }
+    }
 
     #[test]
     fn parse_repo_spec_supports_plain_owner_repo() {

@@ -158,7 +158,7 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
         println!(
             "{}",
             warning(
-                "cc-switch-tui was installed via Homebrew. Self-update to a specific version is not supported.\nPlease use: brew upgrade cc-switch-tui",
+                crate::t!("cc-switch-tui was installed via Homebrew. Self-update to a specific version is not supported.\nPlease use: brew upgrade cc-switch-tui", "cc-switch-tui 由 Homebrew 安装，不支持自行更新到指定版本。\n请使用：brew upgrade cc-switch-tui"),
             )
         );
         return Ok(());
@@ -172,7 +172,10 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
     if target_version == current_version {
         println!(
             "{}",
-            info(&format!("Already on latest version: v{current_version}"))
+            info(&crate::t!(
+                format!("Already on latest version: v{current_version}"),
+                format!("已是最新版本：v{current_version}")
+            ))
         );
         return Ok(());
     }
@@ -180,9 +183,11 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
     if should_skip_implicit_downgrade(current_version, target_version, explicit_version) {
         println!(
             "{}",
-            info(&format!(
+            info(&crate::t!(format!(
                 "Current version v{current_version} is newer than target {target_tag}; skipping automatic downgrade. Use `cc-switch-tui update --version {target_tag}` to force."
-            ))
+            ), format!(
+                "当前版本 v{current_version} 新于目标 {target_tag}，已跳过自动降级。可使用 `cc-switch-tui update --version {target_tag}` 强制执行。"
+            )))
         );
         return Ok(());
     }
@@ -190,24 +195,47 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
     if is_homebrew_managed {
         println!(
             "{}",
-            warning(&format!(
+            warning(&crate::t!(format!(
                 "Update {target_tag} is available (current v{current_version}).\nPlease update with: brew upgrade cc-switch-tui"
-            ))
+            ), format!(
+                "发现更新 {target_tag}（当前为 v{current_version}）。\n请使用：brew upgrade cc-switch-tui"
+            )))
         );
         return Ok(());
     }
 
     println!(
         "{}",
-        highlight(&format!("Current version: v{current_version}"))
+        highlight(&crate::t!(
+            format!("Current version: v{current_version}"),
+            format!("当前版本：v{current_version}")
+        ))
     );
-    println!("{}", highlight(&format!("Updating to: {target_tag}")));
+    println!(
+        "{}",
+        highlight(&crate::t!(
+            format!("Updating to: {target_tag}"),
+            format!("正在更新至：{target_tag}")
+        ))
+    );
 
     let downloaded_asset = match release {
         ResolvedRelease::Manifest { manifest, .. } => {
             let asset = select_current_manifest_asset(&manifest)?;
-            println!("{}", info(&format!("Downloading: {}", asset.url)));
-            println!("{}", info("Verifying updater signature."));
+            println!(
+                "{}",
+                info(&crate::t!(
+                    format!("Downloading: {}", asset.url),
+                    format!("正在下载：{}", asset.url)
+                ))
+            );
+            println!(
+                "{}",
+                info(crate::t!(
+                    "Verifying updater signature.",
+                    "正在验证更新签名。"
+                ))
+            );
             download_manifest_release_asset(&client, &asset, None).await?
         }
         ResolvedRelease::Legacy {
@@ -221,26 +249,41 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
                 &expected_asset_names,
             )
             .ok_or_else(|| {
-                AppError::Message(format!(
+                AppError::Message(crate::t!(format!(
                     "Release {target_tag} does not include any expected assets {:?} (or compatible tagged variants).",
                     expected_asset_names
-                ))
+                ), format!(
+                    "版本 {target_tag} 未包含预期资源 {:?}（或兼容的带版本标签变体）。",
+                    expected_asset_names
+                )))
             })?;
             let checksum_url = release_checksums_url(REPO_URL, &target_tag)?;
             println!(
                 "{}",
-                info(&format!(
-                    "Downloading: {}",
-                    release_asset.browser_download_url.as_str()
+                info(&crate::t!(
+                    format!(
+                        "Downloading: {}",
+                        release_asset.browser_download_url.as_str()
+                    ),
+                    format!("正在下载：{}", release_asset.browser_download_url.as_str())
                 ))
             );
             if release_asset.digest.is_some() {
                 println!(
                     "{}",
-                    info("Verifying checksum from release metadata digest.")
+                    info(crate::t!(
+                        "Verifying checksum from release metadata digest.",
+                        "正在根据发布元数据摘要验证校验和。"
+                    ))
                 );
             } else {
-                println!("{}", info(&format!("Verifying checksum: {checksum_url}")));
+                println!(
+                    "{}",
+                    info(&crate::t!(
+                        format!("Verifying checksum: {checksum_url}"),
+                        format!("正在验证校验和：{checksum_url}")
+                    ))
+                );
             }
             let (downloaded_asset, _) =
                 download_legacy_release_asset(&client, &target_tag, Some(&release), None).await?;
@@ -253,16 +296,22 @@ async fn execute_async(cmd: UpdateCommand) -> Result<(), AppError> {
 
     println!(
         "{}",
-        success(&format!("Updated successfully to {target_tag}"))
+        success(&crate::t!(
+            format!("Updated successfully to {target_tag}"),
+            format!("已成功更新至 {target_tag}")
+        ))
     );
     println!(
         "{}",
-        info("Run `cc-switch-tui --version` to verify the installed version.")
+        info(crate::t!(
+            "Run `cc-switch-tui --version` to verify the installed version.",
+            "请运行 `cc-switch-tui --version` 确认已安装版本。"
+        ))
     );
     println!(
         "{}",
         info(
-            "If you want to install or refresh managed bash/zsh completions, run: `cc-switch-tui completions install`."
+            crate::t!("If you want to install or refresh managed bash/zsh completions, run: `cc-switch-tui completions install`.", "如需安装或更新托管的 bash/zsh 补全，请运行：`cc-switch-tui completions install`。")
         )
     );
     Ok(())
@@ -288,38 +337,56 @@ fn print_update_check_info(
     if update_info.is_already_latest {
         println!(
             "{}",
-            success(&format!(
-                "Already on latest version: v{}",
-                update_info.current_version
+            success(&crate::t!(
+                format!(
+                    "Already on latest version: v{}",
+                    update_info.current_version
+                ),
+                format!("已是最新版本：v{}", update_info.current_version)
             ))
         );
     } else if update_info.is_homebrew_managed {
         println!(
             "{}",
-            warning(&format!(
+            warning(&crate::t!(format!(
                 "Update {} is available (current v{}).\nPlease update with: brew upgrade cc-switch-tui",
                 update_info.target_tag, update_info.current_version
-            ))
+            ), format!(
+                "发现更新 {}（当前为 v{}）。\n请使用：brew upgrade cc-switch-tui",
+                update_info.target_tag, update_info.current_version
+            )))
         );
     } else if update_info.is_downgrade {
         println!(
             "{}",
-            info(&format!(
+            info(&crate::t!(format!(
                 "Current version v{} is newer than target {}; skipping automatic downgrade. Use `cc-switch-tui update --version {}` to force.",
                 update_info.current_version, update_info.target_tag, update_info.target_tag
-            ))
+            ), format!(
+                "当前版本 v{} 新于目标 {}，已跳过自动降级。可使用 `cc-switch-tui update --version {}` 强制执行。",
+                update_info.current_version, update_info.target_tag, update_info.target_tag
+            )))
         );
     } else {
         println!(
             "{}",
-            success(&format!(
-                "Update {} is available (current v{}).",
-                update_info.target_tag, update_info.current_version
+            success(&crate::t!(
+                format!(
+                    "Update {} is available (current v{}).",
+                    update_info.target_tag, update_info.current_version
+                ),
+                format!(
+                    "发现更新 {}（当前为 v{}）。",
+                    update_info.target_tag, update_info.current_version
+                )
             ))
         );
         println!(
             "{}",
-            info("Run `cc-switch-tui update` to download and apply it.")
+            info(crate::t!(
+                "Run `cc-switch-tui update` to download and apply it.",
+                "运行 `cc-switch-tui update` 下载并应用更新。"
+            ))
         );
     }
 
@@ -337,7 +404,12 @@ fn create_runtime() -> Result<tokio::runtime::Runtime, AppError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| AppError::Message(format!("Failed to create runtime: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to create runtime: {e}"),
+                format!("创建运行时失败：{e}")
+            ))
+        })
 }
 
 fn create_http_client() -> Result<reqwest::Client, AppError> {
@@ -371,8 +443,9 @@ async fn fetch_update_manifest(
         .send()
         .await
         .map_err(|e| {
-            ManifestFetchError::Invalid(AppError::Message(format!(
-                "Failed to query update manifest: {e}"
+            ManifestFetchError::Invalid(AppError::Message(crate::t!(
+                format!("Failed to query update manifest: {e}"),
+                format!("查询更新清单失败：{e}")
             )))
         })?;
 
@@ -383,15 +456,17 @@ async fn fetch_update_manifest(
     response
         .error_for_status()
         .map_err(|e| {
-            ManifestFetchError::Invalid(AppError::Message(format!(
-                "Update manifest returned error: {e}"
+            ManifestFetchError::Invalid(AppError::Message(crate::t!(
+                format!("Update manifest returned error: {e}"),
+                format!("更新清单请求返回错误：{e}")
             )))
         })?
         .json::<UpdateManifest>()
         .await
         .map_err(|e| {
-            ManifestFetchError::Invalid(AppError::Message(format!(
-                "Failed to parse update manifest: {e}"
+            ManifestFetchError::Invalid(AppError::Message(crate::t!(
+                format!("Failed to parse update manifest: {e}"),
+                format!("解析更新清单失败：{e}")
             )))
         })
 }
@@ -408,9 +483,11 @@ fn validate_requested_manifest_tag(
 ) -> Result<(), AppError> {
     let manifest_tag = manifest_target_tag(manifest)?;
     if manifest_tag != requested_tag {
-        return Err(AppError::Message(format!(
+        return Err(AppError::Message(crate::t!(format!(
             "Update manifest version {manifest_tag} does not match requested version {requested_tag}."
-        )));
+        ), format!(
+            "更新清单版本 {manifest_tag} 与请求的版本 {requested_tag} 不匹配。"
+        ))));
     }
     Ok(())
 }
@@ -425,8 +502,9 @@ fn current_platform_key() -> Result<&'static str, AppError> {
         ("linux", "x86_64") => Ok("linux-x86_64"),
         ("linux", "aarch64") => Ok("linux-aarch64"),
         ("windows", "x86_64") => Ok("windows-x86_64"),
-        _ => Err(AppError::Message(format!(
-            "Self-update is not supported for platform {os}/{arch}."
+        _ => Err(AppError::Message(crate::t!(
+            format!("Self-update is not supported for platform {os}/{arch}."),
+            format!("平台 {os}/{arch} 不支持自行更新。")
         ))),
     }
 }
@@ -437,8 +515,11 @@ fn linux_libc_preference() -> Result<LinuxLibcPreference, AppError> {
         "" | "auto" | "AUTO" => Ok(LinuxLibcPreference::Auto),
         "musl" | "MUSL" => Ok(LinuxLibcPreference::Musl),
         "glibc" | "GLIBC" | "gnu" | "GNU" => Ok(LinuxLibcPreference::Glibc),
-        other => Err(AppError::Message(format!(
-            "Unsupported CC_SWITCH_TUI_LINUX_LIBC='{other}'. Expected auto, musl, or glibc."
+        other => Err(AppError::Message(crate::t!(
+            format!(
+                "Unsupported CC_SWITCH_TUI_LINUX_LIBC='{other}'. Expected auto, musl, or glibc."
+            ),
+            format!("不支持 CC_SWITCH_TUI_LINUX_LIBC='{other}'，可用值为 auto、musl 或 glibc。")
         ))),
     }
 }
@@ -456,8 +537,9 @@ fn linux_release_asset_name(
             Ok("cc-switch-tui-linux-arm64-musl.tar.gz")
         }
         ("aarch64", LinuxLibcPreference::Glibc) => Ok("cc-switch-tui-linux-arm64.tar.gz"),
-        _ => Err(AppError::Message(format!(
-            "Self-update is not supported for Linux architecture {arch}."
+        _ => Err(AppError::Message(crate::t!(
+            format!("Self-update is not supported for Linux architecture {arch}."),
+            format!("Linux 架构 {arch} 不支持自行更新。")
         ))),
     }
 }
@@ -468,8 +550,9 @@ fn select_manifest_asset(
     preference: LinuxLibcPreference,
 ) -> Result<ManifestAsset, AppError> {
     let entry = manifest.platforms.get(platform_key).ok_or_else(|| {
-        AppError::Message(format!(
-            "Update manifest does not provide platform entry '{platform_key}'."
+        AppError::Message(crate::t!(
+            format!("Update manifest does not provide platform entry '{platform_key}'."),
+            format!("更新清单未提供平台条目 '{platform_key}'。")
         ))
     })?;
 
@@ -500,10 +583,9 @@ fn select_manifest_asset(
     let expected_name = linux_release_asset_name(arch, preference)?;
     let allowed_names = release_asset_names(&manifest.version, expected_name);
     if !allowed_names.contains(&actual_name) {
-        return Err(AppError::Message(format!(
-            "Update manifest selected unexpected asset '{actual_name}' for platform \
-             '{platform_key}'; expected one of {allowed_names:?}. Linux libc modes do not \
-             fall back across the libc boundary."
+        return Err(AppError::Message(crate::t!(
+            format!("Update manifest selected unexpected asset '{actual_name}' for platform '{platform_key}'; expected one of {allowed_names:?}. Linux libc modes do not fall back across the libc boundary."),
+            format!("更新清单为平台 '{platform_key}' 选择了非预期资源 '{actual_name}'，预期为 {allowed_names:?} 之一。Linux libc 模式不会回退到其他 libc 类型。")
         )));
     }
     Ok(selected)
@@ -532,8 +614,9 @@ fn release_asset_candidates_for_platform(
         }
         ("windows", "x86_64") => vec!["cc-switch-tui-windows-x64.zip".to_string()],
         _ => {
-            return Err(AppError::Message(format!(
-                "Self-update is not supported for platform {os}/{arch}."
+            return Err(AppError::Message(crate::t!(
+                format!("Self-update is not supported for platform {os}/{arch}."),
+                format!("平台 {os}/{arch} 不支持自行更新。")
             )))
         }
     };
@@ -562,7 +645,12 @@ fn select_release_asset_from_candidates<'a>(
 fn parse_public_key(public_key_text: &str) -> Result<PublicKey, AppError> {
     PublicKey::decode(public_key_text.trim())
         .or_else(|_| PublicKey::from_base64(public_key_text.trim()))
-        .map_err(|e| AppError::Message(format!("Invalid updater public key: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Invalid updater public key: {e}"),
+                format!("更新验证公钥无效：{e}")
+            ))
+        })
 }
 
 fn verify_minisign_signature(
@@ -571,11 +659,18 @@ fn verify_minisign_signature(
     public_key_text: &str,
 ) -> Result<(), AppError> {
     let public_key = parse_public_key(public_key_text)?;
-    let signature = Signature::decode(signature_text.trim())
-        .map_err(|e| AppError::Message(format!("Invalid updater signature: {e}")))?;
-    public_key
-        .verify(payload, &signature, false)
-        .map_err(|e| AppError::Message(format!("Updater signature verification failed: {e}")))
+    let signature = Signature::decode(signature_text.trim()).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid updater signature: {e}"),
+            format!("更新签名无效：{e}")
+        ))
+    })?;
+    public_key.verify(payload, &signature, false).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Updater signature verification failed: {e}"),
+            format!("更新签名验证失败：{e}")
+        ))
+    })
 }
 
 fn verify_downloaded_asset_signature(
@@ -587,13 +682,22 @@ fn verify_downloaded_asset_signature(
 }
 
 fn asset_name_from_url(url: &str) -> Result<String, AppError> {
-    let parsed = Url::parse(url)
-        .map_err(|e| AppError::Message(format!("Invalid asset URL '{url}': {e}")))?;
+    let parsed = Url::parse(url).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid asset URL '{url}': {e}"),
+            format!("资源 URL '{url}' 无效：{e}")
+        ))
+    })?;
     let asset_name = parsed
         .path_segments()
         .and_then(|mut segments| segments.next_back())
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| AppError::Message(format!("Asset URL has no file name: {url}")))?;
+        .ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Asset URL has no file name: {url}"),
+                format!("资源 URL 未包含文件名：{url}")
+            ))
+        })?;
 
     sanitized_asset_file_name(asset_name).map(str::to_string)
 }
@@ -628,10 +732,13 @@ async fn download_legacy_release_asset(
         &expected_asset_names,
     )
         .ok_or_else(|| {
-            AppError::Message(format!(
+            AppError::Message(crate::t!(format!(
                 "Release {target_tag} does not include any expected assets {:?} (or compatible tagged variants).",
                 expected_asset_names
-            ))
+            ), format!(
+                "版本 {target_tag} 未包含预期资源 {:?}（或兼容的带版本标签变体）。",
+                expected_asset_names
+            )))
         })?
         .clone();
     let downloaded_asset = download_release_asset(
@@ -653,9 +760,9 @@ async fn download_legacy_release_asset(
 }
 
 fn selected_asset_download_error(url: &str, err: AppError) -> AppError {
-    AppError::Message(format!(
-        "Failed to download the selected update asset '{url}': {err} The current installation was \
-         not changed."
+    AppError::Message(crate::t!(
+        format!("Failed to download the selected update asset '{url}': {err} The current installation was not changed."),
+        format!("下载选中的更新资源 '{url}' 失败：{err} 当前安装未被更改。")
     ))
 }
 
@@ -706,26 +813,30 @@ async fn resolve_target_release(
 
 fn validate_target_tag(tag: &str) -> Result<(), AppError> {
     if !tag.starts_with('v') {
-        return Err(AppError::Message(format!(
-            "Invalid version tag '{tag}': must start with 'v'."
+        return Err(AppError::Message(crate::t!(
+            format!("Invalid version tag '{tag}': must start with 'v'."),
+            format!("版本标签 '{tag}' 无效：必须以 'v' 开头。")
         )));
     }
     if tag.len() > 64 {
-        return Err(AppError::Message(format!(
-            "Invalid version tag '{tag}': too long."
+        return Err(AppError::Message(crate::t!(
+            format!("Invalid version tag '{tag}': too long."),
+            format!("版本标签 '{tag}' 无效：长度过长。")
         )));
     }
     if tag.contains('/') || tag.contains('\\') || tag.contains("..") {
-        return Err(AppError::Message(format!(
-            "Invalid version tag '{tag}': contains forbidden path characters."
+        return Err(AppError::Message(crate::t!(
+            format!("Invalid version tag '{tag}': contains forbidden path characters."),
+            format!("版本标签 '{tag}' 无效：包含禁止的路径字符。")
         )));
     }
     if !tag
         .chars()
         .all(|ch| ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_')
     {
-        return Err(AppError::Message(format!(
-            "Invalid version tag '{tag}': only [A-Za-z0-9._-] allowed."
+        return Err(AppError::Message(crate::t!(
+            format!("Invalid version tag '{tag}': only [A-Za-z0-9._-] allowed."),
+            format!("版本标签 '{tag}' 无效：只允许 [A-Za-z0-9._-]。")
         )));
     }
     Ok(())
@@ -751,7 +862,12 @@ async fn fetch_latest_release_tag(
         .timeout(std::time::Duration::from_secs(HTTP_REQUEST_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to query latest release: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to query latest release: {e}"),
+                format!("查询最新版本失败：{e}")
+            ))
+        })?;
 
     if matches!(
         response.status(),
@@ -762,10 +878,20 @@ async fn fetch_latest_release_tag(
 
     let release = response
         .error_for_status()
-        .map_err(|e| AppError::Message(format!("Release API returned error: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Release API returned error: {e}"),
+                format!("版本 API 返回错误：{e}")
+            ))
+        })?
         .json::<ReleaseInfo>()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to parse latest release response: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to parse latest release response: {e}"),
+                format!("解析最新版本响应失败：{e}")
+            ))
+        })?;
 
     Ok(release.tag_name)
 }
@@ -783,12 +909,27 @@ async fn fetch_release_by_tag(
         .timeout(std::time::Duration::from_secs(HTTP_REQUEST_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to query release {tag}: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to query release {tag}: {e}"),
+                format!("查询版本 {tag} 失败：{e}")
+            ))
+        })?
         .error_for_status()
-        .map_err(|e| AppError::Message(format!("Release API returned error for {tag}: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Release API returned error for {tag}: {e}"),
+                format!("版本 {tag} 的 API 请求返回错误：{e}")
+            ))
+        })?
         .json::<ReleaseInfo>()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to parse release response for {tag}: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to parse release response for {tag}: {e}"),
+                format!("解析版本 {tag} 的响应失败：{e}")
+            ))
+        })
 }
 
 async fn fetch_latest_release_tag_from_release_page(
@@ -802,37 +943,57 @@ async fn fetch_latest_release_tag_from_release_page(
         .timeout(std::time::Duration::from_secs(HTTP_REQUEST_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to query latest release page: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to query latest release page: {e}"),
+                format!("查询最新版本页面失败：{e}")
+            ))
+        })?
         .error_for_status()
-        .map_err(|e| AppError::Message(format!("Latest release page returned error: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Latest release page returned error: {e}"),
+                format!("最新版本页面返回错误：{e}")
+            ))
+        })?;
 
     extract_release_tag_from_url(response.url()).ok_or_else(|| {
-        AppError::Message(format!(
-            "Failed to resolve latest release tag from {}.",
-            response.url()
+        AppError::Message(crate::t!(
+            format!(
+                "Failed to resolve latest release tag from {}.",
+                response.url()
+            ),
+            format!("无法从 {} 解析最新版本标签。", response.url())
         ))
     })
 }
 
 fn release_page_url(repo_url: &str, suffix: &str) -> Result<Url, AppError> {
-    let repo_url = Url::parse(repo_url)
-        .map_err(|e| AppError::Message(format!("Invalid repository URL '{repo_url}': {e}")))?;
+    let repo_url = Url::parse(repo_url).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid repository URL '{repo_url}': {e}"),
+            format!("仓库 URL '{repo_url}' 无效：{e}")
+        ))
+    })?;
 
     let path = repo_url.path().trim_matches('/');
     let mut parts = path.split('/');
     let owner = parts.next().filter(|s| !s.is_empty()).ok_or_else(|| {
-        AppError::Message(format!(
-            "Repository URL must include owner and repo: {repo_url}"
+        AppError::Message(crate::t!(
+            format!("Repository URL must include owner and repo: {repo_url}"),
+            format!("仓库 URL 必须包含所有者与仓库名：{repo_url}")
         ))
     })?;
     let repo = parts.next().filter(|s| !s.is_empty()).ok_or_else(|| {
-        AppError::Message(format!(
-            "Repository URL must include owner and repo: {repo_url}"
+        AppError::Message(crate::t!(
+            format!("Repository URL must include owner and repo: {repo_url}"),
+            format!("仓库 URL 必须包含所有者与仓库名：{repo_url}")
         ))
     })?;
     if parts.next().is_some() {
-        return Err(AppError::Message(format!(
-            "Repository URL must be in '<host>/<owner>/<repo>' format: {repo_url}"
+        return Err(AppError::Message(crate::t!(
+            format!("Repository URL must be in '<host>/<owner>/<repo>' format: {repo_url}"),
+            format!("仓库 URL 必须使用 '<host>/<owner>/<repo>' 格式：{repo_url}")
         )));
     }
     let repo = repo.strip_suffix(".git").unwrap_or(repo);
@@ -846,27 +1007,37 @@ fn release_page_url(repo_url: &str, suffix: &str) -> Result<Url, AppError> {
 }
 
 fn release_api_url(repo_url: &str, suffix: &str) -> Result<Url, AppError> {
-    let repo_url = Url::parse(repo_url)
-        .map_err(|e| AppError::Message(format!("Invalid repository URL '{repo_url}': {e}")))?;
-    let host = repo_url
-        .host_str()
-        .ok_or_else(|| AppError::Message(format!("Repository URL is missing host: {repo_url}")))?;
+    let repo_url = Url::parse(repo_url).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid repository URL '{repo_url}': {e}"),
+            format!("仓库 URL '{repo_url}' 无效：{e}")
+        ))
+    })?;
+    let host = repo_url.host_str().ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("Repository URL is missing host: {repo_url}"),
+            format!("仓库 URL 缺少主机名：{repo_url}")
+        ))
+    })?;
 
     let path = repo_url.path().trim_matches('/');
     let mut parts = path.split('/');
     let owner = parts.next().filter(|s| !s.is_empty()).ok_or_else(|| {
-        AppError::Message(format!(
-            "Repository URL must include owner and repo: {repo_url}"
+        AppError::Message(crate::t!(
+            format!("Repository URL must include owner and repo: {repo_url}"),
+            format!("仓库 URL 必须包含所有者与仓库名：{repo_url}")
         ))
     })?;
     let repo = parts.next().filter(|s| !s.is_empty()).ok_or_else(|| {
-        AppError::Message(format!(
-            "Repository URL must include owner and repo: {repo_url}"
+        AppError::Message(crate::t!(
+            format!("Repository URL must include owner and repo: {repo_url}"),
+            format!("仓库 URL 必须包含所有者与仓库名：{repo_url}")
         ))
     })?;
     if parts.next().is_some() {
-        return Err(AppError::Message(format!(
-            "Repository URL must be in '<host>/<owner>/<repo>' format: {repo_url}"
+        return Err(AppError::Message(crate::t!(
+            format!("Repository URL must be in '<host>/<owner>/<repo>' format: {repo_url}"),
+            format!("仓库 URL 必须使用 '<host>/<owner>/<repo>' 格式：{repo_url}")
         )));
     }
     let repo = repo.strip_suffix(".git").unwrap_or(repo);
@@ -879,9 +1050,15 @@ fn release_api_url(repo_url: &str, suffix: &str) -> Result<Url, AppError> {
 
     let mut api_url = repo_url.clone();
     if host == "github.com" {
-        api_url
-            .set_host(Some("api.github.com"))
-            .map_err(|_| AppError::Message("Failed to set GitHub API host.".to_string()))?;
+        api_url.set_host(Some("api.github.com")).map_err(|_| {
+            AppError::Message(
+                crate::t!(
+                    "Failed to set GitHub API host.",
+                    "设置 GitHub API 主机失败。"
+                )
+                .to_string(),
+            )
+        })?;
     }
     api_url.set_path(&api_path);
     api_url.set_query(None);
@@ -941,29 +1118,42 @@ async fn download_release_asset(
         .timeout(std::time::Duration::from_secs(HTTP_REQUEST_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to download release asset: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to download release asset: {e}"),
+                format!("下载版本资源失败：{e}")
+            ))
+        })?;
 
-    let mut response = response
-        .error_for_status()
-        .map_err(|e| AppError::Message(format!("Release asset request failed: {e}")))?;
+    let mut response = response.error_for_status().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Release asset request failed: {e}"),
+            format!("版本资源请求失败：{e}")
+        ))
+    })?;
     let content_length = response.content_length();
     if let Some(cl) = content_length {
         validate_download_size_limit(cl, asset_name)?;
     }
 
-    let temp_dir = tempfile::tempdir()
-        .map_err(|e| AppError::Message(format!("Failed to create temp directory: {e}")))?;
+    let temp_dir = tempfile::tempdir().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to create temp directory: {e}"),
+            format!("创建临时目录失败：{e}")
+        ))
+    })?;
     let file_name = sanitized_asset_file_name(asset_name)?;
     let archive_path = temp_dir.path().join(file_name);
     let mut output = fs::File::create(&archive_path).map_err(|e| AppError::io(&archive_path, e))?;
     let mut downloaded_bytes = 0_u64;
     let mut last_reported = 0_u64;
 
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|e| AppError::Message(format!("Failed to read release asset chunk: {e}")))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to read release asset chunk: {e}"),
+            format!("读取版本资源数据块失败：{e}")
+        ))
+    })? {
         downloaded_bytes = downloaded_bytes.saturating_add(chunk.len() as u64);
         validate_download_size_limit(downloaded_bytes, asset_name)?;
         output
@@ -992,7 +1182,12 @@ fn sanitized_asset_file_name(asset_name: &str) -> Result<&str, AppError> {
     Path::new(asset_name)
         .file_name()
         .and_then(|name| name.to_str())
-        .ok_or_else(|| AppError::Message(format!("Invalid asset name: {asset_name}")))
+        .ok_or_else(|| {
+            AppError::Message(crate::t!(
+                format!("Invalid asset name: {asset_name}"),
+                format!("资源名称无效：{asset_name}")
+            ))
+        })
 }
 
 fn validate_download_size_limit(size_bytes: u64, asset_name: &str) -> Result<(), AppError> {
@@ -1001,9 +1196,11 @@ fn validate_download_size_limit(size_bytes: u64, asset_name: &str) -> Result<(),
     }
     let max_mb = MAX_RELEASE_ASSET_SIZE_BYTES / (1024 * 1024);
     let size_mb = size_bytes / (1024 * 1024);
-    Err(AppError::Message(format!(
+    Err(AppError::Message(crate::t!(format!(
         "Release asset '{asset_name}' is too large ({size_mb} MB). Maximum allowed size is {max_mb} MB."
-    )))
+    ), format!(
+        "版本资源 '{asset_name}' 过大（{size_mb} MB），最大允许 {max_mb} MB。"
+    ))))
 }
 
 async fn verify_asset_checksum(
@@ -1026,9 +1223,15 @@ async fn verify_asset_checksum(
     };
 
     if actual != expected {
-        return Err(AppError::Message(format!(
-            "Checksum mismatch for {}: expected {expected}, got {actual}.",
-            release_asset.name
+        return Err(AppError::Message(crate::t!(
+            format!(
+                "Checksum mismatch for {}: expected {expected}, got {actual}.",
+                release_asset.name
+            ),
+            format!(
+                "{} 的校验和不匹配：预期 {expected}，实际 {actual}。",
+                release_asset.name
+            )
         )));
     }
 
@@ -1067,14 +1270,29 @@ async fn download_text(client: &reqwest::Client, url: &str) -> Result<String, Ap
         .timeout(std::time::Duration::from_secs(HTTP_REQUEST_TIMEOUT_SECS))
         .send()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to download checksum file: {e}")))?;
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to download checksum file: {e}"),
+                format!("下载校验和文件失败：{e}")
+            ))
+        })?;
 
     response
         .error_for_status()
-        .map_err(|e| AppError::Message(format!("Checksum file request failed: {e}")))?
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Checksum file request failed: {e}"),
+                format!("校验和文件请求失败：{e}")
+            ))
+        })?
         .text()
         .await
-        .map_err(|e| AppError::Message(format!("Failed to read checksum file body: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to read checksum file body: {e}"),
+                format!("读取校验和文件内容失败：{e}")
+            ))
+        })
 }
 
 fn parse_checksum_for_asset(checksum_content: &str, asset_name: &str) -> Result<String, AppError> {
@@ -1097,8 +1315,9 @@ fn parse_checksum_for_asset(checksum_content: &str, asset_name: &str) -> Result<
         .next();
 
     expected.ok_or_else(|| {
-        AppError::Message(format!(
-            "Unable to find SHA256 for {asset_name} in {CHECKSUMS_FILE_NAME}."
+        AppError::Message(crate::t!(
+            format!("Unable to find SHA256 for {asset_name} in {CHECKSUMS_FILE_NAME}."),
+            format!("无法在 {CHECKSUMS_FILE_NAME} 中找到 {asset_name} 的 SHA256。")
         ))
     })
 }
@@ -1137,7 +1356,9 @@ fn parse_sha256_digest(digest: &str) -> Option<String> {
 fn extract_binary(archive_path: &Path) -> Result<PathBuf, AppError> {
     let extract_dir = archive_path
         .parent()
-        .ok_or_else(|| AppError::Message("Invalid archive path".to_string()))?
+        .ok_or_else(|| {
+            AppError::Message(crate::t!("Invalid archive path", "归档路径无效").to_string())
+        })?
         .join("extracted");
     fs::create_dir_all(&extract_dir).map_err(|e| AppError::io(&extract_dir, e))?;
 
@@ -1153,21 +1374,31 @@ fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
     let file = fs::File::open(archive_path).map_err(|e| AppError::io(archive_path, e))?;
     let decoder = GzDecoder::new(file);
     let mut archive = Archive::new(decoder);
-    let entries = archive
-        .entries()
-        .map_err(|e| AppError::Message(format!("Failed to read archive entries: {e}")))?;
+    let entries = archive.entries().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to read archive entries: {e}"),
+            format!("读取归档条目失败：{e}")
+        ))
+    })?;
 
     for entry in entries {
-        let mut entry =
-            entry.map_err(|e| AppError::Message(format!("Failed to read archive entry: {e}")))?;
+        let mut entry = entry.map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to read archive entry: {e}"),
+                format!("读取归档条目失败：{e}")
+            ))
+        })?;
 
         if !entry.header().entry_type().is_file() {
             continue;
         }
 
-        let entry_path = entry
-            .path()
-            .map_err(|e| AppError::Message(format!("Failed to inspect archive entry path: {e}")))?;
+        let entry_path = entry.path().map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to inspect archive entry path: {e}"),
+                format!("检查归档条目路径失败：{e}")
+            ))
+        })?;
         if entry_path.file_name().and_then(|name| name.to_str()) != Some(BINARY_NAME) {
             continue;
         }
@@ -1175,8 +1406,12 @@ fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
         let binary_path = extract_dir.join(BINARY_NAME);
         let mut output =
             fs::File::create(&binary_path).map_err(|e| AppError::io(&binary_path, e))?;
-        std::io::copy(&mut entry, &mut output)
-            .map_err(|e| AppError::Message(format!("Failed to unpack binary from TAR: {e}")))?;
+        std::io::copy(&mut entry, &mut output).map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to unpack binary from TAR: {e}"),
+                format!("从 TAR 解包程序失败：{e}")
+            ))
+        })?;
 
         #[cfg(unix)]
         {
@@ -1188,33 +1423,49 @@ fn extract_tar_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
         return Ok(binary_path);
     }
 
-    Err(AppError::Message(format!(
-        "Extracted archive does not contain expected binary: {BINARY_NAME}"
+    Err(AppError::Message(crate::t!(
+        format!("Extracted archive does not contain expected binary: {BINARY_NAME}"),
+        format!("解包后的归档未包含预期程序：{BINARY_NAME}")
     )))
 }
 
 #[cfg(not(windows))]
 fn extract_zip_binary(_archive_path: &Path, _extract_dir: &Path) -> Result<PathBuf, AppError> {
     Err(AppError::Message(
-        "ZIP extraction is only supported on Windows.".to_string(),
+        crate::t!(
+            "ZIP extraction is only supported on Windows.",
+            "仅 Windows 支持 ZIP 解包。"
+        )
+        .to_string(),
     ))
 }
 
 #[cfg(windows)]
 fn extract_zip_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf, AppError> {
     let file = fs::File::open(archive_path).map_err(|e| AppError::io(archive_path, e))?;
-    let mut zip = zip::ZipArchive::new(file)
-        .map_err(|e| AppError::Message(format!("Failed to open ZIP archive: {e}")))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to open ZIP archive: {e}"),
+            format!("打开 ZIP 归档失败：{e}")
+        ))
+    })?;
     let binary_filename = format!("{BINARY_NAME}.exe");
 
     let mut entry = zip.by_name(&binary_filename).map_err(|_| {
-        AppError::Message(format!("ZIP archive does not contain {binary_filename}"))
+        AppError::Message(crate::t!(
+            format!("ZIP archive does not contain {binary_filename}"),
+            format!("ZIP 归档未包含 {binary_filename}")
+        ))
     })?;
 
     let binary_path = extract_dir.join(binary_filename);
     let mut output = fs::File::create(&binary_path).map_err(|e| AppError::io(&binary_path, e))?;
-    std::io::copy(&mut entry, &mut output)
-        .map_err(|e| AppError::Message(format!("Failed to extract binary from ZIP: {e}")))?;
+    std::io::copy(&mut entry, &mut output).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to extract binary from ZIP: {e}"),
+            format!("从 ZIP 解包程序失败：{e}")
+        ))
+    })?;
 
     Ok(binary_path)
 }
@@ -1222,7 +1473,11 @@ fn extract_zip_binary(archive_path: &Path, extract_dir: &Path) -> Result<PathBuf
 #[cfg(windows)]
 fn extract_tar_binary(_archive_path: &Path, _extract_dir: &Path) -> Result<PathBuf, AppError> {
     Err(AppError::Message(
-        "TAR extraction is not supported on Windows.".to_string(),
+        crate::t!(
+            "TAR extraction is not supported on Windows.",
+            "Windows 不支持 TAR 解包。"
+        )
+        .to_string(),
     ))
 }
 
@@ -1230,8 +1485,9 @@ fn replace_current_binary(new_binary_path: &Path) -> Result<(), AppError> {
     #[cfg(windows)]
     {
         return self_replace::self_replace(new_binary_path).map_err(|e| {
-            AppError::Message(format!(
-                "Failed to replace running executable on Windows: {e}"
+            AppError::Message(crate::t!(
+                format!("Failed to replace running executable on Windows: {e}"),
+                format!("在 Windows 上替换运行中的程序失败：{e}")
             ))
         });
     }
@@ -1239,10 +1495,19 @@ fn replace_current_binary(new_binary_path: &Path) -> Result<(), AppError> {
     #[cfg(not(windows))]
     {
         let current_binary = std::env::current_exe().map_err(|e| {
-            AppError::Message(format!("Failed to resolve current executable path: {e}"))
+            AppError::Message(crate::t!(
+                format!("Failed to resolve current executable path: {e}"),
+                format!("解析当前程序路径失败：{e}")
+            ))
         })?;
         let parent = current_binary.parent().ok_or_else(|| {
-            AppError::Message("Current executable path has no parent directory.".to_string())
+            AppError::Message(
+                crate::t!(
+                    "Current executable path has no parent directory.",
+                    "当前程序路径没有父目录。"
+                )
+                .to_string(),
+            )
         })?;
 
         let staged_binary = parent.join(format!("{BINARY_NAME}.new"));
@@ -1309,10 +1574,13 @@ fn remove_file_if_present(path: &Path) -> Result<(), AppError> {
 
 fn map_update_permission_error(target: &Path, err: std::io::Error) -> AppError {
     if err.kind() == std::io::ErrorKind::PermissionDenied {
-        return AppError::Message(format!(
+        return AppError::Message(crate::t!(format!(
             "Permission denied while updating {}. Re-run with elevated privileges (for example: sudo cc-switch-tui update), or use your package manager update command.",
             target.display()
-        ));
+        ), format!(
+            "更新 {} 时权限不足。请以提升的权限重新运行（例如 sudo cc-switch-tui update），或使用包管理器的更新命令。",
+            target.display()
+        )));
     }
     AppError::io(target, err)
 }
@@ -1373,7 +1641,7 @@ pub(crate) async fn download_and_apply(
     // Same brew-prefix guard as the CLI path (see execute_async).
     if is_homebrew_install() {
         return Err(AppError::Message(
-            "cc-switch-tui was installed via Homebrew. Please upgrade with: brew upgrade cc-switch-tui"
+            crate::t!("cc-switch-tui was installed via Homebrew. Please upgrade with: brew upgrade cc-switch-tui", "cc-switch-tui 由 Homebrew 安装。请使用以下命令更新：brew upgrade cc-switch-tui")
                 .to_string(),
         ));
     }

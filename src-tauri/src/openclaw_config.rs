@@ -129,8 +129,12 @@ pub fn read_openclaw_config() -> Result<Value, AppError> {
     }
 
     let content = fs::read_to_string(&path).map_err(|e| AppError::io(&path, e))?;
-    json5::from_str(&content)
-        .map_err(|e| AppError::Config(format!("Failed to parse OpenClaw config as JSON5: {e}")))
+    json5::from_str(&content).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse OpenClaw config as JSON5: {e}"),
+            format!("无法将 OpenClaw 配置解析为 JSON5: {e}")
+        ))
+    })
 }
 
 pub fn read_openclaw_config_source() -> Result<Option<String>, AppError> {
@@ -164,7 +168,10 @@ pub fn scan_openclaw_config_health() -> Result<Vec<OpenClawHealthWarning>, AppEr
         Ok(config) => Ok(scan_openclaw_health_from_value(&config)),
         Err(err) => Ok(vec![OpenClawHealthWarning {
             code: "config_parse_failed".to_string(),
-            message: format!("OpenClaw config could not be parsed as JSON5: {err}"),
+            message: crate::t!(
+                format!("OpenClaw config could not be parsed as JSON5: {err}"),
+                format!("无法将 OpenClaw 配置解析为 JSON5: {err}")
+            ),
             path: Some(path.display().to_string()),
         }]),
     }
@@ -189,9 +196,15 @@ impl OpenClawConfigDocument {
             .clone()
             .unwrap_or_else(|| OPENCLAW_DEFAULT_SOURCE.to_string());
         let text = rt_from_str(&source).map_err(|e| {
-            AppError::Config(format!(
-                "Failed to parse OpenClaw config as round-trip JSON5 document: {}",
-                e.message
+            AppError::Config(crate::t!(
+                format!(
+                    "Failed to parse OpenClaw config as round-trip JSON5 document: {}",
+                    e.message
+                ),
+                format!(
+                    "无法将 OpenClaw 配置解析为可保留格式的 JSON5 文档: {}",
+                    e.message
+                )
             ))
         })?;
 
@@ -209,7 +222,11 @@ impl OpenClawConfigDocument {
         } = &mut self.text.value
         else {
             return Err(AppError::Config(
-                "OpenClaw config root must be a JSON5 object".to_string(),
+                crate::t!(
+                    "OpenClaw config root must be a JSON5 object",
+                    "OpenClaw 配置根节点必须为 JSON5 对象"
+                )
+                .to_string(),
             ));
         };
 
@@ -275,7 +292,11 @@ impl OpenClawConfigDocument {
 
         if current_source != self.original_source {
             return Err(AppError::Config(
-                "OpenClaw config changed on disk. Please reload and try again.".to_string(),
+                crate::t!(
+                    "OpenClaw config changed on disk. Please reload and try again.",
+                    "磁盘上的 OpenClaw 配置已更改。请重新加载后重试。"
+                )
+                .to_string(),
             ));
         }
 
@@ -283,8 +304,9 @@ impl OpenClawConfigDocument {
         if current_source.as_deref() == Some(next_source.as_str()) {
             let warnings = scan_openclaw_health_from_value(
                 &json5::from_str::<Value>(&next_source).map_err(|e| {
-                    AppError::Config(format!(
-                        "Failed to parse unchanged OpenClaw config as JSON5: {e}"
+                    AppError::Config(crate::t!(
+                        format!("Failed to parse unchanged OpenClaw config as JSON5: {e}"),
+                        format!("无法将未更改的 OpenClaw 配置解析为 JSON5: {e}")
                     ))
                 })?,
             );
@@ -305,8 +327,9 @@ impl OpenClawConfigDocument {
 
         let warnings = scan_openclaw_health_from_value(
             &json5::from_str::<Value>(&next_source).map_err(|e| {
-                AppError::Config(format!(
-                    "Failed to parse newly written OpenClaw config as JSON5: {e}"
+                AppError::Config(crate::t!(
+                    format!("Failed to parse newly written OpenClaw config as JSON5: {e}"),
+                    format!("无法将新写入的 OpenClaw 配置解析为 JSON5: {e}")
                 ))
             })?,
         );
@@ -543,7 +566,12 @@ fn serialize_section_value(section: &str, value: &Value) -> Result<String, AppEr
         value,
         FormatConfiguration::with_indent(2, TrailingComma::NONE),
     )
-    .map_err(|e| AppError::Config(format!("Failed to serialize JSON5 section: {e}")))
+    .map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to serialize JSON5 section: {e}"),
+            format!("序列化 JSON5 配置段失败: {e}")
+        ))
+    })
 }
 
 fn value_to_rt_value(
@@ -555,9 +583,9 @@ fn value_to_rt_value(
 
     let adjusted = reindent_json5_block(&source, parent_indent);
     let text = rt_from_str(&adjusted).map_err(|e| {
-        AppError::Config(format!(
-            "Failed to parse generated JSON5 section: {}",
-            e.message
+        AppError::Config(crate::t!(
+            format!("Failed to parse generated JSON5 section: {}", e.message),
+            format!("解析生成的 JSON5 配置段失败: {}", e.message)
         ))
     })?;
     Ok(text.value)
@@ -644,7 +672,10 @@ fn scan_openclaw_health_from_value(config: &Value) -> Vec<OpenClawHealthWarning>
         if !OPENCLAW_TOOLS_PROFILES.contains(&profile) {
             warnings.push(warning(
                 "invalid_tools_profile",
-                format!("tools.profile uses unsupported value '{profile}'."),
+                crate::t!(
+                    format!("tools.profile uses unsupported value '{profile}'."),
+                    format!("tools.profile 使用了不支持的值 '{profile}'。")
+                ),
                 Some("tools.profile"),
             ));
         }
@@ -658,7 +689,10 @@ fn scan_openclaw_health_from_value(config: &Value) -> Vec<OpenClawHealthWarning>
     {
         warnings.push(warning(
             "legacy_agents_timeout",
-            "agents.defaults.timeout is deprecated; use agents.defaults.timeoutSeconds.",
+            crate::t!(
+                "agents.defaults.timeout is deprecated; use agents.defaults.timeoutSeconds.",
+                "agents.defaults.timeout 已弃用；请使用 agents.defaults.timeoutSeconds。"
+            ),
             Some("agents.defaults.timeout"),
         ));
     }
@@ -667,7 +701,7 @@ fn scan_openclaw_health_from_value(config: &Value) -> Vec<OpenClawHealthWarning>
         if !value.is_object() {
             warnings.push(warning(
                 "stringified_env_vars",
-                "env.vars should be an object. The current value looks stringified or malformed.",
+                crate::t!("env.vars should be an object. The current value looks stringified or malformed.", "env.vars 应为对象。当前值似乎被转换为字符串或格式有误。"),
                 Some("env.vars"),
             ));
         }
@@ -677,7 +711,7 @@ fn scan_openclaw_health_from_value(config: &Value) -> Vec<OpenClawHealthWarning>
         if !value.is_object() {
             warnings.push(warning(
                 "stringified_env_shell_env",
-                "env.shellEnv should be an object. The current value looks stringified or malformed.",
+                crate::t!("env.shellEnv should be an object. The current value looks stringified or malformed.", "env.shellEnv 应为对象。当前值似乎被转换为字符串或格式有误。"),
                 Some("env.shellEnv"),
             ));
         }
@@ -701,8 +735,12 @@ fn default_model_from_config(config: &Value) -> Result<Option<OpenClawDefaultMod
         return Ok(None);
     };
 
-    let model = serde_json::from_value(model_value.clone())
-        .map_err(|e| AppError::Config(format!("Failed to parse agents.defaults.model: {e}")))?;
+    let model = serde_json::from_value(model_value.clone()).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse agents.defaults.model: {e}"),
+            format!("解析 agents.defaults.model 失败: {e}")
+        ))
+    })?;
     Ok(Some(model))
 }
 
@@ -886,8 +924,12 @@ pub fn get_model_catalog() -> Result<Option<HashMap<String, OpenClawModelCatalog
         return Ok(None);
     };
 
-    let catalog = serde_json::from_value(models_value.clone())
-        .map_err(|e| AppError::Config(format!("Failed to parse agents.defaults.models: {e}")))?;
+    let catalog = serde_json::from_value(models_value.clone()).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse agents.defaults.models: {e}"),
+            format!("解析 agents.defaults.models 失败: {e}")
+        ))
+    })?;
     Ok(Some(catalog))
 }
 
@@ -926,8 +968,12 @@ pub fn get_agents_defaults() -> Result<Option<OpenClawAgentsDefaults>, AppError>
         return Ok(None);
     };
 
-    let defaults = serde_json::from_value(defaults_value.clone())
-        .map_err(|e| AppError::Config(format!("Failed to parse agents.defaults: {e}")))?;
+    let defaults = serde_json::from_value(defaults_value.clone()).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse agents.defaults: {e}"),
+            format!("解析 agents.defaults 失败: {e}")
+        ))
+    })?;
     Ok(Some(defaults))
 }
 
@@ -962,8 +1008,12 @@ pub fn get_env_config() -> Result<OpenClawEnvConfig, AppError> {
         });
     };
 
-    serde_json::from_value(env_value.clone())
-        .map_err(|e| AppError::Config(format!("Failed to parse env config: {e}")))
+    serde_json::from_value(env_value.clone()).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse env config: {e}"),
+            format!("解析 env 配置失败: {e}")
+        ))
+    })
 }
 
 pub fn set_env_config(env: &OpenClawEnvConfig) -> Result<OpenClawWriteOutcome, AppError> {
@@ -983,8 +1033,12 @@ pub fn get_tools_config() -> Result<OpenClawToolsConfig, AppError> {
         });
     };
 
-    serde_json::from_value(tools_value.clone())
-        .map_err(|e| AppError::Config(format!("Failed to parse tools config: {e}")))
+    serde_json::from_value(tools_value.clone()).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to parse tools config: {e}"),
+            format!("解析 tools 配置失败: {e}")
+        ))
+    })
 }
 
 pub fn set_tools_config(tools: &OpenClawToolsConfig) -> Result<OpenClawWriteOutcome, AppError> {

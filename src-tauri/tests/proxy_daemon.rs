@@ -420,7 +420,7 @@ fn proxy_enable_and_disable_cli_manage_daemon_worker() {
         "daemon status should report a running worker after proxy enable, got {status_stdout}"
     );
     assert!(
-        status_stdout.contains("takeovers:     claude=true"),
+        status_stdout.contains("takeovers:     claude=yes"),
         "daemon status should report claude takeover after proxy enable, got {status_stdout}"
     );
     let taken_over_url = read_claude_settings_base_url().expect("read taken-over claude base url");

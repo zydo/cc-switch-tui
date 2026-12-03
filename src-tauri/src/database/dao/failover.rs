@@ -61,7 +61,7 @@ impl Database {
 
         if removes_queued_provider && would_empty_queue {
             return Err(AppError::InvalidInput(
-                "At least one provider must remain in the failover queue while proxy failover is active.".to_string(),
+                crate::t!("At least one provider must remain in the failover queue while proxy failover is active.", "代理故障转移启用时，队列中必须至少保留一个供应商。").to_string(),
             ));
         }
 

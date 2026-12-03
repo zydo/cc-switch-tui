@@ -3,66 +3,6 @@ use crate::cli::tui::data;
 
 use super::*;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProviderProxyBadge {
-    NeedsProxy,
-    NoProxySupport,
-}
-
-impl ProviderProxyBadge {
-    fn label(self) -> &'static str {
-        match self {
-            Self::NeedsProxy => texts::tui_provider_needs_proxy_label(),
-            Self::NoProxySupport => texts::tui_provider_no_proxy_support_label(),
-        }
-    }
-}
-
-fn provider_category_is(row: &ProviderRow, category: &str) -> bool {
-    row.provider
-        .category
-        .as_deref()
-        .is_some_and(|value| value.eq_ignore_ascii_case(category))
-}
-
-fn provider_proxy_badge(app_type: &AppType, row: &ProviderRow) -> Option<ProviderProxyBadge> {
-    match app_type {
-        AppType::Claude if provider_category_is(row, "official") => {
-            Some(ProviderProxyBadge::NoProxySupport)
-        }
-        AppType::Claude => {
-            let api_format = crate::proxy::providers::get_claude_api_format(&row.provider);
-            crate::proxy::providers::claude_api_format_needs_transform(api_format)
-                .then_some(ProviderProxyBadge::NeedsProxy)
-        }
-        AppType::Codex if provider_category_is(row, "official") => {
-            Some(ProviderProxyBadge::NoProxySupport)
-        }
-        AppType::Codex => {
-            (crate::proxy::providers::codex_provider_uses_chat_completions(&row.provider)
-                || crate::proxy::providers::codex_provider_uses_anthropic(&row.provider))
-            .then_some(ProviderProxyBadge::NeedsProxy)
-        }
-        _ => None,
-    }
-}
-
-fn provider_proxy_badge_style(badge: ProviderProxyBadge, theme: &super::theme::Theme) -> Style {
-    if theme.no_color {
-        return match badge {
-            ProviderProxyBadge::NeedsProxy => Style::default().add_modifier(Modifier::BOLD),
-            ProviderProxyBadge::NoProxySupport => Style::default(),
-        };
-    }
-
-    match badge {
-        ProviderProxyBadge::NeedsProxy => Style::default()
-            .fg(theme.accent)
-            .add_modifier(Modifier::BOLD),
-        ProviderProxyBadge::NoProxySupport => Style::default().fg(theme.comment),
-    }
-}
-
 fn failover_queue_label(data: &UiData, provider_id: &str) -> String {
     failover_queue_position(data, provider_id)
         .map(|position| format!("#{position}"))
@@ -95,12 +35,39 @@ fn provider_name_with_quota_line(
     theme: &super::theme::Theme,
 ) -> Line<'static> {
     let mut spans = vec![Span::raw(data::provider_display_name(&app.app_type, row))];
-    if let Some(badge) = provider_proxy_badge(&app.app_type, row) {
+    let badge =
+        if crate::cli::provider_routing::provider_requires_routing(&app.app_type, &row.provider) {
+            Some((
+                texts::tui_provider_needs_proxy_label(),
+                if theme.no_color {
+                    Style::default().add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                        .fg(theme.accent)
+                        .add_modifier(Modifier::BOLD)
+                },
+            ))
+        } else if matches!(app.app_type, AppType::Claude | AppType::Codex)
+            && row
+                .provider
+                .category
+                .as_deref()
+                .is_some_and(|category| category.eq_ignore_ascii_case("official"))
+        {
+            Some((
+                crate::t!("No Proxy Support", "不支持代理"),
+                if theme.no_color {
+                    Style::default()
+                } else {
+                    Style::default().fg(theme.comment)
+                },
+            ))
+        } else {
+            None
+        };
+    if let Some((label, style)) = badge {
         spans.push(Span::raw("  "));
-        spans.push(Span::styled(
-            format!("[{}]", badge.label()),
-            provider_proxy_badge_style(badge, theme),
-        ));
+        spans.push(Span::styled(format!("[{label}]"), style));
     }
     if show_quota {
         if let Some(quota) = quota_compact_line(data.quota.state_for(&row.id), theme, true) {
@@ -463,6 +430,97 @@ mod tests {
             ..Default::default()
         });
         data
+    }
+
+    #[test]
+    fn routing_dialog_shows_three_actions_and_global_launch_consequence_in_both_languages() {
+        let _lock = super::super::tests::lock_env();
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::cli::i18n::use_test_language(language);
+            let mut app = App::new(Some(AppType::Claude));
+            app.overlay = Overlay::Confirm(crate::cli::tui::app::ConfirmOverlay {
+                title: "Routing".into(),
+                message: "This action changes the global provider.".into(),
+                action: ConfirmAction::ProviderRoutingChoice {
+                    app_type: AppType::Claude,
+                    provider_id: "p1".into(),
+                    temporary: true,
+                },
+            });
+            let data = super::super::tests::minimal_data(&AppType::Claude);
+            let text = all_text(&super::super::tests::render_with_size(&app, &data, 180, 40));
+            let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if language == crate::i18n::Language::English {
+                for label in [
+                    "Cancel",
+                    "Launch directly anyway",
+                    "Enable proxy, switch globally, and launch",
+                ] {
+                    assert!(compact.contains(label), "{compact}");
+                }
+            } else {
+                let compact = compact.replace(' ', "");
+                for label in ["取消", "仍然直连启动", "开启Proxy、全局切换并启动"]
+                {
+                    assert!(compact.contains(label), "{compact}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn routing_badge_matches_managed_requirements_and_stays_visible_when_routed() {
+        let _lock = super::super::tests::lock_env();
+        let _lang = crate::cli::i18n::use_test_language(crate::cli::i18n::Language::English);
+        for (app_type, typ, official, expected) in [
+            (AppType::Claude, "codex_oauth", true, true),
+            (AppType::Claude, "xai_oauth", true, true),
+            (AppType::Codex, "xai_oauth", false, true),
+            (AppType::Codex, "codex_oauth", true, false),
+            (AppType::Claude, "", true, false),
+            (AppType::Claude, "", false, false),
+            (AppType::GrokBuild, "xai_oauth", true, false),
+        ] {
+            let app = App::new(Some(app_type.clone()));
+            let mut data = super::super::tests::minimal_data(&app_type);
+            let mut provider = Provider::with_id("p1".into(), "Provider".into(), json!({}), None);
+            provider.meta = Some(ProviderMeta {
+                provider_type: Some(typ.into()),
+                ..Default::default()
+            });
+            provider.category = official.then(|| "official".into());
+            data.providers.rows[0].provider = provider;
+            let theme = super::super::theme::theme_for(&app_type);
+            for running in [false, true] {
+                data.proxy.running = running;
+                data.proxy.claude_takeover = running;
+                data.proxy.codex_takeover = running;
+                let line = provider_name_with_quota_line(
+                    &app,
+                    &data,
+                    &data.providers.rows[0],
+                    false,
+                    &theme,
+                );
+                let text = line
+                    .spans
+                    .iter()
+                    .map(|span| span.content.as_ref())
+                    .collect::<String>();
+                assert_eq!(
+                    text.contains("[Needs Proxy]"),
+                    expected,
+                    "{app_type:?} {typ}: {text}"
+                );
+                assert_eq!(
+                    text.contains("No Proxy Support"),
+                    !expected && official && matches!(app_type, AppType::Claude | AppType::Codex)
+                );
+            }
+        }
     }
 
     #[test]

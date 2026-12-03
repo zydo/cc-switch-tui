@@ -336,26 +336,11 @@ impl App {
                     ProviderAddField::ClaudeBaseUrl | ProviderAddField::CodexBaseUrl
                 ) =>
             {
-                let (enabled, app_type) = {
-                    let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() else {
-                        return None;
-                    };
-                    if !provider.supports_full_url_mode() {
-                        return Some(Action::None);
-                    }
-                    (provider.toggle_full_url_mode(), provider.app_type.clone())
+                let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() else {
+                    return None;
                 };
-                if enabled
-                    && !data
-                        .proxy
-                        .routes_current_app_through_proxy(&app_type)
-                        .unwrap_or(false)
-                {
-                    self.overlay = Overlay::Confirm(ConfirmOverlay {
-                        title: texts::tui_claude_api_format_requires_proxy_title().to_string(),
-                        message: texts::tui_full_url_requires_proxy_message().to_string(),
-                        action: ConfirmAction::ProviderApiFormatProxyNotice,
-                    });
+                if provider.supports_full_url_mode() {
+                    provider.toggle_full_url_mode();
                 }
                 Some(Action::None)
             }
@@ -1090,35 +1075,14 @@ impl App {
     fn handle_codex_local_routing_field_activate(
         &mut self,
         selected: form::CodexLocalRoutingField,
-        data: &UiData,
+        _data: &UiData,
     ) -> Action {
         match selected {
             form::CodexLocalRoutingField::Enabled => {
-                let (enabled, is_chat) = {
-                    let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() else {
-                        return Action::None;
-                    };
-                    provider.toggle_codex_local_routing_enabled();
-                    (
-                        provider.codex_local_routing_enabled(),
-                        provider.codex_is_chat_format(),
-                    )
+                let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() else {
+                    return Action::None;
                 };
-                // Only Chat routing goes through the local proxy; native
-                // Responses mapping is a generated catalog file (no proxy).
-                if enabled
-                    && is_chat
-                    && !data
-                        .proxy
-                        .routes_current_app_through_proxy(&AppType::Codex)
-                        .unwrap_or(false)
-                {
-                    self.overlay = Overlay::Confirm(ConfirmOverlay {
-                        title: texts::tui_claude_api_format_requires_proxy_title().to_string(),
-                        message: texts::tui_codex_api_format_requires_proxy_message("openai_chat"),
-                        action: ConfirmAction::ProviderApiFormatProxyNotice,
-                    });
-                }
+                provider.toggle_codex_local_routing_enabled();
                 Action::None
             }
             form::CodexLocalRoutingField::SupportsThinking => {

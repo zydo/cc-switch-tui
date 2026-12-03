@@ -11,10 +11,13 @@ use std::path::Path;
 #[derive(Subcommand)]
 pub enum EnvCommand {
     /// Check for environment variable conflicts
+    #[command(about = crate::t!("Check for environment variable conflicts", "检查环境变量冲突"), long_about = crate::t!("Check for environment variable conflicts", "检查环境变量冲突"))]
     Check,
     /// List all relevant environment variables
+    #[command(about = crate::t!("List all relevant environment variables", "列出所有相关环境变量"), long_about = crate::t!("List all relevant environment variables", "列出所有相关环境变量"))]
     List,
     /// Check whether supported app CLIs are installed locally
+    #[command(about = crate::t!("Check whether supported app CLIs are installed locally", "检查受支持应用的 CLI 是否已在本地安装"), long_about = crate::t!("Check whether supported app CLIs are installed locally", "检查受支持应用的 CLI 是否已在本地安装"))]
     Tools,
 }
 
@@ -33,32 +36,50 @@ fn check_conflicts(app_type: AppType) -> Result<(), AppError> {
 
     println!(
         "\n{}",
-        highlight(&format!("Checking Environment Variables for {}", app_str))
+        highlight(&crate::t!(
+            format!("Checking Environment Variables for {}", app_str),
+            format!("检查 {} 的环境变量", app_str)
+        ))
     );
     println!("{}", "═".repeat(60));
 
     // 检测冲突
-    let conflicts = env_checker::check_env_conflicts(app_str)
-        .map_err(|e| AppError::Message(format!("Failed to check environment variables: {}", e)))?;
+    let conflicts = env_checker::check_env_conflicts(app_str).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to check environment variables: {}", e),
+            format!("检查环境变量失败：{}", e)
+        ))
+    })?;
 
     if conflicts.is_empty() {
         println!(
             "\n{}",
-            success("✓ No environment variable conflicts detected")
+            success(crate::t!(
+                "✓ No environment variable conflicts detected",
+                "✓ 未发现环境变量冲突"
+            ))
         );
     } else {
         // 显示冲突
         println!(
             "\n{}",
-            error(&format!(
-                "⚠ Found {} environment variable(s) that may conflict:",
-                conflicts.len()
+            error(&crate::t!(
+                format!(
+                    "⚠ Found {} environment variable(s) that may conflict:",
+                    conflicts.len()
+                ),
+                format!("⚠ 发现 {} 个可能冲突的环境变量：", conflicts.len())
             ))
         );
         println!();
 
         let mut table = create_table();
-        table.set_header(vec!["Variable", "Value", "Source Type", "Source Location"]);
+        table.set_header(vec![
+            crate::t!("Variable", "变量"),
+            crate::t!("Value", "值"),
+            crate::t!("Source Type", "来源类型"),
+            crate::t!("Source Location", "来源位置"),
+        ]);
 
         for conflict in &conflicts {
             let value_display = truncate_value(&conflict.var_value, 30);
@@ -66,7 +87,7 @@ fn check_conflicts(app_type: AppType) -> Result<(), AppError> {
             table.add_row(vec![
                 conflict.var_name.as_str(),
                 &value_display,
-                conflict.source_type.as_str(),
+                source_type_label(&conflict.source_type),
                 conflict.source_path.as_str(),
             ]);
         }
@@ -75,11 +96,17 @@ fn check_conflicts(app_type: AppType) -> Result<(), AppError> {
         println!();
         println!(
             "{}",
-            info("These environment variables may override CC-Switch TUI's configuration.")
+            info(crate::t!(
+                "These environment variables may override CC-Switch TUI's configuration.",
+                "这些环境变量可能覆盖 CC-Switch TUI 的配置。"
+            ))
         );
         println!(
             "{}",
-            info("Please manually remove them from your shell config files or system settings.")
+            info(crate::t!(
+                "Please manually remove them from your shell config files or system settings.",
+                "请从 shell 配置文件或系统设置中手动移除这些变量。"
+            ))
         );
     }
 
@@ -89,7 +116,10 @@ fn check_conflicts(app_type: AppType) -> Result<(), AppError> {
 }
 
 fn run_app_doctor(app_type: &AppType) -> Result<(), AppError> {
-    println!("\n{}", highlight("Configuration Doctor"));
+    println!(
+        "\n{}",
+        highlight(crate::t!("Configuration Doctor", "配置诊断"))
+    );
     println!("{}", "─".repeat(60));
 
     match app_type {
@@ -103,9 +133,12 @@ fn run_app_doctor(app_type: &AppType) -> Result<(), AppError> {
         | AppType::Pi => {
             println!(
                 "{}",
-                info(&format!(
-                    "No app-specific doctor checks are implemented for {} yet.",
-                    app_type.as_str()
+                info(&crate::t!(
+                    format!(
+                        "No app-specific doctor checks are implemented for {} yet.",
+                        app_type.as_str()
+                    ),
+                    format!("暂未实现 {} 的专用配置检查。", app_type.as_str())
                 ))
             );
             Ok(())
@@ -125,20 +158,30 @@ fn check_claude_doctor() -> Result<(), AppError> {
 
     match current {
         Some(provider_id) => {
-            rows.push(ok_row("Current provider", provider_id.clone()));
+            rows.push(ok_row(
+                crate::t!("Current provider", "当前供应商"),
+                provider_id.clone(),
+            ));
             match db.get_provider_by_id(&provider_id, AppType::Claude.as_str())? {
                 Some(provider) => {
                     rows.extend(check_claude_provider_settings(&provider.settings_config));
                 }
                 None => rows.push(warn_row(
-                    "Provider record",
-                    format!("current provider '{provider_id}' is missing from database"),
+                    crate::t!("Provider record", "供应商记录"),
+                    crate::t!(
+                        format!("current provider '{provider_id}' is missing from database"),
+                        format!("数据库中缺少当前供应商“{provider_id}”")
+                    ),
                 )),
             }
         }
         None => rows.push(warn_row(
-            "Current provider",
-            "no current Claude provider selected".to_string(),
+            crate::t!("Current provider", "当前供应商"),
+            crate::t!(
+                "no current Claude provider selected",
+                "尚未选择 Claude 供应商"
+            )
+            .to_string(),
         )),
     }
 
@@ -158,10 +201,17 @@ fn check_codex_doctor() -> Result<(), AppError> {
     ];
 
     match current {
-        Some(provider_id) => rows.push(ok_row("Current provider", provider_id)),
+        Some(provider_id) => rows.push(ok_row(
+            crate::t!("Current provider", "当前供应商"),
+            provider_id,
+        )),
         None => rows.push(warn_row(
-            "Current provider",
-            "no current Codex provider selected".to_string(),
+            crate::t!("Current provider", "当前供应商"),
+            crate::t!(
+                "no current Codex provider selected",
+                "尚未选择 Codex 供应商"
+            )
+            .to_string(),
         )),
     }
 
@@ -181,10 +231,17 @@ fn check_gemini_doctor() -> Result<(), AppError> {
     ];
 
     match current {
-        Some(provider_id) => rows.push(ok_row("Current provider", provider_id)),
+        Some(provider_id) => rows.push(ok_row(
+            crate::t!("Current provider", "当前供应商"),
+            provider_id,
+        )),
         None => rows.push(warn_row(
-            "Current provider",
-            "no current Gemini provider selected".to_string(),
+            crate::t!("Current provider", "当前供应商"),
+            crate::t!(
+                "no current Gemini provider selected",
+                "尚未选择 Gemini 供应商"
+            )
+            .to_string(),
         )),
     }
 
@@ -196,32 +253,48 @@ fn check_file_exists(label: &'static str, path: &Path) -> DoctorRow {
     if path.exists() {
         ok_row(label, path.display().to_string())
     } else {
-        warn_row(label, format!("missing: {}", path.display()))
+        warn_row(
+            label,
+            crate::t!(
+                format!("missing: {}", path.display()),
+                format!("不存在：{}", path.display())
+            ),
+        )
     }
 }
 
 fn check_claude_onboarding(path: &Path) -> DoctorRow {
     if !path.exists() {
         return warn_row(
-            "Claude onboarding",
-            format!("{} is missing; first-run prompt may appear", path.display()),
+            crate::t!("Claude onboarding", "Claude 首次使用引导"),
+            crate::t!(
+                format!("{} is missing; first-run prompt may appear", path.display()),
+                format!("{} 不存在；可能出现首次使用提示", path.display())
+            ),
         );
     }
 
     match crate::config::read_json_file::<Value>(path) {
         Ok(value) if value.get("hasCompletedOnboarding").and_then(Value::as_bool) == Some(true) => {
             ok_row(
-                "Claude onboarding",
+                crate::t!("Claude onboarding", "Claude 首次使用引导"),
                 "hasCompletedOnboarding=true".to_string(),
             )
         }
         Ok(_) => warn_row(
-            "Claude onboarding",
-            "hasCompletedOnboarding is not true; first-run prompt may appear".to_string(),
+            crate::t!("Claude onboarding", "Claude 首次使用引导"),
+            crate::t!(
+                "hasCompletedOnboarding is not true; first-run prompt may appear",
+                "hasCompletedOnboarding 未设为 true；可能出现首次使用提示"
+            )
+            .to_string(),
         ),
         Err(error) => warn_row(
-            "Claude onboarding",
-            format!("cannot read {}: {error}", path.display()),
+            crate::t!("Claude onboarding", "Claude 首次使用引导"),
+            crate::t!(
+                format!("cannot read {}: {error}", path.display()),
+                format!("无法读取 {}：{error}", path.display())
+            ),
         ),
     }
 }
@@ -244,34 +317,52 @@ fn check_claude_provider_settings(settings: &Value) -> Vec<DoctorRow> {
 
     if auth_token.trim().is_empty() && api_key.trim().is_empty() {
         rows.push(warn_row(
-            "Claude auth env",
-            "ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY are empty; Claude may ask to login".to_string(),
+            crate::t!("Claude auth env", "Claude 认证环境变量"),
+            crate::t!(
+                "ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY are empty; Claude may ask to login",
+                "ANTHROPIC_AUTH_TOKEN/ANTHROPIC_API_KEY 为空；Claude 可能要求登录"
+            )
+            .to_string(),
         ));
     } else if auth_token.trim().is_empty()
         && env.is_some_and(|env| env.contains_key("ANTHROPIC_AUTH_TOKEN"))
     {
         rows.push(warn_row(
-            "Claude auth env",
-            "ANTHROPIC_AUTH_TOKEN is present but empty; remove it or set a token".to_string(),
+            crate::t!("Claude auth env", "Claude 认证环境变量"),
+            crate::t!(
+                "ANTHROPIC_AUTH_TOKEN is present but empty; remove it or set a token",
+                "ANTHROPIC_AUTH_TOKEN 已设置但值为空；请移除或填入令牌"
+            )
+            .to_string(),
         ));
     } else {
         rows.push(ok_row(
-            "Claude auth env",
-            "token/key is configured".to_string(),
+            crate::t!("Claude auth env", "Claude 认证环境变量"),
+            crate::t!("token/key is configured", "已配置令牌或密钥").to_string(),
         ));
     }
 
     if base_url.trim().is_empty() {
         rows.push(warn_row(
-            "Claude base URL",
-            "ANTHROPIC_BASE_URL is empty; official Claude endpoint/auth will be used".to_string(),
+            crate::t!("Claude base URL", "Claude 基础 URL"),
+            crate::t!(
+                "ANTHROPIC_BASE_URL is empty; official Claude endpoint/auth will be used",
+                "ANTHROPIC_BASE_URL 为空；将使用 Claude 官方端点和认证"
+            )
+            .to_string(),
         ));
     } else if is_probably_url(base_url) {
-        rows.push(ok_row("Claude base URL", base_url.to_string()));
+        rows.push(ok_row(
+            crate::t!("Claude base URL", "Claude 基础 URL"),
+            base_url.to_string(),
+        ));
     } else {
         rows.push(warn_row(
-            "Claude base URL",
-            format!("ANTHROPIC_BASE_URL does not look like a URL: {base_url}"),
+            crate::t!("Claude base URL", "Claude 基础 URL"),
+            crate::t!(
+                format!("ANTHROPIC_BASE_URL does not look like a URL: {base_url}"),
+                format!("ANTHROPIC_BASE_URL 不是有效的 URL：{base_url}")
+            ),
         ));
     }
 
@@ -287,7 +378,7 @@ struct DoctorRow {
 
 fn ok_row(check: &'static str, detail: String) -> DoctorRow {
     DoctorRow {
-        status: "ok",
+        status: crate::t!("ok", "正常"),
         check,
         detail,
     }
@@ -295,7 +386,7 @@ fn ok_row(check: &'static str, detail: String) -> DoctorRow {
 
 fn warn_row(check: &'static str, detail: String) -> DoctorRow {
     DoctorRow {
-        status: "warn",
+        status: crate::t!("warn", "警告"),
         check,
         detail,
     }
@@ -303,7 +394,11 @@ fn warn_row(check: &'static str, detail: String) -> DoctorRow {
 
 fn print_doctor_rows(rows: Vec<DoctorRow>) {
     let mut table = create_table();
-    table.set_header(vec!["Status", "Check", "Detail"]);
+    table.set_header(vec![
+        crate::t!("Status", "状态"),
+        crate::t!("Check", "检查项"),
+        crate::t!("Detail", "详情"),
+    ]);
     for row in rows {
         table.add_row(vec![row.status, row.check, row.detail.as_str()]);
     }
@@ -328,29 +423,53 @@ fn list_env_vars(app_type: AppType) -> Result<(), AppError> {
 
     println!(
         "\n{}",
-        highlight(&format!("Environment Variables for {}", app_str))
+        highlight(&crate::t!(
+            format!("Environment Variables for {}", app_str),
+            format!("{} 的环境变量", app_str)
+        ))
     );
     println!("{}", "═".repeat(60));
 
     // 获取所有相关环境变量
-    let conflicts = env_checker::check_env_conflicts(app_str)
-        .map_err(|e| AppError::Message(format!("Failed to list environment variables: {}", e)))?;
+    let conflicts = env_checker::check_env_conflicts(app_str).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to list environment variables: {}", e),
+            format!("列出环境变量失败：{}", e)
+        ))
+    })?;
 
     if conflicts.is_empty() {
-        println!("\n{}", info("No related environment variables found."));
+        println!(
+            "\n{}",
+            info(crate::t!(
+                "No related environment variables found.",
+                "未发现相关环境变量。"
+            ))
+        );
         return Ok(());
     }
 
-    println!("\n{} environment variable(s) found:\n", conflicts.len());
+    println!(
+        "{}",
+        crate::t!(
+            format!("\n{} environment variable(s) found:\n", conflicts.len()),
+            format!("\n发现 {} 个环境变量：\n", conflicts.len())
+        )
+    );
 
     let mut table = create_table();
-    table.set_header(vec!["Variable", "Value", "Source Type", "Source Location"]);
+    table.set_header(vec![
+        crate::t!("Variable", "变量"),
+        crate::t!("Value", "值"),
+        crate::t!("Source Type", "来源类型"),
+        crate::t!("Source Location", "来源位置"),
+    ]);
 
     for conflict in &conflicts {
         table.add_row(vec![
             conflict.var_name.as_str(),
             conflict.var_value.as_str(),
-            conflict.source_type.as_str(),
+            source_type_label(&conflict.source_type),
             conflict.source_path.as_str(),
         ]);
     }
@@ -363,11 +482,14 @@ fn list_env_vars(app_type: AppType) -> Result<(), AppError> {
 fn check_local_tools() -> Result<(), AppError> {
     let results = check_local_environment();
 
-    println!("\n{}", highlight("Local CLI Tools"));
+    println!(
+        "\n{}",
+        highlight(crate::t!("Local CLI Tools", "本地 CLI 工具"))
+    );
     println!("{}", "═".repeat(60));
 
     let mut table = create_table();
-    table.set_header(vec!["Tool", "Status"]);
+    table.set_header(vec![crate::t!("Tool", "工具"), crate::t!("Status", "状态")]);
     for result in results {
         table.add_row(vec![
             result.display_name.to_string(),
@@ -380,18 +502,58 @@ fn check_local_tools() -> Result<(), AppError> {
     Ok(())
 }
 
+fn source_type_label(source: &str) -> &str {
+    match source {
+        "system" => crate::t!("system", "系统"),
+        "file" => crate::t!("file", "文件"),
+        other => other,
+    }
+}
+
 fn tool_status_summary(status: &ToolCheckStatus) -> String {
     match status {
-        ToolCheckStatus::Ok { version } => format!("ok ({version})"),
-        ToolCheckStatus::NotInstalledOrNotExecutable => "not installed".to_string(),
+        ToolCheckStatus::Ok { version } => {
+            crate::t!(format!("ok ({version})"), format!("正常（{version}）"))
+        }
+        ToolCheckStatus::NotInstalledOrNotExecutable => {
+            crate::t!("not installed", "未安装").to_string()
+        }
         ToolCheckStatus::VersionUnavailable { reason } => {
-            format!("installed; version unavailable ({reason})")
+            crate::t!(
+                format!("installed; version unavailable ({reason})"),
+                format!("已安装；无法获取版本（{reason}）")
+            )
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn env_cli_language_status_and_help_follow_selected_language() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, missing, source, help_text) in [
+            (
+                Language::English,
+                "not installed",
+                "file",
+                "Check for environment variable conflicts",
+            ),
+            (Language::Chinese, "未安装", "文件", "检查环境变量冲突"),
+        ] {
+            let _language = use_test_language(language);
+            assert_eq!(
+                tool_status_summary(&ToolCheckStatus::NotInstalledOrNotExecutable),
+                missing
+            );
+            assert_eq!(super::source_type_label("file"), source);
+            let mut command = <super::EnvCommand as clap::Subcommand>::augment_subcommands(
+                clap::Command::new("env"),
+            );
+            assert!(command.render_long_help().to_string().contains(help_text));
+        }
+    }
+
     use super::tool_status_summary;
     use crate::services::local_env_check::ToolCheckStatus;
 

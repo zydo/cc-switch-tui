@@ -26,8 +26,12 @@ impl Database {
             .ok();
 
         match result {
-            Some(json) => serde_json::from_str(&json)
-                .map_err(|e| AppError::Database(format!("解析统一供应商数据失败: {e}"))),
+            Some(json) => serde_json::from_str(&json).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse universal provider data: {e}"),
+                    format!("解析统一供应商数据失败: {e}")
+                ))
+            }),
             None => Ok(HashMap::new()),
         }
     }

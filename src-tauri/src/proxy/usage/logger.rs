@@ -24,7 +24,7 @@ pub enum UsageLogPolicy {
 }
 
 fn input_token_semantics_for_app(app_type: &AppType) -> i64 {
-    if matches!(app_type.as_str(), "codex" | "gemini") {
+    if matches!(app_type.as_str(), "codex" | "gemini" | "grokbuild") {
         INPUT_TOKEN_SEMANTICS_TOTAL
     } else {
         INPUT_TOKEN_SEMANTICS_FRESH
@@ -299,6 +299,10 @@ mod tests {
     fn proxy_logs_mark_cache_inclusive_apps_as_total() {
         assert_eq!(
             input_token_semantics_for_app(&AppType::Codex),
+            INPUT_TOKEN_SEMANTICS_TOTAL
+        );
+        assert_eq!(
+            input_token_semantics_for_app(&AppType::GrokBuild),
             INPUT_TOKEN_SEMANTICS_TOTAL
         );
         assert_eq!(

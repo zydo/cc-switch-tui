@@ -195,9 +195,9 @@ pub fn run(
 
     // 5. 落定状态，再清掉意图。
     commit_target(&pending.target).map_err(|err| {
-        AppError::Message(format!(
-            "文件已写入，但状态更新失败，将在下次操作或启动时补完: {err}"
-        ))
+        AppError::Message(crate::t!(format!("Files were written, but the state update failed; it will be completed on the next operation or startup: {err}"
+        ), format!("文件已写入，但状态更新失败，将在下次操作或启动时补完: {err}"
+        )))
     })?;
     failpoint::hit("target")?;
     state::set_pending(store, guard.app(), None)?;
@@ -472,7 +472,13 @@ pub fn recover_on_startup(db: &crate::database::Database) {
                 )
             }
             Ok(outcome) => log::info!("[{app}] 上次未完成的写入: {outcome:?}"),
-            Err(err) => log::error!("[{app}] 补完上次未完成的写入失败: {err}"),
+            Err(err) => log::error!(
+                "{}",
+                crate::t!(
+                    format!("[{app}] Failed to complete the unfinished write: {err}"),
+                    format!("[{app}] 补完上次未完成的写入失败: {err}")
+                )
+            ),
         }
     }
 }

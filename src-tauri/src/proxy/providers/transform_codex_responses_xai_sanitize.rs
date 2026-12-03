@@ -45,7 +45,7 @@ const GROK_45_UNSUPPORTED_FIELDS: &[&str] = &[
 /// Tool `type` values xAI's Responses schema accepts. Sourced from xAI's own
 /// serde error enumeration (which is more complete than sub2api's hand-copied
 /// list — it includes `image_generation`). Any other `type` is a Codex/OpenAI
-/// private carrier (`tool_search`, a stray `namespace`, `custom`, …) that the
+/// private carrier (a stray `namespace`, `custom`, …) that the
 /// strict parser would reject, so it is dropped.
 const XAI_SUPPORTED_TOOL_TYPES: &[&str] = &[
     "function",
@@ -58,6 +58,7 @@ const XAI_SUPPORTED_TOOL_TYPES: &[&str] = &[
     "code_interpreter",
     "mcp",
     "shell",
+    "tool_search",
 ];
 
 /// Strip xAI-unsupported fields and tools from a native Codex Responses request
@@ -504,7 +505,7 @@ mod tests {
             .iter()
             .map(|t| t.get("type").and_then(Value::as_str).unwrap())
             .collect();
-        assert_eq!(types, vec!["function", "mcp"]);
+        assert_eq!(types, vec!["function", "tool_search", "mcp"]);
     }
 
     #[test]
@@ -515,8 +516,8 @@ mod tests {
             "tool_choice": {"type": "function", "name": "gone"}
         });
         assert!(sanitize_xai_responses_request(&mut body));
-        // tool_search filtered → no tools → tool_choice dropped
-        assert!(body.get("tools").is_none());
+        // tool_search is accepted by xAI, but the selected function is absent.
+        assert_eq!(body["tools"][0]["type"], "tool_search");
         assert!(body.get("tool_choice").is_none());
     }
 

@@ -70,7 +70,7 @@ fn prompt_service_rename_rejects_empty_name() {
     let err = PromptService::rename_prompt(&state, AppType::Claude, "pr1", "   ")
         .expect_err("empty name should fail");
     assert!(
-        err.to_string().contains("不能为空"),
+        err.to_string().contains("cannot be empty"),
         "unexpected error: {err}"
     );
 }
@@ -300,7 +300,13 @@ fn prompt_import_command_imports_live_file_as_inactive_prompt() {
     assert!(id.starts_with("imported-"), "unexpected id: {id}");
     assert_eq!(prompt.id, *id);
     assert_eq!(prompt.content, "existing live prompt\nwith two lines\n");
-    assert_eq!(prompt.description.as_deref(), Some("从现有配置文件导入"));
+    assert_eq!(
+        prompt.description.as_deref(),
+        Some(cc_switch_lib::t!(
+            "Imported from existing configuration file",
+            "从现有配置文件导入"
+        ))
+    );
     assert!(!prompt.enabled);
 }
 
@@ -318,7 +324,7 @@ fn prompt_import_command_reports_missing_live_file() {
         .expect_err("missing live prompt file should fail");
 
     assert!(
-        err.to_string().contains("提示词文件不存在"),
+        err.to_string().contains("Prompt file does not exist"),
         "unexpected error: {err}"
     );
 }

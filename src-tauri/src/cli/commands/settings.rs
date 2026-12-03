@@ -9,40 +9,50 @@ use crate::error::AppError;
 #[derive(Subcommand, Debug, Clone)]
 pub enum SettingsCommand {
     /// Show persisted cc-switch-tui settings
+    #[command(about = crate::t!("Show persisted cc-switch-tui settings", "显示已保存的 cc-switch-tui 设置"), long_about = crate::t!("Show persisted cc-switch-tui settings", "显示已保存的 cc-switch-tui 设置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
 
     /// Get or set the TUI language
+    #[command(about = crate::t!("Get or set the TUI language", "查看或设置 TUI 语言"), long_about = crate::t!("Get or set the TUI language", "查看或设置 TUI 语言"))]
     Language {
         /// Language to persist (en|zh)
+        #[arg(help = crate::t!("Language to persist (en|zh)", "要保存的语言（en|zh）"), long_help = crate::t!("Language to persist (en|zh)", "要保存的语言（en|zh）"))]
         #[arg(value_enum)]
         language: Option<LanguageArg>,
     },
 
     /// Manage visible apps shown in the TUI
+    #[command(about = crate::t!("Manage visible apps shown in the TUI", "管理 TUI 中的可见应用"), long_about = crate::t!("Manage visible apps shown in the TUI", "管理 TUI 中的可见应用"))]
     #[command(name = "visible-apps", subcommand)]
     VisibleApps(VisibleAppsCommand),
 
     /// Show, skip, or require Claude onboarding
+    #[command(about = crate::t!("Show, skip, or require Claude onboarding", "查看、跳过或要求 Claude 首次使用引导"), long_about = crate::t!("Show, skip, or require Claude onboarding", "查看、跳过或要求 Claude 首次使用引导"))]
     #[command(name = "claude-onboarding", subcommand)]
     ClaudeOnboarding(ClaudeOnboardingCommand),
 
     /// Show, enable, or disable Claude plugin integration
+    #[command(about = crate::t!("Show, enable, or disable Claude plugin integration", "查看、启用或禁用 Claude 插件集成"), long_about = crate::t!("Show, enable, or disable Claude plugin integration", "查看、启用或禁用 Claude 插件集成"))]
     #[command(name = "claude-plugin", subcommand)]
     ClaudePlugin(ClaudePluginCommand),
 
     /// Manage Codex official login preservation for direct provider switches
+    #[command(about = crate::t!("Manage Codex official login preservation for direct provider switches", "管理直连切换供应商时的 Codex 官方登录保留设置"), long_about = crate::t!("Manage Codex official login preservation for direct provider switches", "管理直连切换供应商时的 Codex 官方登录保留设置"))]
     #[command(name = "codex-auth-preservation", subcommand)]
     CodexAuthPreservation(CodexAuthPreservationCommand),
 
     /// Manage unified Codex session history
+    #[command(about = crate::t!("Manage unified Codex session history", "管理统一 Codex 会话历史"), long_about = crate::t!("Manage unified Codex session history", "管理统一 Codex 会话历史"))]
     #[command(name = "codex-history", subcommand)]
     CodexHistory(CodexHistoryCommand),
 
     /// Manage the persistent global outbound proxy
+    #[command(about = crate::t!("Manage the persistent global outbound proxy", "管理持久化的全局出站代理"), long_about = crate::t!("Manage the persistent global outbound proxy", "管理持久化的全局出站代理"))]
     #[command(name = "outbound-proxy", subcommand)]
     OutboundProxy(OutboundProxyCommand),
 }
@@ -65,36 +75,46 @@ impl From<LanguageArg> for Language {
 #[derive(Subcommand, Debug, Clone)]
 pub enum VisibleAppsCommand {
     /// Show visible app settings
+    #[command(about = crate::t!("Show visible app settings", "显示可见应用设置"), long_about = crate::t!("Show visible app settings", "显示可见应用设置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
 
     /// Set visible apps mode
+    #[command(about = crate::t!("Set visible apps mode", "设置可见应用模式"), long_about = crate::t!("Set visible apps mode", "设置可见应用模式"))]
     Mode {
         /// Mode to persist (auto|manual)
+        #[arg(help = crate::t!("Mode to persist (auto|manual)", "要保存的模式（auto|manual）"), long_help = crate::t!("Mode to persist (auto|manual)", "要保存的模式（auto|manual）"))]
         #[arg(value_enum)]
         mode: VisibleAppsModeArg,
     },
 
     /// Enable one app and switch visibility to manual mode
+    #[command(about = crate::t!("Enable one app and switch visibility to manual mode", "显示一个应用，并切换为手动可见性模式"), long_about = crate::t!("Enable one app and switch visibility to manual mode", "显示一个应用，并切换为手动可见性模式"))]
     Enable {
         /// App to show
+        #[arg(help = crate::t!("App to show", "要显示的应用"), long_help = crate::t!("App to show", "要显示的应用"))]
         #[arg(value_enum)]
         app: AppType,
     },
 
     /// Disable one app and switch visibility to manual mode
+    #[command(about = crate::t!("Disable one app and switch visibility to manual mode", "隐藏一个应用，并切换为手动可见性模式"), long_about = crate::t!("Disable one app and switch visibility to manual mode", "隐藏一个应用，并切换为手动可见性模式"))]
     Disable {
         /// App to hide
+        #[arg(help = crate::t!("App to hide", "要隐藏的应用"), long_help = crate::t!("App to hide", "要隐藏的应用"))]
         #[arg(value_enum)]
         app: AppType,
     },
 
     /// Replace the visible app list and switch visibility to manual mode
+    #[command(about = crate::t!("Replace the visible app list and switch visibility to manual mode", "替换可见应用列表，并切换为手动模式"), long_about = crate::t!("Replace the visible app list and switch visibility to manual mode", "替换可见应用列表，并切换为手动模式"))]
     Set {
         /// Apps to show; at least one app is required
+        #[arg(help = crate::t!("Apps to show; at least one app is required", "要显示的应用；至少需要一个"), long_help = crate::t!("Apps to show; at least one app is required", "要显示的应用；至少需要一个"))]
         #[arg(value_enum, required = true)]
         apps: Vec<AppType>,
     },
@@ -118,84 +138,109 @@ impl From<VisibleAppsModeArg> for crate::settings::VisibleAppsMode {
 #[derive(Subcommand, Debug, Clone)]
 pub enum ClaudeOnboardingCommand {
     /// Show current onboarding skip setting
+    #[command(about = crate::t!("Show current onboarding skip setting", "显示当前首次使用引导跳过设置"), long_about = crate::t!("Show current onboarding skip setting", "显示当前首次使用引导跳过设置"))]
     Show,
     /// Mark Claude onboarding as completed and skip the first-run prompt
+    #[command(about = crate::t!("Mark Claude onboarding as completed and skip the first-run prompt", "将 Claude 首次使用引导标为完成，并跳过首次运行提示"), long_about = crate::t!("Mark Claude onboarding as completed and skip the first-run prompt", "将 Claude 首次使用引导标为完成，并跳过首次运行提示"))]
     Skip,
     /// Clear the completed marker so Claude onboarding can run again
+    #[command(about = crate::t!("Clear the completed marker so Claude onboarding can run again", "清除完成标记，让 Claude 重新显示首次使用引导"), long_about = crate::t!("Clear the completed marker so Claude onboarding can run again", "清除完成标记，让 Claude 重新显示首次使用引导"))]
     Require,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum ClaudePluginCommand {
     /// Show current Claude plugin integration setting
+    #[command(about = crate::t!("Show current Claude plugin integration setting", "显示当前 Claude 插件集成设置"), long_about = crate::t!("Show current Claude plugin integration setting", "显示当前 Claude 插件集成设置"))]
     Show,
     /// Enable Claude plugin integration and sync current provider state
+    #[command(about = crate::t!("Enable Claude plugin integration and sync current provider state", "启用 Claude 插件集成，并同步当前供应商状态"), long_about = crate::t!("Enable Claude plugin integration and sync current provider state", "启用 Claude 插件集成，并同步当前供应商状态"))]
     Enable,
     /// Disable Claude plugin integration and sync current provider state
+    #[command(about = crate::t!("Disable Claude plugin integration and sync current provider state", "禁用 Claude 插件集成，并同步当前供应商状态"), long_about = crate::t!("Disable Claude plugin integration and sync current provider state", "禁用 Claude 插件集成，并同步当前供应商状态"))]
     Disable,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum CodexAuthPreservationCommand {
     /// Show whether direct third-party switches preserve the Codex official login
+    #[command(about = crate::t!("Show whether direct third-party switches preserve the Codex official login", "显示直连切换到第三方时是否保留 Codex 官方登录"), long_about = crate::t!("Show whether direct third-party switches preserve the Codex official login", "显示直连切换到第三方时是否保留 Codex 官方登录"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Preserve the Codex official login on future direct third-party switches
+    #[command(about = crate::t!("Preserve the Codex official login on future direct third-party switches", "之后直连切换到第三方时保留 Codex 官方登录"), long_about = crate::t!("Preserve the Codex official login on future direct third-party switches", "之后直连切换到第三方时保留 Codex 官方登录"))]
     Enable,
     /// Replace the Codex official login on future direct third-party switches
+    #[command(about = crate::t!("Replace the Codex official login on future direct third-party switches", "之后直连切换到第三方时替换 Codex 官方登录"), long_about = crate::t!("Replace the Codex official login on future direct third-party switches", "之后直连切换到第三方时替换 Codex 官方登录"))]
     Disable,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum CodexHistoryCommand {
     /// Show unified Codex session history setting
+    #[command(about = crate::t!("Show unified Codex session history setting", "显示统一 Codex 会话历史设置"), long_about = crate::t!("Show unified Codex session history setting", "显示统一 Codex 会话历史设置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Enable unified Codex session history
+    #[command(about = crate::t!("Enable unified Codex session history", "启用统一 Codex 会话历史"), long_about = crate::t!("Enable unified Codex session history", "启用统一 Codex 会话历史"))]
     Enable {
         /// Also migrate existing official Codex sessions into the shared history bucket
+        #[arg(help = crate::t!("Also migrate existing official Codex sessions into the shared history bucket", "同时将已有 Codex 官方会话迁入共享历史目录"), long_help = crate::t!("Also migrate existing official Codex sessions into the shared history bucket", "同时将已有 Codex 官方会话迁入共享历史目录"))]
         #[arg(long)]
         migrate_existing: bool,
     },
     /// Disable unified Codex session history
+    #[command(about = crate::t!("Disable unified Codex session history", "禁用统一 Codex 会话历史"), long_about = crate::t!("Disable unified Codex session history", "禁用统一 Codex 会话历史"))]
     Disable {
         /// Restore previously migrated official sessions from backups
+        #[arg(help = crate::t!("Restore previously migrated official sessions from backups", "从备份恢复之前迁移的官方会话"), long_help = crate::t!("Restore previously migrated official sessions from backups", "从备份恢复之前迁移的官方会话"))]
         #[arg(long)]
         restore: bool,
     },
     /// Migrate existing official Codex sessions into the shared bucket
+    #[command(about = crate::t!("Migrate existing official Codex sessions into the shared bucket", "将已有 Codex 官方会话迁入共享目录"), long_about = crate::t!("Migrate existing official Codex sessions into the shared bucket", "将已有 Codex 官方会话迁入共享目录"))]
     #[command(name = "migrate-existing")]
     MigrateExisting,
     /// Restore migrated official Codex sessions from backups
+    #[command(about = crate::t!("Restore migrated official Codex sessions from backups", "从备份恢复已迁移的 Codex 官方会话"), long_about = crate::t!("Restore migrated official Codex sessions from backups", "从备份恢复已迁移的 Codex 官方会话"))]
     Restore,
 }
 
 #[derive(Subcommand, Clone)]
 pub enum OutboundProxyCommand {
     /// Show the saved outbound proxy and effective source
+    #[command(about = crate::t!("Show the saved outbound proxy and effective source", "显示已保存的出站代理及生效来源"), long_about = crate::t!("Show the saved outbound proxy and effective source", "显示已保存的出站代理及生效来源"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Save a global outbound proxy
+    #[command(about = crate::t!("Save a global outbound proxy", "保存全局出站代理"), long_about = crate::t!("Save a global outbound proxy", "保存全局出站代理"))]
     Set {
         /// Proxy URL (http, https, socks5, or socks5h)
+        #[arg(help = crate::t!("Proxy URL (http, https, socks5, or socks5h)", "代理 URL（http、https、socks5 或 socks5h）"), long_help = crate::t!("Proxy URL (http, https, socks5, or socks5h)", "代理 URL（http、https、socks5 或 socks5h）"))]
         url: String,
         /// Optional proxy username
+        #[arg(help = crate::t!("Optional proxy username", "可选的代理用户名"), long_help = crate::t!("Optional proxy username", "可选的代理用户名"))]
         #[arg(long)]
         username: Option<String>,
         /// Optional proxy password
+        #[arg(help = crate::t!("Optional proxy password", "可选的代理密码"), long_help = crate::t!("Optional proxy password", "可选的代理密码"))]
         #[arg(long)]
         password: Option<String>,
     },
     /// Clear the saved proxy and fall back to environment proxy variables
+    #[command(about = crate::t!("Clear the saved proxy and fall back to environment proxy variables", "清除已保存的代理，回退到代理环境变量"), long_about = crate::t!("Clear the saved proxy and fall back to environment proxy variables", "清除已保存的代理，回退到代理环境变量"))]
     Clear,
 }
 
@@ -271,20 +316,58 @@ fn show_outbound_proxy(json_output: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("Global Outbound Proxy"));
+    let effective_source = match effective_source {
+        "saved" => crate::t!("saved", "已保存的配置"),
+        "direct" => crate::t!("direct", "直连"),
+        _ => crate::t!("environment", "环境变量"),
+    };
+    println!(
+        "{}",
+        highlight(crate::t!("Global Outbound Proxy", "全局出站代理"))
+    );
     match saved {
         Some(config) => {
             println!("URL: {}", config.url);
-            println!("Username: {}", config.username);
-            println!("Password: {}", config.password);
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Username: {}", config.username),
+                    format!("用户名：{}", config.username)
+                )
+            );
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Password: {}", config.password),
+                    format!("密码：{}", config.password)
+                )
+            );
         }
-        None => println!("Saved proxy: (not set)"),
+        None => println!(
+            "{}",
+            crate::t!(
+                format!("Saved proxy: (not set)"),
+                format!("已保存的代理：（未设置）")
+            )
+        ),
     }
-    println!("Effective source: {effective_source}");
+    println!(
+        "{}",
+        crate::t!(
+            format!("Effective source: {effective_source}"),
+            format!("生效来源：{effective_source}")
+        )
+    );
     if !environment_variables.is_empty() {
         println!(
-            "Environment variables: {}",
-            environment_variables.join(", ")
+            "{}",
+            crate::t!(
+                format!(
+                    "Environment variables: {}",
+                    environment_variables.join(", ")
+                ),
+                format!("环境变量：{}", environment_variables.join(", "))
+            )
         );
     }
     Ok(())
@@ -304,15 +387,22 @@ fn set_outbound_proxy(
     if !environment_variables.is_empty() {
         println!(
             "{}",
-            warning(&format!(
-                "Environment proxy variables are set ({}). The saved outbound proxy takes precedence.",
+            warning(&crate::t!(format!("Environment proxy variables are set ({}). The saved outbound proxy takes precedence.",
                 environment_variables.join(", ")
-            ))
+            ), format!("已设置代理环境变量（{}）；已保存的出站代理优先生效。",
+                environment_variables.join(", ")
+            )))
         );
     }
 
     let daemon_warning = crate::services::global_proxy::set(&state, &config)?;
-    println!("{}", success("Global outbound proxy saved"));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Global outbound proxy saved",
+            "已保存全局出站代理"
+        ))
+    );
     print_daemon_reload_warning(daemon_warning);
     Ok(())
 }
@@ -324,14 +414,23 @@ fn clear_outbound_proxy() -> Result<(), AppError> {
 
 fn clear_outbound_proxy_with_state(state: &crate::AppState) -> Result<(), AppError> {
     let daemon_warning = crate::services::global_proxy::clear(state)?;
-    println!("{}", success("Global outbound proxy cleared"));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Global outbound proxy cleared",
+            "已清除全局出站代理"
+        ))
+    );
     let environment_variables = crate::services::global_proxy::configured_environment_variables();
     if !environment_variables.is_empty() {
         println!(
             "{}",
-            info(&format!(
-                "Environment proxy variables remain active: {}",
-                environment_variables.join(", ")
+            info(&crate::t!(
+                format!(
+                    "Environment proxy variables remain active: {}",
+                    environment_variables.join(", ")
+                ),
+                format!("代理环境变量仍在生效：{}", environment_variables.join(", "))
             ))
         );
     }
@@ -385,46 +484,130 @@ fn show_settings(json_output: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("Settings"));
-    println!("Language: {}", i18n::current_language().code());
+    println!("{}", highlight(crate::t!("Settings", "设置")));
+    println!(
+        "{}",
+        crate::t!(
+            format!("Language: {}", i18n::current_language().code()),
+            format!("语言：{}", i18n::current_language().code())
+        )
+    );
     print_visible_apps_summary();
     println!(
-        "Skip Claude onboarding: {}",
-        yes_no(settings.skip_claude_onboarding)
+        "{}",
+        crate::t!(
+            format!(
+                "Skip Claude onboarding: {}",
+                yes_no(settings.skip_claude_onboarding)
+            ),
+            format!(
+                "跳过 Claude 首次使用引导：{}",
+                yes_no(settings.skip_claude_onboarding)
+            )
+        )
     );
     println!(
-        "Claude plugin integration: {}",
-        yes_no(settings.enable_claude_plugin_integration)
+        "{}",
+        crate::t!(
+            format!(
+                "Claude plugin integration: {}",
+                yes_no(settings.enable_claude_plugin_integration)
+            ),
+            format!(
+                "Claude 插件集成：{}",
+                yes_no(settings.enable_claude_plugin_integration)
+            )
+        )
     );
     println!(
-        "Preserve Codex official login: {}",
-        yes_no(settings.preserve_codex_official_auth_on_switch)
+        "{}",
+        crate::t!(
+            format!(
+                "Preserve Codex official login: {}",
+                yes_no(settings.preserve_codex_official_auth_on_switch)
+            ),
+            format!(
+                "保留 Codex 官方登录：{}",
+                yes_no(settings.preserve_codex_official_auth_on_switch)
+            )
+        )
     );
     println!(
-        "Unified Codex session history: {}",
-        yes_no(settings.unify_codex_session_history)
+        "{}",
+        crate::t!(
+            format!(
+                "Unified Codex session history: {}",
+                yes_no(settings.unify_codex_session_history)
+            ),
+            format!(
+                "统一 Codex 会话历史：{}",
+                yes_no(settings.unify_codex_session_history)
+            )
+        )
     );
     println!(
-        "OpenClaw config dir: {}",
-        settings
-            .openclaw_config_dir
-            .as_deref()
-            .unwrap_or("(default)")
+        "{}",
+        crate::t!(
+            format!(
+                "OpenClaw config dir: {}",
+                settings
+                    .openclaw_config_dir
+                    .as_deref()
+                    .unwrap_or("(default)")
+            ),
+            format!(
+                "OpenClaw 配置目录：{}",
+                settings
+                    .openclaw_config_dir
+                    .as_deref()
+                    .unwrap_or("(default)")
+            )
+        )
     );
     println!(
-        "Pi config dir: {}",
-        settings.pi_config_dir.as_deref().unwrap_or("(default)")
+        "{}",
+        crate::t!(
+            format!(
+                "Pi config dir: {}",
+                settings.pi_config_dir.as_deref().unwrap_or("(default)")
+            ),
+            format!(
+                "Pi 配置目录：{}",
+                settings.pi_config_dir.as_deref().unwrap_or("(default)")
+            )
+        )
     );
     println!(
-        "Preferred editor: {}",
-        settings.preferred_editor.as_deref().unwrap_or("(not set)")
+        "{}",
+        crate::t!(
+            format!(
+                "Preferred editor: {}",
+                settings
+                    .preferred_editor
+                    .as_deref()
+                    .unwrap_or(crate::t!("(not set)", "（未设置）"))
+            ),
+            format!(
+                "首选编辑器：{}",
+                settings
+                    .preferred_editor
+                    .as_deref()
+                    .unwrap_or(crate::t!("(not set)", "（未设置）"))
+            )
+        )
     );
     Ok(())
 }
 
 fn language_cmd(language: Option<LanguageArg>) -> Result<(), AppError> {
     let Some(language) = language else {
-        println!("Language: {}", i18n::current_language().code());
+        println!(
+            "{}",
+            crate::t!(
+                format!("Language: {}", i18n::current_language().code()),
+                format!("语言：{}", i18n::current_language().code())
+            )
+        );
         return Ok(());
     };
 
@@ -432,7 +615,10 @@ fn language_cmd(language: Option<LanguageArg>) -> Result<(), AppError> {
     i18n::set_language(language)?;
     println!(
         "{}",
-        success(&format!("Language set to {}", language.display_name()))
+        success(&crate::t!(
+            format!("Language set to {}", language.display_name()),
+            format!("语言已设为 {}", language.display_name())
+        ))
     );
     Ok(())
 }
@@ -481,9 +667,9 @@ fn set_visible_apps_mode(mode: crate::settings::VisibleAppsMode) -> Result<(), A
 
     println!(
         "{}",
-        success(&format!(
-            "Visible apps mode set to {}",
-            visible_apps_mode_label(mode)
+        success(&crate::t!(
+            format!("Visible apps mode set to {}", visible_apps_mode_label(mode)),
+            format!("可见应用模式已设为 {}", visible_apps_mode_label(mode))
         ))
     );
     Ok(())
@@ -497,7 +683,11 @@ fn mutate_visible_app(app: AppType, enabled: bool) -> Result<(), AppError> {
         "{}",
         success(&format!(
             "{} {}",
-            if enabled { "Enabled" } else { "Disabled" },
+            if enabled {
+                crate::t!("Enabled", "已启用")
+            } else {
+                crate::t!("Disabled", "已禁用")
+            },
             app.as_str()
         ))
     );
@@ -519,7 +709,10 @@ fn set_visible_apps_list(apps: Vec<AppType>) -> Result<(), AppError> {
         visible_apps.set_enabled_for(&app, true);
     }
     save_manual_visible_apps(visible_apps)?;
-    println!("{}", success("Visible apps updated"));
+    println!(
+        "{}",
+        success(crate::t!("Visible apps updated", "已更新可见应用"))
+    );
     Ok(())
 }
 
@@ -536,8 +729,17 @@ fn claude_onboarding_cmd(cmd: ClaudeOnboardingCommand) -> Result<(), AppError> {
     match cmd {
         ClaudeOnboardingCommand::Show => {
             println!(
-                "Skip Claude onboarding: {}",
-                yes_no(crate::settings::get_skip_claude_onboarding())
+                "{}",
+                crate::t!(
+                    format!(
+                        "Skip Claude onboarding: {}",
+                        yes_no(crate::settings::get_skip_claude_onboarding())
+                    ),
+                    format!(
+                        "跳过 Claude 首次使用引导：{}",
+                        yes_no(crate::settings::get_skip_claude_onboarding())
+                    )
+                )
             );
             Ok(())
         }
@@ -550,9 +752,9 @@ fn set_skip_claude_onboarding(enabled: bool) -> Result<(), AppError> {
     crate::settings::set_skip_claude_onboarding(enabled)?;
     println!(
         "{}",
-        success(&format!(
-            "Skip Claude onboarding {}",
-            if enabled { "enabled" } else { "disabled" }
+        success(&crate::t!(
+            format!("Skip Claude onboarding {}", enabled_state_label(enabled)),
+            format!("跳过 Claude 首次使用引导：{}", enabled_state_label(enabled))
         ))
     );
     Ok(())
@@ -562,8 +764,17 @@ fn claude_plugin_cmd(cmd: ClaudePluginCommand) -> Result<(), AppError> {
     match cmd {
         ClaudePluginCommand::Show => {
             println!(
-                "Claude plugin integration: {}",
-                yes_no(crate::settings::get_enable_claude_plugin_integration())
+                "{}",
+                crate::t!(
+                    format!(
+                        "Claude plugin integration: {}",
+                        yes_no(crate::settings::get_enable_claude_plugin_integration())
+                    ),
+                    format!(
+                        "Claude 插件集成：{}",
+                        yes_no(crate::settings::get_enable_claude_plugin_integration())
+                    )
+                )
             );
             Ok(())
         }
@@ -577,16 +788,17 @@ fn set_claude_plugin_integration(enabled: bool) -> Result<(), AppError> {
     if let Err(err) = crate::claude_plugin::sync_claude_plugin_on_settings_toggle(enabled) {
         println!(
             "{}",
-            warning(&format!(
-                "Claude plugin integration setting saved, but plugin sync failed: {err}"
+            warning(&crate::t!(
+                format!("Claude plugin integration setting saved, but plugin sync failed: {err}"),
+                format!("Claude 插件集成设置已保存，但同步失败：{err}")
             ))
         );
     }
     println!(
         "{}",
-        success(&format!(
-            "Claude plugin integration {}",
-            if enabled { "enabled" } else { "disabled" }
+        success(&crate::t!(
+            format!("Claude plugin integration {}", enabled_state_label(enabled)),
+            format!("Claude 插件集成：{}", enabled_state_label(enabled))
         ))
     );
     Ok(())
@@ -614,12 +826,21 @@ fn show_codex_auth_preservation(json_output: bool) -> Result<(), AppError> {
     }
 
     println!(
-        "Preserve Codex official login on direct switch: {}",
-        yes_no(enabled)
+        "{}",
+        crate::t!(
+            format!(
+                "Preserve Codex official login on direct switch: {}",
+                yes_no(enabled)
+            ),
+            format!("直连切换时保留 Codex 官方登录：{}", yes_no(enabled))
+        )
     );
     println!(
         "{}",
-        info("Proxy takeover always preserves the Codex official login.")
+        info(crate::t!(
+            "Proxy takeover always preserves the Codex official login.",
+            "代理接管始终保留 Codex 官方登录。"
+        ))
     );
     Ok(())
 }
@@ -628,15 +849,18 @@ fn set_codex_auth_preservation(enabled: bool) -> Result<(), AppError> {
     crate::settings::set_preserve_codex_official_auth_on_switch(enabled)?;
     println!(
         "{}",
-        success(&format!(
-            "Codex official login preservation {}",
-            if enabled { "enabled" } else { "disabled" }
+        success(&crate::t!(
+            format!(
+                "Codex official login preservation {}",
+                enabled_state_label(enabled)
+            ),
+            format!("保留 Codex 官方登录：{}", enabled_state_label(enabled))
         ))
     );
     println!(
         "{}",
         info(
-            "Applies to future direct third-party switches; proxy takeover always preserves the Codex official login.",
+            crate::t!("Applies to future direct third-party switches; proxy takeover always preserves the Codex official login.", "适用于之后直连切换到第三方的操作；代理接管始终保留 Codex 官方登录。"),
         )
     );
     Ok(())
@@ -678,20 +902,53 @@ fn show_codex_history(json_output: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("Codex History"));
+    println!("{}", highlight(crate::t!("Codex History", "Codex 历史")));
     println!(
-        "Unified session history: {}",
-        yes_no(settings.unify_codex_session_history)
+        "{}",
+        crate::t!(
+            format!(
+                "Unified session history: {}",
+                yes_no(settings.unify_codex_session_history)
+            ),
+            format!(
+                "统一会话历史：{}",
+                yes_no(settings.unify_codex_session_history)
+            )
+        )
     );
     println!(
-        "Migrate existing requested: {}",
-        yes_no(settings.unify_codex_migrate_existing.unwrap_or(false))
+        "{}",
+        crate::t!(
+            format!(
+                "Migrate existing requested: {}",
+                yes_no(settings.unify_codex_migrate_existing.unwrap_or(false))
+            ),
+            format!(
+                "已请求迁移已有会话：{}",
+                yes_no(settings.unify_codex_migrate_existing.unwrap_or(false))
+            )
+        )
     );
-    println!("Restore backup available: {}", yes_no(has_backup));
+    println!(
+        "{}",
+        crate::t!(
+            format!("Restore backup available: {}", yes_no(has_backup)),
+            format!("存在可恢复的备份：{}", yes_no(has_backup))
+        )
+    );
     if let Some(migration) = migration {
         println!(
-            "Last migration: jsonl_files={}, state_rows={}",
-            migration.migrated_jsonl_files, migration.migrated_state_rows
+            "{}",
+            crate::t!(
+                format!(
+                    "Last migration: jsonl_files={}, state_rows={}",
+                    migration.migrated_jsonl_files, migration.migrated_state_rows
+                ),
+                format!(
+                    "上次迁移：JSONL 文件数={}，状态行数={}",
+                    migration.migrated_jsonl_files, migration.migrated_state_rows
+                )
+            )
         );
     }
     Ok(())
@@ -711,9 +968,12 @@ fn set_codex_history_enabled(
     if !outcome.changed {
         println!(
             "{}",
-            info(&format!(
-                "Unified Codex session history already {}",
-                if enabled { "enabled" } else { "disabled" }
+            info(&crate::t!(
+                format!(
+                    "Unified Codex session history already {}",
+                    enabled_state_label(enabled)
+                ),
+                format!("统一 Codex 会话历史已为 {}", enabled_state_label(enabled))
             ))
         );
         return Ok(());
@@ -726,14 +986,26 @@ fn set_codex_history_enabled(
                 )?;
             print_codex_history_migration_outcome(&migration);
         }
-        println!("{}", success("Unified Codex session history enabled"));
+        println!(
+            "{}",
+            success(crate::t!(
+                "Unified Codex session history enabled",
+                "已启用统一 Codex 会话历史"
+            ))
+        );
     } else {
         if restore {
             let restore =
                 crate::codex_history_migration::restore_codex_official_history_from_backups()?;
             print_codex_history_restore_outcome(&restore);
         }
-        println!("{}", success("Unified Codex session history disabled"));
+        println!(
+            "{}",
+            success(crate::t!(
+                "Unified Codex session history disabled",
+                "已禁用统一 Codex 会话历史"
+            ))
+        );
     }
 
     Ok(())
@@ -743,7 +1015,11 @@ fn migrate_codex_history_existing() -> Result<(), AppError> {
     let mut settings = crate::settings::get_settings();
     if !settings.unify_codex_session_history {
         return Err(AppError::InvalidInput(
-            "Enable unified Codex session history before migrating existing sessions".to_string(),
+            crate::t!(
+                "Enable unified Codex session history before migrating existing sessions",
+                "迁移已有会话前，请先启用统一 Codex 会话历史"
+            )
+            .to_string(),
         ));
     }
     settings.unify_codex_migrate_existing = Some(true);
@@ -769,14 +1045,23 @@ fn print_codex_history_restore_outcome(
     if let Some(reason) = &outcome.skipped_reason {
         println!(
             "{}",
-            info(&format!("Codex official history restore skipped: {reason}"))
+            info(&crate::t!(
+                format!("Codex official history restore skipped: {reason}"),
+                format!("已跳过 Codex 官方历史恢复：{reason}")
+            ))
         );
     } else {
         println!(
             "{}",
-            success(&format!(
-                "Codex official history restored: jsonl_files={}, state_rows={}",
-                outcome.restored_jsonl_files, outcome.restored_state_rows
+            success(&crate::t!(
+                format!(
+                    "Codex official history restored: jsonl_files={}, state_rows={}",
+                    outcome.restored_jsonl_files, outcome.restored_state_rows
+                ),
+                format!(
+                    "已恢复 Codex 官方历史：JSONL 文件数={}，状态行数={}",
+                    outcome.restored_jsonl_files, outcome.restored_state_rows
+                )
             ))
         );
     }
@@ -788,16 +1073,23 @@ fn print_codex_history_migration_outcome(
     if let Some(reason) = outcome.skipped_reason.as_deref() {
         println!(
             "{}",
-            info(&format!(
-                "Codex official history migration skipped: {reason}"
+            info(&crate::t!(
+                format!("Codex official history migration skipped: {reason}"),
+                format!("已跳过 Codex 官方历史迁移：{reason}")
             ))
         );
     } else {
         println!(
             "{}",
-            success(&format!(
-                "Codex official history migrated: jsonl_files={}, state_rows={}",
-                outcome.migrated_jsonl_files, outcome.migrated_state_rows
+            success(&crate::t!(
+                format!(
+                    "Codex official history migrated: jsonl_files={}, state_rows={}",
+                    outcome.migrated_jsonl_files, outcome.migrated_state_rows
+                ),
+                format!(
+                    "已迁移 Codex 官方历史：JSONL 文件数={}，状态行数={}",
+                    outcome.migrated_jsonl_files, outcome.migrated_state_rows
+                )
             ))
         );
     }
@@ -806,19 +1098,37 @@ fn print_codex_history_migration_outcome(
 fn print_visible_apps_summary() {
     let settings = crate::settings::get_settings();
     println!(
-        "Visible apps mode: {}",
-        visible_apps_mode_label(settings.visible_apps_settings.mode)
+        "{}",
+        crate::t!(
+            format!(
+                "Visible apps mode: {}",
+                visible_apps_mode_label(settings.visible_apps_settings.mode)
+            ),
+            format!(
+                "可见应用模式：{}",
+                visible_apps_mode_label(settings.visible_apps_settings.mode)
+            )
+        )
     );
     println!(
-        "Visible apps: {}",
-        enabled_app_labels(&settings.visible_apps).join(", ")
+        "{}",
+        crate::t!(
+            format!(
+                "Visible apps: {}",
+                enabled_app_labels(&settings.visible_apps).join(", ")
+            ),
+            format!(
+                "可见应用：{}",
+                enabled_app_labels(&settings.visible_apps).join(", ")
+            )
+        )
     );
 }
 
 fn visible_apps_mode_label(mode: crate::settings::VisibleAppsMode) -> &'static str {
     match mode {
-        crate::settings::VisibleAppsMode::Auto => "auto",
-        crate::settings::VisibleAppsMode::Manual => "manual",
+        crate::settings::VisibleAppsMode::Auto => crate::t!("auto", "自动"),
+        crate::settings::VisibleAppsMode::Manual => crate::t!("manual", "手动"),
     }
 }
 
@@ -831,14 +1141,66 @@ fn enabled_app_labels(visible_apps: &crate::settings::VisibleApps) -> Vec<&'stat
 
 fn yes_no(value: bool) -> &'static str {
     if value {
-        "yes"
+        crate::t!("yes", "是")
     } else {
-        "no"
+        crate::t!("no", "否")
+    }
+}
+
+fn enabled_state_label(enabled: bool) -> &'static str {
+    if enabled {
+        crate::t!("enabled", "已启用")
+    } else {
+        crate::t!("disabled", "已禁用")
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn settings_cli_language_labels_and_help_preserve_machine_values() {
+        use super::{enabled_state_label, visible_apps_mode_label, yes_no, SettingsCommand};
+        use crate::i18n::{use_test_language, Language};
+        for (language, yes, enabled, automatic, help_text) in [
+            (
+                Language::English,
+                "yes",
+                "enabled",
+                "auto",
+                "Show persisted cc-switch-tui settings",
+            ),
+            (
+                Language::Chinese,
+                "是",
+                "已启用",
+                "自动",
+                "显示已保存的 cc-switch-tui 设置",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            assert_eq!(yes_no(true), yes);
+            assert_eq!(enabled_state_label(true), enabled);
+            assert_eq!(
+                visible_apps_mode_label(crate::settings::VisibleAppsMode::Auto),
+                automatic
+            );
+            assert_eq!(
+                serde_json::to_value(crate::settings::VisibleAppsMode::Auto).unwrap(),
+                serde_json::json!("auto")
+            );
+            let mut command = <SettingsCommand as clap::Subcommand>::augment_subcommands(
+                clap::Command::new("settings"),
+            );
+            assert!(command.render_long_help().to_string().contains(help_text));
+            assert!(command
+                .find_subcommand_mut("show")
+                .unwrap()
+                .render_long_help()
+                .to_string()
+                .contains("--json"));
+        }
+    }
+
     use super::{save_manual_visible_apps, set_codex_auth_preservation, OutboundProxyCommand};
     use crate::settings::{VisibleApps, VisibleAppsMode};
     use crate::test_support::TestEnvGuard;

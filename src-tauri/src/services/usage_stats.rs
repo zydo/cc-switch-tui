@@ -301,9 +301,19 @@ fn proxy_request_id_exists(conn: &Connection, request_id: &str) -> Result<bool, 
     // prepare_cached：批量导入时同一 SQL 只编译一次，逐行复用编译后的语句。
     let mut stmt = conn
         .prepare_cached("SELECT EXISTS(SELECT 1 FROM proxy_request_logs WHERE request_id = ?1)")
-        .map_err(|e| AppError::Database(format!("查询 request_id 失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to query request_id: {e}"),
+                format!("查询 request_id 失败: {e}")
+            ))
+        })?;
     stmt.query_row(params![request_id], |row| row.get::<_, bool>(0))
-        .map_err(|e| AppError::Database(format!("查询 request_id 失败: {e}")))
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to query request_id: {e}"),
+                format!("查询 request_id 失败: {e}")
+            ))
+        })
 }
 
 pub(crate) fn has_matching_proxy_usage_log(
@@ -336,9 +346,12 @@ pub(crate) fn has_matching_proxy_usage_log(
     );
 
     // SQL 文本对固定别名恒定，prepare_cached 可在批量导入时复用编译结果。
-    let mut stmt = conn
-        .prepare_cached(&sql)
-        .map_err(|e| AppError::Database(format!("查询重复代理用量日志失败: {e}")))?;
+    let mut stmt = conn.prepare_cached(&sql).map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query duplicate proxy usage logs: {e}"),
+            format!("查询重复代理用量日志失败: {e}")
+        ))
+    })?;
     stmt.query_row(
         params![
             key.app_type,
@@ -353,7 +366,12 @@ pub(crate) fn has_matching_proxy_usage_log(
         ],
         |row| row.get::<_, bool>(0),
     )
-    .map_err(|e| AppError::Database(format!("查询重复代理用量日志失败: {e}")))
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query duplicate proxy usage logs: {e}"),
+            format!("查询重复代理用量日志失败: {e}")
+        ))
+    })
 }
 
 /// Observability-only probe for duplicate Codex session imports.
@@ -380,9 +398,12 @@ pub(crate) fn has_suspected_codex_session_duplicate(
               AND l.created_at BETWEEN ?6 - ?7 AND ?6 + ?7
         )"
     );
-    let mut stmt = conn
-        .prepare_cached(&sql)
-        .map_err(|e| AppError::Database(format!("查询疑似重复 Codex 会话用量失败: {e}")))?;
+    let mut stmt = conn.prepare_cached(&sql).map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query suspected duplicate Codex session usage: {e}"),
+            format!("查询疑似重复 Codex 会话用量失败: {e}")
+        ))
+    })?;
     stmt.query_row(
         params![
             request_id,
@@ -395,7 +416,12 @@ pub(crate) fn has_suspected_codex_session_duplicate(
         ],
         |row| row.get::<_, bool>(0),
     )
-    .map_err(|e| AppError::Database(format!("查询疑似重复 Codex 会话用量失败: {e}")))
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query suspected duplicate Codex session usage: {e}"),
+            format!("查询疑似重复 Codex 会话用量失败: {e}")
+        ))
+    })
 }
 
 #[derive(Debug, Clone, Default)]
@@ -406,10 +432,12 @@ struct RollupDateBounds {
 }
 
 fn local_datetime_from_timestamp(ts: i64) -> Result<chrono::DateTime<Local>, AppError> {
-    Local
-        .timestamp_opt(ts, 0)
-        .single()
-        .ok_or_else(|| AppError::Database(format!("无法解析本地时间戳: {ts}")))
+    Local.timestamp_opt(ts, 0).single().ok_or_else(|| {
+        AppError::Database(crate::t!(
+            format!("Failed to resolve local timestamp: {ts}"),
+            format!("无法解析本地时间戳: {ts}")
+        ))
+    })
 }
 
 fn compute_rollup_date_bounds(
@@ -924,8 +952,12 @@ impl Database {
 
         for row in detail_rows {
             let (bucket_date, stat) = row?;
-            let date = NaiveDate::parse_from_str(&bucket_date, "%Y-%m-%d")
-                .map_err(|err| AppError::Database(format!("解析趋势日期失败: {err}")))?;
+            let date = NaiveDate::parse_from_str(&bucket_date, "%Y-%m-%d").map_err(|err| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse trend date: {err}"),
+                    format!("解析趋势日期失败: {err}")
+                ))
+            })?;
             map.insert(date, stat);
         }
 
@@ -987,8 +1019,12 @@ impl Database {
 
         for row in rollup_rows {
             let (bucket_date, (req, cost, tok, inp, out, cc, cr)) = row?;
-            let date = NaiveDate::parse_from_str(&bucket_date, "%Y-%m-%d")
-                .map_err(|err| AppError::Database(format!("解析 rollup 趋势日期失败: {err}")))?;
+            let date = NaiveDate::parse_from_str(&bucket_date, "%Y-%m-%d").map_err(|err| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse rollup trend date: {err}"),
+                    format!("解析 rollup 趋势日期失败: {err}")
+                ))
+            })?;
             let entry = map.entry(date).or_insert_with(|| DailyStats {
                 date: String::new(),
                 request_count: 0,
@@ -1566,9 +1602,12 @@ impl Database {
             return Ok(0);
         }
 
-        let tx = conn
-            .unchecked_transaction()
-            .map_err(|e| AppError::Database(format!("启动用量成本回填事务失败: {e}")))?;
+        let tx = conn.unchecked_transaction().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to begin usage cost backfill transaction: {e}"),
+                format!("启动用量成本回填事务失败: {e}")
+            ))
+        })?;
 
         let mut updated = 0u64;
         let mut pricing_cache = HashMap::new();
@@ -1577,8 +1616,12 @@ impl Database {
                 updated += 1;
             }
         }
-        tx.commit()
-            .map_err(|e| AppError::Database(format!("提交用量成本回填事务失败: {e}")))?;
+        tx.commit().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to commit usage cost backfill transaction: {e}"),
+                format!("提交用量成本回填事务失败: {e}")
+            ))
+        })?;
 
         if updated > 0 {
             log::info!("已回填 {updated} 条缺失的用量成本");
@@ -1630,7 +1673,7 @@ impl Database {
         // 1. 旧 Codex/Gemini 行只包含 cache read；新 total 行还包含 cache write
         // 2. Claude/Anthropic 的 input_tokens 已经是 fresh input，不能再次扣减
         // 3. 各项成本是基础成本（不含倍率），倍率只作用于最终总价
-        let cache_inclusive_app = matches!(log.app_type.as_str(), "codex" | "gemini");
+        let cache_inclusive_app = matches!(log.app_type.as_str(), "codex" | "gemini" | "grokbuild");
         let billable_input_tokens =
             if !cache_inclusive_app || log.input_token_semantics == INPUT_TOKEN_SEMANTICS_FRESH {
                 log.input_tokens as u64
@@ -1682,7 +1725,12 @@ impl Database {
                 log.request_id
             ],
         )
-        .map_err(|e| AppError::Database(format!("更新请求成本失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to update request cost: {e}"),
+                format!("更新请求成本失败: {e}")
+            ))
+        })?;
 
         Ok(true)
     }
@@ -1702,14 +1750,30 @@ impl Database {
         };
 
         let pricing = PricingInfo {
-            input: rust_decimal::Decimal::from_str(&input)
-                .map_err(|e| AppError::Database(format!("解析输入价格失败: {e}")))?,
-            output: rust_decimal::Decimal::from_str(&output)
-                .map_err(|e| AppError::Database(format!("解析输出价格失败: {e}")))?,
-            cache_read: rust_decimal::Decimal::from_str(&cache_read)
-                .map_err(|e| AppError::Database(format!("解析缓存读取价格失败: {e}")))?,
-            cache_creation: rust_decimal::Decimal::from_str(&cache_creation)
-                .map_err(|e| AppError::Database(format!("解析缓存写入价格失败: {e}")))?,
+            input: rust_decimal::Decimal::from_str(&input).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse input price: {e}"),
+                    format!("解析输入价格失败: {e}")
+                ))
+            })?,
+            output: rust_decimal::Decimal::from_str(&output).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse output price: {e}"),
+                    format!("解析输出价格失败: {e}")
+                ))
+            })?,
+            cache_read: rust_decimal::Decimal::from_str(&cache_read).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse cache read price: {e}"),
+                    format!("解析缓存读取价格失败: {e}")
+                ))
+            })?,
+            cache_creation: rust_decimal::Decimal::from_str(&cache_creation).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse cache write price: {e}"),
+                    format!("解析缓存写入价格失败: {e}")
+                ))
+            })?,
         };
 
         cache.insert(model.to_string(), pricing.clone());
@@ -1763,7 +1827,12 @@ pub(crate) fn find_model_pricing_match(
         &row.cache_read_cost_per_million,
         &row.cache_creation_cost_per_million,
     )
-    .map_err(|e| AppError::Database(format!("解析模型定价失败: {e}")))?;
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to parse model pricing: {e}"),
+            format!("解析模型定价失败: {e}")
+        ))
+    })?;
 
     Ok(Some(ModelPricingMatch {
         model_id: row.model_id,
@@ -1846,7 +1915,12 @@ fn query_model_pricing_exact(
         },
     )
     .optional()
-    .map_err(|e| AppError::Database(format!("查询模型定价失败: {e}")))
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query model pricing: {e}"),
+            format!("查询模型定价失败: {e}")
+        ))
+    })
 }
 
 fn query_model_pricing_prefix(
@@ -1873,7 +1947,12 @@ fn query_model_pricing_prefix(
         },
     )
     .optional()
-    .map_err(|e| AppError::Database(format!("查询模型前缀定价失败: {e}")))
+    .map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to query model prefix pricing: {e}"),
+            format!("查询模型前缀定价失败: {e}")
+        ))
+    })
 }
 
 fn model_pricing_candidates(model_id: &str) -> Vec<String> {

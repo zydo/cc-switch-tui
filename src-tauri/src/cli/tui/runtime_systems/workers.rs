@@ -1843,7 +1843,7 @@ fn handle_session_req(req: SessionReq, tx: &mpsc::Sender<SessionMsg>) -> Result<
                         if deleted {
                             Ok(())
                         } else {
-                            Err("Session was not deleted".to_string())
+                            Err(crate::t!("Session was not deleted", "未能删除会话").to_string())
                         }
                     });
             // Establish the UI tombstone before a detached repack is allowed to

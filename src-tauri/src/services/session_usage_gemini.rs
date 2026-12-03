@@ -69,7 +69,13 @@ pub fn sync_gemini_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
                 result.skipped += skipped;
             }
             Err(e) => {
-                let msg = format!("Gemini 会话文件解析失败 {}: {e}", file_path.display());
+                let msg = crate::t!(
+                    format!(
+                        "Failed to parse Gemini session file {}: {e}",
+                        file_path.display()
+                    ),
+                    format!("Gemini 会话文件解析失败 {}: {e}", file_path.display())
+                );
                 log::warn!("[GEMINI-SYNC] {msg}");
                 result.errors.push(msg);
             }
@@ -162,8 +168,12 @@ fn sync_single_gemini_file(
     let mut file_modified = if file_mtime > 0 {
         file_mtime
     } else {
-        let metadata = fs::metadata(file_path)
-            .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+        let metadata = fs::metadata(file_path).map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to read file metadata: {e}"),
+                format!("无法读取文件元数据: {e}")
+            ))
+        })?;
         metadata_modified_nanos(&metadata)
     };
 
@@ -184,10 +194,18 @@ fn sync_single_gemini_file(
     }
 
     // 读取并解析整个 JSON 文件
-    let content = fs::read_to_string(file_path)
-        .map_err(|e| AppError::Config(format!("无法读取文件: {e}")))?;
-    let value: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|e| AppError::Config(format!("JSON 解析失败: {e}")))?;
+    let content = fs::read_to_string(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to read file: {e}"),
+            format!("无法读取文件: {e}")
+        ))
+    })?;
+    let value: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("JSON parsing failed: {e}"),
+            format!("JSON 解析失败: {e}")
+        ))
+    })?;
 
     // 提取顶层 sessionId
     let session_id = value
@@ -207,9 +225,12 @@ fn sync_single_gemini_file(
 
     // 整文件在一个事务内批量写入，超大文件每 SESSION_LOG_COMMIT_BATCH 行分段提交。
     let mut guard = lock_conn!(db.conn);
-    let mut tx = guard
-        .transaction()
-        .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+    let mut tx = guard.transaction().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to begin transaction: {e}"),
+            format!("开启事务失败: {e}")
+        ))
+    })?;
     let mut since_commit: u32 = 0;
 
     for msg in messages {
@@ -262,19 +283,30 @@ fn sync_single_gemini_file(
 
         since_commit += 1;
         if since_commit >= SESSION_LOG_COMMIT_BATCH {
-            tx.commit()
-                .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
-            tx = guard
-                .transaction()
-                .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+            tx.commit().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to commit transaction: {e}"),
+                    format!("提交事务失败: {e}")
+                ))
+            })?;
+            tx = guard.transaction().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to begin transaction: {e}"),
+                    format!("开启事务失败: {e}")
+                ))
+            })?;
             since_commit = 0;
         }
     }
 
     // 在同一事务内更新同步状态后统一提交
     update_sync_state_conn(&tx, &file_path_str, file_modified, gemini_msg_count)?;
-    tx.commit()
-        .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
+    tx.commit().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to commit transaction: {e}"),
+            format!("提交事务失败: {e}")
+        ))
+    })?;
     drop(guard);
 
     Ok((imported, skipped))
@@ -333,10 +365,15 @@ fn insert_gemini_session_entry(
             .prepare_cached(
                 "SELECT COALESCE(data_source, 'proxy') FROM proxy_request_logs WHERE request_id = ?1",
             )
-            .map_err(|e| AppError::Database(format!("查询 Gemini request_id 失败: {e}")))?;
+            .map_err(|e| AppError::Database(crate::t!(format!("Failed to query Gemini request_id: {e}"), format!("查询 Gemini request_id 失败: {e}"))))?;
         stmt.query_row([request_id], |row| row.get(0))
             .optional()
-            .map_err(|e| AppError::Database(format!("查询 Gemini request_id 失败: {e}")))?
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to query Gemini request_id: {e}"),
+                    format!("查询 Gemini request_id 失败: {e}")
+                ))
+            })?
     };
     let existing_is_gemini_session = existing_data_source.as_deref() == Some("gemini_session");
     if existing_data_source.is_some() && !existing_is_gemini_session {
@@ -412,11 +449,11 @@ fn insert_gemini_session_entry(
            OR model != excluded.model
            OR COALESCE(pricing_model, '') != excluded.pricing_model",
         )
-        .map_err(|e| AppError::Database(format!("插入 Gemini 会话日志失败: {e}")))?;
+        .map_err(|e| AppError::Database(crate::t!(format!("Failed to insert Gemini session log: {e}"), format!("插入 Gemini 会话日志失败: {e}"))))?;
     // execute 返回值即本条语句改动的行数：INSERT 或命中 WHERE 的 UPDATE 返回 >0，
     // 值完全相同的 UPSERT（WHERE 不成立）返回 0，语义与旧 conn.changes() 一致。
-    let changed = stmt
-        .execute(rusqlite::params![
+    let changed =
+        stmt.execute(rusqlite::params![
             request_id,
             "_gemini_session", // provider_id
             "gemini",          // app_type
@@ -443,8 +480,12 @@ fn insert_gemini_session_entry(
             created_at,
             "gemini_session", // data_source
         ])
-        .map_err(|e| AppError::Database(format!("插入 Gemini 会话日志失败: {e}")))?
-        > 0;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to insert Gemini session log: {e}"),
+                format!("插入 Gemini 会话日志失败: {e}")
+            ))
+        })? > 0;
 
     Ok(changed)
 }

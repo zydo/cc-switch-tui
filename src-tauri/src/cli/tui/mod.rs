@@ -805,7 +805,11 @@ impl UiDataByAppCache {
         let Some(tx) = app_data_req_tx else {
             self.incomplete_by_app.insert(app_type.clone());
             app.push_toast(
-                "App data worker is not running; reload data to refresh this app.".to_string(),
+                crate::t!(
+                    "App data worker is not running; reload data to refresh this app.",
+                    "应用数据后台任务未运行，请重新加载数据以刷新当前应用。"
+                )
+                .to_string(),
                 ToastKind::Warning,
             );
             return AppDataLoadQueued::Unavailable;
@@ -829,7 +833,10 @@ impl UiDataByAppCache {
         }) {
             self.pending_by_app.remove(app_type);
             app.push_toast(
-                format!("App data refresh request failed: {err}"),
+                crate::t!(
+                    format!("App data refresh request failed: {err}"),
+                    format!("应用数据刷新请求失败：{err}")
+                ),
                 ToastKind::Warning,
             );
             AppDataLoadQueued::SendFailed
@@ -846,7 +853,11 @@ impl UiDataByAppCache {
     ) -> Result<PendingAppDataLoad, AppError> {
         if self.pending_by_app.contains_key(app_type) {
             return Err(AppError::Message(
-                "Initial app data load is already pending.".to_string(),
+                crate::t!(
+                    "Initial app data load is already pending.",
+                    "首次应用数据加载正在进行中。"
+                )
+                .to_string(),
             ));
         }
 
@@ -897,8 +908,9 @@ impl UiDataByAppCache {
                 self.pending_by_app.remove(extra);
                 self.incomplete_by_app.remove(extra);
             }
-            return Err(AppError::Message(format!(
-                "Initial app data load request failed: {err}"
+            return Err(AppError::Message(crate::t!(
+                format!("Initial app data load request failed: {err}"),
+                format!("首次应用数据加载请求失败：{err}")
             )));
         }
 
@@ -1384,7 +1396,10 @@ fn handle_usage_pricing_msg(
                             && refresh_targets_current_page;
                     if refresh_failed {
                         app.push_toast(
-                            format!("Usage log page refresh failed: {err}"),
+                            crate::t!(
+                                format!("Usage log page refresh failed: {err}"),
+                                format!("用量日志页面刷新失败：{err}")
+                            ),
                             ToastKind::Warning,
                         );
                     }
@@ -2275,6 +2290,7 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         | Action::ConfigS3Download => CacheInvalidation::AppStateRecreated,
 
         Action::ProviderSwitch { .. }
+        | Action::ProviderRoutingChoice { .. }
         | Action::ProviderRemoveFromConfig { .. }
         | Action::ProviderSetDefaultModel { .. }
         | Action::ProviderImportLiveConfig

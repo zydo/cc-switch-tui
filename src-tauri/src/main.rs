@@ -1,17 +1,21 @@
 use cc_switch_lib::cli::{Cli, Commands};
 use cc_switch_lib::AppError;
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use std::process;
 
 fn main() {
     // 解析命令行参数
-    let cli = Cli::parse();
+    let matches = cc_switch_lib::cli::localize_clap_command(Cli::command())
+        .try_get_matches()
+        .unwrap_or_else(|error| cc_switch_lib::cli::exit_clap_error(error));
+    let cli = Cli::from_arg_matches(&matches)
+        .unwrap_or_else(|error| cc_switch_lib::cli::exit_clap_error(error));
 
     init_logger_if_needed(&cli);
 
     // 执行命令
     if let Err(e) = run(cli) {
-        eprintln!("Error: {}", e);
+        eprintln!("{}: {}", cc_switch_lib::t!("Error", "错误"), e);
         process::exit(1);
     }
 }
@@ -44,6 +48,10 @@ fn run(cli: Cli) -> Result<(), AppError> {
     if database_access_required(&cli.command) {
         // Reject dangerous config roots before any command can initialize state.
         cc_switch_lib::validate_config_dir()?;
+    }
+    #[cfg(unix)]
+    if let Some(Commands::Start(command)) = &cli.command {
+        cc_switch_lib::cli::commands::start::preflight(command)?;
     }
     initialize_startup_state_if_needed(&cli.command)?;
 
@@ -345,7 +353,10 @@ mod tests {
         let err = initialize_startup_state_if_needed(&cli.command)
             .expect_err("provider command should still require startup state");
         assert!(
-            err.to_string().contains("由较新版本的 CC Switch TUI 创建"),
+            err.to_string().contains(cc_switch_lib::t!(
+                "created by a newer version of CC Switch TUI",
+                "由较新版本的 CC Switch TUI 创建"
+            )),
             "unexpected error: {err}"
         );
     }

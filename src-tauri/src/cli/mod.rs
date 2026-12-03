@@ -11,8 +11,11 @@ pub mod editor;
 pub(crate) mod failover_policy;
 pub use crate::i18n;
 pub mod interactive;
+mod localized_help;
+pub use localized_help::{exit_clap_error, localize_clap_command};
 pub(crate) mod openclaw_form_normalization;
 pub(crate) mod provider_quota;
+pub(crate) mod provider_routing;
 pub(crate) mod proxy_settings;
 pub mod terminal;
 pub mod tui;
@@ -131,7 +134,7 @@ pub fn generate_completions(shell: Shell) {
 }
 
 pub(crate) fn generate_completions_to<W: Write>(shell: Shell, writer: &mut W) {
-    let mut cmd = Cli::command();
+    let mut cmd = localize_clap_command(Cli::command());
     let name = cmd.get_name().to_string();
     clap_complete::generate(shell, &mut cmd, name, writer);
 }

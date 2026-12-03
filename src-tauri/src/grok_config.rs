@@ -168,7 +168,11 @@ pub fn validate_config_toml(config_toml: &str) -> Result<(), AppError> {
     let backend = required_non_empty_string(selected_model, "api_backend")?;
     if !["responses", "chat_completions", "messages"].contains(&backend) {
         return Err(AppError::InvalidInput(
-            "Grok api_backend must be responses, chat_completions, or messages".into(),
+            crate::t!(
+                "Grok api_backend must be responses, chat_completions, or messages",
+                "Grok api_backend 必须是 responses、chat_completions 或 messages"
+            )
+            .into(),
         ));
     }
 
@@ -286,6 +290,9 @@ pub(crate) fn official_proxy_settings(
         .unwrap();
     doc["models"]["default"] = toml_edit::value(&profile);
     doc["model"][&profile] = table;
+    // Grok treats this as a custom endpoint; explicitly retain the official
+    // Responses backend's hosted Web/X search capability.
+    doc["model"][&profile]["supports_backend_search"] = toml_edit::value(true);
     Ok(json!({"config":doc.to_string()}))
 }
 
@@ -306,8 +313,9 @@ pub fn normalize_api_backend(raw: &str) -> Result<&'static str, AppError> {
             Ok("chat_completions")
         }
         "anthropic" | "anthropic_messages" | "anthropic-messages" | "messages" => Ok("messages"),
-        other => Err(AppError::InvalidInput(format!(
-            "invalid API format '{other}'. Valid values: responses, chat, messages"
+        other => Err(AppError::InvalidInput(crate::t!(
+            format!("invalid API format '{other}'. Valid values: responses, chat, messages"),
+            format!("无效的 API 格式 '{other}'。可用值：responses、chat、messages")
         ))),
     }
 }
@@ -827,7 +835,7 @@ context_window = 500000
         fs::create_dir_all(get_grok_config_dir()).unwrap();
         let native = b"native-grok-credentials-not-managed-by-switch";
         fs::write(get_grok_config_dir().join("auth.json"), native).unwrap();
-        let original = "# native settings\n[ui]\ncompact_mode = true\n[model.\"grok-4.7\"]\nmodel = \"user-model\"\n[mcp_servers.echo]\ncommand = \"echo\"\n";
+        let original = "# native settings\n[ui]\ncompact_mode = true\n[models]\nweb_search = \"user-search-model\"\n[model.\"grok-4.7\"]\nmodel = \"user-model\"\n[mcp_servers.echo]\ncommand = \"echo\"\n";
         fs::write(get_grok_config_path(), original).unwrap();
         let settings = official_proxy_settings(
             original,
@@ -849,6 +857,18 @@ context_window = 500000
         assert_eq!(
             live["model"]["grok-4.7"]["model"].as_str(),
             Some("user-model")
+        );
+        assert_eq!(
+            live["model"][&profile]["supports_backend_search"].as_bool(),
+            Some(true)
+        );
+        assert_eq!(
+            live["models"]["web_search"].as_str(),
+            Some("user-search-model")
+        );
+        assert_eq!(
+            live["mcp_servers"]["echo"]["command"].as_str(),
+            Some("echo")
         );
         let mut official = Provider::with_id(
             "grokbuild-official".into(),
@@ -872,6 +892,10 @@ context_window = 500000
         );
         assert_eq!(restored["ui"]["compact_mode"].as_bool(), Some(true));
         assert_eq!(
+            restored["models"]["web_search"].as_str(),
+            Some("user-search-model")
+        );
+        assert_eq!(
             fs::read(get_grok_config_dir().join("auth.json")).unwrap(),
             native
         );
@@ -893,6 +917,40 @@ context_window = 500000
                 .unwrap()["config"],
             text
         );
+    }
+
+    #[test]
+    fn grok_backend_validation_follows_language_without_changing_backend_tokens() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, invalid_label, backend_label) in [
+            (Language::English, "invalid API format", "must be"),
+            (Language::Chinese, "无效的 API 格式", "必须是"),
+        ] {
+            let _language = use_test_language(language);
+            let error = normalize_api_backend("unrecognized-backend")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains(invalid_label), "{error}");
+            assert!(error.contains("unrecognized-backend"));
+            assert!(
+                error.contains("responses") && error.contains("chat") && error.contains("messages")
+            );
+            let invalid = valid_config().replace(
+                "api_backend = \"responses\"",
+                "api_backend = \"unrecognized-backend\"",
+            );
+            let error = validate_config_toml(&invalid).unwrap_err().to_string();
+            assert!(error.contains(backend_label), "{error}");
+            assert!(
+                error.contains("responses")
+                    && error.contains("chat_completions")
+                    && error.contains("messages")
+            );
+            assert_eq!(
+                normalize_api_backend("OPENAI_CHAT").unwrap(),
+                "chat_completions"
+            );
+        }
     }
 
     #[test]

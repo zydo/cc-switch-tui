@@ -9,67 +9,67 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[allow(dead_code)]
 pub enum ProxyError {
-    #[error("proxy server is already running")]
+    #[error("{message}", message = crate::t!("proxy server is already running", "代理服务已在运行"))]
     AlreadyRunning,
 
-    #[error("proxy server is not running")]
+    #[error("{message}", message = crate::t!("proxy server is not running", "代理服务未运行"))]
     NotRunning,
 
-    #[error("proxy bind failed: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy bind failed", "代理绑定失败"))]
     BindFailed(String),
 
-    #[error("proxy stop timed out")]
+    #[error("{message}", message = crate::t!("proxy stop timed out", "代理停止超时"))]
     StopTimeout,
 
-    #[error("proxy stop failed: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy stop failed", "代理停止失败"))]
     StopFailed(String),
 
-    #[error("proxy forward failed: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy forward failed", "代理转发失败"))]
     ForwardFailed(String),
 
-    #[error("no available provider")]
+    #[error("{message}", message = crate::t!("no available provider", "没有可用供应商"))]
     NoAvailableProvider,
 
-    #[error("all providers are circuit open")]
+    #[error("{message}", message = crate::t!("all providers are circuit open", "所有供应商均处于熔断状态"))]
     AllProvidersCircuitOpen,
 
-    #[error("no providers configured")]
+    #[error("{message}", message = crate::t!("no providers configured", "尚未配置供应商"))]
     NoProvidersConfigured,
 
-    #[error("provider unhealthy: {0}")]
+    #[error("{label}: {0}", label = crate::t!("provider unhealthy", "供应商不可用"))]
     ProviderUnhealthy(String),
 
     #[error("{}", upstream_error_message(*status, body.as_deref()))]
     UpstreamError { status: u16, body: Option<String> },
 
-    #[error("max retries exceeded")]
+    #[error("{message}", message = crate::t!("max retries exceeded", "已超过最大重试次数"))]
     MaxRetriesExceeded,
 
-    #[error("proxy database error: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy database error", "代理数据库错误"))]
     DatabaseError(String),
 
-    #[error("proxy config error: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy config error", "代理配置错误"))]
     ConfigError(String),
 
-    #[error("proxy auth error: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy auth error", "代理认证错误"))]
     AuthError(String),
 
-    #[error("proxy request failed: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy request failed", "代理请求失败"))]
     RequestFailed(String),
 
-    #[error("proxy transform error: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy transform error", "代理转换错误"))]
     TransformError(String),
 
-    #[error("invalid proxy request: {0}")]
+    #[error("{label}: {0}", label = crate::t!("invalid proxy request", "代理请求无效"))]
     InvalidRequest(String),
 
-    #[error("proxy timeout: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy timeout", "代理超时"))]
     Timeout(String),
 
-    #[error("stream idle timeout after {0} seconds")]
+    #[error("{message}", message = crate::t!(format!("stream idle timeout after {} seconds", .0), format!("流空闲超时（{} 秒）", .0)))]
     StreamIdleTimeout(u64),
 
-    #[error("proxy internal error: {0}")]
+    #[error("{label}: {0}", label = crate::t!("proxy internal error", "代理内部错误"))]
     Internal(String),
 }
 
@@ -152,8 +152,14 @@ fn proxy_error_message(error: ProxyError) -> String {
 
 fn upstream_error_message(status: u16, body: Option<&str>) -> String {
     match summarize_upstream_error_body(body) {
-        Some(summary) => format!("upstream returned {status}: {summary}"),
-        None => format!("upstream returned {status}"),
+        Some(summary) => crate::t!(
+            format!("upstream returned {status}: {summary}"),
+            format!("上游返回 {status}：{summary}")
+        ),
+        None => crate::t!(
+            format!("upstream returned {status}"),
+            format!("上游返回 {status}")
+        ),
     }
 }
 
@@ -188,7 +194,7 @@ fn upstream_error_body(status: u16, body: Option<String>) -> serde_json::Value {
         }),
         None => json!({
             "error": {
-                "message": format!("Upstream error (status {status})"),
+                "message": crate::t!(format!("Upstream error (status {status})"), format!("上游错误（状态 {status}）")),
                 "type": "upstream_error",
             }
         }),
@@ -476,5 +482,35 @@ mod tests {
         assert_eq!(categorize_error(&server_error), ErrorCategory::Retryable);
 
         server.abort();
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+    #[test]
+    fn proxy_error_labels_follow_language_without_translating_upstream_details() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, prefix, timeout) in [
+            (
+                Language::English,
+                "proxy auth error",
+                "stream idle timeout after 7 seconds",
+            ),
+            (Language::Chinese, "代理认证错误", "流空闲超时（7 秒）"),
+        ] {
+            let _language = use_test_language(language);
+            let error = ProxyError::AuthError("UPSTREAM_DETAIL".into());
+            assert!(error.to_string().contains(prefix));
+            assert!(error.to_string().contains("UPSTREAM_DETAIL"));
+            assert_eq!(error.status_code(), StatusCode::UNAUTHORIZED);
+            assert_eq!(ProxyError::StreamIdleTimeout(7).to_string(), timeout);
+            let body = upstream_error_body(
+                422,
+                Some(r#"{"error":{"message":"UPSTREAM_DETAIL","type":"upstream_kind"}}"#.into()),
+            );
+            assert_eq!(body["error"]["message"], "UPSTREAM_DETAIL");
+            assert_eq!(body["error"]["type"], "upstream_kind");
+        }
     }
 }

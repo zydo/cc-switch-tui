@@ -551,6 +551,37 @@ impl ProviderService {
         source_id: &str,
         provider_override: Option<Provider>,
     ) -> Result<Provider, AppError> {
+        Self::duplicate_with_current_preservation(
+            state,
+            app_type,
+            source_id,
+            provider_override,
+            false,
+        )
+    }
+
+    pub(crate) fn duplicate_record_only(
+        state: &AppState,
+        app_type: AppType,
+        source_id: &str,
+        provider_override: Option<Provider>,
+    ) -> Result<Provider, AppError> {
+        Self::duplicate_with_current_preservation(
+            state,
+            app_type,
+            source_id,
+            provider_override,
+            true,
+        )
+    }
+
+    fn duplicate_with_current_preservation(
+        state: &AppState,
+        app_type: AppType,
+        source_id: &str,
+        provider_override: Option<Provider>,
+        preserve_current: bool,
+    ) -> Result<Provider, AppError> {
         if matches!(app_type, AppType::Pi) {
             let providers = pi::list(state)?;
             let source = providers.get(source_id).ok_or_else(|| {
@@ -571,7 +602,8 @@ impl ProviderService {
             HashSet::new()
         };
 
-        Self::run_transaction(state, move |config| {
+        let preserved = preserve_current.then(|| std::slice::from_ref(&app_type));
+        Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             config.ensure_app(&app_type_clone);
             let manager = config
@@ -2439,6 +2471,37 @@ impl ProviderService {
 
     /// 新增供应商
     pub fn add(state: &AppState, app_type: AppType, provider: Provider) -> Result<bool, AppError> {
+        Self::add_with_live_sync(state, app_type, provider, true)
+    }
+
+    pub(crate) fn save_record_only(
+        state: &AppState,
+        app_type: AppType,
+        provider: Provider,
+        add: bool,
+    ) -> Result<bool, AppError> {
+        if !matches!(app_type, AppType::Claude | AppType::Codex) {
+            return Err(AppError::InvalidInput(
+                crate::t!(
+                    "Record-only saving is only supported for Claude and Codex.",
+                    "仅 Claude 和 Codex 支持只保存供应商记录。"
+                )
+                .into(),
+            ));
+        }
+        if add {
+            Self::add_with_live_sync(state, app_type, provider, false)
+        } else {
+            Self::update_with_live_sync(state, app_type, provider, false)
+        }
+    }
+
+    fn add_with_live_sync(
+        state: &AppState,
+        app_type: AppType,
+        provider: Provider,
+        sync_live: bool,
+    ) -> Result<bool, AppError> {
         if matches!(app_type, AppType::Pi) {
             return pi::add(state, provider, true);
         }
@@ -2456,7 +2519,8 @@ impl ProviderService {
             state.db.get_current_provider(app_type.as_str())?
         };
 
-        Self::run_transaction(state, move |config| {
+        let preserved = (!sync_live).then(|| std::slice::from_ref(&app_type));
+        Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             let mut provider_to_store = provider_clone.clone();
             Self::normalize_provider_for_storage(
@@ -2497,7 +2561,8 @@ impl ProviderService {
                 .providers
                 .insert(provider_to_store.id.clone(), provider_to_store.clone());
 
-            if !app_type_clone.is_additive_mode()
+            if sync_live
+                && !app_type_clone.is_additive_mode()
                 && stored_current_provider.is_none()
                 && (was_empty || manager.current.is_empty())
             {
@@ -2506,7 +2571,7 @@ impl ProviderService {
 
             let is_current =
                 app_type_clone.is_additive_mode() || manager.current == provider_to_store.id;
-            let action = if is_current {
+            let action = if sync_live && is_current {
                 let backup = Self::capture_live_snapshot(&app_type_clone)?;
                 Some(PostCommitAction {
                     app_type: app_type_clone.clone(),
@@ -2536,6 +2601,15 @@ impl ProviderService {
         state: &AppState,
         app_type: AppType,
         provider: Provider,
+    ) -> Result<bool, AppError> {
+        Self::update_with_live_sync(state, app_type, provider, true)
+    }
+
+    fn update_with_live_sync(
+        state: &AppState,
+        app_type: AppType,
+        provider: Provider,
+        sync_live: bool,
     ) -> Result<bool, AppError> {
         if matches!(app_type, AppType::Pi) {
             return pi::update(state, None, provider);
@@ -2578,7 +2652,8 @@ impl ProviderService {
             live_projection_ownership(state, &app_type)?
         };
 
-        Self::run_transaction(state, move |config| {
+        let preserved = (!sync_live).then(|| std::slice::from_ref(&app_type));
+        Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             let manager = config
                 .get_manager_mut(&app_type_clone)
@@ -2680,7 +2755,7 @@ impl ProviderService {
                 .providers
                 .insert(provider_id.clone(), merged.clone());
 
-            let action = if should_write_live && !ownership.foreign_takeover {
+            let action = if sync_live && should_write_live && !ownership.foreign_takeover {
                 let backup = Self::capture_live_snapshot(&app_type_clone)?;
                 Some(PostCommitAction {
                     app_type: app_type_clone.clone(),

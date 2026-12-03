@@ -16,36 +16,46 @@ use crate::daemon::supervisor::{DAEMON_SOCKET_ENV, SESSION_TOKEN_ENV};
 #[derive(Subcommand, Debug, Clone)]
 pub enum ProxyCommand {
     /// Show current proxy configuration and routes
+    #[command(about = crate::t!("Show current proxy configuration and routes", "显示当前代理配置和路由"), long_about = crate::t!("Show current proxy configuration and routes", "显示当前代理配置和路由"))]
     Show,
 
     /// Enable the persisted proxy switch
+    #[command(about = crate::t!("Enable the persisted proxy switch", "启用持久化代理开关"), long_about = crate::t!("Enable the persisted proxy switch", "启用持久化代理开关"))]
     Enable,
 
     /// Disable the persisted proxy switch
+    #[command(about = crate::t!("Disable the persisted proxy switch", "禁用持久化代理开关"), long_about = crate::t!("Disable the persisted proxy switch", "禁用持久化代理开关"))]
     Disable,
 
     /// Configure the selected app's proxy route
+    #[command(about = crate::t!("Configure the selected app's proxy route", "配置所选应用的代理路由"), long_about = crate::t!("Configure the selected app's proxy route", "配置所选应用的代理路由"))]
     Config {
         /// Set the global proxy listen address
+        #[arg(help = crate::t!("Set the global proxy listen address", "设置全局代理监听地址"), long_help = crate::t!("Set the global proxy listen address", "设置全局代理监听地址"))]
         #[arg(long)]
         listen_address: Option<String>,
 
         /// Set the selected app's daemon worker listen port
+        #[arg(help = crate::t!("Set the selected app's daemon worker listen port", "设置所选应用的守护工作进程监听端口"), long_help = crate::t!("Set the selected app's daemon worker listen port", "设置所选应用的守护工作进程监听端口"))]
         #[arg(long)]
         listen_port: Option<u16>,
     },
 
     /// Start the local proxy in the foreground for debugging
+    #[command(about = crate::t!("Start the local proxy in the foreground for debugging", "在前台启动本地代理以进行调试"), long_about = crate::t!("Start the local proxy in the foreground for debugging", "在前台启动本地代理以进行调试"))]
     Serve {
         /// Override listen address for this run only
+        #[arg(help = crate::t!("Override listen address for this run only", "仅为本次运行覆盖监听地址"), long_help = crate::t!("Override listen address for this run only", "仅为本次运行覆盖监听地址"))]
         #[arg(long)]
         listen_address: Option<String>,
 
         /// Override listen port for this run only
+        #[arg(help = crate::t!("Override listen port for this run only", "仅为本次运行覆盖监听端口"), long_help = crate::t!("Override listen port for this run only", "仅为本次运行覆盖监听端口"))]
         #[arg(long)]
         listen_port: Option<u16>,
 
         /// Enable manual takeover for the given app while this foreground session is running
+        #[arg(help = crate::t!("Enable manual takeover for the given app while this foreground session is running", "在此前台会话运行期间，手动接管指定应用"), long_help = crate::t!("Enable manual takeover for the given app while this foreground session is running", "在此前台会话运行期间，手动接管指定应用"))]
         #[arg(long = "takeover", value_enum)]
         takeovers: Vec<AppType>,
     },
@@ -77,7 +87,12 @@ fn create_runtime() -> Result<tokio::runtime::Runtime, AppError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| AppError::Message(format!("failed to create async runtime: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("failed to create async runtime: {e}"),
+                format!("创建异步运行时失败：{e}")
+            ))
+        })
 }
 
 fn show_proxy() -> Result<(), AppError> {
@@ -103,9 +118,9 @@ fn set_proxy_enabled(app_type: AppType, enabled: bool) -> Result<(), AppError> {
         app_type,
         AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild
     ) {
-        return Err(AppError::InvalidInput(format!(
-            "proxy takeover is not supported for {}",
-            app_type.as_str()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("proxy takeover is not supported for {}", app_type.as_str()),
+            format!("{} 不支持代理接管", app_type.as_str())
         )));
     }
     let state = get_state()?;
@@ -156,9 +171,9 @@ fn configure_proxy(
             AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild
         )
     {
-        return Err(AppError::InvalidInput(format!(
-            "proxy takeover is not supported for {}",
-            app_type.as_str()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("proxy takeover is not supported for {}", app_type.as_str()),
+            format!("{} 不支持代理接管", app_type.as_str())
         )));
     }
     let state = get_state()?;
@@ -166,7 +181,11 @@ fn configure_proxy(
     let status = runtime.block_on(state.proxy_service.get_status());
     if listen_address.is_some() && status.running {
         return Err(AppError::Message(
-            "stop the proxy before changing its listen address".to_string(),
+            crate::t!(
+                "stop the proxy before changing its listen address",
+                "请先停止代理，再更改监听地址"
+            )
+            .to_string(),
         ));
     }
     let app_running = status
@@ -174,9 +193,12 @@ fn configure_proxy(
         .iter()
         .any(|worker| worker.app_type == app_type.as_str());
     if listen_port.is_some() && app_running {
-        return Err(AppError::Message(format!(
-            "stop the {} proxy route before changing its listen port",
-            app_type.as_str()
+        return Err(AppError::Message(crate::t!(
+            format!(
+                "stop the {} proxy route before changing its listen port",
+                app_type.as_str()
+            ),
+            format!("请先停止 {} 代理路由，再更改监听端口", app_type.as_str())
         )));
     }
 
@@ -225,7 +247,7 @@ fn serve_proxy(
             let status = service.get_status().await;
             if status.running && !status.active_workers.is_empty() {
                 return Err(AppError::Message(
-                    "cannot run foreground proxy takeover while a daemon-managed proxy session is active; disable daemon-managed proxy routes first"
+                    crate::t!("cannot run foreground proxy takeover while a daemon-managed proxy session is active; disable daemon-managed proxy routes first", "守护进程托管的代理会话运行时，不能在前台启动代理接管；请先禁用托管代理路由")
                         .to_string(),
                 ));
             }
@@ -325,7 +347,7 @@ fn serve_proxy(
 
             tokio::signal::ctrl_c()
                 .await
-                .map_err(|e| AppError::Message(format!("failed to listen for Ctrl-C: {e}")))?;
+                .map_err(|e| AppError::Message(crate::t!(format!("failed to listen for Ctrl-C: {e}"), format!("监听 Ctrl-C 失败：{e}"))))?;
             session_sync_task.abort();
             usage_maintenance_task.abort();
             #[cfg(unix)]
@@ -356,18 +378,36 @@ fn spawn_outbound_proxy_reload_listener(
 
     // SIGWINCH is ignored by default, so an older adopted worker that does not
     // install this listener will not be terminated by a reload notification.
-    let mut reload_signal = signal(SignalKind::window_change())
-        .map_err(|error| AppError::Message(format!("failed to listen for SIGWINCH: {error}")))?;
+    let mut reload_signal = signal(SignalKind::window_change()).map_err(|error| {
+        AppError::Message(crate::t!(
+            format!("failed to listen for SIGWINCH: {error}"),
+            format!("监听 SIGWINCH 失败：{error}")
+        ))
+    })?;
     Ok(tokio::spawn(async move {
         while reload_signal.recv().await.is_some() {
             match db.get_global_proxy_url() {
                 Ok(url) => {
                     if let Err(error) = crate::proxy::http_client::apply_proxy(url.as_deref()) {
-                        log::error!("[GlobalProxy] Worker reload failed: {error}");
+                        log::error!(
+                            "{}",
+                            crate::t!(
+                                format!("[GlobalProxy] Worker reload failed: {error}"),
+                                format!("[GlobalProxy] 工作进程重新加载失败：{error}")
+                            )
+                        );
                     }
                 }
                 Err(error) => {
-                    log::error!("[GlobalProxy] Worker failed to read saved configuration: {error}");
+                    log::error!(
+                        "{}",
+                        crate::t!(
+                            format!(
+                                "[GlobalProxy] Worker failed to read saved configuration: {error}"
+                            ),
+                            format!("[GlobalProxy] 工作进程读取已保存配置失败：{error}")
+                        )
+                    );
                 }
             }
         }
@@ -382,23 +422,34 @@ fn announce_to_daemon_if_managed(
         return Ok(false);
     };
     let socket_path = std::path::PathBuf::from(socket_os);
-    let session_token = std::env::var(SESSION_TOKEN_ENV)
-        .map_err(|_| "missing CC_SWITCH_TUI_PROXY_SESSION_TOKEN env from daemon".to_string())?;
+    let session_token = std::env::var(SESSION_TOKEN_ENV).map_err(|_| {
+        crate::t!(
+            "missing CC_SWITCH_TUI_PROXY_SESSION_TOKEN env from daemon",
+            "缺少守护进程提供的 CC_SWITCH_TUI_PROXY_SESSION_TOKEN 环境变量"
+        )
+        .to_string()
+    })?;
     let request = DaemonRequest::WorkerHello {
         pid: std::process::id(),
         address: info.address.clone(),
         port: info.port,
         session_token,
     };
-    let response = daemon_client::round_trip(&socket_path, &request)
-        .map_err(|err| format!("worker hello to daemon failed: {err}"))?;
+    let response = daemon_client::round_trip(&socket_path, &request).map_err(|err| {
+        crate::t!(
+            format!("worker hello to daemon failed: {err}"),
+            format!("工作进程向守护进程发送握手失败：{err}")
+        )
+    })?;
     match response {
         DaemonResponse::Ok => Ok(true),
-        DaemonResponse::Error { message } => {
-            Err(format!("daemon rejected worker hello: {message}"))
-        }
-        other => Err(format!(
-            "daemon returned unexpected response to worker hello: {other:?}"
+        DaemonResponse::Error { message } => Err(crate::t!(
+            format!("daemon rejected worker hello: {message}"),
+            format!("守护进程拒绝工作进程握手：{message}")
+        )),
+        other => Err(crate::t!(
+            format!("daemon returned unexpected response to worker hello: {other:?}"),
+            format!("守护进程对工作进程握手返回意外响应：{other:?}")
         )),
     }
 }
@@ -413,9 +464,9 @@ async fn apply_takeovers(
                 service.set_takeover_for_app(app.as_str(), true).await?;
             }
             _ => {
-                return Err(format!(
-                    "proxy takeover is not supported for {}",
-                    app.as_str()
+                return Err(crate::t!(
+                    format!("proxy takeover is not supported for {}", app.as_str()),
+                    format!("{} 不支持代理接管", app.as_str())
                 ));
             }
         }

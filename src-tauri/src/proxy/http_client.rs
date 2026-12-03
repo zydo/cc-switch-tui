@@ -33,7 +33,13 @@ pub fn set_proxy_port(port: u16) {
     if GLOBAL_CLIENT.get().is_some() {
         let current_proxy = get_current_proxy_url();
         if let Err(error) = apply_proxy(current_proxy.as_deref()) {
-            log::error!("[GlobalProxy] Failed to refresh client for local proxy port: {error}");
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] Failed to refresh client for local proxy port: {error}"),
+                    format!("[GlobalProxy] 根据本地代理端口刷新客户端失败: {error}")
+                )
+            );
         }
     }
 }
@@ -85,8 +91,18 @@ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 
     if let Some(lock) = GLOBAL_CLIENT.get() {
         let mut client = lock.write().map_err(|error| {
-            log::error!("[GlobalProxy] [GP-001] Failed to acquire write lock: {error}");
-            "Failed to update proxy: lock poisoned".to_string()
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] [GP-001] Failed to acquire write lock: {error}"),
+                    format!("[GlobalProxy] [GP-001] 获取写入锁失败: {error}")
+                )
+            );
+            crate::t!(
+                "Failed to update proxy: lock poisoned",
+                "更新代理失败: 锁已中毒"
+            )
+            .to_string()
         })?;
         *client = new_client;
     } else {
@@ -95,8 +111,18 @@ pub fn apply_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 
     if let Some(lock) = CURRENT_PROXY_URL.get() {
         let mut url = lock.write().map_err(|error| {
-            log::error!("[GlobalProxy] [GP-002] Failed to acquire URL write lock: {error}");
-            "Failed to update proxy URL record: lock poisoned".to_string()
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] [GP-002] Failed to acquire URL write lock: {error}"),
+                    format!("[GlobalProxy] [GP-002] 获取 URL 写入锁失败: {error}")
+                )
+            );
+            crate::t!(
+                "Failed to update proxy URL record: lock poisoned",
+                "更新代理 URL 记录失败: 锁已中毒"
+            )
+            .to_string()
         })?;
         *url = effective_url.map(|value| value.to_string());
     }
@@ -118,8 +144,18 @@ pub fn update_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 
     if let Some(lock) = GLOBAL_CLIENT.get() {
         let mut client = lock.write().map_err(|error| {
-            log::error!("[GlobalProxy] [GP-001] Failed to acquire write lock: {error}");
-            "Failed to update proxy: lock poisoned".to_string()
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] [GP-001] Failed to acquire write lock: {error}"),
+                    format!("[GlobalProxy] [GP-001] 获取写入锁失败: {error}")
+                )
+            );
+            crate::t!(
+                "Failed to update proxy: lock poisoned",
+                "更新代理失败: 锁已中毒"
+            )
+            .to_string()
         })?;
         *client = new_client;
     } else {
@@ -128,8 +164,18 @@ pub fn update_proxy(proxy_url: Option<&str>) -> Result<(), String> {
 
     if let Some(lock) = CURRENT_PROXY_URL.get() {
         let mut url = lock.write().map_err(|error| {
-            log::error!("[GlobalProxy] [GP-002] Failed to acquire URL write lock: {error}");
-            "Failed to update proxy URL record: lock poisoned".to_string()
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[GlobalProxy] [GP-002] Failed to acquire URL write lock: {error}"),
+                    format!("[GlobalProxy] [GP-002] 获取 URL 写入锁失败: {error}")
+                )
+            );
+            crate::t!(
+                "Failed to update proxy URL record: lock poisoned",
+                "更新代理 URL 记录失败: 锁已中毒"
+            )
+            .to_string()
         })?;
         *url = effective_url.map(|value| value.to_string());
     }
@@ -177,20 +223,30 @@ fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
         .tcp_keepalive(Duration::from_secs(60));
 
     if let Some(url) = proxy_url {
-        let parsed = url::Url::parse(url)
-            .map_err(|error| format!("Invalid proxy URL '{}': {}", mask_url(url), error))?;
+        let parsed = url::Url::parse(url).map_err(|error| {
+            crate::t!(
+                format!("Invalid proxy URL '{}': {}", mask_url(url), error),
+                format!("无效的代理 URL '{}': {}", mask_url(url), error)
+            )
+        })?;
 
         let scheme = parsed.scheme();
         if !["http", "https", "socks5", "socks5h"].contains(&scheme) {
-            return Err(format!(
-                "Invalid proxy scheme '{}' in URL '{}'. Supported: http, https, socks5, socks5h",
+            return Err(crate::t!(format!("Invalid proxy scheme '{}' in URL '{}'. Supported: http, https, socks5, socks5h",
                 scheme,
                 mask_url(url)
-            ));
+            ), format!("代理协议 '{}' 在 URL '{}' 中无效。支持: http、https、socks5、socks5h",
+                scheme,
+                mask_url(url)
+            )));
         }
 
-        let proxy = reqwest::Proxy::all(url)
-            .map_err(|error| format!("Invalid proxy URL '{}': {}", mask_url(url), error))?;
+        let proxy = reqwest::Proxy::all(url).map_err(|error| {
+            crate::t!(
+                format!("Invalid proxy URL '{}': {}", mask_url(url), error),
+                format!("无效的代理 URL '{}': {}", mask_url(url), error)
+            )
+        })?;
         builder = builder.proxy(proxy);
         log::debug!("[GlobalProxy] Proxy configured: {}", mask_url(url));
     } else if system_proxy_points_to_loopback() {
@@ -200,9 +256,12 @@ fn build_client(proxy_url: Option<&str>) -> Result<Client, String> {
         log::debug!("[GlobalProxy] Following system proxy (no explicit proxy configured)");
     }
 
-    builder
-        .build()
-        .map_err(|error| format!("Failed to build HTTP client: {error}"))
+    builder.build().map_err(|error| {
+        crate::t!(
+            format!("Failed to build HTTP client: {error}"),
+            format!("构建 HTTP 客户端失败: {error}")
+        )
+    })
 }
 
 fn system_proxy_points_to_loopback() -> bool {
@@ -301,9 +360,19 @@ fn build_provider_proxy_client(proxy_url: &str) -> Option<Client> {
         Ok(proxy) => proxy,
         Err(error) => {
             log::error!(
-                "[ProviderProxy] Failed to create proxy from '{}': {}",
-                mask_url(proxy_url),
-                error
+                "{}",
+                crate::t!(
+                    format!(
+                        "[ProviderProxy] Failed to create proxy from '{}': {}",
+                        mask_url(proxy_url),
+                        error
+                    ),
+                    format!(
+                        "[ProviderProxy] 根据 '{}' 创建代理失败: {}",
+                        mask_url(proxy_url),
+                        error
+                    )
+                )
             );
             return None;
         }
@@ -325,7 +394,13 @@ fn build_provider_proxy_client(proxy_url: &str) -> Option<Client> {
             Some(client)
         }
         Err(error) => {
-            log::error!("[ProviderProxy] Failed to build client: {error}");
+            log::error!(
+                "{}",
+                crate::t!(
+                    format!("[ProviderProxy] Failed to build client: {error}"),
+                    format!("[ProviderProxy] 构建客户端失败: {error}")
+                )
+            );
             None
         }
     }

@@ -27,7 +27,12 @@ impl StreamCheckService {
                     .expect("proxy-capable app must have an adapter")
                     .extract_base_url(provider)
                     .map(|url| url.trim().trim_end_matches('/').to_string())
-                    .map_err(|err| AppError::Message(format!("Failed to extract base_url: {err}")))
+                    .map_err(|err| {
+                        AppError::Message(crate::t!(
+                            format!("Failed to extract base_url: {err}"),
+                            format!("提取 base_url 失败: {err}")
+                        ))
+                    })
             }
         }
     }
@@ -217,22 +222,32 @@ impl StreamCheckService {
             .unwrap_or("http")
             .to_lowercase();
         if proxy_type != "http" && proxy_type != "https" {
-            return Err(AppError::Message(format!(
-                "stream check 暂不支持 {proxy_type} 代理"
+            return Err(AppError::Message(crate::t!(
+                format!("Stream check does not support {proxy_type} proxies yet"),
+                format!("stream check 暂不支持 {proxy_type} 代理")
             )));
         }
 
-        let host = proxy_config
-            .proxy_host
-            .as_deref()
-            .ok_or_else(|| AppError::Message("代理配置缺少 proxyHost".to_string()))?;
+        let host = proxy_config.proxy_host.as_deref().ok_or_else(|| {
+            AppError::Message(
+                crate::t!(
+                    "Proxy configuration is missing proxyHost",
+                    "代理配置缺少 proxyHost"
+                )
+                .to_string(),
+            )
+        })?;
         let port =
             proxy_config
                 .proxy_port
                 .unwrap_or_else(|| if proxy_type == "https" { 443 } else { 80 });
         let proxy_url = format!("{proxy_type}://{host}:{port}");
-        let mut proxy = Proxy::all(&proxy_url)
-            .map_err(|err| AppError::Message(format!("无效代理配置: {err}")))?;
+        let mut proxy = Proxy::all(&proxy_url).map_err(|err| {
+            AppError::Message(crate::t!(
+                format!("Invalid proxy configuration: {err}"),
+                format!("无效代理配置: {err}")
+            ))
+        })?;
 
         if let Some(username) = proxy_config
             .proxy_username

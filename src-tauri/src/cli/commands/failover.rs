@@ -13,27 +13,35 @@ use crate::AppState;
 #[derive(Subcommand, Debug, Clone)]
 pub enum FailoverCommand {
     /// Show automatic failover status and queue
+    #[command(about = crate::t!("Show automatic failover status and queue", "显示自动故障转移状态和队列"), long_about = crate::t!("Show automatic failover status and queue", "显示自动故障转移状态和队列"))]
     Show,
 
     /// Enable automatic failover for the selected app
+    #[command(about = crate::t!("Enable automatic failover for the selected app", "为所选应用启用自动故障转移"), long_about = crate::t!("Enable automatic failover for the selected app", "为所选应用启用自动故障转移"))]
     Enable,
 
     /// Disable automatic failover for the selected app
+    #[command(about = crate::t!("Disable automatic failover for the selected app", "为所选应用禁用自动故障转移"), long_about = crate::t!("Disable automatic failover for the selected app", "为所选应用禁用自动故障转移"))]
     Disable,
 
     /// List queued failover providers
+    #[command(about = crate::t!("List queued failover providers", "列出故障转移队列中的供应商"), long_about = crate::t!("List queued failover providers", "列出故障转移队列中的供应商"))]
     List,
 
     /// List providers that can be added to the failover queue
+    #[command(about = crate::t!("List providers that can be added to the failover queue", "列出可加入故障转移队列的供应商"), long_about = crate::t!("List providers that can be added to the failover queue", "列出可加入故障转移队列的供应商"))]
     Available,
 
     /// Add a provider to the failover queue
+    #[command(about = crate::t!("Add a provider to the failover queue", "将供应商加入故障转移队列"), long_about = crate::t!("Add a provider to the failover queue", "将供应商加入故障转移队列"))]
     Add { id: String },
 
     /// Remove a provider from the failover queue
+    #[command(about = crate::t!("Remove a provider from the failover queue", "从故障转移队列移除供应商"), long_about = crate::t!("Remove a provider from the failover queue", "从故障转移队列移除供应商"))]
     Remove { id: String },
 
     /// Move a queued provider up or down
+    #[command(about = crate::t!("Move a queued provider up or down", "向上或向下移动队列中的供应商"), long_about = crate::t!("Move a queued provider up or down", "向上或向下移动队列中的供应商"))]
     Move {
         id: String,
         #[arg(value_enum)]
@@ -41,8 +49,10 @@ pub enum FailoverCommand {
     },
 
     /// Clear the failover queue
+    #[command(about = crate::t!("Clear the failover queue", "清空故障转移队列"), long_about = crate::t!("Clear the failover queue", "清空故障转移队列"))]
     Clear {
         /// Confirm clearing the queue
+        #[arg(help = crate::t!("Confirm clearing the queue", "确认清空队列"), long_help = crate::t!("Confirm clearing the queue", "确认清空队列"))]
         #[arg(long)]
         yes: bool,
     },
@@ -77,16 +87,21 @@ fn create_runtime() -> Result<tokio::runtime::Runtime, AppError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| AppError::Message(format!("failed to create async runtime: {e}")))
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("failed to create async runtime: {e}"),
+                format!("创建异步运行时失败：{e}")
+            ))
+        })
 }
 
 fn ensure_failover_supported(app_type: &AppType) -> Result<(), AppError> {
     if app_type.supports_failover() {
         Ok(())
     } else {
-        Err(AppError::InvalidInput(format!(
-            "failover is not supported for {}",
-            app_type.as_str()
+        Err(AppError::InvalidInput(crate::t!(
+            format!("failover is not supported for {}", app_type.as_str()),
+            format!("{} 不支持故障转移", app_type.as_str())
         )))
     }
 }
@@ -102,27 +117,76 @@ fn show_failover(app_type: AppType) -> Result<(), AppError> {
         .map_err(AppError::Message)?;
     let queue = state.db.get_failover_queue(app_type.as_str())?;
 
-    println!("{}", highlight("Failover"));
-    println!("App: {}", app_type.as_str());
+    println!("{}", highlight(crate::t!("Failover", "故障转移")));
     println!(
-        "Automatic failover: {}",
-        if config.auto_failover_enabled {
-            "enabled"
-        } else {
-            "disabled"
-        }
+        "{}",
+        crate::t!(
+            format!("App: {}", app_type.as_str()),
+            format!("应用：{}", app_type.as_str())
+        )
     );
     println!(
-        "Proxy running: {}",
-        if status.running { "yes" } else { "no" }
+        "{}",
+        crate::t!(
+            format!(
+                "Automatic failover: {}",
+                if config.auto_failover_enabled {
+                    crate::t!("enabled", "已启用")
+                } else {
+                    crate::t!("disabled", "已禁用")
+                }
+            ),
+            format!(
+                "自动故障转移：{}",
+                if config.auto_failover_enabled {
+                    crate::t!("enabled", "已启用")
+                } else {
+                    crate::t!("disabled", "已禁用")
+                }
+            )
+        )
     );
     println!(
-        "Takeover active: {}",
-        if status.running && takeover_enabled_for(&takeovers, &app_type) {
-            "yes"
-        } else {
-            "no"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "Proxy running: {}",
+                if status.running {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "代理运行中：{}",
+                if status.running {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Takeover active: {}",
+                if status.running && takeover_enabled_for(&takeovers, &app_type) {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "接管已启用：{}",
+                if status.running && takeover_enabled_for(&takeovers, &app_type) {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
     );
     println!();
     print_queue(&queue);
@@ -138,7 +202,7 @@ fn set_auto_failover(app_type: AppType, enabled: bool) -> Result<(), AppError> {
         ensure_auto_failover_queue_ready(&gate)?;
         if gate.needs_proxy_bootstrap() {
             if !confirm_enable_proxy_for_failover(app_type.as_str())? {
-                println!("{}", info("Cancelled."));
+                println!("{}", info(crate::t!("Cancelled.", "已取消。")));
                 return Ok(());
             }
             runtime
@@ -169,10 +233,25 @@ fn set_auto_failover(app_type: AppType, enabled: bool) -> Result<(), AppError> {
 
     println!(
         "{}",
-        success(&format!(
-            "Automatic failover {} for {}.",
-            if enabled { "enabled" } else { "disabled" },
-            app_type.as_str()
+        success(&crate::t!(
+            format!(
+                "Automatic failover {} for {}.",
+                if enabled {
+                    crate::t!("enabled", "已启用")
+                } else {
+                    crate::t!("disabled", "已禁用")
+                },
+                app_type.as_str()
+            ),
+            format!(
+                "自动故障转移{}，应用：{}。",
+                if enabled {
+                    crate::t!("enabled", "已启用")
+                } else {
+                    crate::t!("disabled", "已禁用")
+                },
+                app_type.as_str()
+            )
         ))
     );
     print_hot_update_note();
@@ -180,9 +259,9 @@ fn set_auto_failover(app_type: AppType, enabled: bool) -> Result<(), AppError> {
 }
 
 fn confirm_enable_proxy_for_failover(app_type: &str) -> Result<bool, AppError> {
-    inquire::Confirm::new(&format!(
-        "Automatic failover requires proxy routing for {app_type}. Enable proxy routing for this app now?"
-    ))
+    inquire::Confirm::new(&crate::t!(format!("Automatic failover requires proxy routing for {app_type}. Enable proxy routing for this app now?"
+    ), format!("自动故障转移需要为 {app_type} 开启代理路由。现在是否开启此应用的代理路由？"
+    )))
     .with_default(false)
     .prompt()
     .map_err(|error| match error {
@@ -190,7 +269,7 @@ fn confirm_enable_proxy_for_failover(app_type: &str) -> Result<bool, AppError> {
         | inquire::error::InquireError::OperationInterrupted => {
             AppError::Message("__cc_switch_failover_cancelled__".to_string())
         }
-        other => AppError::Message(format!("Prompt failed: {other}")),
+        other => AppError::Message(crate::t!(format!("Prompt failed: {other}"), format!("交互提示失败：{other}"))),
     })
     .or_else(|error| match error {
         AppError::Message(message) if message == "__cc_switch_failover_cancelled__" => Ok(false),
@@ -213,12 +292,22 @@ fn list_available(app_type: AppType) -> Result<(), AppError> {
         .db
         .get_available_providers_for_failover(app_type.as_str())?;
     if providers.is_empty() {
-        println!("{}", info("No providers are available to add."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No providers are available to add.",
+                "没有可添加的供应商。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["ID", "Name", "Sort"]);
+    table.set_header(vec![
+        "ID",
+        crate::t!("Name", "名称"),
+        crate::t!("Sort", "排序"),
+    ]);
     for provider in providers {
         table.add_row(vec![
             provider.id,
@@ -239,12 +328,24 @@ fn add_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     ensure_provider_exists(&state, &app_type, id)?;
 
     if state.db.is_in_failover_queue(app_type.as_str(), id)? {
-        println!("{}", info("Provider is already in the failover queue."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "Provider is already in the failover queue.",
+                "供应商已在故障转移队列中。"
+            ))
+        );
         return Ok(());
     }
 
     state.db.add_to_failover_queue(app_type.as_str(), id)?;
-    println!("{}", success("Provider added to the failover queue."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Provider added to the failover queue.",
+            "供应商已加入故障转移队列。"
+        ))
+    );
     print_hot_update_note_if_running(&state)?;
     Ok(())
 }
@@ -255,7 +356,13 @@ fn remove_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     ensure_provider_exists(&state, &app_type, id)?;
 
     if !state.db.is_in_failover_queue(app_type.as_str(), id)? {
-        println!("{}", info("Provider is not in the failover queue."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "Provider is not in the failover queue.",
+                "供应商不在故障转移队列中。"
+            ))
+        );
         return Ok(());
     }
 
@@ -264,7 +371,13 @@ fn remove_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     }
 
     state.db.remove_from_failover_queue(app_type.as_str(), id)?;
-    println!("{}", success("Provider removed from the failover queue."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Provider removed from the failover queue.",
+            "已从故障转移队列移除供应商。"
+        ))
+    );
     print_hot_update_note_if_running(&state)?;
     Ok(())
 }
@@ -275,12 +388,22 @@ fn clear_queue(app_type: AppType, yes: bool) -> Result<(), AppError> {
     let queue = state.db.get_failover_queue(app_type.as_str())?;
 
     if queue.is_empty() {
-        println!("{}", info("Failover queue is already empty."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "Failover queue is already empty.",
+                "故障转移队列已经为空。"
+            ))
+        );
         return Ok(());
     }
     if !yes {
         return Err(AppError::InvalidInput(
-            "clearing the failover queue requires --yes".to_string(),
+            crate::t!(
+                "clearing the failover queue requires --yes",
+                "清空故障转移队列需要 --yes"
+            )
+            .to_string(),
         ));
     }
     if queue_has_active_failover_guard(&state, &app_type, &queue)? {
@@ -290,7 +413,10 @@ fn clear_queue(app_type: AppType, yes: bool) -> Result<(), AppError> {
     let runtime = create_runtime()?;
     state.db.clear_failover_queue(app_type.as_str())?;
     runtime.block_on(state.db.clear_provider_health_for_app(app_type.as_str()))?;
-    println!("{}", success("Failover queue cleared."));
+    println!(
+        "{}",
+        success(crate::t!("Failover queue cleared.", "故障转移队列已清空。"))
+    );
     print_hot_update_note_if_running(&state)?;
     Ok(())
 }
@@ -306,19 +432,31 @@ fn move_provider(
     let outcome = move_provider_in_state(&state, app_type, id, direction)?;
     match outcome {
         MoveOutcome::Updated => {
-            println!("{}", success("Failover queue order updated."));
+            println!(
+                "{}",
+                success(crate::t!(
+                    "Failover queue order updated.",
+                    "故障转移队列顺序已更新。"
+                ))
+            );
             print_hot_update_note_if_running(&state)?;
         }
         MoveOutcome::NotQueued => {
             println!(
                 "{}",
-                info("Add this provider to the failover queue before moving it.")
+                info(crate::t!(
+                    "Add this provider to the failover queue before moving it.",
+                    "请先将此供应商加入故障转移队列，再调整位置。"
+                ))
             );
         }
         MoveOutcome::AtEdge => {
             println!(
                 "{}",
-                info("Provider is already at the edge of the failover queue.")
+                info(crate::t!(
+                    "Provider is already at the edge of the failover queue.",
+                    "供应商已位于故障转移队列边缘。"
+                ))
             );
         }
     }
@@ -367,7 +505,12 @@ fn ensure_provider_exists(state: &AppState, app_type: &AppType, id: &str) -> Res
         .db
         .get_provider_by_id(id, app_type.as_str())?
         .map(|_| ())
-        .ok_or_else(|| AppError::InvalidInput(format!("Provider not found: {id}")))
+        .ok_or_else(|| {
+            AppError::InvalidInput(crate::t!(
+                format!("Provider not found: {id}"),
+                format!("未找到供应商：{id}")
+            ))
+        })
 }
 
 fn provider_is_last_active_failover_queue_entry(
@@ -399,7 +542,7 @@ fn active_failover_routes_app(state: &AppState, app_type: &AppType) -> Result<bo
 
 fn active_proxy_failover_queue_guard_error() -> AppError {
     AppError::InvalidInput(
-        "At least one provider must remain in the failover queue while proxy failover is active."
+        crate::t!("At least one provider must remain in the failover queue while proxy failover is active.", "代理故障转移激活时，故障转移队列中必须至少保留一个供应商。")
             .to_string(),
     )
 }
@@ -416,12 +559,20 @@ fn takeover_enabled_for(takeovers: &ProxyTakeoverStatus, app_type: &AppType) -> 
 
 fn print_queue(queue: &[FailoverQueueItem]) {
     if queue.is_empty() {
-        println!("{}", info("Failover queue is empty."));
+        println!(
+            "{}",
+            info(crate::t!("Failover queue is empty.", "故障转移队列为空。"))
+        );
         return;
     }
 
     let mut table = create_table();
-    table.set_header(vec!["#", "Provider ID", "Name", "Sort"]);
+    table.set_header(vec![
+        "#",
+        crate::t!("Provider ID", "供应商 ID"),
+        crate::t!("Name", "名称"),
+        crate::t!("Sort", "排序"),
+    ]);
     for (index, item) in queue.iter().enumerate() {
         table.add_row(vec![
             (index + 1).to_string(),
@@ -438,7 +589,10 @@ fn print_queue(queue: &[FailoverQueueItem]) {
 fn print_hot_update_note() {
     println!(
         "{}",
-        info("Running proxy sessions will use this on subsequent requests.")
+        info(crate::t!(
+            "Running proxy sessions will use this on subsequent requests.",
+            "运行中的代理会话将在后续请求中使用此设置。"
+        ))
     );
 }
 

@@ -4,6 +4,15 @@ use crate::cli::ui::{highlight, warning};
 use crate::error::AppError;
 use crate::services::{CodexResetCredit, CredentialStatus, SubscriptionQuota};
 
+fn credential_status_label(status: &CredentialStatus) -> &'static str {
+    match status {
+        CredentialStatus::Valid => crate::t!("Valid", "有效"),
+        CredentialStatus::Expired => crate::t!("Expired", "已过期"),
+        CredentialStatus::NotFound => crate::t!("Not found", "未找到"),
+        CredentialStatus::ParseError => crate::t!("Parse error", "解析失败"),
+    }
+}
+
 pub(super) fn quota_error(quota: &SubscriptionQuota) -> Option<String> {
     if quota.success && quota.credential_status == CredentialStatus::Valid && quota.error.is_none()
     {
@@ -17,11 +26,14 @@ pub(super) fn quota_error(quota: &SubscriptionQuota) -> Option<String> {
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 if is_chinese() {
-                    format!("额度查询失败（凭据状态：{:?}）", quota.credential_status)
+                    format!(
+                        "额度查询失败（凭据状态：{}）",
+                        credential_status_label(&quota.credential_status)
+                    )
                 } else {
                     format!(
-                        "Quota query failed (credential status: {:?})",
-                        quota.credential_status
+                        "Quota query failed (credential status: {})",
+                        credential_status_label(&quota.credential_status)
                     )
                 }
             }),

@@ -45,15 +45,15 @@ fn set_unified_session_history_enabled_with(
             .delete_failover_live_snapshots_for_app(crate::app_config::AppType::Codex.as_str()),
     ) {
         rollback_codex_history_settings(&existing);
-        return Err(AppError::Message(format!(
-            "Unified Codex session history setting was rolled back because failover snapshots could not be invalidated: {err}"
-        )));
+        return Err(AppError::Message(crate::t!(format!("Unified Codex session history setting was rolled back because failover snapshots could not be invalidated: {err}"
+        ), format!("无法使故障转移快照失效，已回滚统一 Codex 会话历史设置: {err}"
+        ))));
     }
     if let Err(err) = reapply_live(state) {
         rollback_codex_history_settings(&existing);
-        return Err(AppError::Message(format!(
-            "Unified Codex session history setting was rolled back because live config rewrite failed: {err}"
-        )));
+        return Err(AppError::Message(crate::t!(format!("Unified Codex session history setting was rolled back because live config rewrite failed: {err}"
+        ), format!("实时配置重写失败，已回滚统一 Codex 会话历史设置: {err}"
+        ))));
     }
 
     if !enabled {
@@ -70,7 +70,13 @@ fn set_unified_session_history_enabled_with(
 
 fn rollback_codex_history_settings(existing: &crate::settings::AppSettings) {
     if let Err(err) = crate::settings::update_settings(existing.clone()) {
-        log::error!("Failed to roll back unified Codex session history setting: {err}");
+        log::error!(
+            "{}",
+            crate::t!(
+                format!("Failed to roll back unified Codex session history setting: {err}"),
+                format!("回滚统一 Codex 会话历史设置失败: {err}")
+            )
+        );
     }
 }
 

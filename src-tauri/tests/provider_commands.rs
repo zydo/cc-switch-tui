@@ -1617,7 +1617,8 @@ fn switch_provider_missing_provider_returns_error() {
         .expect_err("switching to a missing provider should fail");
 
     assert!(
-        err.to_string().contains("供应商不存在"),
+        err.to_string()
+            .contains(cc_switch_lib::t!("Provider not found", "供应商不存在")),
         "error message should mention missing provider"
     );
 }

@@ -70,7 +70,7 @@ pub fn execute(cmd: McpCommand, app: Option<AppType>) -> Result<(), AppError> {
     let app_type = app.unwrap_or(AppType::Claude);
     if matches!(app_type, AppType::Pi) {
         return Err(AppError::InvalidInput(
-            "Pi does not support MCP management".to_string(),
+            crate::t!("Pi does not support MCP management", "Pi 不支持 MCP 管理").to_string(),
         ));
     }
 
@@ -97,15 +97,36 @@ fn list_servers(app_type: AppType) -> Result<(), AppError> {
     let servers = McpService::get_all_servers(&state)?;
 
     if servers.is_empty() {
-        println!("{}", info("No MCP servers found."));
-        println!("Use 'cc-switch-tui mcp add' or 'cc-switch-tui mcp import' to add servers.");
+        println!(
+            "{}",
+            info(crate::t!("No MCP servers found.", "未找到 MCP 服务器。"))
+        );
+        println!(
+            "{}",
+            crate::t!(
+                format!(
+                    "Use 'cc-switch-tui mcp add' or 'cc-switch-tui mcp import' to add servers."
+                ),
+                format!(
+                    "请使用 'cc-switch-tui mcp add' 或 'cc-switch-tui mcp import' 添加服务器。"
+                )
+            )
+        );
         return Ok(());
     }
 
     // 创建表格
     let mut table = create_table();
     table.set_header(vec![
-        "ID", "Name", "Claude", "Codex", "Gemini", "Grok", "OpenCode", "Hermes", "Tags",
+        "ID",
+        crate::t!("Name", "名称"),
+        "Claude",
+        "Codex",
+        "Gemini",
+        "Grok",
+        "OpenCode",
+        "Hermes",
+        crate::t!("Tags", "标签"),
     ]);
 
     // 按 ID 排序
@@ -138,11 +159,23 @@ fn list_servers(app_type: AppType) -> Result<(), AppError> {
 
     println!("{}", table);
     println!(
-        "\n{} Viewing from: {} perspective",
-        info("ℹ"),
-        app_type.as_str()
+        "{}",
+        crate::t!(
+            format!(
+                "\n{} Viewing from: {} perspective",
+                info("ℹ"),
+                app_type.as_str()
+            ),
+            format!("\n{} 当前查看应用：{}", info("ℹ"), app_type.as_str())
+        )
     );
-    println!("{} ✓ = Enabled for this app", info("→"));
+    println!(
+        "{}",
+        crate::t!(
+            format!("{} ✓ = Enabled for this app", info("→")),
+            format!("{} ✓ = 已为此应用启用", info("→"))
+        )
+    );
 
     Ok(())
 }
@@ -152,14 +185,26 @@ fn delete_server(id: &str) -> Result<(), AppError> {
 
     // 检查服务器是否存在
     let servers = McpService::get_all_servers(&state)?;
-    let server = servers
-        .get(id)
-        .ok_or_else(|| AppError::Message(format!("MCP server '{}' not found", id)))?;
+    let server = servers.get(id).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("MCP server '{}' not found", id),
+            format!("未找到 MCP 服务器 '{}'", id)
+        ))
+    })?;
 
     // 显示将要删除的服务器信息
-    println!("{}", highlight("Server to be deleted:"));
+    println!(
+        "{}",
+        highlight(crate::t!("Server to be deleted:", "将删除以下服务器："))
+    );
     println!("ID:   {}", id);
-    println!("Name: {}", server.name);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Name: {}", server.name),
+            format!("名称：{}", server.name)
+        )
+    );
 
     let enabled_apps: Vec<&str> = vec![
         if server.apps.claude {
@@ -198,21 +243,32 @@ fn delete_server(id: &str) -> Result<(), AppError> {
     .collect();
 
     if !enabled_apps.is_empty() {
-        println!("Enabled for: {}", enabled_apps.join(", "));
+        println!(
+            "{}",
+            crate::t!(
+                format!("Enabled for: {}", enabled_apps.join(", ")),
+                format!("已启用的应用：{}", enabled_apps.join(", "))
+            )
+        );
     }
     println!();
 
     // 确认删除
-    let confirm = inquire::Confirm::new(&format!(
-        "Are you sure you want to delete MCP server '{}'?",
-        id
+    let confirm = inquire::Confirm::new(&crate::t!(
+        format!("Are you sure you want to delete MCP server '{}'?", id),
+        format!("确定要删除 MCP 服务器 '{}' 吗？", id)
     ))
     .with_default(false)
     .prompt()
-    .map_err(|e| AppError::Message(format!("Prompt failed: {}", e)))?;
+    .map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Prompt failed: {}", e),
+            format!("交互提示失败：{}", e)
+        ))
+    })?;
 
     if !confirm {
-        println!("{}", info("Cancelled."));
+        println!("{}", info(crate::t!("Cancelled.", "已取消。")));
         return Ok(());
     }
 
@@ -220,15 +276,30 @@ fn delete_server(id: &str) -> Result<(), AppError> {
     let deleted = McpService::delete_server(&state, id)?;
 
     if deleted {
-        println!("{}", success(&format!("✓ Deleted MCP server '{}'", id)));
+        println!(
+            "{}",
+            success(&crate::t!(
+                format!("✓ Deleted MCP server '{}'", id),
+                format!("✓ 已删除 MCP 服务器 '{}'", id)
+            ))
+        );
         if !enabled_apps.is_empty() {
             println!(
                 "{}",
-                info(&format!("  Removed from: {}", enabled_apps.join(", ")))
+                info(&crate::t!(
+                    format!("  Removed from: {}", enabled_apps.join(", ")),
+                    format!("  已从以下应用移除：{}", enabled_apps.join(", "))
+                ))
             );
         }
     } else {
-        println!("{}", error(&format!("Failed to delete server '{}'", id)));
+        println!(
+            "{}",
+            error(&crate::t!(
+                format!("Failed to delete server '{}'", id),
+                format!("删除服务器 '{}' 失败", id)
+            ))
+        );
     }
 
     Ok(())
@@ -246,7 +317,10 @@ fn set_server_enabled(
     // 检查服务器是否存在
     let servers = McpService::get_all_servers(&state)?;
     if !servers.contains_key(id) {
-        return Err(AppError::Message(format!("MCP server '{}' not found", id)));
+        return Err(AppError::Message(crate::t!(
+            format!("MCP server '{}' not found", id),
+            format!("未找到 MCP 服务器 '{}'", id)
+        )));
     }
 
     for app in &apps {
@@ -255,19 +329,41 @@ fn set_server_enabled(
 
     println!(
         "{}",
-        success(&format!(
-            "✓ {} MCP server '{}' for {}",
-            if enabled { "Enabled" } else { "Disabled" },
-            id,
-            app_target_names(&apps)
+        success(&crate::t!(
+            format!(
+                "✓ {} MCP server '{}' for {}",
+                if enabled {
+                    crate::t!("Enabled", "启用")
+                } else {
+                    crate::t!("Disabled", "禁用")
+                },
+                id,
+                app_target_names(&apps)
+            ),
+            format!(
+                "✓ 已{} MCP 服务器 '{}'，应用：{}",
+                if enabled {
+                    crate::t!("Enabled", "启用")
+                } else {
+                    crate::t!("Disabled", "禁用")
+                },
+                id,
+                app_target_names(&apps)
+            )
         ))
     );
     println!(
         "{}",
         info(if enabled {
-            "Note: Configuration has been synced to live file."
+            crate::t!(
+                "Note: Configuration has been synced to live file.",
+                "说明：配置已同步到应用配置文件。"
+            )
         } else {
-            "Note: Configuration has been removed from live file."
+            crate::t!(
+                "Note: Configuration has been removed from live file.",
+                "说明：配置已从应用配置文件移除。"
+            )
         })
     );
 
@@ -283,20 +379,33 @@ fn set_server_apps(id: &str, raw_apps: &[String]) -> Result<(), AppError> {
     }
 
     if !McpService::set_apps(&state, id, apps)? {
-        return Err(AppError::Message(format!("MCP server '{}' not found", id)));
+        return Err(AppError::Message(crate::t!(
+            format!("MCP server '{}' not found", id),
+            format!("未找到 MCP 服务器 '{}'", id)
+        )));
     }
 
     println!(
         "{}",
-        success(&format!(
-            "✓ Set MCP server '{}' apps to {}",
-            id,
-            app_target_names(&targets)
+        success(&crate::t!(
+            format!(
+                "✓ Set MCP server '{}' apps to {}",
+                id,
+                app_target_names(&targets)
+            ),
+            format!(
+                "✓ 已将 MCP 服务器 '{}' 的应用设置为 {}",
+                id,
+                app_target_names(&targets)
+            )
         ))
     );
     println!(
         "{}",
-        info("Note: Live configuration files have been updated.")
+        info(crate::t!(
+            "Note: Live configuration files have been updated.",
+            "说明：应用配置文件已更新。"
+        ))
     );
 
     Ok(())
@@ -305,14 +414,29 @@ fn set_server_apps(id: &str, raw_apps: &[String]) -> Result<(), AppError> {
 fn sync_servers() -> Result<(), AppError> {
     let state = get_state()?;
 
-    println!("{}", info("Syncing all enabled MCP servers..."));
+    println!(
+        "{}",
+        info(crate::t!(
+            "Syncing all enabled MCP servers...",
+            "正在同步所有已启用的 MCP 服务器…"
+        ))
+    );
 
     McpService::sync_all_enabled(&state)?;
 
-    println!("{}", success("✓ All MCP servers synced successfully"));
     println!(
         "{}",
-        info("Note: Live configuration files have been updated.")
+        success(crate::t!(
+            "✓ All MCP servers synced successfully",
+            "✓ 所有 MCP 服务器已同步成功"
+        ))
+    );
+    println!(
+        "{}",
+        info(crate::t!(
+            "Note: Live configuration files have been updated.",
+            "说明：应用配置文件已更新。"
+        ))
     );
 
     Ok(())
@@ -323,7 +447,10 @@ fn import_servers() -> Result<(), AppError> {
 
     println!(
         "{}",
-        info("Importing MCP servers from supported app live configs...")
+        info(crate::t!(
+            "Importing MCP servers from supported app live configs...",
+            "正在从支持的应用配置导入 MCP 服务器…"
+        ))
     );
 
     let count = McpService::import_from_supported_apps(&state)?;
@@ -331,19 +458,25 @@ fn import_servers() -> Result<(), AppError> {
     if count > 0 {
         println!(
             "{}",
-            success(&format!(
-                "✓ Imported {} MCP server(s) from supported apps",
-                count
+            success(&crate::t!(
+                format!("✓ Imported {} MCP server(s) from supported apps", count),
+                format!("✓ 已从支持的应用导入 {} 个 MCP 服务器", count)
             ))
         );
         println!(
             "{}",
-            info("Note: Servers have been added to unified configuration.")
+            info(crate::t!(
+                "Note: Servers have been added to unified configuration.",
+                "说明：服务器已添加到统一配置。"
+            ))
         );
     } else {
         println!(
             "{}",
-            info("No new MCP servers found in supported app configs.")
+            info(crate::t!(
+                "No new MCP servers found in supported app configs.",
+                "支持的应用配置中未发现新的 MCP 服务器。"
+            ))
         );
     }
 
@@ -367,18 +500,39 @@ fn add_server(_app_type: AppType) -> Result<(), AppError> {
         docs: None,
         tags: vec![],
     };
-    let initial = serde_json::to_string_pretty(&template)
-        .map_err(|e| AppError::Message(format!("failed to serialize template: {e}")))?;
+    let initial = serde_json::to_string_pretty(&template).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("failed to serialize template: {e}"),
+            format!("模板序列化失败：{e}")
+        ))
+    })?;
 
-    println!("{}", highlight("Add New MCP Server"));
-    println!("{}", info("Opening external editor..."));
+    println!(
+        "{}",
+        highlight(crate::t!("Add New MCP Server", "添加 MCP 服务器"))
+    );
+    println!(
+        "{}",
+        info(crate::t!(
+            "Opening external editor...",
+            "正在打开外部编辑器…"
+        ))
+    );
     let edited = crate::cli::editor::open_external_editor(&initial)?;
 
-    let server: McpServer = serde_json::from_str(&edited)
-        .map_err(|e| AppError::Message(format!("invalid JSON: {e}")))?;
+    let server: McpServer = serde_json::from_str(&edited).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("invalid JSON: {e}"),
+            format!("JSON 格式无效：{e}")
+        ))
+    })?;
     if server.id.trim().is_empty() || server.name.trim().is_empty() {
         return Err(AppError::InvalidInput(
-            "missing required fields: id, name".to_string(),
+            crate::t!(
+                "missing required fields: id, name",
+                "缺少必填字段：id、name"
+            )
+            .to_string(),
         ));
     }
 
@@ -386,18 +540,24 @@ fn add_server(_app_type: AppType) -> Result<(), AppError> {
     // only when the user is ready to submit.
     let state = get_state()?;
     if McpService::get_all_servers(&state)?.contains_key(server.id.trim()) {
-        return Err(AppError::InvalidInput(format!(
-            "MCP server ID already exists: {}",
-            server.id.trim()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("MCP server ID already exists: {}", server.id.trim()),
+            format!("MCP 服务器 ID 已存在：{}", server.id.trim())
         )));
     }
 
     McpService::upsert_server(&state, server)?;
 
-    println!("{}", success("✓ MCP server saved"));
     println!(
         "{}",
-        info("Tip: Use 'cc-switch-tui mcp list' to view all servers.")
+        success(crate::t!("✓ MCP server saved", "✓ MCP 服务器已保存"))
+    );
+    println!(
+        "{}",
+        info(crate::t!(
+            "Tip: Use 'cc-switch-tui mcp list' to view all servers.",
+            "提示：使用 'cc-switch-tui mcp list' 查看所有服务器。"
+        ))
     );
     Ok(())
 }
@@ -406,55 +566,97 @@ fn edit_server(_app_type: AppType, id: &str) -> Result<(), AppError> {
     let state = get_state()?;
     let servers = McpService::get_all_servers(&state)?;
     let Some(existing) = servers.get(id).cloned() else {
-        return Err(AppError::InvalidInput(format!(
-            "MCP server '{id}' not found"
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("MCP server '{id}' not found"),
+            format!("未找到 MCP 服务器 '{id}'")
         )));
     };
 
-    let initial = serde_json::to_string_pretty(&existing)
-        .map_err(|e| AppError::Message(format!("failed to serialize server: {e}")))?;
+    let initial = serde_json::to_string_pretty(&existing).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("failed to serialize server: {e}"),
+            format!("服务器配置序列化失败：{e}")
+        ))
+    })?;
 
-    println!("{}", info(&format!("Editing MCP server '{}'...", id)));
-    println!("{}", info("Opening external editor..."));
+    println!(
+        "{}",
+        info(&crate::t!(
+            format!("Editing MCP server '{}'...", id),
+            format!("正在编辑 MCP 服务器 '{}'…", id)
+        ))
+    );
+    println!(
+        "{}",
+        info(crate::t!(
+            "Opening external editor...",
+            "正在打开外部编辑器…"
+        ))
+    );
     let edited = crate::cli::editor::open_external_editor(&initial)?;
 
     if edited.trim_end() == initial.trim_end() {
-        println!("{}", info("No changes detected."));
+        println!(
+            "{}",
+            info(crate::t!("No changes detected.", "未检测到更改。"))
+        );
         return Ok(());
     }
 
-    let mut server: McpServer = serde_json::from_str(&edited)
-        .map_err(|e| AppError::Message(format!("invalid JSON: {e}")))?;
+    let mut server: McpServer = serde_json::from_str(&edited).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("invalid JSON: {e}"),
+            format!("JSON 格式无效：{e}")
+        ))
+    })?;
     server.id = id.to_string();
     if server.name.trim().is_empty() {
         return Err(AppError::InvalidInput(
-            "missing required field: name".to_string(),
+            crate::t!("missing required field: name", "缺少必填字段：name").to_string(),
         ));
     }
 
     McpService::upsert_server(&state, server)?;
 
-    println!("{}", success("✓ MCP server updated"));
+    println!(
+        "{}",
+        success(crate::t!("✓ MCP server updated", "✓ MCP 服务器已更新"))
+    );
     Ok(())
 }
 
 fn validate_command(command: &str) -> Result<(), AppError> {
-    println!("{}", info(&format!("Validating command '{}'...", command)));
+    println!(
+        "{}",
+        info(&crate::t!(
+            format!("Validating command '{}'...", command),
+            format!("正在验证命令 '{}'…", command)
+        ))
+    );
 
     // 检查命令是否在 PATH 中
     if which::which(command).is_ok() {
         println!(
             "{}",
-            success(&format!("✓ Command '{}' is available in PATH", command))
+            success(&crate::t!(
+                format!("✓ Command '{}' is available in PATH", command),
+                format!("✓ 命令 '{}' 可在 PATH 中找到", command)
+            ))
         );
     } else {
         println!(
             "{}",
-            error(&format!("✗ Command '{}' not found in PATH", command))
+            error(&crate::t!(
+                format!("✗ Command '{}' not found in PATH", command),
+                format!("✗ 在 PATH 中未找到命令 '{}'", command)
+            ))
         );
         println!(
             "{}",
-            info("Make sure the command is installed and accessible.")
+            info(crate::t!(
+                "Make sure the command is installed and accessible.",
+                "请确认命令已安装且可访问。"
+            ))
         );
     }
 
@@ -466,23 +668,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn global_pi_app_rejects_mcp_before_dispatch() {
-        let commands = [
-            McpCommand::List,
-            McpCommand::Add,
-            McpCommand::Sync,
-            McpCommand::Import,
-            McpCommand::Validate {
-                command: "unused".to_string(),
-            },
-        ];
-
-        for command in commands {
-            let error = execute(command, Some(AppType::Pi)).expect_err("Pi MCP must be rejected");
-            assert!(matches!(
-                error,
-                AppError::InvalidInput(message) if message == "Pi does not support MCP management"
-            ));
+    fn cli_language_global_pi_app_rejects_mcp_before_dispatch() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected) in [
+            (Language::English, "Pi does not support MCP management"),
+            (Language::Chinese, "Pi 不支持 MCP 管理"),
+        ] {
+            let _language = use_test_language(language);
+            let commands = [
+                McpCommand::List,
+                McpCommand::Add,
+                McpCommand::Sync,
+                McpCommand::Import,
+                McpCommand::Validate {
+                    command: "unused".into(),
+                },
+            ];
+            for command in commands {
+                let error =
+                    execute(command, Some(AppType::Pi)).expect_err("Pi MCP must be rejected");
+                assert!(matches!(error, AppError::InvalidInput(message) if message == expected));
+            }
         }
     }
 }

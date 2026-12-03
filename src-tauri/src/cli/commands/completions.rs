@@ -15,6 +15,7 @@ const COMMAND_NAME: &str = "cc-switch-tui";
 #[command(arg_required_else_help = true)]
 pub struct CompletionsCommand {
     /// The shell to generate completions for
+    #[arg(help = crate::t!("The shell to generate completions for", "要生成补全脚本的 Shell"), long_help = crate::t!("The shell to generate completions for", "要生成补全脚本的 Shell"))]
     #[arg(value_enum)]
     pub shell: Option<Shell>,
 
@@ -25,22 +26,27 @@ pub struct CompletionsCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum CompletionsAction {
     /// Install managed shell completions for bash or zsh
+    #[command(about = crate::t!("Install managed shell completions for bash or zsh", "为 bash 或 zsh 安装托管补全"), long_about = crate::t!("Install managed shell completions for bash or zsh", "为 bash 或 zsh 安装托管补全"))]
     Install(CompletionsInstallCommand),
 
     /// Show managed shell completions status for bash or zsh
+    #[command(about = crate::t!("Show managed shell completions status for bash or zsh", "显示 bash 或 zsh 的托管补全状态"), long_about = crate::t!("Show managed shell completions status for bash or zsh", "显示 bash 或 zsh 的托管补全状态"))]
     Status(CompletionLifecycleCommand),
 
     /// Remove managed shell completions for bash or zsh
+    #[command(about = crate::t!("Remove managed shell completions for bash or zsh", "移除 bash 或 zsh 的托管补全"), long_about = crate::t!("Remove managed shell completions for bash or zsh", "移除 bash 或 zsh 的托管补全"))]
     Uninstall(CompletionLifecycleCommand),
 }
 
 #[derive(Args, Debug, Clone)]
 pub struct CompletionsInstallCommand {
     /// Shell to manage automatically
+    #[arg(help = crate::t!("Shell to manage automatically", "要自动管理的 Shell"), long_help = crate::t!("Shell to manage automatically", "要自动管理的 Shell"))]
     #[arg(long, value_enum, default_value_t = ManagedShellSelection::Auto)]
     pub shell: ManagedShellSelection,
 
     /// Explicitly modify the shell rc file with a managed activation block
+    #[arg(help = crate::t!("Explicitly modify the shell rc file with a managed activation block", "明确允许在 Shell 配置文件中添加托管激活区块"), long_help = crate::t!("Explicitly modify the shell rc file with a managed activation block", "明确允许在 Shell 配置文件中添加托管激活区块"))]
     #[arg(long)]
     pub activate: bool,
 }
@@ -48,6 +54,7 @@ pub struct CompletionsInstallCommand {
 #[derive(Args, Debug, Clone)]
 pub struct CompletionLifecycleCommand {
     /// Shell to inspect or uninstall
+    #[arg(help = crate::t!("Shell to inspect or uninstall", "要检查或卸载补全的 Shell"), long_help = crate::t!("Shell to inspect or uninstall", "要检查或卸载补全的 Shell"))]
     #[arg(long, value_enum, default_value_t = ManagedShellSelection::Auto)]
     pub shell: ManagedShellSelection,
 }
@@ -102,10 +109,18 @@ pub fn execute(command: CompletionsCommand) -> Result<(), AppError> {
         (None, Some(CompletionsAction::Status(args))) => execute_status(args),
         (None, Some(CompletionsAction::Uninstall(args))) => execute_uninstall(args),
         (Some(_), Some(_)) => Err(AppError::InvalidInput(
-            "shell generator path cannot be combined with lifecycle subcommands".to_string(),
+            crate::t!(
+                "shell generator path cannot be combined with lifecycle subcommands",
+                "Shell 生成器路径不能与生命周期子命令同时使用"
+            )
+            .to_string(),
         )),
         (None, None) => Err(AppError::InvalidInput(
-            "missing completions shell or lifecycle subcommand".to_string(),
+            crate::t!(
+                "missing completions shell or lifecycle subcommand",
+                "缺少补全 Shell 或生命周期子命令"
+            )
+            .to_string(),
         )),
     }
 }
@@ -129,36 +144,87 @@ fn execute_install(args: CompletionsInstallCommand) -> Result<(), AppError> {
 
     println!("{shell_message}");
     println!(
-        "Installed completion file: {}",
-        paths.completion_file.display()
+        "{}",
+        crate::t!(
+            format!(
+                "Installed completion file: {}",
+                paths.completion_file.display()
+            ),
+            format!("已安装补全文件：{}", paths.completion_file.display())
+        )
     );
 
     if args.activate {
         let activation_change = upsert_activation_block(shell, &paths)?;
         println!(
-            "Managed activation block: {}",
-            match activation_change {
-                ActivationChange::Added => format!("added to {}", paths.rc_file.display()),
-                ActivationChange::Updated => format!("updated in {}", paths.rc_file.display()),
-                ActivationChange::Unchanged => {
-                    format!("already present in {}", paths.rc_file.display())
-                }
-            }
+            "{}",
+            crate::t!(
+                format!(
+                    "Managed activation block: {}",
+                    match activation_change {
+                        ActivationChange::Added => crate::t!(
+                            format!("added to {}", paths.rc_file.display()),
+                            format!("已添加到 {}", paths.rc_file.display())
+                        ),
+                        ActivationChange::Updated => crate::t!(
+                            format!("updated in {}", paths.rc_file.display()),
+                            format!("已在 {} 更新", paths.rc_file.display())
+                        ),
+                        ActivationChange::Unchanged => {
+                            crate::t!(
+                                format!("already present in {}", paths.rc_file.display()),
+                                format!("已存在于 {}", paths.rc_file.display())
+                            )
+                        }
+                    }
+                ),
+                format!(
+                    "托管激活区块：{}",
+                    match activation_change {
+                        ActivationChange::Added => crate::t!(
+                            format!("added to {}", paths.rc_file.display()),
+                            format!("已添加到 {}", paths.rc_file.display())
+                        ),
+                        ActivationChange::Updated => crate::t!(
+                            format!("updated in {}", paths.rc_file.display()),
+                            format!("已在 {} 更新", paths.rc_file.display())
+                        ),
+                        ActivationChange::Unchanged => {
+                            crate::t!(
+                                format!("already present in {}", paths.rc_file.display()),
+                                format!("已存在于 {}", paths.rc_file.display())
+                            )
+                        }
+                    }
+                )
+            )
         );
         println!(
-            "Next step: reload your shell or run `{}`",
-            reload_command(shell, &paths)
+            "{}",
+            crate::t!(
+                format!(
+                    "Next step: reload your shell or run `{}`",
+                    reload_command(shell, &paths)
+                ),
+                format!(
+                    "下一步：重新加载 Shell 或运行 `{}`",
+                    reload_command(shell, &paths)
+                )
+            )
         );
     } else {
-        println!(
-            "Managed activation block: not changed (use --activate to let cc-switch-tui edit {})",
+        println!("{}", crate::t!(format!("Managed activation block: not changed (use --activate to let cc-switch-tui edit {})",
             paths.rc_file.display()
-        );
-        println!(
-            "Next step: run `{COMMAND_NAME} completions install --shell {} --activate` to activate it automatically, or wire {} manually.",
+        ), format!("托管激活区块：未更改（使用 --activate 允许 cc-switch-tui 编辑 {}）",
+            paths.rc_file.display()
+        )));
+        println!("{}", crate::t!(format!("Next step: run `{COMMAND_NAME} completions install --shell {} --activate` to activate it automatically, or wire {} manually.",
             shell.as_str(),
             paths.rc_file.display()
-        );
+        ), format!("下一步：运行 `{COMMAND_NAME} completions install --shell {} --activate` 自动激活，或手动配置 {}。",
+            shell.as_str(),
+            paths.rc_file.display()
+        )));
     }
 
     Ok(())
@@ -169,40 +235,100 @@ fn execute_status(args: CompletionLifecycleCommand) -> Result<(), AppError> {
 
     println!("{}", snapshot.shell_message);
     println!(
-        "Completion file: {} ({})",
-        snapshot.paths.completion_file.display(),
-        if snapshot.completion_file_exists {
-            "installed"
-        } else {
-            "missing"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "Completion file: {} ({})",
+                snapshot.paths.completion_file.display(),
+                if snapshot.completion_file_exists {
+                    crate::t!("installed", "已安装")
+                } else {
+                    crate::t!("missing", "不存在")
+                }
+            ),
+            format!(
+                "补全文件：{}（{}）",
+                snapshot.paths.completion_file.display(),
+                if snapshot.completion_file_exists {
+                    crate::t!("installed", "已安装")
+                } else {
+                    crate::t!("missing", "不存在")
+                }
+            )
+        )
     );
     println!(
-        "RC file: {} ({})",
-        snapshot.paths.rc_file.display(),
-        if snapshot.rc_file_exists {
-            "present"
-        } else {
-            "missing"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "RC file: {} ({})",
+                snapshot.paths.rc_file.display(),
+                if snapshot.rc_file_exists {
+                    crate::t!("present", "存在")
+                } else {
+                    crate::t!("missing", "不存在")
+                }
+            ),
+            format!(
+                "Shell 配置文件：{}（{}）",
+                snapshot.paths.rc_file.display(),
+                if snapshot.rc_file_exists {
+                    crate::t!("present", "存在")
+                } else {
+                    crate::t!("missing", "不存在")
+                }
+            )
+        )
     );
     println!(
-        "Managed activation block: {}",
-        if snapshot.activation_managed {
-            "yes"
-        } else {
-            "no"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "Managed activation block: {}",
+                if snapshot.activation_managed {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "托管激活区块：{}",
+                if snapshot.activation_managed {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
     );
     println!(
-        "Current shell likely needs reload: {}",
-        if snapshot.reload_recommended {
-            "yes"
-        } else {
-            "no"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "Current shell likely needs reload: {}",
+                if snapshot.reload_recommended {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "当前 Shell 可能需要重新加载：{}",
+                if snapshot.reload_recommended {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
     );
-    println!("Next step: {}", snapshot.next_step);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Next step: {}", snapshot.next_step),
+            format!("下一步：{}", snapshot.next_step)
+        )
+    );
 
     Ok(())
 }
@@ -232,27 +358,78 @@ fn execute_uninstall(args: CompletionLifecycleCommand) -> Result<(), AppError> {
     }
     println!("{}", snapshot.shell_message);
     println!(
-        "Removed completion file: {}",
-        if snapshot.completion_file_exists {
-            snapshot.paths.completion_file.display().to_string()
-        } else {
+        "{}",
+        crate::t!(
             format!(
-                "{} (already absent)",
-                snapshot.paths.completion_file.display()
+                "Removed completion file: {}",
+                if snapshot.completion_file_exists {
+                    snapshot.paths.completion_file.display().to_string()
+                } else {
+                    crate::t!(
+                        format!(
+                            "{} (already absent)",
+                            snapshot.paths.completion_file.display()
+                        ),
+                        format!(
+                            "{}（原本就不存在）",
+                            snapshot.paths.completion_file.display()
+                        )
+                    )
+                }
+            ),
+            format!(
+                "已移除补全文件：{}",
+                if snapshot.completion_file_exists {
+                    snapshot.paths.completion_file.display().to_string()
+                } else {
+                    crate::t!(
+                        format!(
+                            "{} (already absent)",
+                            snapshot.paths.completion_file.display()
+                        ),
+                        format!(
+                            "{}（原本就不存在）",
+                            snapshot.paths.completion_file.display()
+                        )
+                    )
+                }
             )
-        }
+        )
     );
     println!(
-        "Managed activation block: {}",
-        if activation_removed {
-            format!("removed from {}", snapshot.paths.rc_file.display())
-        } else {
-            format!("not present in {}", snapshot.paths.rc_file.display())
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "Managed activation block: {}",
+                if activation_removed {
+                    crate::t!(
+                        format!("removed from {}", snapshot.paths.rc_file.display()),
+                        format!("已从 {} 移除", snapshot.paths.rc_file.display())
+                    )
+                } else {
+                    crate::t!(
+                        format!("not present in {}", snapshot.paths.rc_file.display()),
+                        format!("{} 中不存在", snapshot.paths.rc_file.display())
+                    )
+                }
+            ),
+            format!(
+                "托管激活区块：{}",
+                if activation_removed {
+                    crate::t!(
+                        format!("removed from {}", snapshot.paths.rc_file.display()),
+                        format!("已从 {} 移除", snapshot.paths.rc_file.display())
+                    )
+                } else {
+                    crate::t!(
+                        format!("not present in {}", snapshot.paths.rc_file.display()),
+                        format!("{} 中不存在", snapshot.paths.rc_file.display())
+                    )
+                }
+            )
+        )
     );
-    println!(
-        "Next step: reload your shell or restart it to drop any already-loaded completion definitions."
-    );
+    println!("{}", crate::t!("Next step: reload your shell or restart it to drop any already-loaded completion definitions.".to_string(), "下一步：重新加载或重启 Shell，以清除已加载的补全定义。".to_string()));
 
     Ok(())
 }
@@ -288,23 +465,29 @@ fn next_step_for_status(
     activation_managed: bool,
 ) -> String {
     if !completion_file_exists {
-        return format!(
-            "Run `{COMMAND_NAME} completions install --shell {}` to install the completion file.",
+        return crate::t!(format!("Run `{COMMAND_NAME} completions install --shell {}` to install the completion file.",
             shell.as_str()
-        );
+        ), format!("运行 `{COMMAND_NAME} completions install --shell {}` 安装补全文件。",
+            shell.as_str()
+        ));
     }
 
     if !activation_managed {
-        return format!(
-            "Run `{COMMAND_NAME} completions install --shell {} --activate` to add a managed activation block to {}.",
+        return crate::t!(format!("Run `{COMMAND_NAME} completions install --shell {} --activate` to add a managed activation block to {}.",
             shell.as_str(),
             paths.rc_file.display()
-        );
+        ), format!("运行 `{COMMAND_NAME} completions install --shell {} --activate`，将托管激活区块添加到 {}。",
+            shell.as_str(),
+            paths.rc_file.display()
+        ));
     }
 
-    format!(
-        "Reload your shell or run `{}`.",
-        reload_command(shell, paths)
+    crate::t!(
+        format!(
+            "Reload your shell or run `{}`.",
+            reload_command(shell, paths)
+        ),
+        format!("重新加载 Shell 或运行 `{}`。", reload_command(shell, paths))
     )
 }
 
@@ -312,8 +495,14 @@ fn resolve_managed_shell(
     selection: ManagedShellSelection,
 ) -> Result<(ManagedShell, String), AppError> {
     match selection {
-        ManagedShellSelection::Bash => Ok((ManagedShell::Bash, "Selected shell: bash".to_string())),
-        ManagedShellSelection::Zsh => Ok((ManagedShell::Zsh, "Selected shell: zsh".to_string())),
+        ManagedShellSelection::Bash => Ok((
+            ManagedShell::Bash,
+            crate::t!("Selected shell: bash", "已选择 Shell：bash").to_string(),
+        )),
+        ManagedShellSelection::Zsh => Ok((
+            ManagedShell::Zsh,
+            crate::t!("Selected shell: zsh", "已选择 Shell：zsh").to_string(),
+        )),
         ManagedShellSelection::Auto => detect_shell_from_env(),
     }
 }
@@ -328,35 +517,51 @@ fn detect_shell_from_env() -> Result<(ManagedShell, String), AppError> {
     match shell_name {
         Some("bash") => Ok((
             ManagedShell::Bash,
-            format!(
-                "Detected shell: bash{}",
+            crate::t!(format!("Detected shell: bash{}",
                 shell_env
                     .as_deref()
-                    .map(|value| format!(" (from SHELL={value})"))
+                    .map(|value| crate::t!(format!(" (from SHELL={value})"), format!("（来自 SHELL={value}）")))
                     .unwrap_or_default()
-            ),
+            ), format!("检测到 Shell：bash{}",
+                shell_env
+                    .as_deref()
+                    .map(|value| crate::t!(format!(" (from SHELL={value})"), format!("（来自 SHELL={value}）")))
+                    .unwrap_or_default()
+            )),
         )),
         Some("zsh") => Ok((
             ManagedShell::Zsh,
-            format!(
-                "Detected shell: zsh{}",
+            crate::t!(format!("Detected shell: zsh{}",
                 shell_env
                     .as_deref()
-                    .map(|value| format!(" (from SHELL={value})"))
+                    .map(|value| crate::t!(format!(" (from SHELL={value})"), format!("（来自 SHELL={value}）")))
                     .unwrap_or_default()
-            ),
+            ), format!("检测到 Shell：zsh{}",
+                shell_env
+                    .as_deref()
+                    .map(|value| crate::t!(format!(" (from SHELL={value})"), format!("（来自 SHELL={value}）")))
+                    .unwrap_or_default()
+            )),
         )),
-        Some(other) => Err(AppError::Message(format!(
-            "Automatic completion lifecycle currently supports only bash and zsh. Detected SHELL={other}. Re-run with `--shell bash` or `--shell zsh`, or use raw generation via `{COMMAND_NAME} completions <shell>`."
-        ))),
-        None => Err(AppError::Message(format!(
-            "Could not detect a supported shell from SHELL. Re-run with `--shell bash` or `--shell zsh`, or use raw generation via `{COMMAND_NAME} completions <shell>`."
-        ))),
+        Some(other) => Err(AppError::Message(crate::t!(format!("Automatic completion lifecycle currently supports only bash and zsh. Detected SHELL={other}. Re-run with `--shell bash` or `--shell zsh`, or use raw generation via `{COMMAND_NAME} completions <shell>`."
+        ), format!("自动补全生命周期目前仅支持 bash 和 zsh。检测到 SHELL={other}。请使用 `--shell bash` 或 `--shell zsh` 重新运行，或通过 `{COMMAND_NAME} completions <shell>` 直接生成补全。"
+        )))),
+        None => Err(AppError::Message(crate::t!(format!("Could not detect a supported shell from SHELL. Re-run with `--shell bash` or `--shell zsh`, or use raw generation via `{COMMAND_NAME} completions <shell>`."
+        ), format!("无法从 SHELL 检测到受支持的 Shell。请使用 `--shell bash` 或 `--shell zsh` 重新运行，或通过 `{COMMAND_NAME} completions <shell>` 直接生成补全。"
+        )))),
     }
 }
 
 fn require_home_dir() -> Result<PathBuf, AppError> {
-    home_dir().ok_or_else(|| AppError::Config("无法获取用户主目录".to_string()))
+    home_dir().ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "Could not determine the user home directory",
+                "无法获取用户主目录"
+            )
+            .to_string(),
+        )
+    })
 }
 
 fn completion_paths(shell: ManagedShell, home: &Path) -> CompletionPaths {
@@ -383,8 +588,12 @@ fn completion_paths(shell: ManagedShell, home: &Path) -> CompletionPaths {
 fn generated_completion_script(shell: ManagedShell) -> Result<String, AppError> {
     let mut buffer = Vec::new();
     crate::cli::generate_completions_to(shell.generator_shell(), &mut buffer);
-    String::from_utf8(buffer)
-        .map_err(|err| AppError::Message(format!("Failed to decode generated completions: {err}")))
+    String::from_utf8(buffer).map_err(|err| {
+        AppError::Message(crate::t!(
+            format!("Failed to decode generated completions: {err}"),
+            format!("解码生成的补全内容失败：{err}")
+        ))
+    })
 }
 
 fn upsert_activation_block(
@@ -468,7 +677,7 @@ fn validate_activation_block(content: &str) -> Result<(), AppError> {
         && (starts != 1 || ends != 1 || managed_block_range(content).is_none())
     {
         return Err(AppError::InvalidInput(
-            "Malformed cc-switch-tui activation markers; repair them before retrying. No shell configuration was removed.".into(),
+            crate::t!("Malformed cc-switch-tui activation markers; repair them before retrying. No shell configuration was removed.", "cc-switch-tui 激活标记格式错误，请修复后重试。未移除任何 Shell 配置。").into(),
         ));
     }
     if let Some((start, end)) = managed_block_range(content) {
@@ -479,7 +688,7 @@ fn validate_activation_block(content: &str) -> Result<(), AppError> {
                 && line != MANAGED_BLOCK_END
         }) {
             return Err(AppError::InvalidInput(
-                "Nested shell activation blocks detected. Move the other manager's block outside the cc-switch-tui block before retrying; no shell configuration was removed.".into(),
+                crate::t!("Nested shell activation blocks detected. Move the other manager's block outside the cc-switch-tui block before retrying; no shell configuration was removed.", "检测到嵌套的 Shell 激活区块。请将其他管理器的区块移到 cc-switch-tui 区块之外后重试；未移除任何 Shell 配置。").into(),
             ));
         }
     }
@@ -556,7 +765,7 @@ fn invalidate_generated_zsh_dumps(home: &Path) {
             .is_some_and(|line| line.starts_with("#files:") && line.contains("version:"))
         {
             if let Err(error) = fs::remove_file(entry.path()) {
-                eprintln!("Could not refresh zsh completion cache {}: {error}; rerun compinit after reloading the shell.", entry.path().display());
+                eprintln!("{}", crate::t!(format!("Could not refresh zsh completion cache {}: {error}; rerun compinit after reloading the shell.", entry.path().display()), format!("无法刷新 zsh 补全缓存 {}：{error}；重新加载 Shell 后请再次运行 compinit。", entry.path().display())));
             }
         }
     }
@@ -641,6 +850,19 @@ mod tests {
 
     fn marker_count(content: &str) -> usize {
         content.matches(MANAGED_BLOCK_START).count()
+    }
+
+    #[test]
+    fn explicit_shell_messages_follow_language_without_changing_shell() {
+        for (language, expected) in [
+            (crate::i18n::Language::English, "Selected shell: bash"),
+            (crate::i18n::Language::Chinese, "已选择 Shell：bash"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let (shell, message) = resolve_managed_shell(ManagedShellSelection::Bash).unwrap();
+            assert_eq!(shell, ManagedShell::Bash);
+            assert_eq!(message, expected);
+        }
     }
 
     #[test]

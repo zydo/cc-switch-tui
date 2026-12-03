@@ -406,7 +406,7 @@ impl App {
     fn handle_claude_api_format_picker_key(
         &mut self,
         key: KeyEvent,
-        data: &UiData,
+        _data: &UiData,
     ) -> Option<Action> {
         let app_type = self
             .form
@@ -446,28 +446,8 @@ impl App {
                     return Some(Action::None);
                 };
 
-                let changed = provider.claude_api_format != next_format;
                 provider.claude_api_format = next_format;
                 self.overlay = Overlay::None;
-
-                let proxy_ready = data
-                    .proxy
-                    .routes_current_app_through_proxy(&provider.app_type)
-                    .unwrap_or(false);
-                if changed && next_format.requires_proxy_for_app(&provider.app_type) && !proxy_ready
-                {
-                    let message = if matches!(provider.app_type, crate::app_config::AppType::Codex)
-                    {
-                        texts::tui_codex_api_format_requires_proxy_message(next_format.as_str())
-                    } else {
-                        texts::tui_claude_api_format_requires_proxy_message(next_format.as_str())
-                    };
-                    self.overlay = Overlay::Confirm(ConfirmOverlay {
-                        title: texts::tui_claude_api_format_requires_proxy_title().to_string(),
-                        message,
-                        action: ConfirmAction::ProviderApiFormatProxyNotice,
-                    });
-                }
 
                 Action::None
             }

@@ -12,67 +12,88 @@ const AUTH_PROVIDER_XAI_OAUTH: &str = "xai_oauth";
 #[derive(Subcommand, Debug, Clone)]
 pub enum AuthCommand {
     /// Show ChatGPT Codex OAuth authentication status
+    #[command(about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"), long_about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"))]
     Status {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// List signed-in ChatGPT accounts
+    #[command(about = crate::t!("List signed-in ChatGPT accounts", "列出已登录的 ChatGPT 账号"), long_about = crate::t!("List signed-in ChatGPT accounts", "列出已登录的 ChatGPT 账号"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Sign in to ChatGPT with the Codex OAuth device flow
+    #[command(about = crate::t!("Sign in to ChatGPT with the Codex OAuth device flow", "使用 Codex OAuth 设备流程登录 ChatGPT"), long_about = crate::t!("Sign in to ChatGPT with the Codex OAuth device flow", "使用 Codex OAuth 设备流程登录 ChatGPT"))]
     Login {
         /// Reauthenticate this local account while preserving provider bindings
+        #[arg(help = crate::t!("Reauthenticate this local account while preserving provider bindings", "重新认证此本地账号，同时保留供应商绑定"), long_help = crate::t!("Reauthenticate this local account while preserving provider bindings", "重新认证此本地账号，同时保留供应商绑定"))]
         #[arg(long)]
         account_id: Option<String>,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Set the default ChatGPT account
+    #[command(about = crate::t!("Set the default ChatGPT account", "设置默认 ChatGPT 账号"), long_about = crate::t!("Set the default ChatGPT account", "设置默认 ChatGPT 账号"))]
     Default {
         /// Account id to make default
+        #[arg(help = crate::t!("Account id to make default", "要设为默认值的账号 ID"), long_help = crate::t!("Account id to make default", "要设为默认值的账号 ID"))]
         account_id: String,
     },
     /// Remove a ChatGPT account
+    #[command(about = crate::t!("Remove a ChatGPT account", "移除 ChatGPT 账号"), long_about = crate::t!("Remove a ChatGPT account", "移除 ChatGPT 账号"))]
     Remove {
         /// Account id to remove
+        #[arg(help = crate::t!("Account id to remove", "要移除的账号 ID"), long_help = crate::t!("Account id to remove", "要移除的账号 ID"))]
         account_id: String,
         /// Confirm removal without prompting
+        #[arg(help = crate::t!("Confirm removal without prompting", "直接确认移除，不再询问"), long_help = crate::t!("Confirm removal without prompting", "直接确认移除，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Remove all ChatGPT Codex OAuth authentication data
+    #[command(about = crate::t!("Remove all ChatGPT Codex OAuth authentication data", "移除所有 ChatGPT Codex OAuth 认证数据"), long_about = crate::t!("Remove all ChatGPT Codex OAuth authentication data", "移除所有 ChatGPT Codex OAuth 认证数据"))]
     Logout {
         /// Confirm logout without prompting
+        #[arg(help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"), long_help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Reset Codex rate limit quota using a banked reset credit
+    #[command(about = crate::t!("Reset Codex rate limit quota using a banked reset credit", "使用已存的重置额度重置 Codex 速率限制配额"), long_about = crate::t!("Reset Codex rate limit quota using a banked reset credit", "使用已存的重置额度重置 Codex 速率限制配额"))]
     ResetQuota {
         /// Account ID (defaults to active account)
+        #[arg(help = crate::t!("Account ID (defaults to active account)", "账号 ID（默认为当前账号）"), long_help = crate::t!("Account ID (defaults to active account)", "账号 ID（默认为当前账号）"))]
         #[arg(long)]
         account_id: Option<String>,
         /// Specific credit ID to consume (defaults to earliest expiring)
+        #[arg(help = crate::t!("Specific credit ID to consume (defaults to earliest expiring)", "要消耗的额度 ID（默认选择最早到期的额度）"), long_help = crate::t!("Specific credit ID to consume (defaults to earliest expiring)", "要消耗的额度 ID（默认选择最早到期的额度）"))]
         #[arg(long)]
         credit_id: Option<String>,
         /// Confirm consumption (safety gate; without this, runs in dry-run mode)
+        #[arg(help = crate::t!("Confirm consumption (safety gate; without this, runs in dry-run mode)", "确认消耗额度（未指定时仅预演，不执行兑换）"), long_help = crate::t!("Confirm consumption (safety gate; without this, runs in dry-run mode)", "确认消耗额度（未指定时仅预演，不执行兑换）"))]
         #[arg(long)]
         confirm: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Manage ChatGPT Codex OAuth accounts (same as the bare `auth` subcommands)
+    #[command(about = crate::t!("Manage ChatGPT Codex OAuth accounts (same as the bare `auth` subcommands)", "管理 ChatGPT Codex OAuth 账号（与直接使用 `auth` 子命令相同）"), long_about = crate::t!("Manage ChatGPT Codex OAuth accounts (same as the bare `auth` subcommands)", "管理 ChatGPT Codex OAuth 账号（与直接使用 `auth` 子命令相同）"))]
     #[command(alias = "openai")]
     Codex {
         #[command(subcommand)]
         cmd: CodexAuthCommand,
     },
     /// Manage xAI (Grok) OAuth accounts
+    #[command(about = crate::t!("Manage xAI (Grok) OAuth accounts", "管理 xAI (Grok) OAuth 账号"), long_about = crate::t!("Manage xAI (Grok) OAuth accounts", "管理 xAI (Grok) OAuth 账号"))]
     Xai {
         #[command(subcommand)]
         cmd: XaiAuthCommand,
@@ -82,57 +103,76 @@ pub enum AuthCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum CodexAuthCommand {
     /// Show ChatGPT Codex OAuth authentication status
+    #[command(about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"), long_about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"))]
     Status {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// List signed-in ChatGPT accounts
+    #[command(about = crate::t!("List signed-in ChatGPT accounts", "列出已登录的 ChatGPT 账号"), long_about = crate::t!("List signed-in ChatGPT accounts", "列出已登录的 ChatGPT 账号"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Sign in to ChatGPT with the Codex OAuth device flow
+    #[command(about = crate::t!("Sign in to ChatGPT with the Codex OAuth device flow", "使用 Codex OAuth 设备流程登录 ChatGPT"), long_about = crate::t!("Sign in to ChatGPT with the Codex OAuth device flow", "使用 Codex OAuth 设备流程登录 ChatGPT"))]
     Login {
         /// Reauthenticate this local account while preserving provider bindings
+        #[arg(help = crate::t!("Reauthenticate this local account while preserving provider bindings", "重新认证此本地账号，同时保留供应商绑定"), long_help = crate::t!("Reauthenticate this local account while preserving provider bindings", "重新认证此本地账号，同时保留供应商绑定"))]
         #[arg(long)]
         account_id: Option<String>,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Set the default ChatGPT account
+    #[command(about = crate::t!("Set the default ChatGPT account", "设置默认 ChatGPT 账号"), long_about = crate::t!("Set the default ChatGPT account", "设置默认 ChatGPT 账号"))]
     Default {
         /// Account id to make default
+        #[arg(help = crate::t!("Account id to make default", "要设为默认值的账号 ID"), long_help = crate::t!("Account id to make default", "要设为默认值的账号 ID"))]
         account_id: String,
     },
     /// Remove a ChatGPT account
+    #[command(about = crate::t!("Remove a ChatGPT account", "移除 ChatGPT 账号"), long_about = crate::t!("Remove a ChatGPT account", "移除 ChatGPT 账号"))]
     Remove {
         /// Account id to remove
+        #[arg(help = crate::t!("Account id to remove", "要移除的账号 ID"), long_help = crate::t!("Account id to remove", "要移除的账号 ID"))]
         account_id: String,
         /// Confirm removal without prompting
+        #[arg(help = crate::t!("Confirm removal without prompting", "直接确认移除，不再询问"), long_help = crate::t!("Confirm removal without prompting", "直接确认移除，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Remove all ChatGPT Codex OAuth authentication data
+    #[command(about = crate::t!("Remove all ChatGPT Codex OAuth authentication data", "移除所有 ChatGPT Codex OAuth 认证数据"), long_about = crate::t!("Remove all ChatGPT Codex OAuth authentication data", "移除所有 ChatGPT Codex OAuth 认证数据"))]
     Logout {
         /// Confirm logout without prompting
+        #[arg(help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"), long_help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Reset Codex rate limit quota using a banked reset credit
+    #[command(about = crate::t!("Reset Codex rate limit quota using a banked reset credit", "使用已存的重置额度重置 Codex 速率限制配额"), long_about = crate::t!("Reset Codex rate limit quota using a banked reset credit", "使用已存的重置额度重置 Codex 速率限制配额"))]
     ResetQuota {
         /// Account ID (defaults to active account)
+        #[arg(help = crate::t!("Account ID (defaults to active account)", "账号 ID（默认为当前账号）"), long_help = crate::t!("Account ID (defaults to active account)", "账号 ID（默认为当前账号）"))]
         #[arg(long)]
         account_id: Option<String>,
         /// Specific credit ID to consume (defaults to earliest expiring credit)
+        #[arg(help = crate::t!("Specific credit ID to consume (defaults to earliest expiring credit)", "要消耗的额度 ID（默认选择最早到期的额度）"), long_help = crate::t!("Specific credit ID to consume (defaults to earliest expiring credit)", "要消耗的额度 ID（默认选择最早到期的额度）"))]
         #[arg(long)]
         credit_id: Option<String>,
         /// Confirm consumption (safety gate; without this, runs in dry-run mode)
+        #[arg(help = crate::t!("Confirm consumption (safety gate; without this, runs in dry-run mode)", "确认消耗额度（未指定时仅预演，不执行兑换）"), long_help = crate::t!("Confirm consumption (safety gate; without this, runs in dry-run mode)", "确认消耗额度（未指定时仅预演，不执行兑换）"))]
         #[arg(long)]
         confirm: bool,
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
@@ -141,35 +181,47 @@ pub enum CodexAuthCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum XaiAuthCommand {
     /// Show xAI OAuth authentication status
+    #[command(about = crate::t!("Show xAI OAuth authentication status", "显示 xAI OAuth 认证状态"), long_about = crate::t!("Show xAI OAuth authentication status", "显示 xAI OAuth 认证状态"))]
     Status {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// List signed-in xAI accounts
+    #[command(about = crate::t!("List signed-in xAI accounts", "列出已登录的 xAI 账号"), long_about = crate::t!("List signed-in xAI accounts", "列出已登录的 xAI 账号"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Sign in to xAI with the OAuth device flow (opens a verification URL)
+    #[command(about = crate::t!("Sign in to xAI with the OAuth device flow (opens a verification URL)", "使用 OAuth 设备流程登录 xAI（打开验证网址）"), long_about = crate::t!("Sign in to xAI with the OAuth device flow (opens a verification URL)", "使用 OAuth 设备流程登录 xAI（打开验证网址）"))]
     Login,
     /// Set the default xAI account
+    #[command(about = crate::t!("Set the default xAI account", "设置默认 xAI 账号"), long_about = crate::t!("Set the default xAI account", "设置默认 xAI 账号"))]
     Default {
         /// Account id to make default
+        #[arg(help = crate::t!("Account id to make default", "要设为默认值的账号 ID"), long_help = crate::t!("Account id to make default", "要设为默认值的账号 ID"))]
         account_id: String,
     },
     /// Remove an xAI account
+    #[command(about = crate::t!("Remove an xAI account", "移除 xAI 账号"), long_about = crate::t!("Remove an xAI account", "移除 xAI 账号"))]
     Remove {
         /// Account id to remove
+        #[arg(help = crate::t!("Account id to remove", "要移除的账号 ID"), long_help = crate::t!("Account id to remove", "要移除的账号 ID"))]
         account_id: String,
         /// Skip the confirmation prompt
+        #[arg(help = crate::t!("Skip the confirmation prompt", "跳过确认提示"), long_help = crate::t!("Skip the confirmation prompt", "跳过确认提示"))]
         #[arg(long)]
         yes: bool,
     },
     /// Remove all xAI OAuth authentication data
+    #[command(about = crate::t!("Remove all xAI OAuth authentication data", "移除所有 xAI OAuth 认证数据"), long_about = crate::t!("Remove all xAI OAuth authentication data", "移除所有 xAI OAuth 认证数据"))]
     Logout {
         /// Confirm logout without prompting
+        #[arg(help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"), long_help = crate::t!("Confirm logout without prompting", "直接确认退出登录，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
@@ -251,23 +303,39 @@ fn status_for(
     } else {
         println!(
             "{}: {}",
-            info("Provider"),
+            info(crate::t!("Provider", "供应商")),
             match provider {
                 AUTH_PROVIDER_XAI_OAUTH => "xAI (Grok) OAuth",
                 _ => provider,
             }
         );
         if let Some(default_id) = status.default_account_id.as_ref() {
-            println!("{}: {}", info("Default account"), default_id);
+            println!(
+                "{}: {}",
+                info(crate::t!("Default account", "默认账号")),
+                default_id
+            );
         }
         if let Some(error) = status
             .migration_error
             .as_deref()
             .filter(|value| !value.trim().is_empty())
         {
-            println!("{}", warning(&format!("Credential store error: {error}")));
+            println!(
+                "{}",
+                warning(&crate::t!(
+                    format!("Credential store error: {error}"),
+                    format!("凭据存储错误：{error}")
+                ))
+            );
         } else if status.accounts.is_empty() {
-            println!("{}", info("No accounts signed in. Use `auth xai login`."));
+            println!(
+                "{}",
+                info(crate::t!(
+                    "No accounts signed in. Use `auth xai login`.",
+                    "尚未登录账号。请使用 `auth xai login`。"
+                ))
+            );
         }
         print_accounts(&status.accounts);
     }
@@ -295,11 +363,17 @@ fn login_for(runtime: &tokio::runtime::Runtime, provider: &str) -> Result<(), Ap
         .map_err(AppError::Message)?;
     print_device_instructions(&device);
     println!();
-    println!("{}", info("Waiting for authorization..."));
+    println!(
+        "{}",
+        info(crate::t!("Waiting for authorization...", "正在等待授权…"))
+    );
     let account = poll_until_authorized(runtime, &device)?;
     println!(
         "{}",
-        success(&format!("Signed in as {} ({}).", account.login, account.id))
+        success(&crate::t!(
+            format!("Signed in as {} ({}).", account.login, account.id),
+            format!("已登录为 {}（{}）。", account.login, account.id)
+        ))
     );
     Ok(())
 }
@@ -313,7 +387,13 @@ fn set_default_for(
     runtime
         .block_on(AuthService::set_default_account(provider, account_id))
         .map_err(AppError::Message)?;
-    println!("{}", success(&format!("Default xAI account: {account_id}")));
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("Default xAI account: {account_id}"),
+            format!("默认 xAI 账号：{account_id}")
+        ))
+    );
     Ok(())
 }
 
@@ -324,14 +404,20 @@ fn remove_for(
     yes: bool,
 ) -> Result<(), AppError> {
     let account_id = normalize_account_id(account_id)?;
-    if !yes && !confirm("Remove this account?")? {
-        println!("{}", info("Aborted."));
+    if !yes && !confirm(crate::t!("Remove this account?", "是否移除此账号？"))? {
+        println!("{}", info(crate::t!("Aborted.", "已中止。")));
         return Ok(());
     }
     runtime
         .block_on(AuthService::remove_account(provider, account_id))
         .map_err(AppError::Message)?;
-    println!("{}", success(&format!("Removed account {account_id}.")));
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("Removed account {account_id}."),
+            format!("已移除账号 {account_id}。")
+        ))
+    );
     Ok(())
 }
 
@@ -339,7 +425,12 @@ fn create_runtime() -> Result<tokio::runtime::Runtime, AppError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|error| AppError::Message(format!("failed to create async runtime: {error}")))
+        .map_err(|error| {
+            AppError::Message(crate::t!(
+                format!("failed to create async runtime: {error}"),
+                format!("创建异步运行时失败：{error}")
+            ))
+        })
 }
 
 fn status(runtime: &tokio::runtime::Runtime, json: bool) -> Result<(), AppError> {
@@ -355,23 +446,67 @@ fn status(runtime: &tokio::runtime::Runtime, json: bool) -> Result<(), AppError>
         return Ok(());
     }
 
-    println!("Provider:      ChatGPT (Codex OAuth)");
     println!(
-        "Authenticated: {}",
-        if status.authenticated { "yes" } else { "no" }
+        "{}",
+        crate::t!(
+            "Provider:      ChatGPT (Codex OAuth)".to_string(),
+            "供应商：      ChatGPT (Codex OAuth)".to_string()
+        )
     );
     println!(
-        "Default:       {}",
-        status.default_account_id.as_deref().unwrap_or("-")
+        "{}",
+        crate::t!(
+            format!(
+                "Authenticated: {}",
+                if status.authenticated {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "已认证：      {}",
+                if status.authenticated {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Default:       {}",
+                status.default_account_id.as_deref().unwrap_or("-")
+            ),
+            format!(
+                "默认账号：    {}",
+                status.default_account_id.as_deref().unwrap_or("-")
+            )
+        )
     );
     if let Some(error) = status
         .migration_error
         .as_deref()
         .filter(|value| !value.trim().is_empty())
     {
-        println!("Migration:     {error}");
+        println!(
+            "{}",
+            crate::t!(
+                format!("Migration:     {error}"),
+                format!("迁移：        {error}")
+            )
+        );
     }
-    println!("Accounts:      {}", status.accounts.len());
+    println!(
+        "{}",
+        crate::t!(
+            format!("Accounts:      {}", status.accounts.len()),
+            format!("账号数：      {}", status.accounts.len())
+        )
+    );
 
     if !status.accounts.is_empty() {
         println!();
@@ -395,7 +530,13 @@ fn list_accounts(runtime: &tokio::runtime::Runtime, json: bool) -> Result<(), Ap
     }
 
     if accounts.is_empty() {
-        println!("{}", info("No ChatGPT accounts are signed in."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No ChatGPT accounts are signed in.",
+                "尚未登录任何 ChatGPT 账号。"
+            ))
+        );
         return Ok(());
     }
 
@@ -417,13 +558,25 @@ fn login(
 
     if json {
         eprintln!(
-            "Open {} and enter code {}.",
-            device.verification_uri, device.user_code
+            "{}",
+            crate::t!(
+                format!(
+                    "Open {} and enter code {}.",
+                    device.verification_uri, device.user_code
+                ),
+                format!(
+                    "打开 {} 并输入验证码 {}。",
+                    device.verification_uri, device.user_code
+                )
+            )
         );
     } else {
         print_device_instructions(&device);
         println!();
-        println!("{}", info("Waiting for authorization..."));
+        println!(
+            "{}",
+            info(crate::t!("Waiting for authorization...", "正在等待授权…"))
+        );
     }
 
     let account = poll_until_authorized(runtime, &device)?;
@@ -437,7 +590,10 @@ fn login(
     } else {
         println!(
             "{}",
-            success(&format!("Signed in as {} ({}).", account.login, account.id))
+            success(&crate::t!(
+                format!("Signed in as {} ({}).", account.login, account.id),
+                format!("已登录为 {}（{}）。", account.login, account.id)
+            ))
         );
     }
 
@@ -462,7 +618,11 @@ fn poll_until_authorized(
             Some(account) => return Ok(account),
             None if Instant::now() >= expires_at => {
                 return Err(AppError::Message(
-                    "Device code expired. Please try again.".to_string(),
+                    crate::t!(
+                        "Device code expired. Please try again.",
+                        "设备验证码已过期，请重试。"
+                    )
+                    .to_string(),
                 ));
             }
             None => runtime.block_on(sleep_for_next_poll(interval)),
@@ -486,7 +646,13 @@ fn set_default(runtime: &tokio::runtime::Runtime, account_id: &str) -> Result<()
             account_id,
         ))
         .map_err(AppError::Message)?;
-    println!("{}", success("Default ChatGPT account updated."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Default ChatGPT account updated.",
+            "已更新默认 ChatGPT 账号。"
+        ))
+    );
     Ok(())
 }
 
@@ -496,8 +662,13 @@ fn remove_account(
     yes: bool,
 ) -> Result<(), AppError> {
     let account_id = normalize_account_id(account_id)?;
-    if !yes && !confirm(&format!("Remove ChatGPT account '{account_id}'?"))? {
-        println!("{}", info("Cancelled."));
+    if !yes
+        && !confirm(&crate::t!(
+            format!("Remove ChatGPT account '{account_id}'?"),
+            format!("是否移除 ChatGPT 账号“{account_id}”？")
+        ))?
+    {
+        println!("{}", info(crate::t!("Cancelled.", "已取消。")));
         return Ok(());
     }
 
@@ -507,7 +678,13 @@ fn remove_account(
             account_id,
         ))
         .map_err(AppError::Message)?;
-    println!("{}", success("ChatGPT account removed."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "ChatGPT account removed.",
+            "已移除 ChatGPT 账号。"
+        ))
+    );
     Ok(())
 }
 
@@ -521,15 +698,24 @@ fn logout_for(
     yes: bool,
 ) -> Result<(), AppError> {
     let (label, prompt) = if provider == AUTH_PROVIDER_XAI_OAUTH {
-        ("xAI OAuth", "Remove all xAI OAuth authentication data?")
+        (
+            "xAI OAuth",
+            crate::t!(
+                "Remove all xAI OAuth authentication data?",
+                "是否移除所有 xAI OAuth 认证数据？"
+            ),
+        )
     } else {
         (
             "ChatGPT Codex OAuth",
-            "Remove all ChatGPT Codex OAuth authentication data?",
+            crate::t!(
+                "Remove all ChatGPT Codex OAuth authentication data?",
+                "是否移除所有 ChatGPT Codex OAuth 认证数据？"
+            ),
         )
     };
     if !yes && !confirm(prompt)? {
-        println!("{}", info("Cancelled."));
+        println!("{}", info(crate::t!("Cancelled.", "已取消。")));
         return Ok(());
     }
 
@@ -538,7 +724,10 @@ fn logout_for(
         .map_err(AppError::Message)?;
     println!(
         "{}",
-        success(&format!("{label} authentication data removed."))
+        success(&crate::t!(
+            format!("{label} authentication data removed."),
+            format!("已移除 {label} 认证数据。")
+        ))
     );
     Ok(())
 }
@@ -547,7 +736,7 @@ fn normalize_account_id(account_id: &str) -> Result<&str, AppError> {
     let account_id = account_id.trim();
     if account_id.is_empty() {
         return Err(AppError::InvalidInput(
-            "account id cannot be empty".to_string(),
+            crate::t!("account id cannot be empty", "账号 ID 不能为空").to_string(),
         ));
     }
     Ok(account_id)
@@ -562,7 +751,10 @@ fn confirm(message: &str) -> Result<bool, AppError> {
             | inquire::error::InquireError::OperationInterrupted => {
                 AppError::Message("__cc_switch_auth_cancelled__".to_string())
             }
-            other => AppError::Message(format!("Prompt failed: {other}")),
+            other => AppError::Message(crate::t!(
+                format!("Prompt failed: {other}"),
+                format!("交互提示失败：{other}")
+            )),
         })
         .or_else(|error| match error {
             AppError::Message(message) if message == "__cc_switch_auth_cancelled__" => Ok(false),
@@ -571,30 +763,53 @@ fn confirm(message: &str) -> Result<bool, AppError> {
 }
 
 fn print_device_instructions(device: &ManagedAuthDeviceCodeResponse) {
-    println!("Open this URL: {}", device.verification_uri);
-    println!("Enter code:    {}", device.user_code);
-    println!("Expires in:    {} seconds", device.expires_in);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Open this URL: {}", device.verification_uri),
+            format!("打开此网址：  {}", device.verification_uri)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Enter code:    {}", device.user_code),
+            format!("输入验证码：  {}", device.user_code)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Expires in:    {} seconds", device.expires_in),
+            format!("有效期：      {} 秒", device.expires_in)
+        )
+    );
 }
 
 fn print_accounts(accounts: &[ManagedAuthAccount]) {
     let mut table = create_table();
     table.set_header(vec![
-        "Default",
-        "Login",
-        "Account ID",
-        "Authenticated At",
-        "Status",
+        crate::t!("Default", "默认"),
+        crate::t!("Login", "登录账号"),
+        crate::t!("Account ID", "账号 ID"),
+        crate::t!("Authenticated At", "认证时间"),
+        crate::t!("Status", "状态"),
     ]);
     for account in accounts {
         table.add_row(vec![
-            if account.is_default { "yes" } else { "" }.to_string(),
+            if account.is_default {
+                crate::t!("yes", "是")
+            } else {
+                ""
+            }
+            .to_string(),
             account.login.clone(),
             account.id.clone(),
             account.authenticated_at.to_string(),
             if account.reauth_required {
-                "Reauthentication required"
+                crate::t!("Reauthentication required", "需要重新认证")
             } else {
-                "Ready"
+                crate::t!("Ready", "就绪")
             }
             .to_string(),
         ]);
@@ -605,6 +820,21 @@ fn print_accounts(accounts: &[ManagedAuthAccount]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn account_validation_error_follows_language() {
+        for (language, expected) in [
+            (crate::i18n::Language::English, "account id cannot be empty"),
+            (crate::i18n::Language::Chinese, "账号 ID 不能为空"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let AppError::InvalidInput(message) = normalize_account_id(" ").unwrap_err() else {
+                panic!("invalid input");
+            };
+            assert_eq!(message, expected);
+            assert_eq!(normalize_account_id(" acc-id ").unwrap(), "acc-id");
+        }
+    }
 
     #[test]
     fn poll_interval_uses_managed_auth_interval_without_extra_backoff() {
@@ -671,7 +901,7 @@ fn reset_quota(
                 "confirmationCommand": command,
                 "targetCredit": selected_credit,
                 "availableCount": available_count,
-                "message": "To redeem this credit and reset rate limits, run again with --confirm.",
+                "message": crate::t!("To redeem this credit and reset rate limits, run again with --confirm.", "如需兑换此额度并重置速率限制，请加上 --confirm 再次运行。"),
             });
             println!(
                 "{}",
@@ -680,28 +910,61 @@ fn reset_quota(
             return Ok(());
         }
 
-        println!("{}", highlight("=== Rate Limit Reset Credit (Dry Run) ==="));
+        println!(
+            "{}",
+            highlight(crate::t!(
+                "=== Rate Limit Reset Credit (Dry Run) ===",
+                "=== 速率限制重置额度（预演） ==="
+            ))
+        );
         println!(
             "{}: {}",
             if crate::cli::i18n::is_chinese() {
                 "账号 ID"
             } else {
-                "Account ID"
+                crate::t!("Account ID", "账号 ID")
             },
             account_id
         );
-        println!("Credit ID:       {}", selected_credit.id);
+        println!(
+            "{}",
+            crate::t!(
+                format!("Credit ID:       {}", selected_credit.id),
+                format!("额度 ID：       {}", selected_credit.id)
+            )
+        );
         if let Some(title) = &selected_credit.title {
-            println!("Title:           {}", title);
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Title:           {}", title),
+                    format!("标题：          {}", title)
+                )
+            );
         }
         if let Some(expires) = &selected_credit.expires_at {
-            println!("Expires at:      {}", expires);
+            println!(
+                "{}",
+                crate::t!(
+                    format!("Expires at:      {}", expires),
+                    format!("到期时间：      {}", expires)
+                )
+            );
         }
-        println!("Available Cards: {}", available_count);
+        println!(
+            "{}",
+            crate::t!(
+                format!("Available Cards: {}", available_count),
+                format!("可用重置卡：    {}", available_count)
+            )
+        );
         println!();
         println!(
             "{}",
-            warning("⚠ Consuming a reset credit is permanent and cannot be undone.")
+            warning(crate::t!(
+                "⚠ Consuming a reset credit is permanent and cannot be undone.",
+                "⚠ 消耗重置额度后无法撤销。"
+            ))
         );
         println!(
             "{}",
@@ -735,13 +998,40 @@ fn reset_quota(
 
     println!(
         "{}",
-        success("✓ Rate limit reset credit successfully redeemed!")
+        success(crate::t!(
+            "✓ Rate limit reset credit successfully redeemed!",
+            "✓ 速率限制重置额度兑换成功！"
+        ))
     );
-    println!("Credit ID:         {}", result.credit_id);
-    println!("Redeem Request ID: {}", result.redeem_request_id);
-    println!("Upstream Code:     {}", result.code);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Credit ID:         {}", result.credit_id),
+            format!("额度 ID：         {}", result.credit_id)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Redeem Request ID: {}", result.redeem_request_id),
+            format!("兑换请求 ID：     {}", result.redeem_request_id)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Upstream Code:     {}", result.code),
+            format!("上游响应码：      {}", result.code)
+        )
+    );
     if let Some(win) = result.windows_reset {
-        println!("Windows Reset:     {}", win);
+        println!(
+            "{}",
+            crate::t!(
+                format!("Windows Reset:     {}", win),
+                format!("已重置窗口：      {}", win)
+            )
+        );
     }
     super::quota_reset::print_updated_quota(result.new_quota.as_ref());
     Ok(())

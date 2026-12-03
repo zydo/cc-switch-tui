@@ -18,6 +18,11 @@ pub enum Request {
     },
     /// Start the app worker and activate the failover queue head as one operation.
     EnsureWorkerWithFailover { app_type: String },
+    /// Activate a selected provider with routing, preserving the previous state on failure.
+    ActivateProviderRouting {
+        app_type: String,
+        provider_id: String,
+    },
     /// Foreground asks the daemon to disable takeover for the named app. The
     /// daemon stops that app's worker and may exit if no workers remain.
     DropTakeover { app_type: String },
@@ -146,6 +151,14 @@ mod tests {
         let line = encode_response(&resp).expect("encode");
         let decoded: Response = serde_json::from_str(&line).expect("decode");
         assert_eq!(decoded, resp);
+    }
+
+    #[test]
+    fn explicit_provider_routing_activation_roundtrips() {
+        roundtrip_request(Request::ActivateProviderRouting {
+            app_type: "codex".into(),
+            provider_id: "selected".into(),
+        });
     }
 
     #[test]

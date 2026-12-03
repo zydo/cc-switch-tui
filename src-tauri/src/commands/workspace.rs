@@ -62,18 +62,24 @@ pub fn read_workspace_file(filename: String) -> Result<Option<String>, String> {
 
     let path = workspace_dir().join(filename);
     if is_symlink(&path)? {
-        return Err(format!(
-            "Refusing to read workspace file symlink: {}",
-            path.display()
+        return Err(crate::t!(
+            format!(
+                "Refusing to read workspace file symlink: {}",
+                path.display()
+            ),
+            format!("拒绝读取工作区文件符号链接: {}", path.display())
         ));
     }
     if !path.exists() {
         return Ok(None);
     }
 
-    fs::read_to_string(&path)
-        .map(Some)
-        .map_err(|error| format!("Failed to read workspace file {}: {error}", path.display()))
+    fs::read_to_string(&path).map(Some).map_err(|error| {
+        crate::t!(
+            format!("Failed to read workspace file {}: {error}", path.display()),
+            format!("读取工作区文件 {} 失败: {error}", path.display())
+        )
+    })
 }
 
 pub fn workspace_file_exists(filename: String) -> Result<bool, String> {
@@ -93,8 +99,12 @@ pub fn write_workspace_file(filename: String, content: String) -> Result<(), Str
     ensure_workspace_root_safe()?;
 
     let path = workspace_dir().join(filename);
-    write_text_file(&path, &content)
-        .map_err(|error| format!("Failed to write workspace file {}: {error}", path.display()))
+    write_text_file(&path, &content).map_err(|error| {
+        crate::t!(
+            format!("Failed to write workspace file {}: {error}", path.display()),
+            format!("写入工作区文件 {} 失败: {error}", path.display())
+        )
+    })
 }
 
 pub fn open_workspace_directory(_handle: AppHandle, subdir: String) -> Result<bool, String> {
@@ -111,9 +121,12 @@ fn open_workspace_directory_core(subdir: &str) -> Result<bool, String> {
     };
 
     fs::create_dir_all(&target_dir).map_err(|error| {
-        format!(
-            "Failed to create workspace directory {}: {error}",
-            target_dir.display()
+        crate::t!(
+            format!(
+                "Failed to create workspace directory {}: {error}",
+                target_dir.display()
+            ),
+            format!("创建工作区目录 {} 失败: {error}", target_dir.display())
         )
     })?;
 
@@ -150,9 +163,9 @@ pub fn read_daily_memory_file(filename: String) -> Result<Option<String>, String
 
     let path = daily_memory_dir().join(filename);
     if is_symlink(&path)? {
-        return Err(format!(
-            "Refusing to read daily memory symlink: {}",
-            path.display()
+        return Err(crate::t!(
+            format!("Refusing to read daily memory symlink: {}", path.display()),
+            format!("拒绝读取每日记忆符号链接: {}", path.display())
         ));
     }
     if !path.exists() {
@@ -160,9 +173,12 @@ pub fn read_daily_memory_file(filename: String) -> Result<Option<String>, String
     }
 
     fs::read_to_string(&path).map(Some).map_err(|error| {
-        format!(
-            "Failed to read daily memory file {}: {error}",
-            path.display()
+        crate::t!(
+            format!(
+                "Failed to read daily memory file {}: {error}",
+                path.display()
+            ),
+            format!("读取每日记忆文件 {} 失败: {error}", path.display())
         )
     })
 }
@@ -173,9 +189,12 @@ pub fn write_daily_memory_file(filename: String, content: String) -> Result<(), 
 
     let path = daily_memory_dir().join(filename);
     write_text_file(&path, &content).map_err(|error| {
-        format!(
-            "Failed to write daily memory file {}: {error}",
-            path.display()
+        crate::t!(
+            format!(
+                "Failed to write daily memory file {}: {error}",
+                path.display()
+            ),
+            format!("写入每日记忆文件 {} 失败: {error}", path.display())
         )
     })
 }
@@ -236,9 +255,12 @@ pub fn delete_daily_memory_file(filename: String) -> Result<(), String> {
     }
 
     fs::remove_file(&path).map_err(|error| {
-        format!(
-            "Failed to delete daily memory file {}: {error}",
-            path.display()
+        crate::t!(
+            format!(
+                "Failed to delete daily memory file {}: {error}",
+                path.display()
+            ),
+            format!("删除每日记忆文件 {} 失败: {error}", path.display())
         )
     })
 }
@@ -247,7 +269,10 @@ fn validate_workspace_filename(filename: &str) -> Result<(), String> {
     if ALLOWED_FILES.contains(&filename) {
         Ok(())
     } else {
-        Err(format!("Invalid workspace filename: {filename}"))
+        Err(crate::t!(
+            format!("Invalid workspace filename: {filename}"),
+            format!("无效的工作区文件名: {filename}")
+        ))
     }
 }
 
@@ -255,7 +280,10 @@ fn validate_daily_memory_filename(filename: &str) -> Result<(), String> {
     if daily_memory_filename_regex().is_match(filename) {
         Ok(())
     } else {
-        Err(format!("Invalid daily memory filename: {filename}"))
+        Err(crate::t!(
+            format!("Invalid daily memory filename: {filename}"),
+            format!("无效的每日记忆文件名: {filename}")
+        ))
     }
 }
 
@@ -282,17 +310,23 @@ fn read_daily_memory_entries() -> Result<Vec<DailyMemoryEntry>, String> {
 
     let mut entries = Vec::new();
     let read_dir = fs::read_dir(&dir).map_err(|error| {
-        format!(
-            "Failed to read daily memory directory {}: {error}",
-            dir.display()
+        crate::t!(
+            format!(
+                "Failed to read daily memory directory {}: {error}",
+                dir.display()
+            ),
+            format!("读取每日记忆目录 {} 失败: {error}", dir.display())
         )
     })?;
 
     for entry in read_dir {
         let entry = entry.map_err(|error| {
-            format!(
-                "Failed to read daily memory directory entry {}: {error}",
-                dir.display()
+            crate::t!(
+                format!(
+                    "Failed to read daily memory directory entry {}: {error}",
+                    dir.display()
+                ),
+                format!("读取每日记忆目录条目 {} 失败: {error}", dir.display())
             )
         })?;
 
@@ -457,17 +491,25 @@ fn open_directory(path: &Path) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     let mut command = Command::new("termux-open");
 
-    let status = command
-        .arg(path)
-        .status()
-        .map_err(|error| format!("Failed to open directory {}: {error}", path.display()))?;
+    let status = command.arg(path).status().map_err(|error| {
+        crate::t!(
+            format!("Failed to open directory {}: {error}", path.display()),
+            format!("打开目录 {} 失败: {error}", path.display())
+        )
+    })?;
 
     if status.success() {
         Ok(true)
     } else {
-        Err(format!(
-            "Failed to open directory {}: opener exited with status {status}",
-            path.display()
+        Err(crate::t!(
+            format!(
+                "Failed to open directory {}: opener exited with status {status}",
+                path.display()
+            ),
+            format!(
+                "打开目录 {} 失败: 打开程序退出状态为 {status}",
+                path.display()
+            )
         ))
     }
 }
@@ -476,27 +518,36 @@ fn is_symlink(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) => Ok(metadata.file_type().is_symlink()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(format!(
-            "Failed to inspect file metadata {}: {error}",
-            path.display()
+        Err(error) => Err(crate::t!(
+            format!(
+                "Failed to inspect file metadata {}: {error}",
+                path.display()
+            ),
+            format!("检查文件元数据 {} 失败: {error}", path.display())
         )),
     }
 }
 
 fn ensure_workspace_root_safe() -> Result<(), String> {
-    ensure_path_not_symlink(&workspace_dir(), "workspace directory")
+    ensure_path_not_symlink(
+        &workspace_dir(),
+        crate::t!("workspace directory", "工作区目录"),
+    )
 }
 
 fn ensure_daily_memory_root_safe() -> Result<(), String> {
     ensure_workspace_root_safe()?;
-    ensure_path_not_symlink(&daily_memory_dir(), "daily memory directory")
+    ensure_path_not_symlink(
+        &daily_memory_dir(),
+        crate::t!("daily memory directory", "每日记忆目录"),
+    )
 }
 
 fn ensure_path_not_symlink(path: &Path, label: &str) -> Result<(), String> {
     if is_symlink(path)? {
-        Err(format!(
-            "Refusing to use symlinked {label}: {}",
-            path.display()
+        Err(crate::t!(
+            format!("Refusing to use symlinked {label}: {}", path.display()),
+            format!("拒绝使用符号链接{label}: {}", path.display())
         ))
     } else {
         Ok(())

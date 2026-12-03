@@ -99,18 +99,29 @@ pub fn current_language() -> Language {
         return lang;
     }
 
-    *language_store().read().expect("Failed to read language")
+    *language_store()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Set current language and persist
-pub fn set_language(lang: Language) -> Result<(), crate::error::AppError> {
-    // Update runtime state
-    {
-        let mut guard = language_store().write().expect("Failed to write language");
-        *guard = lang;
-    }
+/// Refresh the process-local language after settings are reloaded or saved.
+/// Call only after releasing the settings lock to avoid lock-order inversion.
+pub(crate) fn sync_language_from_settings(code: Option<&str>) {
+    let language = code.map(Language::from_code).unwrap_or(Language::English);
+    *language_store()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = language;
+}
 
-    // Persist to settings
+/// A long-lived daemon observes language changes made by another process,
+/// without replacing its cached provider state during an IPC request.
+pub(crate) fn refresh_language_for_request() {
+    sync_language_from_settings(AppSettings::load().language.as_deref());
+}
+
+/// Persist the selection before changing runtime language. Failed writes must
+/// not leave the UI reporting a language that was never saved.
+pub fn set_language(lang: Language) -> Result<(), crate::error::AppError> {
     let mut settings = get_settings();
     settings.language = Some(lang.code().to_string());
     update_settings(settings)
@@ -2128,38 +2139,38 @@ pub mod texts {
 
     pub fn tui_claude_api_format_requires_proxy_title() -> &'static str {
         if is_chinese() {
-            "需开启代理"
+            "需开启路由"
         } else {
-            "Proxy Required"
+            "Routing Required"
         }
     }
 
-    pub fn tui_claude_api_format_requires_proxy_message(api_format: &str) -> String {
-        let label = tui_claude_api_format_value(api_format);
+    pub fn tui_claude_api_format_requires_proxy_message(_api_format: &str) -> String {
+        tui_provider_requires_routing_message().to_string()
+    }
+
+    pub fn tui_codex_api_format_requires_proxy_message(_api_format: &str) -> String {
+        tui_provider_requires_routing_message().to_string()
+    }
+
+    pub fn tui_provider_requires_routing_message() -> &'static str {
         if is_chinese() {
-            format!("已切换为 {label}。\n该格式需开启本地代理使用。\n请在主页按 P 打开本地代理。")
+            "此供应商需要本地路由，当前尚未就绪。\n保存并选用后，请在主页按 P 开启当前应用的路由，再重启应用。"
         } else {
-            format!("Switched to {label}.\nThis format requires the local proxy.\nPress P on the home page to open local proxy.")
+            "This provider needs local routing and is not ready yet.\nAfter saving and selecting it, press P on the home page to enable routing for this app, then restart the app."
         }
     }
 
-    pub fn tui_codex_api_format_requires_proxy_message(api_format: &str) -> String {
-        let label = tui_codex_api_format_value(api_format);
+    pub fn provider_requires_routing_cli_message(app: &str) -> String {
         if is_chinese() {
-            format!(
-                "已切换为 {label}。\n该格式需要本地路由映射。\n使用此供应商时请保持本地代理开启。"
-            )
+            format!("此供应商需要本地路由，当前尚未就绪。选用后，运行 cc-switch-tui --app {app} proxy enable，再重启应用。")
         } else {
-            format!("Switched to {label}.\nThis format requires local route mapping.\nKeep the local proxy enabled while using this provider.")
+            format!("This provider needs local routing and is not ready yet. After selecting it, run cc-switch-tui --app {app} proxy enable, then restart the app.")
         }
     }
 
     pub fn tui_full_url_requires_proxy_message() -> &'static str {
-        if is_chinese() {
-            "已开启完整 URL 模式\n必须通过本地代理使用，否则客户端会继续拼接请求路径\n请在主页按 P 开启本地代理"
-        } else {
-            "Full URL mode is enabled.\nThis mode requires the local proxy; otherwise the client will still append its request path.\nPress P on the home page to open local proxy."
-        }
+        tui_provider_requires_routing_message()
     }
 
     pub fn tui_label_codex_local_routing() -> &'static str {
@@ -13611,6 +13622,54 @@ mod tests {
     use std::thread;
 
     #[test]
+    fn routing_text_follows_selected_language_consistently() {
+        for (language, badge, title, phrase) in [
+            (
+                Language::English,
+                "Needs Proxy",
+                "Routing Required",
+                "needs local routing",
+            ),
+            (Language::Chinese, "需要代理", "需开启路由", "需要本地路由"),
+        ] {
+            let _lang = use_test_language(language);
+            assert_eq!(texts::tui_provider_needs_proxy_label(), badge);
+            assert_eq!(texts::tui_claude_api_format_requires_proxy_title(), title);
+            let notice = texts::tui_provider_requires_routing_message();
+            assert!(notice.contains(phrase));
+            assert!(notice.contains("P"));
+            for format in [
+                "anthropic",
+                "openai_chat",
+                "openai_responses",
+                "gemini_native",
+            ] {
+                assert_eq!(
+                    texts::tui_claude_api_format_requires_proxy_message(format),
+                    notice
+                );
+                assert_eq!(
+                    texts::tui_codex_api_format_requires_proxy_message(format),
+                    notice
+                );
+            }
+            assert_eq!(texts::tui_full_url_requires_proxy_message(), notice);
+            for app in ["claude", "codex"] {
+                let cli = texts::provider_requires_routing_cli_message(app);
+                assert!(cli.contains(phrase));
+                assert!(cli.contains(&format!("cc-switch-tui --app {app} proxy enable")));
+                if language == Language::English {
+                    assert!(cli.is_ascii());
+                    assert!(notice.is_ascii());
+                } else {
+                    assert!(!cli.contains("not ready"));
+                    assert!(!notice.contains("not ready"));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn website_url_label_keeps_optional_with_abbrev() {
         let label = texts::website_url_label();
         assert_eq!(label, "Website URL (opt.):");
@@ -13731,9 +13790,10 @@ mod tests {
         let _lang = use_test_language(Language::Chinese);
         let message = texts::tui_full_url_requires_proxy_message();
 
-        assert_eq!(message.lines().count(), 3);
-        assert!(!message.contains('。'));
-        assert!(message.contains("主页按 P 开启本地代理"));
+        assert_eq!(message, texts::tui_provider_requires_routing_message());
+        assert_eq!(message.lines().count(), 2);
+        assert!(message.lines().all(|line| line.trim() != "。"));
+        assert!(message.contains("主页按 P 开启"));
     }
 
     #[test]
@@ -13774,5 +13834,75 @@ mod tests {
 
         release_tx.send(()).expect("release child thread");
         handle.join().expect("join child thread");
+    }
+}
+
+#[cfg(test)]
+mod runtime_language_tests {
+    use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn daemon_request_refresh_observes_language_without_replacing_provider_state() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        set_language(Language::English).unwrap();
+        let before = get_settings().current_provider_claude;
+        let mut persisted = AppSettings::load();
+        persisted.language = Some("zh".into());
+        persisted.current_provider_claude = Some("external-provider".into());
+        persisted.save().unwrap();
+        refresh_language_for_request();
+        let rendered = std::thread::spawn(|| {
+            crate::error::AppError::localized("fixture.request", "请求失败", "Request failed")
+                .to_string()
+        })
+        .join()
+        .unwrap();
+        let current = get_settings().current_provider_claude;
+        set_language(Language::English).unwrap();
+        assert_eq!(rendered, "请求失败");
+        assert_eq!(current, before);
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn settings_reload_updates_background_error_language() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        set_language(Language::English).unwrap();
+        let mut persisted = AppSettings::load();
+        persisted.language = Some("zh".into());
+        persisted.save().unwrap();
+        crate::settings::reload_settings().unwrap();
+        let rendered = std::thread::spawn(|| {
+            crate::error::AppError::localized(
+                "fixture.error",
+                "后台操作失败",
+                "Background operation failed",
+            )
+            .to_string()
+        })
+        .join()
+        .unwrap();
+        set_language(Language::English).unwrap();
+        assert_eq!(rendered, "后台操作失败");
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn failed_language_save_does_not_change_the_runtime_selection() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        set_language(Language::English).unwrap();
+        let path = crate::config::get_app_config_dir().join("settings.json");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let result = set_language(Language::Chinese);
+        let current = current_language();
+        std::fs::remove_dir(&path).unwrap();
+        set_language(Language::English).unwrap();
+        assert!(result.is_err());
+        assert_eq!(current, Language::English);
     }
 }

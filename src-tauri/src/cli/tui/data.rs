@@ -504,16 +504,28 @@ pub(crate) fn parse_usage_custom_range(raw: &str) -> Result<UsageCustomRange, St
     let trimmed = raw.trim();
     let parts = split_usage_custom_range_input(trimmed);
     let [start_raw, end_raw] = parts.as_slice() else {
-        return Err("Use YYYY-MM-DD..YYYY-MM-DD".to_string());
+        return Err(crate::t!(
+            "Use YYYY-MM-DD..YYYY-MM-DD",
+            "请使用 YYYY-MM-DD..YYYY-MM-DD 格式"
+        )
+        .to_string());
     };
 
     let start_date = parse_usage_custom_date(start_raw)?;
     let end_date = parse_usage_custom_date(end_raw)?;
     if end_date < start_date {
-        return Err("Start date must be before end date".to_string());
+        return Err(crate::t!(
+            "Start date must be before end date",
+            "开始日期不能晚于结束日期"
+        )
+        .to_string());
     }
     if end_date.signed_duration_since(start_date).num_days() + 1 > USAGE_CUSTOM_RANGE_MAX_DAYS {
-        return Err("Custom range cannot exceed 3660 days".to_string());
+        return Err(crate::t!(
+            "Custom range cannot exceed 3660 days",
+            "自定义时间范围不能超过 3660 天"
+        )
+        .to_string());
     }
 
     let start = local_midnight_timestamp(start_date);
@@ -543,8 +555,9 @@ fn split_usage_custom_range_input(input: &str) -> Vec<&str> {
 }
 
 fn parse_usage_custom_date(raw: &str) -> Result<NaiveDate, String> {
-    NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
-        .map_err(|_| "Use date format YYYY-MM-DD".to_string())
+    NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").map_err(|_| {
+        crate::t!("Use date format YYYY-MM-DD", "请使用 YYYY-MM-DD 日期格式").to_string()
+    })
 }
 
 fn format_usage_custom_range_date(timestamp: i64) -> String {

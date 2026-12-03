@@ -8,13 +8,21 @@ use crate::error::AppError;
 fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
     if !spec.is_object() {
         return Err(AppError::McpValidation(
-            "MCP 服务器连接定义必须为 JSON 对象".into(),
+            crate::t!(
+                "MCP server connection definition must be a JSON object",
+                "MCP 服务器连接定义必须为 JSON 对象"
+            )
+            .into(),
         ));
     }
     if let Some(type_val) = spec.get("type") {
         if !type_val.is_string() {
             return Err(AppError::McpValidation(
-                "MCP 服务器 type 必须是字符串".into(),
+                crate::t!(
+                    "MCP server type must be a string",
+                    "MCP 服务器 type 必须是字符串"
+                )
+                .into(),
             ));
         }
     }
@@ -26,7 +34,11 @@ fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
 
     if !(is_stdio || is_http || is_sse) {
         return Err(AppError::McpValidation(
-            "MCP 服务器 type 必须是 'stdio'、'http' 或 'sse'（或省略表示 stdio）".into(),
+            crate::t!(
+                "MCP server type must be 'stdio', 'http', or 'sse' (omit it for stdio)",
+                "MCP 服务器 type 必须是 'stdio'、'http' 或 'sse'（或省略表示 stdio）"
+            )
+            .into(),
         ));
     }
 
@@ -34,7 +46,11 @@ fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
         let cmd = spec.get("command").and_then(|x| x.as_str()).unwrap_or("");
         if cmd.trim().is_empty() {
             return Err(AppError::McpValidation(
-                "stdio 类型的 MCP 服务器缺少 command 字段".into(),
+                crate::t!(
+                    "The stdio MCP server is missing the command field",
+                    "stdio 类型的 MCP 服务器缺少 command 字段"
+                )
+                .into(),
             ));
         }
     }
@@ -42,7 +58,11 @@ fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
         let url = spec.get("url").and_then(|x| x.as_str()).unwrap_or("");
         if url.trim().is_empty() {
             return Err(AppError::McpValidation(
-                "http 类型的 MCP 服务器缺少 url 字段".into(),
+                crate::t!(
+                    "The http MCP server is missing the url field",
+                    "http 类型的 MCP 服务器缺少 url 字段"
+                )
+                .into(),
             ));
         }
     }
@@ -50,7 +70,11 @@ fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
         let url = spec.get("url").and_then(|x| x.as_str()).unwrap_or("");
         if url.trim().is_empty() {
             return Err(AppError::McpValidation(
-                "sse 类型的 MCP 服务器缺少 url 字段".into(),
+                crate::t!(
+                    "The sse MCP server is missing the url field",
+                    "sse 类型的 MCP 服务器缺少 url 字段"
+                )
+                .into(),
             ));
         }
     }
@@ -59,32 +83,55 @@ fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
 
 #[allow(dead_code)] // v3.7.0: 旧的验证逻辑，保留用于未来可能的迁移
 fn validate_mcp_entry(entry: &Value) -> Result<(), AppError> {
-    let obj = entry
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("MCP 服务器条目必须为 JSON 对象".into()))?;
+    let obj = entry.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "MCP server entry must be a JSON object",
+                "MCP 服务器条目必须为 JSON 对象"
+            )
+            .into(),
+        )
+    })?;
 
-    let server = obj
-        .get("server")
-        .ok_or_else(|| AppError::McpValidation("MCP 服务器条目缺少 server 字段".into()))?;
+    let server = obj.get("server").ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "MCP server entry is missing the server field",
+                "MCP 服务器条目缺少 server 字段"
+            )
+            .into(),
+        )
+    })?;
     validate_server_spec(server)?;
 
     for key in ["name", "description", "homepage", "docs"] {
         if let Some(val) = obj.get(key) {
             if !val.is_string() {
-                return Err(AppError::McpValidation(format!(
-                    "MCP 服务器 {key} 必须为字符串"
+                return Err(AppError::McpValidation(crate::t!(
+                    format!("MCP server {key} must be a string"),
+                    format!("MCP 服务器 {key} 必须为字符串")
                 )));
             }
         }
     }
 
     if let Some(tags) = obj.get("tags") {
-        let arr = tags
-            .as_array()
-            .ok_or_else(|| AppError::McpValidation("MCP 服务器 tags 必须为字符串数组".into()))?;
+        let arr = tags.as_array().ok_or_else(|| {
+            AppError::McpValidation(
+                crate::t!(
+                    "MCP server tags must be an array of strings",
+                    "MCP 服务器 tags 必须为字符串数组"
+                )
+                .into(),
+            )
+        })?;
         if !arr.iter().all(|item| item.is_string()) {
             return Err(AppError::McpValidation(
-                "MCP 服务器 tags 必须为字符串数组".into(),
+                crate::t!(
+                    "MCP server tags must be an array of strings",
+                    "MCP 服务器 tags 必须为字符串数组"
+                )
+                .into(),
             ));
         }
     }
@@ -92,7 +139,11 @@ fn validate_mcp_entry(entry: &Value) -> Result<(), AppError> {
     if let Some(enabled) = obj.get("enabled") {
         if !enabled.is_boolean() {
             return Err(AppError::McpValidation(
-                "MCP 服务器 enabled 必须为布尔值".into(),
+                crate::t!(
+                    "MCP server enabled must be a boolean",
+                    "MCP 服务器 enabled 必须为布尔值"
+                )
+                .into(),
             ));
         }
     }
@@ -188,16 +239,32 @@ pub fn normalize_servers_for(config: &mut MultiAppConfig, app: &AppType) -> usiz
 }
 
 fn extract_server_spec(entry: &Value) -> Result<Value, AppError> {
-    let obj = entry
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("MCP 服务器条目必须为 JSON 对象".into()))?;
-    let server = obj
-        .get("server")
-        .ok_or_else(|| AppError::McpValidation("MCP 服务器条目缺少 server 字段".into()))?;
+    let obj = entry.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "MCP server entry must be a JSON object",
+                "MCP 服务器条目必须为 JSON 对象"
+            )
+            .into(),
+        )
+    })?;
+    let server = obj.get("server").ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "MCP server entry is missing the server field",
+                "MCP 服务器条目缺少 server 字段"
+            )
+            .into(),
+        )
+    })?;
 
     if !server.is_object() {
         return Err(AppError::McpValidation(
-            "MCP 服务器 server 字段必须为 JSON 对象".into(),
+            crate::t!(
+                "MCP server field must be a JSON object",
+                "MCP 服务器 server 字段必须为 JSON 对象"
+            )
+            .into(),
         ));
     }
 
@@ -245,7 +312,13 @@ pub fn get_servers_snapshot_for(
         match validate_mcp_entry(value) {
             Ok(()) => true,
             Err(err) => {
-                log::error!("config.json 中存在无效的 MCP 条目 '{id}': {err}");
+                log::error!(
+                    "{}",
+                    crate::t!(
+                        format!("Invalid MCP entry '{id}' in config.json: {err}"),
+                        format!("config.json 中存在无效的 MCP 条目 '{id}': {err}")
+                    )
+                );
                 false
             }
         }
@@ -261,22 +334,38 @@ pub fn upsert_in_config_for(
     spec: Value,
 ) -> Result<bool, AppError> {
     if id.trim().is_empty() {
-        return Err(AppError::InvalidInput("MCP 服务器 ID 不能为空".into()));
+        return Err(AppError::InvalidInput(
+            crate::t!("MCP server ID cannot be empty", "MCP 服务器 ID 不能为空").into(),
+        ));
     }
     normalize_servers_for(config, app);
     validate_mcp_entry(&spec)?;
 
-    let mut entry_obj = spec
-        .as_object()
-        .cloned()
-        .ok_or_else(|| AppError::McpValidation("MCP 服务器条目必须为 JSON 对象".into()))?;
+    let mut entry_obj = spec.as_object().cloned().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "MCP server entry must be a JSON object",
+                "MCP 服务器条目必须为 JSON 对象"
+            )
+            .into(),
+        )
+    })?;
     if let Some(existing_id) = entry_obj.get("id") {
         let Some(existing_id_str) = existing_id.as_str() else {
-            return Err(AppError::McpValidation("MCP 服务器 id 必须为字符串".into()));
+            return Err(AppError::McpValidation(
+                crate::t!(
+                    "MCP server id must be a string",
+                    "MCP 服务器 id 必须为字符串"
+                )
+                .into(),
+            ));
         };
         if existing_id_str != id {
-            return Err(AppError::McpValidation(format!(
-                "MCP 服务器条目中的 id '{existing_id_str}' 与参数 id '{id}' 不一致"
+            return Err(AppError::McpValidation(crate::t!(
+                format!(
+                    "MCP server entry id '{existing_id_str}' does not match argument id '{id}'"
+                ),
+                format!("MCP 服务器条目中的 id '{existing_id_str}' 与参数 id '{id}' 不一致")
             )));
         }
     } else {
@@ -299,7 +388,9 @@ pub fn delete_in_config_for(
     id: &str,
 ) -> Result<bool, AppError> {
     if id.trim().is_empty() {
-        return Err(AppError::InvalidInput("MCP 服务器 ID 不能为空".into()));
+        return Err(AppError::InvalidInput(
+            crate::t!("MCP server ID cannot be empty", "MCP 服务器 ID 不能为空").into(),
+        ));
     }
     normalize_servers_for(config, app);
     let existed = config.mcp_for_mut(app).servers.remove(id).is_some();
@@ -315,15 +406,22 @@ pub fn set_enabled_flag_for(
     enabled: bool,
 ) -> Result<bool, AppError> {
     if id.trim().is_empty() {
-        return Err(AppError::InvalidInput("MCP 服务器 ID 不能为空".into()));
+        return Err(AppError::InvalidInput(
+            crate::t!("MCP server ID cannot be empty", "MCP 服务器 ID 不能为空").into(),
+        ));
     }
     normalize_servers_for(config, app);
     if let Some(spec) = config.mcp_for_mut(app).servers.get_mut(id) {
         // 写入 enabled 字段
-        let mut obj = spec
-            .as_object()
-            .cloned()
-            .ok_or_else(|| AppError::McpValidation("MCP 服务器定义必须为 JSON 对象".into()))?;
+        let mut obj = spec.as_object().cloned().ok_or_else(|| {
+            AppError::McpValidation(
+                crate::t!(
+                    "MCP server definition must be a JSON object",
+                    "MCP 服务器定义必须为 JSON 对象"
+                )
+                .into(),
+            )
+        })?;
         obj.insert("enabled".into(), json!(enabled));
         *spec = Value::Object(obj);
     } else {
@@ -351,8 +449,12 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
     let text_opt = crate::claude_mcp::read_mcp_json()?;
     let Some(text) = text_opt else { return Ok(0) };
 
-    let v: Value = serde_json::from_str(&text)
-        .map_err(|e| AppError::McpValidation(format!("解析 ~/.claude.json 失败: {e}")))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| {
+        AppError::McpValidation(crate::t!(
+            format!("Failed to parse ~/.claude.json: {e}"),
+            format!("解析 ~/.claude.json 失败: {e}")
+        ))
+    })?;
     let Some(map) = v.get("mcpServers").and_then(|x| x.as_object()) else {
         return Ok(0);
     };
@@ -430,8 +532,12 @@ pub fn import_from_codex(config: &mut MultiAppConfig) -> Result<usize, AppError>
         return Ok(0);
     }
 
-    let root: toml::Table = toml::from_str(&text)
-        .map_err(|e| AppError::McpValidation(format!("解析 ~/.codex/config.toml 失败: {e}")))?;
+    let root: toml::Table = toml::from_str(&text).map_err(|e| {
+        AppError::McpValidation(crate::t!(
+            format!("Failed to parse ~/.codex/config.toml: {e}"),
+            format!("解析 ~/.codex/config.toml 失败: {e}")
+        ))
+    })?;
 
     // 确保新结构存在
     if config.mcp.servers.is_none() {
@@ -684,9 +790,12 @@ pub fn sync_enabled_to_codex(config: &MultiAppConfig) -> Result<(), AppError> {
     let mut doc = if base_text.trim().is_empty() {
         toml_edit::DocumentMut::default()
     } else {
-        base_text
-            .parse::<toml_edit::DocumentMut>()
-            .map_err(|e| AppError::McpValidation(format!("解析 config.toml 失败: {e}")))?
+        base_text.parse::<toml_edit::DocumentMut>().map_err(|e| {
+            AppError::McpValidation(crate::t!(
+                format!("Failed to parse config.toml: {e}"),
+                format!("解析 config.toml 失败: {e}")
+            ))
+        })?
     };
 
     // 4) 清理可能存在的错误格式 [mcp.servers]
@@ -716,7 +825,13 @@ pub fn sync_enabled_to_codex(config: &MultiAppConfig) -> Result<(), AppError> {
                     servers_tbl[&id[..]] = Item::Table(table);
                 }
                 Err(err) => {
-                    log::error!("跳过无效的 MCP 服务器 '{id}': {err}");
+                    log::error!(
+                        "{}",
+                        crate::t!(
+                            format!("Skipping invalid MCP server '{id}': {err}"),
+                            format!("跳过无效的 MCP 服务器 '{id}': {err}")
+                        )
+                    );
                 }
             }
         }
@@ -810,9 +925,11 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
 
 /// OpenCode MCP: CC Switch TUI 统一格式 → OpenCode 格式
 fn convert_to_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
-    let obj = spec
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("MCP spec must be a JSON object".into()))?;
+    let obj = spec.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!("MCP spec must be a JSON object", "MCP 定义必须为 JSON 对象").into(),
+        )
+    })?;
 
     let typ = obj.get("type").and_then(|v| v.as_str()).unwrap_or("stdio");
     let mut result = serde_json::Map::new();
@@ -849,8 +966,9 @@ fn convert_to_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
             result.insert("enabled".into(), json!(true));
         }
         other => {
-            return Err(AppError::McpValidation(format!(
-                "Unknown MCP type: {other}"
+            return Err(AppError::McpValidation(crate::t!(
+                format!("Unknown MCP type: {other}"),
+                format!("未知 MCP 类型: {other}")
             )));
         }
     }
@@ -860,9 +978,15 @@ fn convert_to_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
 
 /// OpenCode MCP: OpenCode 格式 → CC Switch TUI 统一格式
 fn convert_from_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
-    let obj = spec
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("OpenCode MCP spec must be a JSON object".into()))?;
+    let obj = spec.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "OpenCode MCP spec must be a JSON object",
+                "OpenCode MCP 定义必须为 JSON 对象"
+            )
+            .into(),
+        )
+    })?;
 
     let typ = obj.get("type").and_then(|v| v.as_str()).unwrap_or("local");
     let mut result = serde_json::Map::new();
@@ -897,8 +1021,9 @@ fn convert_from_opencode_mcp_spec(spec: &Value) -> Result<Value, AppError> {
             }
         }
         other => {
-            return Err(AppError::McpValidation(format!(
-                "Unknown OpenCode MCP type: {other}"
+            return Err(AppError::McpValidation(crate::t!(
+                format!("Unknown OpenCode MCP type: {other}"),
+                format!("未知 OpenCode MCP 类型: {other}")
             )));
         }
     }
@@ -1261,7 +1386,15 @@ fn upsert_mcp_server_table(
     let servers = doc
         .get_mut("mcp_servers")
         .and_then(toml_edit::Item::as_table_like_mut)
-        .ok_or_else(|| AppError::McpValidation("config.toml 的 mcp_servers 不是表".to_string()))?;
+        .ok_or_else(|| {
+            AppError::McpValidation(
+                crate::t!(
+                    "mcp_servers in config.toml is not a table",
+                    "config.toml 的 mcp_servers 不是表"
+                )
+                .to_string(),
+            )
+        })?;
     servers.insert(id, toml_edit::Item::Table(table));
     Ok(())
 }
@@ -1314,9 +1447,12 @@ pub fn sync_single_server_to_codex(
             std::fs::read_to_string(&config_path).map_err(|e| AppError::io(&config_path, e))?;
         // 解析失败必须报错而不是用空文档顶替：写回空文档会把用户
         // config.toml 里的其它段落（model/model_providers/注释等）整体清空。
-        content
-            .parse::<toml_edit::DocumentMut>()
-            .map_err(|e| AppError::McpValidation(format!("解析 config.toml 失败: {e}")))?
+        content.parse::<toml_edit::DocumentMut>().map_err(|e| {
+            AppError::McpValidation(crate::t!(
+                format!("Failed to parse config.toml: {e}"),
+                format!("解析 config.toml 失败: {e}")
+            ))
+        })?
     } else {
         toml_edit::DocumentMut::new()
     };
@@ -1442,8 +1578,12 @@ pub fn import_from_grokbuild(config: &mut MultiAppConfig) -> Result<usize, AppEr
     if text.trim().is_empty() {
         return Ok(0);
     }
-    let root: toml::Table = toml::from_str(&text)
-        .map_err(|e| AppError::McpValidation(format!("解析 ~/.grok/config.toml 失败: {e}")))?;
+    let root: toml::Table = toml::from_str(&text).map_err(|e| {
+        AppError::McpValidation(crate::t!(
+            format!("Failed to parse ~/.grok/config.toml: {e}"),
+            format!("解析 ~/.grok/config.toml 失败: {e}")
+        ))
+    })?;
     let Some(entries) = root.get("mcp_servers").and_then(toml::Value::as_table) else {
         return Ok(0);
     };
@@ -1508,7 +1648,10 @@ pub fn sync_single_server_to_grokbuild(
         toml_edit::DocumentMut::new()
     } else {
         text.parse::<toml_edit::DocumentMut>().map_err(|e| {
-            AppError::McpValidation(format!("解析 Grok Build config.toml 失败: {e}"))
+            AppError::McpValidation(crate::t!(
+                format!("Failed to parse Grok Build config.toml: {e}"),
+                format!("解析 Grok Build config.toml 失败: {e}")
+            ))
         })?
     };
 
@@ -1631,9 +1774,11 @@ fn should_sync_hermes_mcp() -> bool {
 
 /// Convert CC Switch TUI's unified MCP format to the Hermes YAML shape.
 fn convert_to_hermes_mcp_spec(spec: &Value) -> Result<Value, AppError> {
-    let obj = spec
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("MCP spec must be a JSON object".into()))?;
+    let obj = spec.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!("MCP spec must be a JSON object", "MCP 定义必须为 JSON 对象").into(),
+        )
+    })?;
 
     let typ = obj.get("type").and_then(|v| v.as_str()).unwrap_or("stdio");
     let mut result = serde_json::Map::new();
@@ -1666,8 +1811,9 @@ fn convert_to_hermes_mcp_spec(spec: &Value) -> Result<Value, AppError> {
             }
         }
         other => {
-            return Err(AppError::McpValidation(format!(
-                "Unknown MCP type: {other}"
+            return Err(AppError::McpValidation(crate::t!(
+                format!("Unknown MCP type: {other}"),
+                format!("未知 MCP 类型: {other}")
             )));
         }
     }
@@ -1681,9 +1827,15 @@ fn convert_to_hermes_mcp_spec(spec: &Value) -> Result<Value, AppError> {
 /// Convert Hermes YAML shape back to CC Switch TUI's unified format, stripping
 /// Hermes-private fields on the import path.
 fn convert_from_hermes_mcp_spec(id: &str, spec: &Value) -> Result<Value, AppError> {
-    let obj = spec
-        .as_object()
-        .ok_or_else(|| AppError::McpValidation("Hermes MCP spec must be a JSON object".into()))?;
+    let obj = spec.as_object().ok_or_else(|| {
+        AppError::McpValidation(
+            crate::t!(
+                "Hermes MCP spec must be a JSON object",
+                "Hermes MCP 定义必须为 JSON 对象"
+            )
+            .into(),
+        )
+    })?;
 
     let mut result = serde_json::Map::new();
 
@@ -1715,8 +1867,9 @@ fn convert_from_hermes_mcp_spec(id: &str, spec: &Value) -> Result<Value, AppErro
             }
         }
     } else {
-        return Err(AppError::McpValidation(format!(
-            "Hermes MCP server '{id}' has neither a 'command' nor 'url' field"
+        return Err(AppError::McpValidation(crate::t!(
+            format!("Hermes MCP server '{id}' has neither a 'command' nor 'url' field"),
+            format!("Hermes MCP 服务器 '{id}' 缺少 'command' 和 'url' 字段")
         )));
     }
 

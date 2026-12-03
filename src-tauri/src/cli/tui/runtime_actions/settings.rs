@@ -270,9 +270,12 @@ fn validate_pi_config_dir(path: Option<String>) -> Result<Option<String>, AppErr
     if let Some(raw) = path.as_deref() {
         let resolved = crate::settings::resolve_override_path(raw);
         if !resolved.is_absolute() {
-            return Err(AppError::InvalidInput(format!(
-                "Pi config directory must resolve to an absolute path: {}",
-                resolved.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Pi config directory must resolve to an absolute path: {}",
+                    resolved.display()
+                ),
+                format!("Pi 配置目录必须解析为绝对路径：{}", resolved.display())
             )));
         }
     }
@@ -360,7 +363,11 @@ pub(super) fn switch_visible_apps_to_manual(
                     apps: crate::settings::get_visible_apps(),
                 };
                 return Err(AppError::InvalidInput(
-                    "At least one app must remain visible".to_string(),
+                    crate::t!(
+                        "At least one app must remain visible",
+                        "至少需要保留一个可见应用"
+                    )
+                    .to_string(),
                 ));
             }
         };
@@ -625,7 +632,13 @@ where
     }
 
     let next = crate::settings::next_visible_app(&apps, &ctx.app.app_type, 1).ok_or_else(|| {
-        AppError::InvalidInput("At least one app must remain visible".to_string())
+        AppError::InvalidInput(
+            crate::t!(
+                "At least one app must remain visible",
+                "至少需要保留一个可见应用"
+            )
+            .to_string(),
+        )
     })?;
     let next_data = load_data(&next)?;
 

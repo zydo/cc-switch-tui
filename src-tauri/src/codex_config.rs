@@ -250,9 +250,12 @@ pub fn strip_codex_provider_config_text(config_toml: &str) -> Result<String, App
         return Ok(String::new());
     }
 
-    let mut doc = config_toml
-        .parse::<toml_edit::DocumentMut>()
-        .map_err(|e| AppError::Config(format!("TOML parse error: {e}")))?;
+    let mut doc = config_toml.parse::<toml_edit::DocumentMut>().map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("TOML parse error: {e}"),
+            format!("TOML 解析错误: {e}")
+        ))
+    })?;
     let root = doc.as_table_mut();
     root.remove("model");
     root.remove("model_provider");
@@ -809,8 +812,9 @@ fn load_codex_model_template_from_bundled() -> Result<Option<Value>, AppError> {
     }
 
     let catalog: Value = serde_json::from_slice(&output.stdout).map_err(|error| {
-        AppError::Message(format!(
-            "Failed to parse `codex debug models --bundled` output: {error}"
+        AppError::Message(crate::t!(
+            format!("Failed to parse `codex debug models --bundled` output: {error}"),
+            format!("无法解析 `codex debug models --bundled` 输出: {error}")
         ))
     })?;
     Ok(find_codex_model_template(&catalog))
@@ -836,8 +840,9 @@ fn load_codex_model_catalog_template() -> Result<Value, AppError> {
         return Ok(template);
     }
 
-    Err(AppError::Message(format!(
-        "Codex model catalog template `{CODEX_MODEL_CATALOG_TEMPLATE_SLUG}` not found."
+    Err(AppError::Message(crate::t!(
+        format!("Codex model catalog template `{CODEX_MODEL_CATALOG_TEMPLATE_SLUG}` not found."),
+        format!("未找到 Codex 模型目录模板 `{CODEX_MODEL_CATALOG_TEMPLATE_SLUG}`。")
     )))
 }
 
@@ -895,9 +900,12 @@ fn set_codex_model_catalog_json_field(
     config_text: &str,
     catalog_path: Option<&Path>,
 ) -> Result<String, AppError> {
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|error| AppError::Message(format!("Invalid Codex config.toml: {error}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|error| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {error}"),
+            format!("无效的 Codex config.toml: {error}")
+        ))
+    })?;
     let generated_path = get_codex_model_catalog_path();
 
     match catalog_path {
@@ -946,9 +954,12 @@ pub(crate) const CODEX_WEB_SEARCH_DISABLED: &str = "disabled";
 /// Only remove values previously written by cc-switch-tui, preserving user-owned
 /// settings when switching formats.
 fn set_codex_web_search_field(config_text: &str, disable: bool) -> Result<String, AppError> {
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|error| AppError::Message(format!("Invalid Codex config.toml: {error}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|error| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {error}"),
+            format!("无效的 Codex config.toml: {error}")
+        ))
+    })?;
 
     if disable {
         doc[CODEX_WEB_SEARCH_FIELD] = toml_edit::value(CODEX_WEB_SEARCH_DISABLED);
@@ -1262,9 +1273,12 @@ fn set_codex_experimental_bearer_token(config_text: &str, token: &str) -> Result
         ));
     }
 
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {e}"),
+            format!("无效的 Codex config.toml: {e}")
+        ))
+    })?;
 
     let Some(provider_id) = active_codex_model_provider_id(&doc) else {
         doc["experimental_bearer_token"] = toml_edit::value(token);
@@ -1303,9 +1317,12 @@ pub fn remove_codex_experimental_bearer_token_if(
         return Ok(config_text.to_string());
     }
 
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {e}"),
+            format!("无效的 Codex config.toml: {e}")
+        ))
+    })?;
 
     if let Some(provider_id) = active_codex_model_provider_id(&doc) {
         if let Some(provider_table) = doc
@@ -1392,9 +1409,12 @@ fn table_matches_codex_unified_official_provider(table: &toml_edit::Table) -> bo
 /// 统一 Codex 会话历史：把官方供应商的 live 配置改写为以共享的
 /// `custom` model_provider 标识运行（认证仍走 `auth.json` 的 ChatGPT 登录）。
 pub fn inject_codex_unified_session_bucket(config_text: &str) -> Result<String, AppError> {
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {e}"),
+            format!("无效的 Codex config.toml: {e}")
+        ))
+    })?;
 
     if doc.get("model_provider").is_some() {
         return Ok(config_text.to_string());
@@ -1438,9 +1458,12 @@ pub fn strip_codex_unified_session_bucket(config_text: &str) -> Result<String, A
         return Ok(config_text.to_string());
     }
 
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {e}"),
+            format!("无效的 Codex config.toml: {e}")
+        ))
+    })?;
 
     if doc.get("model_provider").and_then(|item| item.as_str())
         != Some(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID)
@@ -1532,9 +1555,12 @@ pub fn strip_codex_mcp_servers_from_settings(settings: &mut Value) -> Result<(),
     if !config_text.contains("mcp") {
         return Ok(());
     }
-    let mut doc = config_text
-        .parse::<DocumentMut>()
-        .map_err(|e| AppError::Message(format!("Invalid Codex config.toml: {e}")))?;
+    let mut doc = config_text.parse::<DocumentMut>().map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Invalid Codex config.toml: {e}"),
+            format!("无效的 Codex config.toml: {e}")
+        ))
+    })?;
     let mut changed = doc.as_table_mut().remove("mcp_servers").is_some();
     if let Some(mcp_tbl) = doc.get_mut("mcp").and_then(|item| item.as_table_like_mut()) {
         if mcp_tbl.remove("servers").is_some() {

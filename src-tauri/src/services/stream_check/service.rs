@@ -43,7 +43,7 @@ impl StreamCheckService {
         Ok(last_result.unwrap_or_else(|| StreamCheckResult {
             status: HealthStatus::Failed,
             success: false,
-            message: "Check failed".to_string(),
+            message: crate::t!("Check failed", "检查失败").to_string(),
             response_time_ms: None,
             http_status: None,
             model_used: String::new(),
@@ -107,7 +107,9 @@ impl StreamCheckService {
     ) -> Result<u16, AppError> {
         let url = base_url.trim();
         if url.is_empty() {
-            return Err(AppError::Message("base_url 为空".to_string()));
+            return Err(AppError::Message(
+                crate::t!("base_url is empty", "base_url 为空").to_string(),
+            ));
         }
 
         let mut request = client
@@ -134,7 +136,7 @@ impl StreamCheckService {
             Ok(status) => StreamCheckResult {
                 status: Self::determine_status(response_time, degraded_threshold_ms),
                 success: true,
-                message: "Reachable".to_string(),
+                message: crate::t!("Reachable", "可连接").to_string(),
                 response_time_ms: Some(response_time),
                 http_status: Some(status),
                 model_used: String::new(),
@@ -166,14 +168,20 @@ impl StreamCheckService {
 
     pub(crate) fn should_retry(msg: &str) -> bool {
         let lower = msg.to_lowercase();
-        lower.contains("timeout") || lower.contains("abort") || lower.contains("timed out")
+        lower.contains("timeout")
+            || lower.contains("abort")
+            || lower.contains("timed out")
+            || msg.contains("请求超时")
     }
 
     pub(crate) fn map_request_error(err: reqwest::Error) -> AppError {
         if err.is_timeout() {
-            AppError::Message("Request timeout".to_string())
+            AppError::Message(crate::t!("Request timeout", "请求超时").to_string())
         } else if err.is_connect() {
-            AppError::Message(format!("Connection failed: {err}"))
+            AppError::Message(crate::t!(
+                format!("Connection failed: {err}"),
+                format!("连接失败: {err}")
+            ))
         } else {
             AppError::Message(err.to_string())
         }

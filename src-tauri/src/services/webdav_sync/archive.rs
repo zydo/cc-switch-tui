@@ -585,6 +585,7 @@ mod tests {
 
     #[test]
     fn copy_entry_with_total_limit_rejects_oversized_stream_before_write() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::English);
         use std::io::Cursor;
         let mut reader = Cursor::new(vec![1u8; 16]);
         let mut writer = Vec::new();
@@ -598,7 +599,10 @@ mod tests {
             Path::new("skills-extracted/file.bin"),
         )
         .expect_err("stream larger than limit should be rejected");
-        assert!(err.to_string().contains("超过"), "unexpected error: {err}");
+        assert!(
+            err.to_string().contains("exceeds limit"),
+            "unexpected error: {err}"
+        );
         assert_eq!(
             writer.len(),
             0,

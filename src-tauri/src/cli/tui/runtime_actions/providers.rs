@@ -1,9 +1,7 @@
 use crate::cli::i18n::texts;
-use crate::cli::tui::form::ClaudeApiFormat;
 use crate::error::AppError;
 #[cfg(test)]
 use crate::openclaw_config::OpenClawDefaultModel;
-use crate::proxy::providers::get_claude_api_format;
 use crate::services::provider::ProviderSortUpdate;
 use crate::services::ProviderService;
 
@@ -97,11 +95,222 @@ fn refresh_provider_data_after_write_with_config(
     Ok(())
 }
 
+pub(super) fn routing_ready(
+    state: &crate::store::AppState,
+    app: &crate::app_config::AppType,
+) -> Result<bool, AppError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| {
+            AppError::Message(crate::t!(
+                format!("Could not check routing: {error}"),
+                format!("无法检查路由：{error}")
+            ))
+        })?;
+    let snapshot = runtime.block_on(super::super::data::load_proxy_snapshot_from_state_async(
+        state, app,
+    ))?;
+    Ok(snapshot
+        .routes_current_app_through_proxy(app)
+        .unwrap_or(false))
+}
+
+pub(super) fn routing_choice_overlay(
+    app_type: &crate::app_config::AppType,
+    provider: &crate::provider::Provider,
+    temporary: bool,
+) -> Overlay {
+    let mut message = crate::t!(
+        format!(
+            "{} needs local routing. A direct connection may fail or omit tool and login support.",
+            provider.name
+        ),
+        format!(
+            "{} 需要本地路由。直连可能失败，或缺少工具和登录支持。",
+            provider.name
+        )
+    );
+    if temporary {
+        message.push_str(crate::t!("\nThe routing option changes the global provider before launching; it is not an isolated temporary launch.", "\n路由选项会先更改全局供应商再启动，不是隔离的临时启动。"));
+    }
+    Overlay::Confirm(ConfirmOverlay {
+        title: crate::t!("Routing required", "需要路由").into(),
+        message,
+        action: ConfirmAction::ProviderRoutingChoice {
+            app_type: app_type.clone(),
+            provider_id: provider.id.clone(),
+            temporary,
+        },
+    })
+}
+
 pub(super) fn switch(ctx: &mut RuntimeActionContext<'_>, id: String) -> Result<(), AppError> {
-    // Upstream parity: provider switch is a clean write; no live-conflict
-    // preview/overlay is surfaced.
     let state = load_state()?;
+    let provider = ProviderService::get_provider(&state, ctx.app.app_type.clone(), &id)?;
+    if crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider)
+        && !routing_ready(&state, &ctx.app.app_type)?
+    {
+        ctx.app.overlay = routing_choice_overlay(&ctx.app.app_type, &provider, false);
+        return Ok(());
+    }
     do_switch(ctx, state, id)
+}
+
+pub(super) fn launch_temporary(
+    ctx: &mut RuntimeActionContext<'_>,
+    id: String,
+) -> Result<(), AppError> {
+    if !matches!(
+        ctx.app.app_type,
+        crate::app_config::AppType::Claude | crate::app_config::AppType::Codex
+    ) {
+        return Ok(());
+    }
+    let provider = match load_state()
+        .and_then(|state| ProviderService::get_provider(&state, ctx.app.app_type.clone(), &id))
+    {
+        Ok(provider) => provider,
+        Err(error) => {
+            ctx.app.push_toast(
+                texts::tui_temp_launch_failed(&error.to_string()),
+                ToastKind::Error,
+            );
+            return Ok(());
+        }
+    };
+    if crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider) {
+        ctx.app.overlay = routing_choice_overlay(&ctx.app.app_type, &provider, true);
+        return Ok(());
+    }
+    launch_direct_temporary(ctx, id)
+}
+
+fn launch_direct_temporary(ctx: &mut RuntimeActionContext<'_>, id: String) -> Result<(), AppError> {
+    match ctx.app.app_type {
+        crate::app_config::AppType::Claude => super::claude_temp_launch::launch(ctx, id),
+        crate::app_config::AppType::Codex => super::codex_temp_launch::launch(ctx, id),
+        _ => Ok(()),
+    }
+}
+
+fn prepare_global_launch(
+    app_type: &crate::app_config::AppType,
+) -> Result<std::path::PathBuf, AppError> {
+    match app_type {
+        crate::app_config::AppType::Claude => {
+            crate::cli::claude_temp_launch::ensure_temp_launch_supported()?;
+            crate::cli::claude_temp_launch::resolve_claude_binary()
+        }
+        crate::app_config::AppType::Codex => {
+            crate::cli::codex_temp_launch::ensure_temp_launch_supported()?;
+            crate::cli::codex_temp_launch::resolve_codex_binary()
+        }
+        _ => Err(AppError::InvalidInput(
+            crate::t!(
+                "This app does not support launching from here.",
+                "此应用不支持从这里启动。"
+            )
+            .into(),
+        )),
+    }
+}
+
+fn run_global_launch(
+    terminal: &mut super::super::terminal::TuiTerminal,
+    executable: &std::path::Path,
+) -> Result<(), AppError> {
+    terminal.with_terminal_restored_for_handoff(|| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let error = std::process::Command::new(executable).exec();
+            Err(AppError::io(executable, error))
+        }
+        #[cfg(not(unix))]
+        Err(AppError::InvalidInput(
+            crate::t!(
+                "Launching is only supported on Unix.",
+                "仅 Unix 支持此启动方式。"
+            )
+            .into(),
+        ))
+    })
+}
+
+fn activation_then_launch<P, A, L>(prepare: P, activate: A, launch: L) -> Result<(), AppError>
+where
+    P: FnOnce() -> Result<std::path::PathBuf, AppError>,
+    A: FnOnce() -> Result<(), AppError>,
+    L: FnOnce(&std::path::Path) -> Result<(), AppError>,
+{
+    let executable = prepare()?;
+    activate()?;
+    launch(&executable).map_err(|error| AppError::Message(crate::t!(
+        format!("Proxy is enabled and the provider was switched globally, but the client could not start: {error}"),
+        format!("Proxy 已开启并已全局切换供应商，但客户端启动失败：{error}")
+    )))
+}
+
+pub(super) fn apply_routing_choice(
+    ctx: &mut RuntimeActionContext<'_>,
+    app_type: crate::app_config::AppType,
+    id: String,
+    temporary: bool,
+    enable_routing: bool,
+) -> Result<(), AppError> {
+    if app_type != ctx.app.app_type {
+        return Ok(());
+    }
+    let state = load_state()?;
+    if !enable_routing {
+        if !temporary && routing_ready(&state, &app_type)? {
+            return Err(AppError::Message(crate::t!("Routing was enabled while this dialog was open. Disable it before choosing a direct switch, or retry the switch.", "此弹窗打开期间路由已开启。请选择先关闭路由后直连切换，或重新切换。").into()));
+        }
+        return if temporary {
+            launch_direct_temporary(ctx, id)
+        } else {
+            do_switch(ctx, state, id)
+        };
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| {
+            AppError::Message(crate::t!(
+                format!("Could not create routing runtime: {error}"),
+                format!("无法创建路由运行时：{error}")
+            ))
+        })?;
+    let activate = || {
+        runtime
+            .block_on(
+                state
+                    .proxy_service
+                    .activate_provider_routing(app_type.as_str(), &id),
+            )
+            .map_err(AppError::Message)
+    };
+    if temporary {
+        // Explicit global activation uses native live config, never the old
+        // isolated-launch builder that points straight at the provider API.
+        return activation_then_launch(
+            || prepare_global_launch(&app_type),
+            activate,
+            |path| run_global_launch(ctx.terminal, path),
+        );
+    }
+    activate()?;
+    refresh_provider_data_after_write(ctx, &state).map_err(|error| AppError::Message(crate::t!(format!("Routing was enabled and the provider switched, but refreshing the view failed: {error}"), format!("路由已开启且供应商已切换，但刷新界面失败：{error}"))))?;
+    ctx.app.overlay = Overlay::None;
+    ctx.app.push_toast(
+        crate::t!(
+            "Routing is enabled for the selected provider. Restart the app to use it.",
+            "已为所选供应商开启路由，请重启应用使用。"
+        ),
+        ToastKind::Success,
+    );
+    Ok(())
 }
 
 pub(super) fn import_live_config(ctx: &mut RuntimeActionContext<'_>) -> Result<(), AppError> {
@@ -149,19 +358,8 @@ fn do_switch(
     refresh_provider_data_after_write(ctx, &state)?;
     ctx.app.pending_overlay = None;
 
-    let proxy_ready = ctx
-        .data
-        .proxy
-        .routes_current_app_through_proxy(&ctx.app.app_type)
-        .unwrap_or(false);
-    let mut proxy_overlay = switched_provider.as_ref().and_then(|provider| {
-        provider_switch_proxy_notice_overlay(&ctx.app.app_type, provider, proxy_ready)
-    });
-    let restart_notice_in_overlay =
-        append_codex_restart_notice_to_proxy_overlay(&ctx.app.app_type, &mut proxy_overlay);
-    ctx.app.overlay = proxy_overlay.unwrap_or(Overlay::None);
-
-    if matches!(ctx.app.app_type, crate::app_config::AppType::Codex) && !restart_notice_in_overlay {
+    ctx.app.overlay = Overlay::None;
+    if matches!(ctx.app.app_type, crate::app_config::AppType::Codex) {
         ctx.app.push_toast(
             texts::tui_codex_provider_switched_restart_notice(),
             ToastKind::Success,
@@ -178,6 +376,7 @@ fn do_switch(
     Ok(())
 }
 
+#[cfg(test)]
 fn append_codex_restart_notice_to_proxy_overlay(
     app_type: &crate::app_config::AppType,
     overlay: &mut Option<Overlay>,
@@ -196,23 +395,16 @@ fn append_codex_restart_notice_to_proxy_overlay(
     true
 }
 
+#[cfg(test)]
 fn provider_switch_proxy_notice_overlay(
     app_type: &crate::app_config::AppType,
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> Option<Overlay> {
-    let message = provider_switch_proxy_notice_api_format(app_type, provider, proxy_ready)
-        .map(|api_format| {
-            if matches!(app_type, crate::app_config::AppType::Codex) {
-                texts::tui_codex_api_format_requires_proxy_message(api_format)
-            } else {
-                texts::tui_claude_api_format_requires_proxy_message(api_format)
-            }
-        })
-        .or_else(|| {
-            provider_switch_full_url_requires_proxy(app_type, provider, proxy_ready)
-                .then(|| texts::tui_full_url_requires_proxy_message().to_string())
-        })?;
+    if proxy_ready || !crate::cli::provider_routing::provider_requires_routing(app_type, provider) {
+        return None;
+    }
+    let message = texts::tui_provider_requires_routing_message().to_string();
 
     Some(Overlay::Confirm(ConfirmOverlay {
         title: texts::tui_claude_api_format_requires_proxy_title().to_string(),
@@ -221,65 +413,25 @@ fn provider_switch_proxy_notice_overlay(
     }))
 }
 
+#[cfg(test)]
 fn provider_switch_full_url_requires_proxy(
     app_type: &crate::app_config::AppType,
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> bool {
-    let is_official = match app_type {
-        crate::app_config::AppType::Codex => provider.is_codex_official(),
-        crate::app_config::AppType::Claude => provider
-            .category
-            .as_deref()
-            .is_some_and(|category| category.eq_ignore_ascii_case("official")),
-        _ => false,
-    };
     !proxy_ready
-        && matches!(
-            app_type,
-            crate::app_config::AppType::Claude | crate::app_config::AppType::Codex
-        )
-        && !provider.is_codex_oauth()
-        && !is_official
-        && provider
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.is_full_url)
-            .unwrap_or(false)
+        && crate::cli::provider_routing::provider_routing_requirement(app_type, provider)
+            == Some("full_url")
 }
 
-fn provider_requires_local_proxy(
-    app_type: &crate::app_config::AppType,
-    provider: &crate::provider::Provider,
-) -> Option<&'static str> {
-    match app_type {
-        crate::app_config::AppType::Claude => {
-            let api_format = get_claude_api_format(provider);
-            ClaudeApiFormat::from_raw(api_format)
-                .requires_proxy()
-                .then_some(api_format)
-        }
-        crate::app_config::AppType::Codex if provider.is_codex_official() => None,
-        crate::app_config::AppType::Codex
-            if crate::proxy::providers::codex_provider_uses_anthropic(provider) =>
-        {
-            Some("anthropic")
-        }
-        crate::app_config::AppType::Codex
-            if crate::proxy::providers::codex_provider_uses_chat_completions(provider) =>
-        {
-            Some("openai_chat")
-        }
-        _ => None,
-    }
-}
-
+#[cfg(test)]
 fn provider_switch_proxy_notice_api_format(
     app_type: &crate::app_config::AppType,
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> Option<&'static str> {
-    provider_requires_local_proxy(app_type, provider).filter(|_| !proxy_ready)
+    crate::cli::provider_routing::provider_routing_requirement(app_type, provider)
+        .filter(|_| !proxy_ready)
 }
 
 pub(super) fn set_failover_queue(
@@ -1786,15 +1938,10 @@ mod tests {
         let fixture =
             run_claude_switch("old-provider", "openai_chat", false).expect("switch should succeed");
 
-        assert_eq!(fixture.data.providers.current_id, "proxy-provider");
+        assert_eq!(fixture.data.providers.current_id, "old-provider");
         assert!(matches!(
             fixture.app.overlay,
-            Overlay::Confirm(ConfirmOverlay { title, message, action })
-                if title.as_str() == texts::tui_claude_api_format_requires_proxy_title()
-                    && message.as_str()
-                        == texts::tui_claude_api_format_requires_proxy_message("openai_chat")
-                            .as_str()
-                    && matches!(action, ConfirmAction::ProviderApiFormatProxyNotice)
+            Overlay::Confirm(ConfirmOverlay { action: ConfirmAction::ProviderRoutingChoice { provider_id, temporary: false, .. }, .. }) if provider_id == "proxy-provider"
         ));
     }
 
@@ -1845,15 +1992,10 @@ mod tests {
 
         switch(&mut ctx, "proxy-provider".to_string()).expect("switch provider");
 
-        assert_eq!(ctx.data.providers.current_id, "proxy-provider");
+        assert_eq!(ctx.data.providers.current_id, "old-provider");
         assert!(matches!(
             &ctx.app.overlay,
-            Overlay::Confirm(ConfirmOverlay { title, message, action })
-                if title.as_str() == texts::tui_claude_api_format_requires_proxy_title()
-                    && message.as_str()
-                        == texts::tui_claude_api_format_requires_proxy_message("openai_chat")
-                            .as_str()
-                    && matches!(action, ConfirmAction::ProviderApiFormatProxyNotice)
+            Overlay::Confirm(ConfirmOverlay { action: ConfirmAction::ProviderRoutingChoice { provider_id, temporary: false, .. }, .. }) if provider_id == "proxy-provider"
         ));
     }
 
@@ -1863,13 +2005,10 @@ mod tests {
         let fixture = run_claude_switch("old-provider", "openai_responses", false)
             .expect("switch should succeed");
 
-        assert_eq!(fixture.data.providers.current_id, "proxy-provider");
+        assert_eq!(fixture.data.providers.current_id, "old-provider");
         assert!(matches!(
             fixture.app.overlay,
-            Overlay::Confirm(ConfirmOverlay { title, message, action })
-                if title == texts::tui_claude_api_format_requires_proxy_title()
-                    && message == texts::tui_claude_api_format_requires_proxy_message("openai_responses")
-                    && matches!(action, ConfirmAction::ProviderApiFormatProxyNotice)
+            Overlay::Confirm(ConfirmOverlay { action: ConfirmAction::ProviderRoutingChoice { provider_id, temporary: false, .. }, .. }) if provider_id == "proxy-provider"
         ));
     }
 
@@ -1892,6 +2031,89 @@ mod tests {
     }
 
     #[test]
+    fn routing_global_launch_preflight_precedes_activation_and_reports_partial_failure() {
+        use std::cell::Cell;
+        let activated = Cell::new(false);
+        let launched = Cell::new(false);
+        let error = activation_then_launch(
+            || Err(AppError::Message("missing executable".into())),
+            || {
+                activated.set(true);
+                Ok(())
+            },
+            |_| {
+                launched.set(true);
+                Ok(())
+            },
+        );
+        assert!(error.is_err());
+        assert!(!activated.get() && !launched.get());
+        let error = activation_then_launch(
+            || Ok("/fake/client".into()),
+            || Err(AppError::Message("activation failed".into())),
+            |_| {
+                launched.set(true);
+                Ok(())
+            },
+        );
+        assert!(error.is_err());
+        assert!(!launched.get());
+        for (language, expected) in [
+            (
+                crate::i18n::Language::English,
+                "switched globally, but the client could not start",
+            ),
+            (
+                crate::i18n::Language::Chinese,
+                "已全局切换供应商，但客户端启动失败",
+            ),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let error = activation_then_launch(
+                || Ok("/fake/client".into()),
+                || Ok(()),
+                |_| Err(AppError::Message("fake exec failure".into())),
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains(expected));
+        }
+    }
+
+    #[test]
+    fn routing_switch_notice_covers_managed_providers_only_when_needed() {
+        let mut provider = Provider::with_id("xai".into(), "xAI".into(), json!({}), None);
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("xai_oauth".into()),
+            ..Default::default()
+        });
+        for (app_type, typ) in [
+            (AppType::Claude, "codex_oauth"),
+            (AppType::Claude, "xai_oauth"),
+            (AppType::Codex, "xai_oauth"),
+        ] {
+            provider.meta.as_mut().unwrap().provider_type = Some(typ.into());
+            assert!(
+                matches!(provider_switch_proxy_notice_overlay(&app_type, &provider, false), Some(Overlay::Confirm(ConfirmOverlay { message, .. })) if message == texts::tui_provider_requires_routing_message())
+            );
+            assert!(provider_switch_proxy_notice_overlay(&app_type, &provider, true).is_none());
+        }
+        let mut overlay = provider_switch_proxy_notice_overlay(&AppType::Codex, &provider, false);
+        assert!(
+            matches!(&overlay, Some(Overlay::Confirm(ConfirmOverlay { message, action: ConfirmAction::ProviderApiFormatProxyNotice, .. })) if message == texts::tui_provider_requires_routing_message())
+        );
+        assert!(append_codex_restart_notice_to_proxy_overlay(
+            &AppType::Codex,
+            &mut overlay
+        ));
+        assert!(provider_switch_proxy_notice_overlay(&AppType::Codex, &provider, true).is_none());
+        assert!(
+            provider_switch_proxy_notice_overlay(&AppType::GrokBuild, &provider, false).is_none()
+        );
+        provider.meta = None;
+        assert!(provider_switch_proxy_notice_overlay(&AppType::Codex, &provider, false).is_none());
+    }
+
+    #[test]
     fn provider_switch_notice_covers_codex_anthropic_when_proxy_is_not_ready() {
         let mut provider = Provider::with_id(
             "anthropic".to_string(),
@@ -1911,7 +2133,7 @@ mod tests {
         assert!(matches!(
             provider_switch_proxy_notice_overlay(&AppType::Codex, &provider, false),
             Some(Overlay::Confirm(ConfirmOverlay { message, .. }))
-                if message == texts::tui_codex_api_format_requires_proxy_message("anthropic")
+                if message == texts::tui_provider_requires_routing_message().to_string()
         ));
         assert_eq!(
             provider_switch_proxy_notice_api_format(&AppType::Codex, &provider, true),

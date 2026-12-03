@@ -579,6 +579,7 @@ fn sync_import_preserves_local_parser_state() {
 
 #[test]
 fn schema_migration_rejects_future_version() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     let conn = Connection::open_in_memory().expect("open memory db");
     Database::create_tables_on_conn(&conn).expect("create tables");
     Database::set_user_version(&conn, SCHEMA_VERSION + 1).expect("set future version");
@@ -596,6 +597,7 @@ fn schema_migration_rejects_future_version() {
 #[test]
 #[serial_test::serial]
 fn init_rejects_future_schema_before_creating_tables() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     let _lock = crate::test_support::lock_test_home_and_settings();
     let temp = tempfile::tempdir().expect("create temp dir");
     let _guard = ConfigDirEnvGuard::set(temp.path());
@@ -3154,6 +3156,7 @@ fn concurrent_init_on_fresh_config_dir_all_succeeds() {
 #[serial_test::serial]
 #[cfg(unix)]
 fn init_rejects_symlinked_config_dir_without_writing_target() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::symlink;
 
     let _lock = crate::test_support::lock_test_home_and_settings();
@@ -3183,6 +3186,7 @@ fn init_rejects_symlinked_config_dir_without_writing_target() {
 #[serial_test::serial]
 #[cfg(unix)]
 fn init_rejects_symlinked_db_file_without_opening_target() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::symlink;
 
     let _lock = crate::test_support::lock_test_home_and_settings();
@@ -3214,6 +3218,7 @@ fn init_rejects_symlinked_db_file_without_opening_target() {
 #[serial_test::serial]
 #[cfg(unix)]
 fn init_rejects_hardlinked_db_file_without_opening_target() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::MetadataExt;
 
     let _lock = crate::test_support::lock_test_home_and_settings();
@@ -3252,6 +3257,7 @@ fn init_rejects_hardlinked_db_file_without_opening_target() {
 #[test]
 #[cfg(unix)]
 fn create_secure_dir_all_rejects_unresolved_parent_dir_components_without_chmodding_parent() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::PermissionsExt;
 
     let temp = tempfile::tempdir().expect("create temp dir");
@@ -3306,6 +3312,7 @@ fn init_rejects_parent_dir_config_path_even_when_child_exists() {
 #[test]
 #[cfg(unix)]
 fn create_secure_dir_all_rejects_symlink_component_without_writing_target() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::symlink;
 
     let temp = tempfile::tempdir().expect("create temp dir");
@@ -3343,6 +3350,7 @@ fn create_secure_dir_all_accepts_existing_directory_after_create_race() {
 #[test]
 #[cfg(unix)]
 fn backup_database_connection_rejects_symlink_path_without_writing_target() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::symlink;
 
     let temp = tempfile::tempdir().expect("create temp dir");
@@ -3394,6 +3402,7 @@ fn init_does_not_silently_fix_existing_dir_permissions() {
 #[serial_test::serial]
 #[cfg(unix)]
 fn init_rejects_other_user_writable_config_dir_without_changing_permissions() {
+    let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
     use std::os::unix::fs::PermissionsExt;
 
     let _lock = crate::test_support::lock_test_home_and_settings();
@@ -3423,21 +3432,37 @@ fn init_rejects_other_user_writable_config_dir_without_changing_permissions() {
 #[test]
 fn readonly_database_error_has_actionable_context() {
     let path = Path::new("/example/cc-switch-tui.db");
-    for sqlite_message in [
-        "attempt to write a readonly database",
-        "unable to open database file",
-        "permission denied",
+    for (language, heading, remedy, other_heading) in [
+        (
+            crate::i18n::Language::Chinese,
+            "数据库不可写",
+            "不会自动修改",
+            "Database is not writable",
+        ),
+        (
+            crate::i18n::Language::English,
+            "Database is not writable",
+            "does not automatically change",
+            "数据库不可写",
+        ),
     ] {
-        let error =
-            with_database_write_context(AppError::Database(sqlite_message.to_string()), Some(path));
-        let message = error.to_string();
-
-        assert!(message.contains(&path.display().to_string()));
-        assert!(message.contains("数据库不可写"));
-        assert!(message.contains("Database is not writable"));
-        assert!(message.contains("不会自动修改"));
-        assert!(message.contains("does not automatically change"));
-        assert!(message.contains(sqlite_message));
+        let _language = crate::i18n::use_test_language(language);
+        for sqlite_message in [
+            "attempt to write a readonly database",
+            "unable to open database file",
+            "permission denied",
+        ] {
+            let error = with_database_write_context(
+                AppError::Database(sqlite_message.to_string()),
+                Some(path),
+            );
+            let message = error.to_string();
+            assert!(message.contains(&path.display().to_string()));
+            assert!(message.contains(heading));
+            assert!(message.contains(remedy));
+            assert!(!message.contains(other_heading));
+            assert!(message.contains(sqlite_message));
+        }
     }
 }
 

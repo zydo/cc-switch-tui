@@ -28,7 +28,11 @@ impl std::fmt::Display for ClientError {
         match self {
             Self::NoDaemon(msg) => write!(f, "{msg}"),
             Self::Io(e) => write!(f, "{e}"),
-            Self::Protocol(msg) => write!(f, "protocol error: {msg}"),
+            Self::Protocol(msg) => write!(
+                f,
+                "{}",
+                crate::t!(format!("protocol error: {msg}"), format!("协议错误：{msg}"))
+            ),
         }
     }
 }
@@ -58,8 +62,12 @@ where
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    cmd.spawn()
-        .map_err(|err| ClientError::NoDaemon(format!("spawn daemon failed: {err}")))?;
+    cmd.spawn().map_err(|err| {
+        ClientError::NoDaemon(crate::t!(
+            format!("spawn daemon failed: {err}"),
+            format!("启动守护进程失败：{err}")
+        ))
+    })?;
 
     let deadline = Instant::now() + CONNECT_TIMEOUT;
     while Instant::now() < deadline {
@@ -68,10 +76,17 @@ where
         }
         std::thread::sleep(Duration::from_millis(75));
     }
-    Err(ClientError::NoDaemon(format!(
-        "daemon socket {} did not come up within {}s",
-        socket_path.display(),
-        CONNECT_TIMEOUT.as_secs()
+    Err(ClientError::NoDaemon(crate::t!(
+        format!(
+            "daemon socket {} did not come up within {}s",
+            socket_path.display(),
+            CONNECT_TIMEOUT.as_secs()
+        ),
+        format!(
+            "守护进程套接字 {} 未在 {} 秒内就绪",
+            socket_path.display(),
+            CONNECT_TIMEOUT.as_secs()
+        )
     )))
 }
 
@@ -90,8 +105,12 @@ pub fn exchange(stream: &mut UnixStream, request: &Request) -> Result<Response, 
         .set_write_timeout(Some(READ_TIMEOUT))
         .map_err(ClientError::Io)?;
 
-    let payload = encode_request(request)
-        .map_err(|err| ClientError::Protocol(format!("encode request: {err}")))?;
+    let payload = encode_request(request).map_err(|err| {
+        ClientError::Protocol(crate::t!(
+            format!("encode request: {err}"),
+            format!("编码请求失败：{err}")
+        ))
+    })?;
     stream
         .write_all(payload.as_bytes())
         .map_err(ClientError::Io)?;
@@ -107,11 +126,19 @@ pub fn exchange(stream: &mut UnixStream, request: &Request) -> Result<Response, 
     let n = reader.read_line(&mut line).map_err(ClientError::Io)?;
     if n == 0 {
         return Err(ClientError::Protocol(
-            "daemon closed connection without response".into(),
+            crate::t!(
+                "daemon closed connection without response",
+                "守护进程未返回响应就关闭了连接"
+            )
+            .into(),
         ));
     }
-    serde_json::from_str(line.trim())
-        .map_err(|err| ClientError::Protocol(format!("decode response: {err}")))
+    serde_json::from_str(line.trim()).map_err(|err| {
+        ClientError::Protocol(crate::t!(
+            format!("decode response: {err}"),
+            format!("解码响应失败：{err}")
+        ))
+    })
 }
 
 /// Convenience: open a socket, send one request, return the response.
@@ -187,5 +214,23 @@ mod tests {
         assert_eq!(result, stub);
         let _ = Arc::new(()); // unused; silence lint about unused import on some configs
         server.await.expect("server task");
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+    #[test]
+    fn daemon_client_error_follows_language_and_preserves_external_details() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected) in [
+            (Language::English, "protocol error"),
+            (Language::Chinese, "协议错误"),
+        ] {
+            let _language = use_test_language(language);
+            let error = ClientError::Protocol("EXTERNAL_DETAIL".into()).to_string();
+            assert!(error.contains(expected), "{error}");
+            assert!(error.contains("EXTERNAL_DETAIL"));
+        }
     }
 }

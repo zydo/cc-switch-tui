@@ -179,12 +179,15 @@ impl Supervisor {
         let (session_token, hello_rx) = {
             let mut inner = self.inner.lock().await;
             if inner.shutdown_requested || inner.teardown_in_progress {
-                return Err("proxy daemon is shutting down".to_string());
+                return Err(
+                    crate::t!("proxy daemon is shutting down", "代理守护进程正在关闭").to_string(),
+                );
             }
             if let Some(info) = inner.workers.get(&app).cloned() {
                 if inner.stopping_workers.contains(&(app.clone(), info.pid)) {
-                    return Err(format!(
-                        "{app_key} proxy worker is stopping; retry after it exits"
+                    return Err(crate::t!(
+                        format!("{app_key} proxy worker is stopping; retry after it exits"),
+                        format!("{app_key} 代理工作进程正在停止；请在退出后重试")
                     ));
                 }
                 inner.cancelled_apps.remove(&app);
@@ -195,8 +198,9 @@ impl Supervisor {
                 .iter()
                 .any(|(stopping_app, _)| stopping_app == &app)
             {
-                return Err(format!(
-                    "{app_key} proxy worker is stopping; retry after it exits"
+                return Err(crate::t!(
+                    format!("{app_key} proxy worker is stopping; retry after it exits"),
+                    format!("{app_key} 代理工作进程正在停止；请在退出后重试")
                 ));
             }
             inner.cancelled_apps.remove(&app);
@@ -212,14 +216,20 @@ impl Supervisor {
             Ok(config) => config,
             Err(err) => {
                 self.clear_pending_worker_registration(&app).await;
-                return Err(format!("load global proxy config failed: {err}"));
+                return Err(crate::t!(
+                    format!("load global proxy config failed: {err}"),
+                    format!("加载全局代理配置失败: {err}")
+                ));
             }
         };
         let listen_port = match self.db.get_app_proxy_preferred_port(&app_key) {
             Ok(port) => port,
             Err(err) => {
                 self.clear_pending_worker_registration(&app).await;
-                return Err(format!("load proxy preference for {app_key} failed: {err}"));
+                return Err(crate::t!(
+                    format!("load proxy preference for {app_key} failed: {err}"),
+                    format!("加载 {app_key} 代理偏好设置失败: {err}")
+                ));
             }
         };
 
@@ -253,7 +263,10 @@ impl Supervisor {
             Ok(child) => child,
             Err(err) => {
                 self.clear_pending_worker_registration(&app).await;
-                return Err(format!("spawn {app_key} proxy worker failed: {err}"));
+                return Err(crate::t!(
+                    format!("spawn {app_key} proxy worker failed: {err}"),
+                    format!("启动 {app_key} 代理工作进程失败: {err}")
+                ));
             }
         };
         let stderr = spawned.stderr.take();
@@ -261,7 +274,10 @@ impl Supervisor {
             Some(pid) => pid,
             None => {
                 self.clear_pending_worker_registration(&app).await;
-                return Err(format!("spawned {app_key} worker has no pid"));
+                return Err(crate::t!(
+                    format!("spawned {app_key} worker has no pid"),
+                    format!("已启动的 {app_key} 工作进程没有 pid")
+                ));
             }
         };
         {
@@ -283,13 +299,22 @@ impl Supervisor {
             Ok(Err(_)) => {
                 self.clear_pending_worker_registration(&app).await;
                 if let Some(reason) = self.take_pending_startup_failure(&app).await {
-                    return Err(format!("{app_key} worker exited before hello: {reason}"));
+                    return Err(crate::t!(
+                        format!("{app_key} worker exited before hello: {reason}"),
+                        format!("{app_key} 工作进程在握手前已退出: {reason}")
+                    ));
                 }
-                return Err(format!("{app_key} worker exited before hello"));
+                return Err(crate::t!(
+                    format!("{app_key} worker exited before hello"),
+                    format!("{app_key} 工作进程在握手前已退出")
+                ));
             }
             Err(_) => {
                 self.abandon_starting_worker(&app, Some(pid)).await;
-                return Err(format!("{app_key} worker hello timed out"));
+                return Err(crate::t!(
+                    format!("{app_key} worker hello timed out"),
+                    format!("{app_key} 工作进程握手超时")
+                ));
             }
         };
 
@@ -301,7 +326,9 @@ impl Supervisor {
         };
         if became_stopping {
             self.abandon_starting_worker(&app, Some(info.pid)).await;
-            return Err("proxy daemon is shutting down".to_string());
+            return Err(
+                crate::t!("proxy daemon is shutting down", "代理守护进程正在关闭").to_string(),
+            );
         }
 
         {
@@ -326,7 +353,7 @@ impl Supervisor {
         app_type: &str,
         fallback_provider_id: Option<&str>,
     ) -> Response {
-        self.handle_worker_activation(app_type, fallback_provider_id, false)
+        self.handle_worker_activation(app_type, fallback_provider_id, false, None)
             .await
     }
 
@@ -335,12 +362,16 @@ impl Supervisor {
         app_type: &str,
         fallback_provider_id: Option<&str>,
         auto_failover: bool,
+        selected_provider_id: Option<&str>,
     ) -> Response {
         let app = match parse_app_type(app_type) {
             Some(a) => a,
             None => {
                 return Response::Error {
-                    message: format!("proxy takeover not supported for app: {app_type}"),
+                    message: crate::t!(
+                        format!("proxy takeover not supported for app: {app_type}"),
+                        format!("应用 {app_type} 不支持代理接管")
+                    ),
                 };
             }
         };
@@ -353,7 +384,9 @@ impl Supervisor {
         } else {
             None
         };
-        let fallback_provider_id = queue_head.as_deref().or(fallback_provider_id);
+        let fallback_provider_id = selected_provider_id
+            .or(queue_head.as_deref())
+            .or(fallback_provider_id);
         if let Err(err) = self
             .proxy
             .validate_app_proxy_activation(&app, fallback_provider_id)
@@ -369,7 +402,16 @@ impl Supervisor {
             Err(err) => return Response::Error { message: err },
         };
 
-        let activation = if auto_failover {
+        let activation = if let Some(provider_id) = selected_provider_id {
+            self.proxy
+                .activate_provider_for_daemon_worker(
+                    &app,
+                    provider_id,
+                    false,
+                    Some((info.pid, !worker_already_running)),
+                )
+                .await
+        } else if auto_failover {
             self.proxy
                 .enable_failover_for_daemon_worker(&app, Some((info.pid, !worker_already_running)))
                 .await
@@ -387,13 +429,17 @@ impl Supervisor {
         };
 
         if let Err(err) = activation {
-            log::warn!(
-                "[daemon] enabling {} takeover failed after worker start, cleaning up: {err}",
+            log::warn!("{}", crate::t!(format!("[daemon] enabling {} takeover failed after worker start, cleaning up: {err}",
                 app.as_str()
-            );
-            if !auto_failover || !worker_already_running {
-                self.stop_worker_after_enable_failure(app.clone(), !auto_failover)
-                    .await;
+            ), format!("[daemon] 工作进程启动后启用 {} 接管失败，正在清理：{err}",
+                app.as_str()
+            )));
+            if (!auto_failover && selected_provider_id.is_none()) || !worker_already_running {
+                self.stop_worker_after_enable_failure(
+                    app.clone(),
+                    !auto_failover && selected_provider_id.is_none(),
+                )
+                .await;
             }
             return Response::Error { message: err };
         }
@@ -433,7 +479,7 @@ impl Supervisor {
             }
         }
         if let Err(err) = send_sigterm(pid) {
-            log::warn!("[daemon] stopping abandoned {app_key} worker failed: {err}");
+            log::warn!("{}", abandoned_worker_stop_warning(&app_key, &err));
         }
     }
 
@@ -447,16 +493,31 @@ impl Supervisor {
                 .await
             {
                 log::warn!(
-                    "[daemon] restoring {} takeover after enable failure failed: {err}",
-                    app.as_str()
+                    "{}",
+                    crate::t!(
+                        format!(
+                            "[daemon] restoring {} takeover after enable failure failed: {err}",
+                            app.as_str()
+                        ),
+                        format!("[daemon] 启用失败后恢复 {} 接管失败：{err}", app.as_str())
+                    )
                 );
             }
         }
 
         if let Err(err) = self.persist_runtime_session().await {
             log::warn!(
-                "[daemon] clearing runtime session after {} enable failure failed: {err}",
-                app.as_str()
+                "{}",
+                crate::t!(
+                    format!(
+                        "[daemon] clearing runtime session after {} enable failure failed: {err}",
+                        app.as_str()
+                    ),
+                    format!(
+                        "[daemon] {} 启用失败后清除运行时会话失败：{err}",
+                        app.as_str()
+                    )
+                )
             );
         }
 
@@ -466,18 +527,28 @@ impl Supervisor {
                 takeovers.claude || takeovers.codex || takeovers.gemini || takeovers.grokbuild;
             if !has_active_takeover {
                 if let Err(err) = self.proxy.set_global_enabled(false).await {
-                    log::warn!(
-                        "[daemon] clearing global proxy switch after {} enable failure failed: {err}",
+                    log::warn!("{}", crate::t!(format!("[daemon] clearing global proxy switch after {} enable failure failed: {err}",
                         app.as_str()
-                    );
+                    ), format!("[daemon] {} 启用失败后清除全局代理开关失败：{err}",
+                        app.as_str()
+                    )));
                 }
             }
         }
         for pid in &plan.pids {
             if let Err(err) = send_sigterm(Some(*pid)) {
                 log::warn!(
-                    "[daemon] stopping {} worker after enable failure failed: {err}",
-                    app.as_str()
+                    "{}",
+                    crate::t!(
+                        format!(
+                            "[daemon] stopping {} worker after enable failure failed: {err}",
+                            app.as_str()
+                        ),
+                        format!(
+                            "[daemon] 启用失败后停止 {} 工作进程失败：{err}",
+                            app.as_str()
+                        )
+                    )
                 );
             }
         }
@@ -666,7 +737,10 @@ impl Supervisor {
             Some(a) => a,
             None => {
                 return Response::Error {
-                    message: format!("proxy takeover not supported for app: {app_type}"),
+                    message: crate::t!(
+                        format!("proxy takeover not supported for app: {app_type}"),
+                        format!("应用 {app_type} 不支持代理接管")
+                    ),
                 };
             }
         };
@@ -724,30 +798,46 @@ impl Supervisor {
             .iter()
             .find_map(|(app_type, token)| (token == &session_token).then(|| app_type.clone()));
         let Some(app_key) = app_key else {
-            log::warn!("[daemon] worker hello with mismatched token (pid={pid})");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("[daemon] worker hello with mismatched token (pid={pid})"),
+                    format!("[daemon] 工作进程握手令牌不匹配（pid={pid}）")
+                )
+            );
             return Response::Error {
-                message: "session token mismatch".to_string(),
+                message: crate::t!("session token mismatch", "会话令牌不匹配").to_string(),
             };
         };
         let Some(app_type) = parse_app_type(&app_key) else {
             return Response::Error {
-                message: format!("proxy takeover not supported for app: {app_key}"),
+                message: crate::t!(
+                    format!("proxy takeover not supported for app: {app_key}"),
+                    format!("应用 {app_key} 不支持代理接管")
+                ),
             };
         };
         if let Some(expected_pid) = inner.pending_worker_pids.get(&app_type) {
             if *expected_pid != pid {
-                log::warn!(
-                    "[daemon] worker hello pid mismatch for {app_key}: expected {expected_pid}, got {pid}"
-                );
+                log::warn!("{}", crate::t!(format!("[daemon] worker hello pid mismatch for {app_key}: expected {expected_pid}, got {pid}"
+                ), format!("[daemon] {app_key} 工作进程握手 pid 不匹配：预期 {expected_pid}，收到 {pid}"
+                )));
                 return Response::Error {
-                    message: "worker pid mismatch".to_string(),
+                    message: crate::t!("worker pid mismatch", "工作进程 pid 不匹配").to_string(),
                 };
             }
         }
         let Some(tx) = inner.pending_hellos.remove(&app_key) else {
-            log::warn!("[daemon] worker hello received but no pending ensure (pid={pid})");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("[daemon] worker hello received but no pending ensure (pid={pid})"),
+                    format!("[daemon] 收到工作进程握手，但没有待完成的启动请求（pid={pid}）")
+                )
+            );
             return Response::Error {
-                message: "no pending worker registration".to_string(),
+                message: crate::t!("no pending worker registration", "没有待完成的工作进程注册")
+                    .to_string(),
             };
         };
         inner.pending_worker_pids.remove(&app_type);
@@ -761,7 +851,13 @@ impl Supervisor {
             adopted: false,
         };
         if tx.send(info).is_err() {
-            log::warn!("[daemon] worker hello dropped: ensure waiter cancelled");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("[daemon] worker hello dropped: ensure waiter cancelled"),
+                    format!("[daemon] 已丢弃工作进程握手：启动等待已取消")
+                )
+            );
         }
         Response::Ok
     }
@@ -799,10 +895,11 @@ impl Supervisor {
             match self.db.get_proxy_config_for_app(app.as_str()).await {
                 Ok(config) if config.enabled => active.push(app),
                 Ok(_) => {}
-                Err(err) => log::warn!(
-                    "[daemon] set_global_enabled(false): read {} proxy config failed: {err}",
+                Err(err) => log::warn!("{}", crate::t!(format!("[daemon] set_global_enabled(false): read {} proxy config failed: {err}",
                     app.as_str()
-                ),
+                ), format!("[daemon] set_global_enabled(false)：读取 {} 代理配置失败：{err}",
+                    app.as_str()
+                ))),
             }
         }
         for app in &active {
@@ -811,10 +908,11 @@ impl Supervisor {
                 .clear_daemon_takeover_for_app(app.as_str(), true)
                 .await
             {
-                log::warn!(
-                    "[daemon] set_global_enabled(false): drop takeover for {} failed: {err}",
+                log::warn!("{}", crate::t!(format!("[daemon] set_global_enabled(false): drop takeover for {} failed: {err}",
                     app.as_str()
-                );
+                ), format!("[daemon] set_global_enabled(false)：取消 {} 接管失败：{err}",
+                    app.as_str()
+                )));
             }
         }
 
@@ -931,13 +1029,19 @@ impl Supervisor {
             Ok(url) => url,
             Err(error) => {
                 return Response::Error {
-                    message: format!("read saved outbound proxy failed: {error}"),
+                    message: crate::t!(
+                        format!("read saved outbound proxy failed: {error}"),
+                        format!("读取已保存的出站代理失败: {error}")
+                    ),
                 };
             }
         };
         if let Err(error) = crate::proxy::http_client::apply_proxy(proxy_url.as_deref()) {
             return Response::Error {
-                message: format!("reload daemon outbound proxy failed: {error}"),
+                message: crate::t!(
+                    format!("reload daemon outbound proxy failed: {error}"),
+                    format!("重新加载守护进程出站代理失败: {error}")
+                ),
             };
         }
 
@@ -961,9 +1065,15 @@ impl Supervisor {
         } else {
             failed_apps.sort();
             Response::Error {
-                message: format!(
-                    "saved outbound proxy, but active worker reload failed for: {}",
-                    failed_apps.join(", ")
+                message: crate::t!(
+                    format!(
+                        "saved outbound proxy, but active worker reload failed for: {}",
+                        failed_apps.join(", ")
+                    ),
+                    format!(
+                        "出站代理已保存，但以下活动工作进程重新加载失败: {}",
+                        failed_apps.join(", ")
+                    )
                 ),
             }
         }
@@ -975,7 +1085,13 @@ impl Supervisor {
         self.stop_planned_workers(&stop_plan.pids, &stop_plan.adopted_pids)
             .await;
         if let Err(err) = self.proxy.stop_with_restore().await {
-            log::warn!("[daemon] shutdown: stop_with_restore failed: {err}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("[daemon] shutdown: stop_with_restore failed: {err}"),
+                    format!("[daemon] 关闭时 stop_with_restore 失败：{err}")
+                )
+            );
         }
         let _ = self.clear_runtime_session();
         self.shutdown_notify.notify_waiters();
@@ -1009,14 +1125,26 @@ impl Supervisor {
                 let mut bytes = Vec::new();
                 match stderr.read_to_end(&mut bytes).await {
                     Ok(_) => Some(bytes),
-                    Err(err) => Some(format!("failed to read worker stderr: {err}").into_bytes()),
+                    Err(err) => Some(
+                        crate::t!(
+                            format!("failed to read worker stderr: {err}"),
+                            format!("读取工作进程标准错误输出失败: {err}")
+                        )
+                        .into_bytes(),
+                    ),
                 }
             })
         });
         let exit_status = match child.wait().await {
             Ok(status) => status,
             Err(err) => {
-                log::warn!("[daemon] waitpid {app_key} worker={pid} failed: {err}");
+                log::warn!(
+                    "{}",
+                    crate::t!(
+                        format!("[daemon] waitpid {app_key} worker={pid} failed: {err}"),
+                        format!("[daemon] waitpid {app_key} worker={pid} 失败：{err}")
+                    )
+                );
                 return;
             }
         };
@@ -1027,7 +1155,13 @@ impl Supervisor {
         let startup_failure = worker_exit_message(&exit_status, &stderr_output);
         log::info!("[daemon] {app_key} worker pid={pid} exited: {exit_status}");
         if let Some(message) = startup_failure.as_deref() {
-            log::warn!("[daemon] {app_key} worker pid={pid} stderr: {message}");
+            log::warn!(
+                "{}",
+                crate::t!(
+                    format!("[daemon] {app_key} worker pid={pid} stderr: {message}"),
+                    format!("[daemon] {app_key} 工作进程 pid={pid} stderr：{message}")
+                )
+            );
         }
 
         let was_registered = self
@@ -1074,11 +1208,13 @@ impl Supervisor {
 
         match decision {
             Decision::Restart { delay, attempt } => {
-                log::warn!(
-                    "[daemon] {app_key} worker pid={pid} crashed; restarting in {:?} (attempt {})",
+                log::warn!("{}", crate::t!(format!("[daemon] {app_key} worker pid={pid} crashed; restarting in {:?} (attempt {})",
                     delay,
                     attempt + 1
-                );
+                ), format!("[daemon] {app_key} 工作进程 pid={pid} 已崩溃；将在 {:?} 后重启（第 {} 次尝试）",
+                    delay,
+                    attempt + 1
+                )));
                 drop(exit_guard);
                 tokio::time::sleep(delay).await;
                 if !self.should_restart_after_crash(&app).await {
@@ -1096,7 +1232,13 @@ impl Supervisor {
                     inner.restart_count = inner.restart_count.saturating_add(1);
                 }
                 if let Err(err) = self.respawn_after_crash(app).await {
-                    log::error!("[daemon] respawn {app_key} after crash failed: {err}");
+                    log::error!(
+                        "{}",
+                        crate::t!(
+                            format!("[daemon] respawn {app_key} after crash failed: {err}"),
+                            format!("[daemon] {app_key} 崩溃后重启失败：{err}")
+                        )
+                    );
                     if !has_remaining_workers && !teardown_in_progress {
                         self.shutdown_notify.notify_waiters();
                     }
@@ -1104,9 +1246,10 @@ impl Supervisor {
             }
             Decision::GiveUp => {
                 self.clear_after_crash(&app).await;
-                log::error!(
-                    "[daemon] {app_key} worker pid={pid} circuit-broke after repeated crashes"
-                );
+                log::error!("{}", crate::t!(
+                    format!("[daemon] {app_key} worker pid={pid} circuit-broke after repeated crashes"),
+                    format!("[daemon] {app_key} 工作进程 pid={pid} 因反复崩溃触发熔断")
+                ));
                 if !has_remaining_workers && !teardown_in_progress {
                     self.shutdown_notify.notify_waiters();
                 }
@@ -1172,8 +1315,14 @@ impl Supervisor {
             .await
         {
             log::warn!(
-                "[daemon] clearing {} takeover after crash failed: {error}",
-                app.as_str()
+                "{}",
+                crate::t!(
+                    format!(
+                        "[daemon] clearing {} takeover after crash failed: {error}",
+                        app.as_str()
+                    ),
+                    format!("[daemon] 崩溃后清除 {} 接管失败：{error}", app.as_str())
+                )
             );
         }
     }
@@ -1185,14 +1334,18 @@ impl Supervisor {
         Box::pin(async move {
             let _spawn_guard = self.spawn_lock.lock().await;
             if !self.should_restart_after_crash(&app).await {
-                return Err(format!(
-                    "{} proxy worker restart was cancelled",
-                    app.as_str()
+                return Err(crate::t!(
+                    format!("{} proxy worker restart was cancelled", app.as_str()),
+                    format!("{} 代理工作进程重启已取消", app.as_str())
                 ));
             }
             if !self.proxy.detect_takeover_in_live_config_for_app(&app) {
                 self.clear_after_crash(&app).await;
-                return Err("Proxy ownership changed before restarting the worker.".into());
+                return Err(crate::t!(
+                    "Proxy ownership changed before restarting the worker.",
+                    "重启工作进程前代理归属已更改。"
+                )
+                .into());
             }
             if let Err(error) = self.ensure_worker_locked(app.clone()).await {
                 self.clear_after_crash(&app).await;
@@ -1204,7 +1357,10 @@ impl Supervisor {
                     || inner.teardown_in_progress
                     || inner.cancelled_apps.contains(&app)
                 {
-                    return Err("proxy daemon is shutting down".to_string());
+                    return Err(
+                        crate::t!("proxy daemon is shutting down", "代理守护进程正在关闭")
+                            .to_string(),
+                    );
                 }
             }
             if let Err(error) = self.proxy.resume_daemon_takeover(&app).await {
@@ -1241,22 +1397,37 @@ impl Supervisor {
             return self.clear_runtime_session();
         }
         let payload = json!({ "workers": workers });
-        let serialized = serde_json::to_string(&payload)
-            .map_err(|err| format!("serialize runtime session failed: {err}"))?;
+        let serialized = serde_json::to_string(&payload).map_err(|err| {
+            crate::t!(
+                format!("serialize runtime session failed: {err}"),
+                format!("序列化运行时会话失败: {err}")
+            )
+        })?;
         self.db
             .set_setting(PROXY_RUNTIME_SESSION_KEY, &serialized)
-            .map_err(|err| format!("persist runtime session failed: {err}"))
+            .map_err(|err| {
+                crate::t!(
+                    format!("persist runtime session failed: {err}"),
+                    format!("持久化运行时会话失败: {err}")
+                )
+            })
     }
 
     fn clear_runtime_session(&self) -> Result<(), String> {
         self.db
             .delete_setting(PROXY_RUNTIME_SESSION_KEY)
-            .map_err(|err| format!("clear runtime session failed: {err}"))
+            .map_err(|err| {
+                crate::t!(
+                    format!("clear runtime session failed: {err}"),
+                    format!("清除运行时会话失败: {err}")
+                )
+            })
     }
 }
 
 impl Handler for Supervisor {
     async fn handle(&self, request: Request) -> Response {
+        crate::i18n::refresh_language_for_request();
         match request {
             Request::EnsureWorker {
                 app_type,
@@ -1266,7 +1437,15 @@ impl Handler for Supervisor {
                     .await
             }
             Request::EnsureWorkerWithFailover { app_type } => {
-                self.handle_worker_activation(&app_type, None, true).await
+                self.handle_worker_activation(&app_type, None, true, None)
+                    .await
+            }
+            Request::ActivateProviderRouting {
+                app_type,
+                provider_id,
+            } => {
+                self.handle_worker_activation(&app_type, None, false, Some(&provider_id))
+                    .await
             }
             Request::DropTakeover { app_type } => self.handle_drop_takeover(&app_type).await,
             Request::Status => self.handle_status().await,
@@ -1352,7 +1531,10 @@ fn send_signal(pid: u32, signal: libc::c_int, label: &str) -> Result<(), String>
         if rc != 0 {
             let err = std::io::Error::last_os_error();
             if err.raw_os_error() != Some(libc::ESRCH) {
-                return Err(format!("{label} worker {pid}: {err}"));
+                return Err(crate::t!(
+                    format!("{label} worker {pid}: {err}"),
+                    format!("向工作进程 {pid} 发送 {label}: {err}")
+                ));
             }
         }
     }
@@ -1383,8 +1565,36 @@ fn worker_status_url(address: &str, port: u16) -> String {
     format!("http://{connect_host}:{port}/status")
 }
 
+fn abandoned_worker_stop_warning(app: &str, error: &dyn std::fmt::Display) -> String {
+    crate::t!(
+        format!("[daemon] stopping abandoned {app} worker failed: {error}"),
+        format!("[daemon] 停止已放弃的 {app} 工作进程失败：{error}")
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn startup_warning_language_preserves_external_diagnostic() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected) in [
+            (
+                Language::English,
+                "[daemon] stopping abandoned codex worker failed: upstream detail",
+            ),
+            (
+                Language::Chinese,
+                "[daemon] 停止已放弃的 codex 工作进程失败：upstream detail",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            assert_eq!(
+                super::abandoned_worker_stop_warning("codex", &"upstream detail"),
+                expected
+            );
+        }
+    }
+
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
@@ -1394,6 +1604,33 @@ mod tests {
     use crate::daemon::ipc::protocol::Response;
     use crate::provider::Provider;
     use crate::test_support::TestEnvGuard;
+
+    #[tokio::test]
+    #[serial_test::serial]
+    async fn worker_hello_error_follows_language_without_accepting_bad_tokens() {
+        let temp = tempfile::tempdir().expect("create isolated home");
+        let _env = TestEnvGuard::isolated(temp.path());
+        let supervisor = supervisor_for_test(
+            Arc::new(Database::memory().expect("create database")),
+            temp.path(),
+        );
+        for (language, expected) in [
+            (crate::i18n::Language::English, "session token mismatch"),
+            (crate::i18n::Language::Chinese, "会话令牌不匹配"),
+        ] {
+            let _language = crate::i18n::use_test_language(language);
+            let response = supervisor
+                .handle_worker_hello(123, "127.0.0.1".into(), 12345, "invalid".into())
+                .await;
+            assert_eq!(
+                response,
+                Response::Error {
+                    message: expected.into()
+                }
+            );
+            assert!(supervisor.inner.lock().await.workers.is_empty());
+        }
+    }
 
     fn supervisor_for_test(db: Arc<Database>, dir: &Path) -> Supervisor {
         Supervisor::new(

@@ -33,10 +33,13 @@ Examples:
   cc-switch-tui start codex demo --dry-run
   cc-switch-tui start codex demo -- --model gpt-5.4";
 
+const CLAUDE_START_AFTER_LONG_HELP_ZH: &str = "示例：\n  cc-switch-tui start claude demo\n  cc-switch-tui start claude demo --dry-run\n  cc-switch-tui start claude demo -- --dangerously-skip-permissions";
+const CODEX_START_AFTER_LONG_HELP_ZH: &str = "示例：\n  cc-switch-tui start codex demo\n  cc-switch-tui start codex demo --shared-sessions\n  cc-switch-tui start codex demo --dry-run\n  cc-switch-tui start codex demo -- --model gpt-5.4";
+
 #[derive(Subcommand)]
 pub enum StartCommand {
     /// Start Claude with a provider selector without switching the global current provider
-    #[command(after_long_help = CLAUDE_START_AFTER_LONG_HELP)]
+    #[command(after_long_help = crate::t!(CLAUDE_START_AFTER_LONG_HELP, CLAUDE_START_AFTER_LONG_HELP_ZH))]
     Claude {
         /// Provider selector: exact ID first, then exact Name
         selector: String,
@@ -48,7 +51,7 @@ pub enum StartCommand {
         native_args: Vec<OsString>,
     },
     /// Start Codex with a provider selector without switching the global current provider
-    #[command(after_long_help = CODEX_START_AFTER_LONG_HELP)]
+    #[command(after_long_help = crate::t!(CODEX_START_AFTER_LONG_HELP, CODEX_START_AFTER_LONG_HELP_ZH))]
     Codex {
         /// Provider selector: exact ID first, then exact Name
         selector: String,
@@ -64,7 +67,23 @@ pub enum StartCommand {
     },
 }
 
+/// Check whether a persisted provider can be launched temporarily before any
+/// startup recovery or migration runs. Uninitialized/old/corrupt stores fail
+/// closed through the existing read-only database API, including legacy-only
+/// configurations: this path must never import or repair them.
+pub fn preflight(command: &StartCommand) -> Result<(), AppError> {
+    let (app, selector, label) = match command {
+        StartCommand::Claude { selector, .. } => (AppType::Claude, selector.as_str(), "Claude"),
+        StartCommand::Codex { selector, .. } => (AppType::Codex, selector.as_str(), "Codex"),
+    };
+    let db = crate::Database::open_readonly_current_schema()?;
+    let providers = db.get_all_providers(app.as_str())?;
+    let provider = resolve_provider_selector(&providers, selector, label)?;
+    ensure_temporary_provider_supported(&app, &provider)
+}
+
 pub fn execute(cmd: StartCommand) -> Result<(), AppError> {
+    preflight(&cmd)?;
     match cmd {
         StartCommand::Claude {
             selector,
@@ -84,11 +103,23 @@ fn get_state() -> Result<AppState, AppError> {
     AppState::try_new()
 }
 
+fn ensure_temporary_provider_supported(app: &AppType, provider: &Provider) -> Result<(), AppError> {
+    if !crate::cli::provider_routing::provider_requires_routing(app, provider) {
+        return Ok(());
+    }
+    let app = app.as_str();
+    Err(AppError::InvalidInput(crate::t!(
+        format!("This provider requires local routing, which temporary start does not support. Switch with `cc-switch-tui --app {app} provider switch <id>`, run `cc-switch-tui --app {app} proxy enable`, then launch the app normally. The current provider has not been changed."),
+        format!("此供应商需要本地路由，临时启动尚不支持。请使用 `cc-switch-tui --app {app} provider switch <id>` 切换，运行 `cc-switch-tui --app {app} proxy enable`，再正常启动应用。当前供应商未被更改。")
+    )))
+}
+
 fn start_claude(selector: &str, dry_run: bool, native_args: &[OsString]) -> Result<(), AppError> {
     reject_reserved_native_args(native_args, "Claude", CLAUDE_RESERVED_NATIVE_ARGS)?;
     let state = get_state()?;
     let providers = ProviderService::list(&state, AppType::Claude)?;
     let provider = resolve_provider_selector(&providers, selector, "Claude")?;
+    ensure_temporary_provider_supported(&AppType::Claude, &provider)?;
 
     ensure_temp_launch_supported()?;
     if dry_run {
@@ -123,6 +154,7 @@ fn start_codex(
             ProviderService::list(&state, AppType::Codex)
         },
         |provider| {
+            ensure_temporary_provider_supported(&AppType::Codex, provider)?;
             ensure_codex_temp_launch_supported()?;
             #[cfg(unix)]
             if shared_sessions {
@@ -474,6 +506,36 @@ fn resolve_provider_selector(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn temporary_start_rejects_routing_providers_in_both_languages_without_launching() {
+        use crate::i18n::{use_test_language, Language};
+        let mut provider = Provider::with_id(
+            "xai".into(),
+            "Any display name".into(),
+            serde_json::json!({}),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("xai_oauth".into()),
+            ..Default::default()
+        });
+        for (lang, text) in [
+            (Language::English, "temporary start does not support"),
+            (Language::Chinese, "临时启动尚不支持"),
+        ] {
+            let _language = use_test_language(lang);
+            for app in [AppType::Claude, AppType::Codex] {
+                let error = ensure_temporary_provider_supported(&app, &provider)
+                    .unwrap_err()
+                    .to_string();
+                assert!(error.contains(text), "{error}");
+                assert!(error.contains("proxy enable"));
+            }
+        }
+        provider.meta = None;
+        assert!(ensure_temporary_provider_supported(&AppType::Codex, &provider).is_ok());
+    }
+
     use serde_json::json;
     use std::ffi::OsString;
     use tempfile::TempDir;

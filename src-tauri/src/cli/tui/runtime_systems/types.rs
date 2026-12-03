@@ -975,9 +975,13 @@ pub(crate) async fn fetch_provider_models_for_tui(
     let candidate_urls = build_model_fetch_candidate_urls(base_url, strategy, is_full_url);
     if candidate_urls.is_empty() {
         return Err(if is_full_url && !base_url.trim().is_empty() {
-            "Cannot derive models endpoint from full URL".to_string()
+            crate::t!(
+                "Cannot derive models endpoint from full URL",
+                "无法从完整 URL 推导模型列表地址"
+            )
+            .to_string()
         } else {
-            "URL cannot be empty".to_string()
+            crate::t!("URL cannot be empty", "URL 不能为空").to_string()
         });
     }
 
@@ -988,12 +992,20 @@ pub(crate) async fn fetch_provider_models_for_tui(
         .ok()
         .flatten();
     if key.is_none() && request_headers.is_none_or(BTreeMap::is_empty) {
-        return Err("API Key or request headers are required to fetch models".to_string());
+        return Err(crate::t!(
+            "API Key or request headers are required to fetch models",
+            "获取模型列表需要 API 密钥或请求头"
+        )
+        .to_string());
     }
     if request_headers.is_some_and(|headers| headers.len() > 64) {
-        return Err("Too many model-fetch request headers (maximum 64)".to_string());
+        return Err(crate::t!(
+            "Too many model-fetch request headers (maximum 64)",
+            "获取模型列表的请求头过多（最多 64 个）"
+        )
+        .to_string());
     }
-    let mut last_err = String::from("unknown error");
+    let mut last_err = String::from(crate::t!("unknown error", "未知错误"));
 
     for url in candidate_urls {
         let mut req = client.get(&url).timeout(Duration::from_secs(5));
@@ -1014,10 +1026,16 @@ pub(crate) async fn fetch_provider_models_for_tui(
             for (raw_name, raw_value) in request_headers {
                 let name = reqwest::header::HeaderName::from_bytes(raw_name.trim().as_bytes())
                     .map_err(|error| {
-                        format!("Invalid model-fetch header name {raw_name}: {error}")
+                        crate::t!(
+                            format!("Invalid model-fetch header name {raw_name}: {error}"),
+                            format!("获取模型列表的请求头名称 {raw_name} 无效：{error}")
+                        )
                     })?;
                 let value = reqwest::header::HeaderValue::from_str(raw_value).map_err(|error| {
-                    format!("Invalid model-fetch header value for {name}: {error}")
+                    crate::t!(
+                        format!("Invalid model-fetch header value for {name}: {error}"),
+                        format!("获取模型列表的请求头 {name} 值无效：{error}")
+                    )
                 })?;
                 req = req.header(name, value);
             }
@@ -1039,13 +1057,19 @@ pub(crate) async fn fetch_provider_models_for_tui(
                     Ok(payload) => {
                         let models = parse_model_ids_from_response(&payload);
                         if models.is_empty() {
-                            last_err = format!("No model list found in response ({url})");
+                            last_err = crate::t!(
+                                format!("No model list found in response ({url})"),
+                                format!("响应中未找到模型列表（{url}）")
+                            );
                         } else {
                             return Ok(models);
                         }
                     }
                     Err(err) => {
-                        last_err = format!("Invalid JSON response ({url}): {err}");
+                        last_err = crate::t!(
+                            format!("Invalid JSON response ({url}): {err}"),
+                            format!("JSON 响应无效（{url}）：{err}")
+                        );
                     }
                 }
             }

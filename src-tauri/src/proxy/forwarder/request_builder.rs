@@ -729,8 +729,9 @@ async fn build_request(
                     request = adapter.add_auth_headers(request, &effective_auth);
                 }
                 Err(error) => {
-                    return Err(ProxyError::AuthError(format!(
-                        "xAI OAuth 认证失败: {error}"
+                    return Err(ProxyError::AuthError(crate::t!(
+                        format!("xAI OAuth authentication failed: {error}"),
+                        format!("xAI OAuth 认证失败：{error}")
                     )));
                 }
             }

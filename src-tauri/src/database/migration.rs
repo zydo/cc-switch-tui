@@ -17,8 +17,12 @@ impl Database {
 
         Self::migrate_from_json_tx(&tx, config)?;
 
-        tx.commit()
-            .map_err(|e| AppError::Database(format!("Commit migration failed: {e}")))?;
+        tx.commit().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Commit migration failed: {e}"),
+                format!("提交迁移失败: {e}")
+            ))
+        })?;
         Ok(())
     }
 
@@ -101,7 +105,12 @@ impl Database {
                         is_current,
                     ],
                 )
-                .map_err(|e| AppError::Database(format!("Migrate provider failed: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Migrate provider failed: {e}"),
+                        format!("迁移供应商失败: {e}")
+                    ))
+                })?;
 
                 // 迁移 Endpoints
                 for (url, endpoint) in endpoints {
@@ -110,7 +119,12 @@ impl Database {
                          VALUES (?1, ?2, ?3, ?4)",
                         params![id, app_type, url, endpoint.added_at],
                     )
-                    .map_err(|e| AppError::Database(format!("Migrate endpoint failed: {e}")))?;
+                    .map_err(|e| {
+                        AppError::Database(crate::t!(
+                            format!("Migrate endpoint failed: {e}"),
+                            format!("迁移端点失败: {e}")
+                        ))
+                    })?;
                 }
             }
         }
@@ -144,7 +158,7 @@ impl Database {
                         server.apps.hermes,
                     ],
                 )
-                .map_err(|e| AppError::Database(format!("Migrate mcp server failed: {e}")))?;
+                .map_err(|e| AppError::Database(crate::t!(format!("Migrate mcp server failed: {e}"), format!("迁移 MCP 服务器失败: {e}"))))?;
             }
         }
         Ok(())
@@ -177,7 +191,7 @@ impl Database {
                             prompt.updated_at,
                         ],
                     )
-                    .map_err(|e| AppError::Database(format!("Migrate prompt failed: {e}")))?;
+                    .map_err(|e| AppError::Database(crate::t!(format!("Migrate prompt failed: {e}"), format!("迁移提示词失败: {e}"))))?;
             }
             Ok(())
         };
@@ -211,7 +225,7 @@ impl Database {
             tx.execute(
                 "INSERT OR REPLACE INTO skill_repos (owner, name, branch, enabled) VALUES (?1, ?2, ?3, ?4)",
                 params![repo.owner, repo.name, repo.branch, repo.enabled],
-            ).map_err(|e| AppError::Database(format!("Migrate skill repo failed: {e}")))?;
+            ).map_err(|e| AppError::Database(crate::t!(format!("Migrate skill repo failed: {e}"), format!("迁移技能仓库失败: {e}"))))?;
         }
 
         Ok(())
@@ -227,21 +241,36 @@ impl Database {
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
                 params!["common_config_claude", snippet],
             )
-            .map_err(|e| AppError::Database(format!("Migrate settings failed: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Migrate settings failed: {e}"),
+                    format!("迁移设置失败: {e}")
+                ))
+            })?;
         }
         if let Some(snippet) = &config.common_config_snippets.codex {
             tx.execute(
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
                 params!["common_config_codex", snippet],
             )
-            .map_err(|e| AppError::Database(format!("Migrate settings failed: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Migrate settings failed: {e}"),
+                    format!("迁移设置失败: {e}")
+                ))
+            })?;
         }
         if let Some(snippet) = &config.common_config_snippets.gemini {
             tx.execute(
                 "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
                 params!["common_config_gemini", snippet],
             )
-            .map_err(|e| AppError::Database(format!("Migrate settings failed: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Migrate settings failed: {e}"),
+                    format!("迁移设置失败: {e}")
+                ))
+            })?;
         }
 
         Ok(())

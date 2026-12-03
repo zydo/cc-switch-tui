@@ -7380,3 +7380,79 @@ fn claude_editor_first_add_commits_pointer_and_compatibility_marker() {
     assert_eq!(live["language"], "chinese");
     assert_eq!(live["env"]["ANTHROPIC_AUTH_TOKEN"], "first-key");
 }
+
+#[test]
+#[serial]
+fn routing_record_only_first_add_and_current_edit_never_change_live_or_current() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let state = state_from_config(MultiAppConfig::default());
+    let path = get_claude_settings_path();
+    let original =
+        b"{\"env\":{\"ANTHROPIC_API_KEY\":\"native-fake\"},\"permissions\":{\"allow\":[\"Read\"]}}";
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, original).unwrap();
+    let mut provider = with_common_enabled(Provider::with_id(
+        "staged".into(),
+        "Staged".into(),
+        json!({"env":{"ANTHROPIC_API_KEY":"new-fake","ANTHROPIC_BASE_URL":"https://example.invalid"}}),
+        None,
+    ));
+    ProviderService::save_record_only(&state, AppType::Claude, provider.clone(), true).unwrap();
+    assert_eq!(state.db.get_current_provider("claude").unwrap(), None);
+    assert_eq!(
+        crate::settings::get_current_provider(&AppType::Claude),
+        None
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    state.db.set_current_provider("claude", "staged").unwrap();
+    crate::settings::set_current_provider(&AppType::Claude, Some("staged")).unwrap();
+    provider.settings_config["env"]["ANTHROPIC_API_KEY"] = json!("edited-fake");
+    ProviderService::save_record_only(&state, AppType::Claude, provider, false).unwrap();
+    assert_eq!(
+        state.db.get_current_provider("claude").unwrap().as_deref(),
+        Some("staged")
+    );
+    assert_eq!(
+        crate::settings::get_current_provider(&AppType::Claude).as_deref(),
+        Some("staged")
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert_eq!(
+        state
+            .db
+            .get_provider_by_id("staged", "claude")
+            .unwrap()
+            .unwrap()
+            .settings_config["env"]["ANTHROPIC_API_KEY"],
+        "edited-fake"
+    );
+}
+
+#[test]
+#[serial]
+fn routing_record_only_codex_preserves_native_auth_and_config_on_add_and_edit() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let state = state_from_config(MultiAppConfig::default());
+    let auth = crate::codex_config::get_codex_auth_path();
+    let config = crate::codex_config::get_codex_config_path();
+    std::fs::create_dir_all(auth.parent().unwrap()).unwrap();
+    std::fs::write(&auth, b"{\"tokens\":{\"access_token\":\"native-fake\"}}").unwrap();
+    std::fs::write(&config, b"model = \"native-model\"\n").unwrap();
+    let original_auth = std::fs::read(&auth).unwrap();
+    let original_config = std::fs::read(&config).unwrap();
+    let mut provider = Provider::with_id("staged".into(), "Staged".into(), codex_settings("model_provider = \"gateway\"\n[model_providers.gateway]\nname = \"Gateway\"\nbase_url = \"https://example.invalid/v1\"\nwire_api = \"responses\"\n"), None);
+    ProviderService::save_record_only(&state, AppType::Codex, provider.clone(), true).unwrap();
+    assert_eq!(state.db.get_current_provider("codex").unwrap(), None);
+    state.db.set_current_provider("codex", "staged").unwrap();
+    crate::settings::set_current_provider(&AppType::Codex, Some("staged")).unwrap();
+    provider.name = "Edited".into();
+    ProviderService::save_record_only(&state, AppType::Codex, provider, false).unwrap();
+    assert_eq!(
+        state.db.get_current_provider("codex").unwrap().as_deref(),
+        Some("staged")
+    );
+    assert_eq!(std::fs::read(&auth).unwrap(), original_auth);
+    assert_eq!(std::fs::read(&config).unwrap(), original_config);
+}

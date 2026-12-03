@@ -192,11 +192,11 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         AppType::Claude => vec![
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
-                label: "Custom",
+                label: crate::t!("Custom", "自定义"),
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::ClaudeOfficial,
-                label: "Claude Official",
+                label: crate::t!("Claude Official", "Claude 官方"),
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::CodexOauth,
@@ -210,11 +210,11 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         AppType::Codex => vec![
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
-                label: "Custom",
+                label: crate::t!("Custom", "自定义"),
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::OpenaiOfficial,
-                label: "OpenAI Official",
+                label: crate::t!("OpenAI Official", "OpenAI 官方"),
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::XaiOauth,
@@ -224,7 +224,7 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         AppType::Gemini => vec![
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
-                label: "Custom",
+                label: crate::t!("Custom", "自定义"),
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::GoogleOauth,
@@ -233,12 +233,12 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         ],
         AppType::GrokBuild => vec![ProviderAddTemplateChoice {
             template: ProviderAddTemplate::Custom,
-            label: "Custom",
+            label: crate::t!("Custom", "自定义"),
         }],
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
             vec![ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
-                label: "Custom",
+                label: crate::t!("Custom", "自定义"),
             }]
         }
     };
@@ -275,7 +275,13 @@ fn third_party_template_from_id(id: &str) -> ProviderAddTemplate {
         "dds" => ProviderAddTemplate::Dds,
         "qiniu" => ProviderAddTemplate::Qiniu,
         "fenno" => ProviderAddTemplate::Fenno,
-        _ => unreachable!("unknown shared third_party preset: {id}"),
+        _ => unreachable!(
+            "{}",
+            crate::t!(
+                format!("unknown shared third_party preset: {id}"),
+                format!("未知的共享 third_party 预设：{id}")
+            )
+        ),
     }
 }
 
@@ -337,7 +343,11 @@ pub fn build_provider_template_seed(
     validate_provider_add_template(app_type, template)?;
     if template.is_custom() {
         return Err(AppError::InvalidInput(
-            "Custom provider templates require interactive field prompts".to_string(),
+            crate::t!(
+                "Custom provider templates require interactive field prompts",
+                "自定义供应商模板需要交互式填写字段"
+            )
+            .to_string(),
         ));
     }
 
@@ -824,7 +834,13 @@ pub fn apply_additive_template_field_overrides(
         AppType::Pi => {
             let mut updated = current.clone();
             let object = updated.as_object_mut().ok_or_else(|| {
-                AppError::InvalidInput("Pi provider configuration must be an object".to_string())
+                AppError::InvalidInput(
+                    crate::t!(
+                        "Pi provider configuration must be an object",
+                        "Pi 供应商配置必须为对象"
+                    )
+                    .to_string(),
+                )
             })?;
             if let Some(api_key) = api_key {
                 object.insert("apiKey".to_string(), Value::String(api_key.to_string()));
@@ -838,9 +854,12 @@ pub fn apply_additive_template_field_overrides(
             Ok(updated)
         }
         AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild => {
-            Err(AppError::InvalidInput(format!(
-                "{} does not use additive provider settings",
-                app_type.as_str()
+            Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "{} does not use additive provider settings",
+                    app_type.as_str()
+                ),
+                format!("{} 不使用增量供应商配置", app_type.as_str())
             )))
         }
     }
@@ -879,14 +898,46 @@ fn third_party_preset(template: ProviderAddTemplate) -> Option<ThirdPartyProvide
 }
 
 fn unsupported_template_error(template: ProviderAddTemplate) -> AppError {
-    AppError::InvalidInput(format!(
-        "Unsupported provider template '{}'",
-        template.cli_name()
+    AppError::InvalidInput(crate::t!(
+        format!("Unsupported provider template '{}'", template.cli_name()),
+        format!("不支持的供应商模板“{}”", template.cli_name())
     ))
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn provider_input_cli_language_template_labels_keep_cli_identifiers() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, custom, official) in [
+            (Language::English, "Custom", "Claude Official"),
+            (Language::Chinese, "自定义", "Claude 官方"),
+        ] {
+            let _language = use_test_language(language);
+            let choices = provider_add_template_choices(&AppType::Claude);
+            assert_eq!(
+                choices
+                    .iter()
+                    .find(|choice| choice.template == ProviderAddTemplate::Custom)
+                    .unwrap()
+                    .label,
+                custom
+            );
+            assert_eq!(
+                choices
+                    .iter()
+                    .find(|choice| choice.template == ProviderAddTemplate::ClaudeOfficial)
+                    .unwrap()
+                    .label,
+                official
+            );
+            assert_eq!(
+                ProviderAddTemplate::ClaudeOfficial.cli_name(),
+                "claude-official"
+            );
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -3938,14 +3989,20 @@ pub fn prompt_basic_fields(
 fn prompt_pi_config(current: Option<&Value>) -> Result<Value, AppError> {
     let mut config = current.cloned().unwrap_or_else(|| json!({}));
     let object = config.as_object_mut().ok_or_else(|| {
-        AppError::InvalidInput("Pi provider configuration must be an object".to_string())
+        AppError::InvalidInput(
+            crate::t!(
+                "Pi provider configuration must be an object",
+                "Pi 供应商配置必须为对象"
+            )
+            .to_string(),
+        )
     })?;
 
     let current_base_url = object
         .get("baseUrl")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let base_url = Text::new("Base URL:")
+    let base_url = Text::new(crate::t!("Base URL:", "基础 URL："))
         .with_initial_value(current_base_url)
         .prompt()
         .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
@@ -3962,7 +4019,7 @@ fn prompt_pi_config(current: Option<&Value>) -> Result<Value, AppError> {
         .get("apiKey")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let api_key = Text::new("API Key:")
+    let api_key = Text::new(crate::t!("API Key:", "API 密钥："))
         .with_initial_value(current_api_key)
         .prompt()
         .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
@@ -3983,15 +4040,18 @@ fn prompt_pi_config(current: Option<&Value>) -> Result<Value, AppError> {
         } else {
             ""
         });
-    let api = Text::new("API protocol:")
+    let api = Text::new(crate::t!("API protocol:", "API 协议："))
         .with_initial_value(current_api)
-        .with_help_message("For example: openai-completions or anthropic-messages")
+        .with_help_message(crate::t!(
+            "For example: openai-completions or anthropic-messages",
+            "例如：openai-completions 或 anthropic-messages"
+        ))
         .prompt()
         .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
     if current.is_none() && !crate::openclaw_config::OPENCLAW_API_PROTOCOLS.contains(&api.trim()) {
-        return Err(AppError::InvalidInput(format!(
-            "Unsupported Pi API protocol: {}",
-            api.trim()
+        return Err(AppError::InvalidInput(crate::t!(
+            format!("Unsupported Pi API protocol: {}", api.trim()),
+            format!("不支持的 Pi API 协议：{}", api.trim())
         )));
     }
     if api.trim().is_empty() {
@@ -4001,12 +4061,16 @@ fn prompt_pi_config(current: Option<&Value>) -> Result<Value, AppError> {
     }
 
     if current.is_none() {
-        let model = Text::new("Model ID:")
+        let model = Text::new(crate::t!("Model ID:", "模型 ID："))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
         if model.trim().is_empty() {
             return Err(AppError::InvalidInput(
-                "A custom Pi provider requires at least one model ID".to_string(),
+                crate::t!(
+                    "A custom Pi provider requires at least one model ID",
+                    "自定义 Pi 供应商至少需要一个模型 ID"
+                )
+                .to_string(),
             ));
         }
         object.insert("models".to_string(), json!([{ "id": model.trim() }]));
@@ -4031,7 +4095,11 @@ fn validate_pi_prompt_request_url(current: Option<&Value>, edited: &Value) -> Re
             .is_none_or(|url| !crate::pi_config::is_valid_request_url(url))
     {
         return Err(AppError::InvalidInput(
-            "Pi Base URL must be an absolute HTTP(S) URL".to_string(),
+            crate::t!(
+                "Pi Base URL must be an absolute HTTP(S) URL",
+                "Pi 基础 URL 必须是绝对 HTTP(S) URL"
+            )
+            .to_string(),
         ));
     }
     Ok(())
@@ -4434,13 +4502,16 @@ fn prompt_codex_config(current: Option<&Value>, provider_name: &str) -> Result<V
     let base_url = if let Some(current) = current_base_url.as_deref() {
         Text::new(&format!("{}:", texts::tui_label_base_url()))
             .with_initial_value(current)
-            .with_help_message("API endpoint (e.g., https://api.openai.com/v1)")
+            .with_help_message(crate::t!(
+                "API endpoint (e.g., https://api.openai.com/v1)",
+                "API 端点（例如 https://api.openai.com/v1）"
+            ))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?
     } else {
         Text::new(&format!("{}:", texts::tui_label_base_url()))
             .with_placeholder("https://api.openai.com/v1")
-            .with_help_message("API endpoint")
+            .with_help_message(crate::t!("API endpoint", "API 端点"))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?
     };
@@ -4455,13 +4526,16 @@ fn prompt_codex_config(current: Option<&Value>, provider_name: &str) -> Result<V
     let model = if let Some(current) = current_model.as_deref() {
         Text::new(&format!("{}:", texts::model_label()))
             .with_initial_value(current)
-            .with_help_message("Model name (e.g., gpt-6.1-sol, o3)")
+            .with_help_message(crate::t!(
+                "Model name (e.g., gpt-6.1-sol, o3)",
+                "模型名称（例如 gpt-6.1-sol、o3）"
+            ))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?
     } else {
         Text::new(&format!("{}:", texts::model_label()))
             .with_placeholder(CODEX_DEFAULT_MODEL)
-            .with_help_message("Model name")
+            .with_help_message(crate::t!("Model name", "模型名称"))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?
     };
@@ -4480,7 +4554,7 @@ fn prompt_codex_official_config(current: Option<&Value>) -> Result<Value, AppErr
     println!("\n{}", texts::config_codex_header().bright_cyan().bold());
     println!(
         "{}",
-        info("OpenAI Official keeps the stored auth snapshot and uses the upstream empty official config.")
+        info(crate::t!("OpenAI Official keeps the stored auth snapshot and uses the upstream empty official config.", "OpenAI 官方配置保留已保存的认证快照，并使用上游的空官方配置。"))
     );
     build_codex_official_settings_config(current)
 }
@@ -4490,7 +4564,12 @@ fn prompt_grokbuild_config(
     current: Option<&Value>,
     provider_name: &str,
 ) -> Result<Value, AppError> {
-    println!("\n{}", "Grok Build configuration".bright_cyan().bold());
+    println!(
+        "\n{}",
+        crate::t!("Grok Build configuration", "Grok Build 配置")
+            .bright_cyan()
+            .bold()
+    );
 
     let current_config_str = current
         .and_then(|v| v.get("config"))
@@ -4513,23 +4592,24 @@ fn prompt_grokbuild_config(
     };
 
     let api_key = match current_api_key.as_deref() {
-        Some(existing) => Text::new("API key:")
+        Some(existing) => Text::new(crate::t!("API key:", "API 密钥："))
             .with_initial_value(existing)
-            .with_help_message(
+            .with_help_message(crate::t!(
                 "Inline API key; environment references can be set in the raw configuration",
-            )
+                "内联 API 密钥；可在原始配置中设置环境变量引用"
+            ))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
-        None => prompt_text("API key:")?,
+        None => prompt_text(crate::t!("API key:", "API 密钥："))?,
     };
     let api_key = api_key.trim().to_string();
 
     let base_url = match current_base_url.as_deref() {
-        Some(existing) => Text::new("Base URL:")
+        Some(existing) => Text::new(crate::t!("Base URL:", "基础 URL："))
             .with_initial_value(existing)
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
-        None => Text::new("Base URL:")
+        None => Text::new(crate::t!("Base URL:", "基础 URL："))
             .with_placeholder("https://api.example.com/v1")
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
@@ -4542,25 +4622,31 @@ fn prompt_grokbuild_config(
     }
 
     let model = match current_model.as_deref() {
-        Some(existing) => Text::new("Model:")
+        Some(existing) => Text::new(crate::t!("Model:", "模型："))
             .with_initial_value(existing)
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
-        None => Text::new("Model:")
+        None => Text::new(crate::t!("Model:", "模型："))
             .with_placeholder(crate::grok_config::DEFAULT_MODEL)
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
     };
 
     let backend = match current_backend.as_deref() {
-        Some(existing) => Text::new("API backend (responses/chat_completions/messages):")
-            .with_initial_value(existing)
-            .prompt()
-            .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
-        None => Text::new("API backend (responses/chat_completions/messages):")
-            .with_placeholder(crate::grok_config::DEFAULT_API_BACKEND)
-            .prompt()
-            .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
+        Some(existing) => Text::new(crate::t!(
+            "API backend (responses/chat_completions/messages):",
+            "API 后端（responses/chat_completions/messages）："
+        ))
+        .with_initial_value(existing)
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
+        None => Text::new(crate::t!(
+            "API backend (responses/chat_completions/messages):",
+            "API 后端（responses/chat_completions/messages）："
+        ))
+        .with_placeholder(crate::grok_config::DEFAULT_API_BACKEND)
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?,
     };
     let backend = crate::grok_config::normalize_api_backend(&backend)?.to_string();
 
@@ -4614,7 +4700,7 @@ fn prompt_gemini_config(current: Option<&Value>) -> Result<Value, AppError> {
                 .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?
         } else {
             Text::new(texts::gemini_api_key_label())
-                .with_placeholder("AIza... or pk-...")
+                .with_placeholder(crate::t!("AIza... or pk-...", "AIza... 或 pk-..."))
                 .with_help_message(texts::generic_api_key_help())
                 .prompt()
                 .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?

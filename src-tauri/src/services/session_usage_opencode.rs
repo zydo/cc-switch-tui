@@ -99,9 +99,12 @@ fn flush_opencode_batch(
     }
 
     let mut guard = lock_conn!(db.conn);
-    let tx = guard
-        .transaction()
-        .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+    let tx = guard.transaction().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to begin transaction: {e}"),
+            format!("开启事务失败: {e}")
+        ))
+    })?;
 
     for item in batch.iter() {
         match item {
@@ -115,7 +118,10 @@ fn flush_opencode_batch(
                     Ok(true) => result.imported += 1,
                     Ok(false) => result.skipped += 1,
                     Err(e) => {
-                        let msg = format!("OpenCode 消息插入失败 {request_id}: {e}");
+                        let msg = crate::t!(
+                            format!("Failed to insert OpenCode message {request_id}: {e}"),
+                            format!("OpenCode 消息插入失败 {request_id}: {e}")
+                        );
                         log::warn!("[OPENCODE-SYNC] {msg}");
                         result.errors.push(msg);
                         result.skipped += 1;
@@ -140,7 +146,10 @@ fn flush_opencode_batch(
                 }
                 // 更新会话级同步状态。失败时不要推进文件级状态，确保下次可重试。
                 if let Err(e) = update_sync_state_conn(&tx, sync_key, *time_updated, 0) {
-                    let msg = format!("OpenCode 会话同步状态更新失败 {sync_key}: {e}");
+                    let msg = crate::t!(
+                        format!("Failed to update OpenCode session sync state {sync_key}: {e}"),
+                        format!("OpenCode 会话同步状态更新失败 {sync_key}: {e}")
+                    );
                     log::warn!("[OPENCODE-SYNC] {msg}");
                     result.errors.push(msg);
                     *has_sync_errors = true;
@@ -149,8 +158,12 @@ fn flush_opencode_batch(
         }
     }
 
-    tx.commit()
-        .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
+    tx.commit().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to commit transaction: {e}"),
+            format!("提交事务失败: {e}")
+        ))
+    })?;
     drop(guard);
 
     batch.clear();
@@ -184,7 +197,12 @@ fn sqlite_table_exists(conn: &rusqlite::Connection, table: &str) -> Result<bool,
         [table],
         |row| row.get(0),
     )
-    .map_err(|error| AppError::Database(format!("查询表 {table} 失败: {error}")))
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to query table {table}: {error}"),
+            format!("查询表 {table} 失败: {error}")
+        ))
+    })
 }
 
 /// 同步 OpenCode 使用数据
@@ -219,8 +237,12 @@ pub fn sync_opencode_usage(db: &Database) -> Result<SessionSyncResult, AppError>
     // opencode 的数据库运行在 WAL 模式：新提交先落在 -wal 文件里，
     // 主库文件只有在 checkpoint 时才更新。因此必须同时考虑 -wal 的
     // mtime，否则会在 checkpoint 之前漏掉刚写入的会话。
-    let metadata = fs::metadata(&db_path)
-        .map_err(|e| AppError::Config(format!("无法读取 opencode.db 元数据: {e}")))?;
+    let metadata = fs::metadata(&db_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to read opencode.db metadata: {e}"),
+            format!("无法读取 opencode.db 元数据: {e}")
+        ))
+    })?;
     let mut file_modified = metadata_modified_nanos(&metadata);
 
     let wal_path = db_path.with_extension("db-wal");
@@ -248,7 +270,12 @@ pub fn sync_opencode_usage(db: &Database) -> Result<SessionSyncResult, AppError>
     // 打开 opencode 的 SQLite 数据库（只读）
     let opencode_conn =
         rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .map_err(|e| AppError::Database(format!("无法打开 opencode.db: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to open opencode.db: {e}"),
+                    format!("无法打开 opencode.db: {e}")
+                ))
+            })?;
 
     // 本次同步周期共享的定价缓存，避免每条消息重复查 model_pricing 表。
     let mut pricing_cache = PricingCache::new();
@@ -354,7 +381,10 @@ fn sync_opencode_sessions_from_conn(
                 });
             }
             Err(e) => {
-                let msg = format!("OpenCode 会话消息查询失败 {session_id}: {e}");
+                let msg = crate::t!(
+                    format!("Failed to query OpenCode session messages {session_id}: {e}"),
+                    format!("OpenCode 会话消息查询失败 {session_id}: {e}")
+                );
                 log::warn!("[OPENCODE-SYNC] {msg}");
                 result.errors.push(msg);
                 has_sync_errors = true;
@@ -377,12 +407,19 @@ fn sync_opencode_sessions_from_conn(
     // mtime 才能保证下轮不会 mtime-skip 整库而漏掉补全的消息）。
     if !has_sync_errors && !saw_incomplete {
         let mut guard = lock_conn!(db.conn);
-        let tx = guard
-            .transaction()
-            .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+        let tx = guard.transaction().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to begin transaction: {e}"),
+                format!("开启事务失败: {e}")
+            ))
+        })?;
         update_sync_state_conn(&tx, db_path_str, file_modified, 0)?;
-        tx.commit()
-            .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
+        tx.commit().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to commit transaction: {e}"),
+                format!("提交事务失败: {e}")
+            ))
+        })?;
     }
 
     if result.imported > 0 {
@@ -418,19 +455,32 @@ fn query_sessions(
          GROUP BY s.id
          ORDER BY sync_watermark"
     );
-    let mut stmt = conn
-        .prepare(&sql)
-        .map_err(|e| AppError::Database(format!("准备会话查询失败: {e}")))?;
+    let mut stmt = conn.prepare(&sql).map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to prepare session query: {e}"),
+            format!("准备会话查询失败: {e}")
+        ))
+    })?;
 
     let rows = stmt
         .query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
         })
-        .map_err(|e| AppError::Database(format!("查询会话失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to query sessions: {e}"),
+                format!("查询会话失败: {e}")
+            ))
+        })?;
 
     let mut sessions = Vec::new();
     for row in rows {
-        sessions.push(row.map_err(|e| AppError::Database(format!("读取会话行失败: {e}")))?);
+        sessions.push(row.map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to read session row: {e}"),
+                format!("读取会话行失败: {e}")
+            ))
+        })?);
     }
 
     Ok(sessions)
@@ -455,9 +505,12 @@ fn query_assistant_messages(
              ORDER BY time_created"
         }
     };
-    let mut stmt = conn
-        .prepare(sql)
-        .map_err(|e| AppError::Database(format!("准备消息查询失败: {e}")))?;
+    let mut stmt = conn.prepare(sql).map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to prepare message query: {e}"),
+            format!("准备消息查询失败: {e}")
+        ))
+    })?;
 
     let rows = stmt
         .query_map([session_id], |row| {
@@ -467,13 +520,22 @@ fn query_assistant_messages(
                 row.get::<_, Option<String>>(2)?,
             ))
         })
-        .map_err(|e| AppError::Database(format!("查询消息失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to query messages: {e}"),
+                format!("查询消息失败: {e}")
+            ))
+        })?;
 
     let mut messages = Vec::new();
     let mut has_incomplete_usage = false;
     for row in rows {
-        let (message_id, data_json, message_type) =
-            row.map_err(|e| AppError::Database(format!("读取消息行失败: {e}")))?;
+        let (message_id, data_json, message_type) = row.map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to read message row: {e}"),
+                format!("读取消息行失败: {e}")
+            ))
+        })?;
 
         // V2 的 assistant 消息没有 role 字段（由 `type` 列标识），
         // V1 消息仍按 data.role 过滤。
@@ -681,7 +743,7 @@ fn insert_opencode_message(
             provider_type, is_streaming, cost_multiplier, created_at, data_source
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
         )
-        .map_err(|e| AppError::Database(format!("插入 OpenCode 会话日志失败: {e}")))?;
+        .map_err(|e| AppError::Database(crate::t!(format!("Failed to insert OpenCode session log: {e}"), format!("插入 OpenCode 会话日志失败: {e}"))))?;
     let inserted_rows = stmt
         .execute(rusqlite::params![
             request_id,
@@ -710,7 +772,12 @@ fn insert_opencode_message(
             created_at,
             "opencode_session", // data_source
         ])
-        .map_err(|e| AppError::Database(format!("插入 OpenCode 会话日志失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to insert OpenCode session log: {e}"),
+                format!("插入 OpenCode 会话日志失败: {e}")
+            ))
+        })?;
 
     Ok(inserted_rows > 0)
 }

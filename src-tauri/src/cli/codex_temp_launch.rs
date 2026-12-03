@@ -112,8 +112,21 @@ pub(crate) fn build_handoff_command(
 ) -> std::process::Command {
     let mut command = std::process::Command::new("/bin/sh");
     command.arg("-c").arg(
-        "codex_home=\"$1\"; codex_bin=\"$2\"; cc_switch_bin=\"$3\"; provider_id=\"$4\"; shift 4; exit_status=0; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$codex_home\"; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: 持久化供应商 $provider_id 的临时 Codex 登录状态失败（failed to persist temporary Codex login state）\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; }; cleanup() { rm -rf -- \"$codex_home\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Codex home: $codex_home\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; export CODEX_HOME=\"$codex_home\"; \"$codex_bin\" \"$@\"; exit_status=$?; persist; cleanup; exit \"$exit_status\"",
-    );
+        "codex_home=\"$1\"; codex_bin=\"$2\"; cc_switch_bin=\"$3\"; provider_id=\"$4\"; shift 4; exit_status=0; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$codex_home\"; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to persist temporary Codex login state for provider $provider_id\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; }; cleanup() { rm -rf -- \"$codex_home\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Codex home: $codex_home\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; export CODEX_HOME=\"$codex_home\"; \"$codex_bin\" \"$@\"; exit_status=$?; persist; cleanup; exit \"$exit_status\""
+    .replace(
+        "cc-switch-tui: failed to persist temporary Codex login state for provider $provider_id",
+        crate::t!(
+            "cc-switch-tui: failed to persist temporary Codex login state for provider $provider_id",
+            "cc-switch-tui: 持久化供应商 $provider_id 的临时 Codex 登录状态失败"
+        ),
+    )
+    .replace(
+        "cc-switch-tui: failed to remove temporary Codex home: $codex_home",
+        crate::t!(
+            "cc-switch-tui: failed to remove temporary Codex home: $codex_home",
+            "cc-switch-tui: 删除临时 Codex 配置目录失败：$codex_home"
+        ),
+    ));
     command.arg("cc-switch-tui-codex-handoff");
     command.arg(&prepared.codex_home);
     command.arg(&prepared.executable);
@@ -413,7 +426,7 @@ mod tests {
             vec![
                 OsString::from("-c"),
                 OsString::from(
-                    "codex_home=\"$1\"; codex_bin=\"$2\"; cc_switch_bin=\"$3\"; provider_id=\"$4\"; shift 4; exit_status=0; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$codex_home\"; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: 持久化供应商 $provider_id 的临时 Codex 登录状态失败（failed to persist temporary Codex login state）\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; }; cleanup() { rm -rf -- \"$codex_home\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Codex home: $codex_home\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; export CODEX_HOME=\"$codex_home\"; \"$codex_bin\" \"$@\"; exit_status=$?; persist; cleanup; exit \"$exit_status\""
+                    "codex_home=\"$1\"; codex_bin=\"$2\"; cc_switch_bin=\"$3\"; provider_id=\"$4\"; shift 4; exit_status=0; persist() { \"$cc_switch_bin\" internal capture-codex-temp \"$provider_id\" \"$codex_home\"; persist_status=$?; if [ \"$persist_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to persist temporary Codex login state for provider $provider_id\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$persist_status; fi; fi; }; cleanup() { rm -rf -- \"$codex_home\"; cleanup_status=$?; if [ \"$cleanup_status\" -ne 0 ]; then printf '%s\\n' \"cc-switch-tui: failed to remove temporary Codex home: $codex_home\" >&2; if [ \"$exit_status\" -eq 0 ]; then exit_status=$cleanup_status; fi; fi; }; on_signal() { exit_status=\"$1\"; trap - INT TERM HUP; persist; cleanup; exit \"$exit_status\"; }; trap 'on_signal 130' INT; trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; export CODEX_HOME=\"$codex_home\"; \"$codex_bin\" \"$@\"; exit_status=$?; persist; cleanup; exit \"$exit_status\""
                 ),
                 OsString::from("cc-switch-tui-codex-handoff"),
                 OsString::from("/tmp/cc-switch-tui-codex-home"),
@@ -499,6 +512,54 @@ mod tests {
         );
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(stderr.contains("failed to remove temporary Codex home"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn codex_handoff_failure_language_preserves_exit_status_and_external_details() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, persistence, cleanup, unexpected) in [
+            (
+                Language::English,
+                "failed to persist temporary Codex login state",
+                "failed to remove temporary Codex home",
+                "临时 Codex",
+            ),
+            (
+                Language::Chinese,
+                "临时 Codex 登录状态失败",
+                "删除临时 Codex 配置目录失败",
+                "failed to persist temporary",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            let temp_dir = TempDir::new().unwrap();
+            let executable = write_test_executable(&temp_dir, "codex-stub.sh", "exit 0");
+            let capture = write_test_executable(
+                &temp_dir,
+                "capture-stub.sh",
+                "printf '%s\\n' upstream-detail >&2; exit 23",
+            );
+            let prepared = PreparedCodexLaunch {
+                executable,
+                cc_switch_executable: capture,
+                provider_id: "User ID $(must-not-run)".into(),
+                codex_home: PathBuf::from("."),
+            };
+            let output = build_handoff_command(&prepared, &[])
+                .env_clear()
+                .env("PATH", "/usr/bin:/bin")
+                .current_dir(temp_dir.path())
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(23));
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(persistence), "{stderr}");
+            assert!(stderr.contains(cleanup), "{stderr}");
+            assert!(stderr.contains("User ID $(must-not-run)"), "{stderr}");
+            assert!(stderr.contains("upstream-detail"), "{stderr}");
+            assert!(!stderr.contains(unexpected), "{stderr}");
+        }
     }
 
     #[test]

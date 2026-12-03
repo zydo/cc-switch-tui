@@ -278,7 +278,12 @@ fn sqlite_table_exists(conn: &rusqlite::Connection, table: &str) -> Result<bool,
         [table],
         |row| row.get(0),
     )
-    .map_err(|error| AppError::Database(format!("查询表 {table} 失败: {error}")))
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to query table {table}: {error}"),
+            format!("查询表 {table} 失败: {error}")
+        ))
+    })
 }
 
 fn sqlite_column_exists(
@@ -291,7 +296,12 @@ fn sqlite_column_exists(
         rusqlite::params![table, column],
         |row| row.get(0),
     )
-    .map_err(|error| AppError::Database(format!("查询列 {table}.{column} 失败: {error}")))
+    .map_err(|error| {
+        AppError::Database(crate::t!(
+            format!("Failed to query column {table}.{column}: {error}"),
+            format!("查询列 {table}.{column} 失败: {error}")
+        ))
+    })
 }
 
 pub(crate) fn reset_codex_usage_on_conn(
@@ -305,7 +315,12 @@ pub(crate) fn reset_codex_usage_on_conn(
             "DELETE FROM proxy_request_logs WHERE data_source = 'codex_session'",
             [],
         )
-        .map_err(|error| AppError::Database(format!("清理 Codex 会话明细失败: {error}")))?;
+        .map_err(|error| {
+            AppError::Database(crate::t!(
+                format!("Failed to clear Codex session details: {error}"),
+                format!("清理 Codex 会话明细失败: {error}")
+            ))
+        })?;
     }
     if sqlite_table_exists(conn, "usage_daily_rollups")?
         && sqlite_column_exists(conn, "usage_daily_rollups", "provider_id")?
@@ -314,7 +329,12 @@ pub(crate) fn reset_codex_usage_on_conn(
             "DELETE FROM usage_daily_rollups WHERE provider_id = '_codex_session'",
             [],
         )
-        .map_err(|error| AppError::Database(format!("清理 Codex 用量汇总失败: {error}")))?;
+        .map_err(|error| {
+            AppError::Database(crate::t!(
+                format!("Failed to clear Codex usage rollups: {error}"),
+                format!("清理 Codex 用量汇总失败: {error}")
+            ))
+        })?;
     }
     if sqlite_table_exists(conn, "session_log_sync")?
         && sqlite_column_exists(conn, "session_log_sync", "file_path")?
@@ -323,14 +343,25 @@ pub(crate) fn reset_codex_usage_on_conn(
             let mut statement = conn
                 .prepare("SELECT file_path FROM session_log_sync")
                 .map_err(|error| {
-                    AppError::Database(format!("读取会话同步 cursor 失败: {error}"))
+                    AppError::Database(crate::t!(
+                        format!("Failed to read session sync cursor: {error}"),
+                        format!("读取会话同步 cursor 失败: {error}")
+                    ))
                 })?;
             let paths = statement
                 .query_map([], |row| row.get::<_, String>(0))
-                .map_err(|error| AppError::Database(format!("查询会话同步 cursor 失败: {error}")))?
+                .map_err(|error| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to query session sync cursor: {error}"),
+                        format!("查询会话同步 cursor 失败: {error}")
+                    ))
+                })?
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| {
-                    AppError::Database(format!("解析会话同步 cursor 失败: {error}"))
+                    AppError::Database(crate::t!(
+                        format!("Failed to parse session sync cursor: {error}"),
+                        format!("解析会话同步 cursor 失败: {error}")
+                    ))
                 })?;
             paths
         };
@@ -342,7 +373,12 @@ pub(crate) fn reset_codex_usage_on_conn(
                 "DELETE FROM session_log_sync WHERE file_path = ?1",
                 [file_path],
             )
-            .map_err(|error| AppError::Database(format!("清理 Codex 同步 cursor 失败: {error}")))?;
+            .map_err(|error| {
+                AppError::Database(crate::t!(
+                    format!("Failed to clear Codex sync cursor: {error}"),
+                    format!("清理 Codex 同步 cursor 失败: {error}")
+                ))
+            })?;
         }
     }
     Ok(())
@@ -353,13 +389,21 @@ impl Database {
         let codex_dir = get_codex_config_dir();
         let conn = lock_conn!(self.conn);
         conn.execute("SAVEPOINT reset_codex_usage", [])
-            .map_err(|error| AppError::Database(format!("开启 Codex 重建事务失败: {error}")))?;
+            .map_err(|error| {
+                AppError::Database(crate::t!(
+                    format!("Failed to begin Codex rebuild transaction: {error}"),
+                    format!("开启 Codex 重建事务失败: {error}")
+                ))
+            })?;
         let result = reset_codex_usage_on_conn(&conn, &codex_dir);
         match result {
             Ok(()) => {
                 conn.execute("RELEASE reset_codex_usage", [])
                     .map_err(|error| {
-                        AppError::Database(format!("提交 Codex 重建事务失败: {error}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to commit Codex rebuild transaction: {error}"),
+                            format!("提交 Codex 重建事务失败: {error}")
+                        ))
                     })?;
                 drop(conn);
                 clear_codex_replay_caches();
@@ -401,9 +445,9 @@ fn explicit_parent_from_meta(payload: &serde_json::Value) -> ParentResolution {
         (None, None) => ParentResolution::None,
         (Some(parent), None) | (None, Some(parent)) => ParentResolution::Parent(parent),
         (Some(forked), Some(spawned)) if forked == spawned => ParentResolution::Parent(forked),
-        (Some(forked), Some(spawned)) => ParentResolution::Deferred(format!(
-            "forked_from_id ({forked}) 与 thread_spawn.parent_thread_id ({spawned}) 不一致"
-        )),
+        (Some(forked), Some(spawned)) => ParentResolution::Deferred(crate::t!(format!("forked_from_id ({forked}) does not match thread_spawn.parent_thread_id ({spawned})"
+        ), format!("forked_from_id ({forked}) 与 thread_spawn.parent_thread_id ({spawned}) 不一致"
+        ))),
     }
 }
 
@@ -490,8 +534,9 @@ fn get_codex_sync_state(db: &Database, file_path: &Path) -> Result<(i64, i64), A
             Ok(inherited)
         }
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(state),
-        Err(error) => Err(AppError::Database(format!(
-            "查询 Codex 归档文件同步状态失败: {error}"
+        Err(error) => Err(AppError::Database(crate::t!(
+            format!("Failed to query Codex archive file sync state: {error}"),
+            format!("查询 Codex 归档文件同步状态失败: {error}")
         ))),
     }
 }
@@ -613,8 +658,11 @@ fn root_meta_from_value(value: &serde_json::Value, root_thread_id: Option<&str>)
     );
     if let (Some(filename_id), Some(meta_id)) = (root_thread_id, meta_thread_id) {
         if filename_id != meta_id {
-            parent = ParentResolution::Deferred(format!(
-                "文件名线程 ID ({filename_id}) 与 root meta ID ({meta_id}) 不一致"
+            parent = ParentResolution::Deferred(crate::t!(
+                format!(
+                    "Filename thread ID ({filename_id}) does not match root meta ID ({meta_id})"
+                ),
+                format!("文件名线程 ID ({filename_id}) 与 root meta ID ({meta_id}) 不一致")
             ));
         }
     }
@@ -623,15 +671,22 @@ fn root_meta_from_value(value: &serde_json::Value, root_thread_id: Option<&str>)
         match uuid::Uuid::parse_str(parent_id) {
             Ok(value) => *parent_id = value.hyphenated().to_string(),
             Err(_) => {
-                parent = ParentResolution::Deferred(format!(
-                    "显式 parent_thread_id 不是有效 UUID: {parent_id}"
+                parent = ParentResolution::Deferred(crate::t!(
+                    format!("Explicit parent_thread_id is not a valid UUID: {parent_id}"),
+                    format!("显式 parent_thread_id 不是有效 UUID: {parent_id}")
                 ));
             }
         }
     }
     if matches!((root_thread_id, &parent), (Some(root), ParentResolution::Parent(parent_id)) if root == parent_id)
     {
-        parent = ParentResolution::Deferred("parent_thread_id 与 root_thread_id 相同".to_string());
+        parent = ParentResolution::Deferred(
+            crate::t!(
+                "parent_thread_id is the same as root_thread_id",
+                "parent_thread_id 与 root_thread_id 相同"
+            )
+            .to_string(),
+        );
     }
 
     RootMeta {
@@ -644,8 +699,12 @@ fn read_root_meta(
     file_path: &Path,
     root_thread_id: Option<&str>,
 ) -> Result<Option<RootMeta>, AppError> {
-    let file =
-        fs::File::open(file_path).map_err(|e| AppError::Config(format!("无法打开文件: {e}")))?;
+    let file = fs::File::open(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to open file: {e}"),
+            format!("无法打开文件: {e}")
+        ))
+    })?;
     for line in BufReader::new(file).lines() {
         let Ok(line) = line else {
             continue;
@@ -667,8 +726,12 @@ fn parse_codex_file(
     file_path: &Path,
     _root_thread_id: Option<String>,
 ) -> Result<ParsedCodexFile, AppError> {
-    let file =
-        fs::File::open(file_path).map_err(|e| AppError::Config(format!("无法打开文件: {e}")))?;
+    let file = fs::File::open(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to open file: {e}"),
+            format!("无法打开文件: {e}")
+        ))
+    })?;
     let reader = BufReader::new(file);
     let mut prev_total: Option<CumulativeTokens> = None;
     let mut line_offset = 0i64;
@@ -786,7 +849,7 @@ impl<'de> Visitor<'de> for MaybeStrVisitor {
     type Value = MaybeStr<'de>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("任意 JSON 值")
+        formatter.write_str(crate::t!("any JSON value", "任意 JSON 值"))
     }
 
     fn visit_borrowed_str<E>(self, value: &'de str) -> Result<Self::Value, E> {
@@ -870,7 +933,7 @@ enum ParentPayloadField {
 }
 
 macro_rules! impl_field_key {
-    ($ty:ident, $expecting:literal, { $($name:literal => $variant:ident),+ $(,)? }) => {
+    ($ty:ident, $expecting:expr, { $($name:literal => $variant:ident),+ $(,)? }) => {
         impl<'de> Deserialize<'de> for $ty {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
                 struct FieldVisitor;
@@ -896,13 +959,13 @@ macro_rules! impl_field_key {
     };
 }
 
-impl_field_key!(ParentLineField, "父 rollout 行的顶层键", {
+impl_field_key!(ParentLineField, crate::t!("parent rollout line top-level key", "父 rollout 行的顶层键"), {
     "timestamp" => Timestamp,
     "type" => Type,
     "payload" => Payload,
 });
 
-impl_field_key!(ParentPayloadField, "父 rollout 行的 payload 键", {
+impl_field_key!(ParentPayloadField, crate::t!("parent rollout line payload key", "父 rollout 行的 payload 键"), {
     "type" => Type,
     "info" => Info,
 });
@@ -924,7 +987,7 @@ impl<'de> Visitor<'de> for ParentPayloadVisitor {
     type Value = ParentPayload<'de>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("任意 JSON 值")
+        formatter.write_str(crate::t!("any JSON value", "任意 JSON 值"))
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
@@ -1014,7 +1077,7 @@ impl<'de> Visitor<'de> for ParentLineVisitor {
     type Value = ParentLine<'de>;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("任意 JSON 值")
+        formatter.write_str(crate::t!("any JSON value", "任意 JSON 值"))
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
@@ -1104,18 +1167,30 @@ impl ParentSignatureSnapshot {
         // 上游在扫描到缺时间戳的 token_count 行时立即返回，故该错误优先于下面的
         // “尚未写到 child fork 时刻”。
         if self.missing_timestamp {
-            return Err(format!(
-                "父 rollout {} 的 token_count 缺少有效 timestamp",
-                parent_path.display()
+            return Err(crate::t!(
+                format!(
+                    "Parent rollout {} token_count is missing a valid timestamp",
+                    parent_path.display()
+                ),
+                format!(
+                    "父 rollout {} 的 token_count 缺少有效 timestamp",
+                    parent_path.display()
+                )
             ));
         }
         if self
             .max_timestamp
             .is_none_or(|timestamp| timestamp < cutoff)
         {
-            return Err(format!(
-                "父 rollout {} 尚未写到 child fork 时刻",
-                parent_path.display()
+            return Err(crate::t!(
+                format!(
+                    "Parent rollout {} has not reached the child fork time yet",
+                    parent_path.display()
+                ),
+                format!(
+                    "父 rollout {} 尚未写到 child fork 时刻",
+                    parent_path.display()
+                )
             ));
         }
         Ok(self
@@ -1273,8 +1348,15 @@ fn parent_signatures_before(
     parent_path: &Path,
     cutoff: DateTime<Utc>,
 ) -> Result<Vec<TokenUsageSignature>, String> {
-    let file = fs::File::open(parent_path)
-        .map_err(|error| format!("无法打开父 rollout {}: {error}", parent_path.display()))?;
+    let file = fs::File::open(parent_path).map_err(|error| {
+        crate::t!(
+            format!(
+                "Failed to open parent rollout {}: {error}",
+                parent_path.display()
+            ),
+            format!("无法打开父 rollout {}: {error}", parent_path.display())
+        )
+    })?;
     let stamp = file
         .metadata()
         .ok()
@@ -1315,7 +1397,10 @@ fn resolve_parent_signatures(
     rollout_index: &RolloutIndex,
 ) -> Result<Vec<TokenUsageSignature>, String> {
     let Some(candidates) = rollout_index.get(parent_id) else {
-        return Err(format!("找不到父 rollout: {parent_id}"));
+        return Err(crate::t!(
+            format!("Parent rollout not found: {parent_id}"),
+            format!("找不到父 rollout: {parent_id}")
+        ));
     };
 
     let mut snapshots = Vec::with_capacity(candidates.len());
@@ -1323,11 +1408,17 @@ fn resolve_parent_signatures(
         snapshots.push(parent_signatures_before(candidate, cutoff)?);
     }
     let Some(first) = snapshots.first() else {
-        return Err(format!("找不到父 rollout: {parent_id}"));
+        return Err(crate::t!(
+            format!("Parent rollout not found: {parent_id}"),
+            format!("找不到父 rollout: {parent_id}")
+        ));
     };
     if snapshots.iter().skip(1).any(|snapshot| snapshot != first) {
-        return Err(format!(
-            "父 rollout UUID {parent_id} 对应多个内容不一致的文件"
+        return Err(crate::t!(
+            format!(
+                "Parent rollout UUID {parent_id} matches multiple files with different content"
+            ),
+            format!("父 rollout UUID {parent_id} 对应多个内容不一致的文件")
         ));
     }
     Ok(first.clone())
@@ -1425,7 +1516,13 @@ pub fn sync_codex_usage(db: &Database) -> Result<SessionSyncResult, AppError> {
                 }
             }
             Err(e) => {
-                let msg = format!("Codex 会话文件解析失败 {}: {e}", file_path.display());
+                let msg = crate::t!(
+                    format!(
+                        "Failed to parse Codex session file {}: {e}",
+                        file_path.display()
+                    ),
+                    format!("Codex 会话文件解析失败 {}: {e}", file_path.display())
+                );
                 log::warn!("[CODEX-SYNC] {msg}");
                 result.errors.push(msg);
             }
@@ -1537,8 +1634,12 @@ fn sync_single_codex_file(
     resume_hints: &HashMap<String, SyncResumeHint>,
 ) -> Result<CodexFileSyncResult, AppError> {
     let file_path_str = file_path.to_string_lossy().to_string();
-    let metadata = fs::metadata(file_path)
-        .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+    let metadata = fs::metadata(file_path).map_err(|e| {
+        AppError::Config(crate::t!(
+            format!("Failed to read file metadata: {e}"),
+            format!("无法读取文件元数据: {e}")
+        ))
+    })?;
     // This fresh stat is also needed for deferred-file stability. Use its
     // mtime instead of the directory-walk snapshot so an append between walk
     // and processing cannot be skipped.
@@ -1594,7 +1695,13 @@ fn sync_single_codex_file(
                 file_modified,
                 file_size,
                 None,
-                PendingReason::Stable("文件名缺少有效的尾部 UUID".to_string()),
+                PendingReason::Stable(
+                    crate::t!(
+                        "Filename is missing a valid trailing UUID",
+                        "文件名缺少有效的尾部 UUID"
+                    )
+                    .to_string(),
+                ),
             );
         }
     };
@@ -1607,7 +1714,13 @@ fn sync_single_codex_file(
                 file_modified,
                 file_size,
                 Some(root_thread_id),
-                PendingReason::Stable("含计费 token 但尚无 session_meta".to_string()),
+                PendingReason::Stable(
+                    crate::t!(
+                        "Billable tokens exist but session_meta has not arrived yet",
+                        "含计费 token 但尚无 session_meta"
+                    )
+                    .to_string(),
+                ),
             );
         }
     };
@@ -1633,7 +1746,11 @@ fn sync_single_codex_file(
                     file_size,
                     Some(root_thread_id),
                     PendingReason::Stable(
-                        "parented rollout 的 root meta 缺少有效 timestamp".to_string(),
+                        crate::t!(
+                            "Parented rollout root meta is missing a valid timestamp",
+                            "parented rollout 的 root meta 缺少有效 timestamp"
+                        )
+                        .to_string(),
                     ),
                 );
             };
@@ -1907,9 +2024,12 @@ fn commit_codex_entries_and_cursor(
     result: &mut CodexFileSyncResult,
 ) -> Result<(), AppError> {
     let mut guard = lock_conn!(db.conn);
-    let mut tx = guard
-        .transaction()
-        .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+    let mut tx = guard.transaction().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to begin transaction: {e}"),
+            format!("开启事务失败: {e}")
+        ))
+    })?;
     let mut since_commit: u32 = 0;
 
     for entry in pending {
@@ -1933,18 +2053,29 @@ fn commit_codex_entries_and_cursor(
 
         since_commit = since_commit.saturating_add(1);
         if since_commit >= SESSION_LOG_COMMIT_BATCH {
-            tx.commit()
-                .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
-            tx = guard
-                .transaction()
-                .map_err(|e| AppError::Database(format!("开启事务失败: {e}")))?;
+            tx.commit().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to commit transaction: {e}"),
+                    format!("提交事务失败: {e}")
+                ))
+            })?;
+            tx = guard.transaction().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to begin transaction: {e}"),
+                    format!("开启事务失败: {e}")
+                ))
+            })?;
             since_commit = 0;
         }
     }
 
     update_sync_state_conn(&tx, file_path, file_modified, line_offset)?;
-    tx.commit()
-        .map_err(|e| AppError::Database(format!("提交事务失败: {e}")))?;
+    tx.commit().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to commit transaction: {e}"),
+            format!("提交事务失败: {e}")
+        ))
+    })?;
     Ok(())
 }
 
@@ -2031,7 +2162,7 @@ fn insert_codex_session_entry(
             provider_type, is_streaming, cost_multiplier, created_at, data_source
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
         )
-        .map_err(|e| AppError::Database(format!("插入 Codex 会话日志失败: {e}")))?;
+        .map_err(|e| AppError::Database(crate::t!(format!("Failed to insert Codex session log: {e}"), format!("插入 Codex 会话日志失败: {e}"))))?;
     let inserted_rows = stmt
         .execute(rusqlite::params![
             request_id,
@@ -2060,7 +2191,12 @@ fn insert_codex_session_entry(
             created_at,
             "codex_session", // data_source
         ])
-        .map_err(|e| AppError::Database(format!("插入 Codex 会话日志失败: {e}")))?;
+        .map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to insert Codex session log: {e}"),
+                format!("插入 Codex 会话日志失败: {e}")
+            ))
+        })?;
 
     // INSERT OR IGNORE 被并发进程抢先时未写入行，计为 skipped 而非 imported
     Ok(inserted_rows > 0)
@@ -3084,8 +3220,15 @@ mod tests {
         parent_path: &Path,
         cutoff: DateTime<Utc>,
     ) -> Result<Vec<TokenUsageSignature>, String> {
-        let file = fs::File::open(parent_path)
-            .map_err(|error| format!("无法打开父 rollout {}: {error}", parent_path.display()))?;
+        let file = fs::File::open(parent_path).map_err(|error| {
+            crate::t!(
+                format!(
+                    "Failed to open parent rollout {}: {error}",
+                    parent_path.display()
+                ),
+                format!("无法打开父 rollout {}: {error}", parent_path.display())
+            )
+        })?;
         let mut signatures = Vec::new();
         let mut max_timestamp: Option<DateTime<Utc>> = None;
 
@@ -3121,9 +3264,15 @@ mod tests {
                 continue;
             };
             let Some(timestamp) = timestamp else {
-                return Err(format!(
-                    "父 rollout {} 的 token_count 缺少有效 timestamp",
-                    parent_path.display()
+                return Err(crate::t!(
+                    format!(
+                        "Parent rollout {} token_count is missing a valid timestamp",
+                        parent_path.display()
+                    ),
+                    format!(
+                        "父 rollout {} 的 token_count 缺少有效 timestamp",
+                        parent_path.display()
+                    )
                 ));
             };
             if timestamp <= cutoff {
@@ -3132,9 +3281,15 @@ mod tests {
         }
 
         if max_timestamp.is_none_or(|timestamp| timestamp < cutoff) {
-            return Err(format!(
-                "父 rollout {} 尚未写到 child fork 时刻",
-                parent_path.display()
+            return Err(crate::t!(
+                format!(
+                    "Parent rollout {} has not reached the child fork time yet",
+                    parent_path.display()
+                ),
+                format!(
+                    "父 rollout {} 尚未写到 child fork 时刻",
+                    parent_path.display()
+                )
             ));
         }
 
@@ -3729,6 +3884,7 @@ mod tests {
 
     #[test]
     fn test_parent_signatures_declared_divergence_on_skipped_subtree_junk() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let dir = tempdir().unwrap();
 
         for (name, junk) in value_hostile_payloads() {
@@ -3780,6 +3936,7 @@ mod tests {
 
     #[test]
     fn test_parent_signatures_declared_divergence_extends_to_signatures() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         // 文档注释点名的边界：垃圾落在 token_count 行**被跳过**的兄弟子树时，
         // 差异不止 max_timestamp——参考实现连该行的签名一起丢，新实现照常收下；
         // 缺 timestamp 时新实现还会给出"缺少有效 timestamp"错误。
@@ -3923,6 +4080,7 @@ mod tests {
 
     #[test]
     fn test_parent_signatures_declared_divergence_on_raw_value_sentinel() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let dir = tempdir().unwrap();
 
         // 1) 哨兵落在 payload 位置：Value 展开出真正的 token_count payload，
@@ -4015,6 +4173,7 @@ mod tests {
 
     #[test]
     fn test_parent_signatures_declared_divergence_on_nested_skipped_key_junk() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         // 被跳过子树里的**键名**与值一样宽松：孤立代理项落在嵌套键名上时，
         // Value 拒绝整行、`IgnoredAny` 照常跳过 → 属声明性差异类。
         let dir = tempdir().unwrap();
@@ -4109,6 +4268,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn test_parent_signatures_open_error_takes_precedence_over_cached_content_error() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         use std::os::unix::fs::PermissionsExt;
 
         // open 先行：即使新鲜度戳完全不变，`open` 失败也必须给出当次的新鲜错误，

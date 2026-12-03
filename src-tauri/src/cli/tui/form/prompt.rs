@@ -5,11 +5,13 @@ use super::{
     FormFocus, FormMode, PromptMetaField, PromptMetaFormState, TextEditSession, TextInput,
 };
 
-const DEFAULT_PROMPT_CONTENT: &str = "# Write your prompt here\n";
+fn default_prompt_content() -> &'static str {
+    crate::t!("# Write your prompt here\n", "# 在此编写提示词\n")
+}
 
 impl PromptMetaFormState {
     pub fn new(id: String, name: String) -> Self {
-        Self::new_with_details(id, name, "", DEFAULT_PROMPT_CONTENT)
+        Self::new_with_details(id, name, "", default_prompt_content())
     }
 
     pub fn new_with_details(
@@ -19,7 +21,7 @@ impl PromptMetaFormState {
         content: impl Into<String>,
     ) -> Self {
         let content = EditorState::new(
-            "Prompt content",
+            crate::t!("Prompt content", "提示词内容"),
             EditorKind::Plain,
             EditorSubmit::PromptEdit { id: id.clone() },
             content.into(),
@@ -53,7 +55,7 @@ impl PromptMetaFormState {
             name: TextInput::new(prompt.name.clone()),
             description: TextInput::new(prompt.description.clone().unwrap_or_default()),
             content: EditorState::new(
-                "Prompt content",
+                crate::t!("Prompt content", "提示词内容"),
                 EditorKind::Plain,
                 EditorSubmit::PromptEdit {
                     id: prompt.id.clone(),

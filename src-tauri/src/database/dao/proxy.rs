@@ -73,6 +73,38 @@ impl Database {
     }
 
     #[cfg(unix)]
+    pub(crate) fn commit_provider_routing_activation(
+        &self,
+        app_type: &str,
+        provider_id: &str,
+    ) -> Result<(), AppError> {
+        let mut conn = lock_conn!(self.conn);
+        let tx = conn.transaction()?;
+        let ready: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM proxy_config WHERE app_type = ?1 AND enabled = 1) AND EXISTS(SELECT 1 FROM providers WHERE app_type = ?1 AND id = ?2 AND is_current = 1)",
+            rusqlite::params![app_type, provider_id], |row| row.get(0))?;
+        if !ready {
+            return Err(AppError::Message(
+                crate::t!(
+                    "Provider or proxy state changed during activation.",
+                    "激活过程中供应商或代理状态已改变。"
+                )
+                .into(),
+            ));
+        }
+        tx.execute(
+            "UPDATE proxy_config SET proxy_enabled = 1, updated_at = datetime('now')",
+            [],
+        )?;
+        tx.execute(
+            "DELETE FROM settings WHERE key = ?1",
+            [format!("failover_activation_{app_type}")],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
     pub(crate) fn commit_failover_activation(
         &self,
         app_type: &str,
@@ -90,7 +122,11 @@ impl Database {
         )?;
         if updated == 0 {
             return Err(AppError::Message(
-                "Proxy state or the failover queue changed during activation.".into(),
+                crate::t!(
+                    "Proxy state or the failover queue changed during activation.",
+                    "启用过程中代理状态或故障转移队列已更改。"
+                )
+                .into(),
             ));
         }
         tx.execute(
@@ -1260,10 +1296,12 @@ impl Database {
         enabled: bool,
         auto_failover_enabled: bool,
     ) -> Result<(), AppError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|e| AppError::Database(format!("Mutex lock failed: {e}")))?;
+        let conn = self.conn.lock().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Mutex lock failed: {e}"),
+                format!("获取互斥锁失败: {e}")
+            ))
+        })?;
         let auto_failover_enabled =
             Self::should_persist_auto_failover(&conn, app_type, enabled, auto_failover_enabled)?;
 

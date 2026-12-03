@@ -907,6 +907,12 @@ pub(crate) fn handle_action(
         }
         Action::EditorSubmit { submit, content } => editor::submit(&mut ctx, submit, content),
         Action::ProviderSwitch { id } => providers::switch(&mut ctx, id),
+        Action::ProviderRoutingChoice {
+            app_type,
+            id,
+            temporary,
+            enable_routing,
+        } => providers::apply_routing_choice(&mut ctx, app_type, id, temporary, enable_routing),
         Action::ProviderRemoveFromConfig { id } => providers::remove_from_config(&mut ctx, id),
         Action::ProviderSetDefaultModel {
             provider_id,
@@ -915,11 +921,7 @@ pub(crate) fn handle_action(
         Action::ProviderImportLiveConfig => providers::import_live_config(&mut ctx),
         Action::ProviderDelete { id } => providers::delete(&mut ctx, id),
         Action::ProviderSpeedtest { url } => providers::speedtest(&mut ctx, url),
-        Action::ProviderLaunchTemporary { id } => match ctx.app.app_type {
-            AppType::Claude => claude_temp_launch::launch(&mut ctx, id),
-            AppType::Codex => codex_temp_launch::launch(&mut ctx, id),
-            _ => Ok(()),
-        },
+        Action::ProviderLaunchTemporary { id } => providers::launch_temporary(&mut ctx, id),
         Action::ProviderStreamCheck { id } => providers::stream_check(&mut ctx, id),
         Action::ProviderSetFailoverQueue { id, enabled } => {
             providers::set_failover_queue(&mut ctx, id, enabled)
@@ -2227,6 +2229,26 @@ mod tests {
             Overlay::VisibleAppsPicker { selected, apps }
                 if *selected == 5 && apps == &initial_visible_apps
         ));
+    }
+
+    #[test]
+    #[serial(home_settings)]
+    fn codex_provider_launch_temporary_missing_provider_stays_in_tui() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = EnvGuard::set_home(temp_home.path());
+        let mut app = App::new(Some(AppType::Codex));
+        let mut data = UiData::default();
+        run_action(
+            &mut app,
+            &mut data,
+            Action::ProviderLaunchTemporary {
+                id: "missing".into(),
+            },
+        )
+        .expect("missing-provider failure must remain inside the TUI");
+        assert!(matches!(app.toast.as_ref(), Some(toast)
+            if toast.kind == super::super::app::ToastKind::Error && toast.message.contains("missing")));
+        assert!(matches!(app.overlay, super::super::app::Overlay::None));
     }
 
     #[test]

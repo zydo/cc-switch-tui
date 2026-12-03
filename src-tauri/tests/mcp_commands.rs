@@ -167,7 +167,7 @@ fn import_mcp_from_claude_invalid_json_preserves_state() {
         McpService::import_from_claude(&state).expect_err("invalid json should bubble up error");
     match err {
         AppError::McpValidation(msg) => assert!(
-            msg.contains("解析 ~/.claude.json 失败"),
+            msg.contains("Failed to parse ~/.claude.json"),
             "unexpected error message: {msg}"
         ),
         other => panic!("unexpected error variant: {other:?}"),
@@ -476,7 +476,7 @@ fn codex_single_server_sync_preserves_invalid_live_config() {
     .expect_err("invalid config must abort the write");
 
     assert!(
-        matches!(&error, AppError::McpValidation(message) if message.contains("解析 config.toml 失败")),
+        matches!(&error, AppError::McpValidation(message) if message.contains("Failed to parse config.toml")),
         "unexpected error: {error:?}"
     );
     assert_eq!(

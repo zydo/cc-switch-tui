@@ -14,10 +14,45 @@ impl ProviderService {
 
     pub(crate) fn save_claude_from_editor(
         state: &AppState,
+        provider: Provider,
+        editor: claude_editor::EditorSave,
+        add: bool,
+        copy_source: Option<&str>,
+    ) -> Result<bool, AppError> {
+        Self::save_claude_from_editor_with_live_sync(
+            state,
+            provider,
+            editor,
+            add,
+            copy_source,
+            true,
+        )
+    }
+
+    pub(crate) fn save_claude_editor_record_only(
+        state: &AppState,
+        provider: Provider,
+        editor: claude_editor::EditorSave,
+        add: bool,
+        copy_source: Option<&str>,
+    ) -> Result<bool, AppError> {
+        Self::save_claude_from_editor_with_live_sync(
+            state,
+            provider,
+            editor,
+            add,
+            copy_source,
+            false,
+        )
+    }
+
+    fn save_claude_from_editor_with_live_sync(
+        state: &AppState,
         mut provider: Provider,
         editor: claude_editor::EditorSave,
         add: bool,
         copy_source: Option<&str>,
+        sync_live: bool,
     ) -> Result<bool, AppError> {
         let app = AppType::Claude;
         let _mutation = futures::executor::block_on(
@@ -28,10 +63,7 @@ impl ProviderService {
             futures::executor::block_on(state.proxy_service.lock_switch_for_app("claude"));
         if crate::mode::operation::settle(&state.db, "claude")?.is_some() {
             state.reload_config_snapshot_from_db()?;
-            return Err(AppError::Message(
-                "An unfinished configuration write was recovered; reopen the editor before saving"
-                    .into(),
-            ));
+            return Err(recovered_write_error());
         }
         let copy_snapshot = if let Some(source_id) = copy_source {
             state.reload_config_snapshot_from_db()?;
@@ -42,7 +74,7 @@ impl ProviderService {
             let source = manager
                 .providers
                 .get(source_id)
-                .ok_or_else(|| AppError::Message(format!("Provider not found: {source_id}")))?;
+                .ok_or_else(|| provider_not_found_error(source_id))?;
             provider = Self::duplicate_provider_with_overrides(
                 source,
                 Some(provider),
@@ -54,16 +86,13 @@ impl ProviderService {
         };
         let existing = state.db.get_provider_by_id(&provider.id, "claude")?;
         if add && existing.is_some() {
-            return Err(AppError::Message(format!(
-                "Provider ID already exists: {}",
-                provider.id
+            return Err(AppError::Message(crate::t!(
+                format!("Provider ID already exists: {}", provider.id),
+                format!("供应商 ID 已存在：{}", provider.id)
             )));
         }
         if !add && existing.is_none() {
-            return Err(AppError::Message(format!(
-                "Provider not found: {}",
-                provider.id
-            )));
+            return Err(provider_not_found_error(&provider.id));
         }
         Self::normalize_provider_if_claude(&app, &mut provider);
         let plan = claude_editor::plan_save(
@@ -104,6 +133,10 @@ impl ProviderService {
             )?;
         } else {
             state.db.save_provider("claude", &provider)?;
+        }
+        if !sync_live {
+            state.reload_config_snapshot_from_db()?;
+            return Ok(true);
         }
         let written = claude_editor::write_live(
             &state.db,
@@ -158,5 +191,50 @@ impl ProviderService {
         }
         state.reload_config_snapshot_from_db()?;
         Ok(true)
+    }
+}
+
+fn recovered_write_error() -> AppError {
+    AppError::Message(
+        crate::t!(
+            "An unfinished configuration write was recovered; reopen the editor before saving",
+            "已恢复未完成的配置写入；请重新打开编辑器后再保存"
+        )
+        .into(),
+    )
+}
+
+fn provider_not_found_error(id: &str) -> AppError {
+    AppError::Message(crate::t!(
+        format!("Provider not found: {id}"),
+        format!("未找到供应商：{id}")
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn claude_editor_error_language_preserves_provider_id() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, recovery, missing) in [
+            (
+                Language::English,
+                "reopen the editor before saving",
+                "Provider not found:",
+            ),
+            (
+                Language::Chinese,
+                "请重新打开编辑器后再保存",
+                "未找到供应商：",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            assert!(super::recovered_write_error()
+                .to_string()
+                .contains(recovery));
+            let error = super::provider_not_found_error("User-ID $(unchanged)").to_string();
+            assert!(error.contains(missing));
+            assert!(error.contains("User-ID $(unchanged)"));
+        }
     }
 }

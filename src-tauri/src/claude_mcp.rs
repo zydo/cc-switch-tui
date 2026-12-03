@@ -117,9 +117,15 @@ pub fn set_has_completed_onboarding() -> Result<bool, AppError> {
         serde_json::json!({})
     };
 
-    let obj = root
-        .as_object_mut()
-        .ok_or_else(|| AppError::Config("~/.claude.json 根必须是对象".into()))?;
+    let obj = root.as_object_mut().ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "The root of ~/.claude.json must be an object",
+                "~/.claude.json 根必须是对象"
+            )
+            .into(),
+        )
+    })?;
 
     let already = obj
         .get("hasCompletedOnboarding")
@@ -143,9 +149,15 @@ pub fn clear_has_completed_onboarding() -> Result<bool, AppError> {
     }
 
     let mut root = read_json_value(&path)?;
-    let obj = root
-        .as_object_mut()
-        .ok_or_else(|| AppError::Config("~/.claude.json 根必须是对象".into()))?;
+    let obj = root.as_object_mut().ok_or_else(|| {
+        AppError::Config(
+            crate::t!(
+                "The root of ~/.claude.json must be an object",
+                "~/.claude.json 根必须是对象"
+            )
+            .into(),
+        )
+    })?;
 
     let existed = obj.remove("hasCompletedOnboarding").is_some();
     if !existed {
@@ -159,12 +171,18 @@ pub fn clear_has_completed_onboarding() -> Result<bool, AppError> {
 #[allow(dead_code)]
 pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
     if id.trim().is_empty() {
-        return Err(AppError::InvalidInput("MCP 服务器 ID 不能为空".into()));
+        return Err(AppError::InvalidInput(
+            crate::t!("MCP server ID cannot be empty", "MCP 服务器 ID 不能为空").into(),
+        ));
     }
     // 基础字段校验（尽量宽松）
     if !spec.is_object() {
         return Err(AppError::McpValidation(
-            "MCP 服务器定义必须为 JSON 对象".into(),
+            crate::t!(
+                "MCP server definition must be a JSON object",
+                "MCP 服务器定义必须为 JSON 对象"
+            )
+            .into(),
         ));
     }
     let t_opt = spec.get("type").and_then(|x| x.as_str());
@@ -173,7 +191,11 @@ pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
     let is_sse = t_opt.map(|t| t == "sse").unwrap_or(false);
     if !(is_stdio || is_http || is_sse) {
         return Err(AppError::McpValidation(
-            "MCP 服务器 type 必须是 'stdio'、'http' 或 'sse'（或省略表示 stdio）".into(),
+            crate::t!(
+                "MCP server type must be 'stdio', 'http', or 'sse' (omit it for stdio)",
+                "MCP 服务器 type 必须是 'stdio'、'http' 或 'sse'（或省略表示 stdio）"
+            )
+            .into(),
         ));
     }
 
@@ -182,7 +204,11 @@ pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
         let cmd = spec.get("command").and_then(|x| x.as_str()).unwrap_or("");
         if cmd.is_empty() {
             return Err(AppError::McpValidation(
-                "stdio 类型的 MCP 服务器缺少 command 字段".into(),
+                crate::t!(
+                    "The stdio MCP server is missing the command field",
+                    "stdio 类型的 MCP 服务器缺少 command 字段"
+                )
+                .into(),
             ));
         }
     }
@@ -192,9 +218,17 @@ pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
         let url = spec.get("url").and_then(|x| x.as_str()).unwrap_or("");
         if url.is_empty() {
             return Err(AppError::McpValidation(if is_http {
-                "http 类型的 MCP 服务器缺少 url 字段".into()
+                crate::t!(
+                    "The http MCP server is missing the url field",
+                    "http 类型的 MCP 服务器缺少 url 字段"
+                )
+                .into()
             } else {
-                "sse 类型的 MCP 服务器缺少 url 字段".into()
+                crate::t!(
+                    "The sse MCP server is missing the url field",
+                    "sse 类型的 MCP 服务器缺少 url 字段"
+                )
+                .into()
             }));
         }
     }
@@ -208,9 +242,15 @@ pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
 
     // 确保 mcpServers 对象存在
     {
-        let obj = root
-            .as_object_mut()
-            .ok_or_else(|| AppError::Config("mcp.json 根必须是对象".into()))?;
+        let obj = root.as_object_mut().ok_or_else(|| {
+            AppError::Config(
+                crate::t!(
+                    "The root of mcp.json must be an object",
+                    "mcp.json 根必须是对象"
+                )
+                .into(),
+            )
+        })?;
         if !obj.contains_key("mcpServers") {
             obj.insert("mcpServers".into(), serde_json::json!({}));
         }
@@ -232,7 +272,9 @@ pub fn upsert_mcp_server(id: &str, spec: Value) -> Result<bool, AppError> {
 #[allow(dead_code)]
 pub fn delete_mcp_server(id: &str) -> Result<bool, AppError> {
     if id.trim().is_empty() {
-        return Err(AppError::InvalidInput("MCP 服务器 ID 不能为空".into()));
+        return Err(AppError::InvalidInput(
+            crate::t!("MCP server ID cannot be empty", "MCP 服务器 ID 不能为空").into(),
+        ));
     }
     let path = user_config_path();
     if !path.exists() {
@@ -323,14 +365,18 @@ pub fn set_mcp_servers_map(
         let mut obj = if let Some(map) = spec.as_object() {
             map.clone()
         } else {
-            return Err(AppError::McpValidation(format!(
-                "MCP 服务器 '{id}' 不是对象"
+            return Err(AppError::McpValidation(crate::t!(
+                format!("MCP server '{id}' is not an object"),
+                format!("MCP 服务器 '{id}' 不是对象")
             )));
         };
 
         if let Some(server_val) = obj.remove("server") {
             let server_obj = server_val.as_object().cloned().ok_or_else(|| {
-                AppError::McpValidation(format!("MCP 服务器 '{id}' server 字段不是对象"))
+                AppError::McpValidation(crate::t!(
+                    format!("The server field of MCP server '{id}' is not an object"),
+                    format!("MCP 服务器 '{id}' server 字段不是对象")
+                ))
             })?;
             obj = server_obj;
         }
@@ -348,9 +394,15 @@ pub fn set_mcp_servers_map(
     }
 
     {
-        let obj = root
-            .as_object_mut()
-            .ok_or_else(|| AppError::Config("~/.claude.json 根必须是对象".into()))?;
+        let obj = root.as_object_mut().ok_or_else(|| {
+            AppError::Config(
+                crate::t!(
+                    "The root of ~/.claude.json must be an object",
+                    "~/.claude.json 根必须是对象"
+                )
+                .into(),
+            )
+        })?;
         obj.insert("mcpServers".into(), Value::Object(out));
     }
 

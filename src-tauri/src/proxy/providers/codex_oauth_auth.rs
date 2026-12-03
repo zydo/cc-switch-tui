@@ -92,34 +92,34 @@ pub(crate) const CODEX_OAUTH_CLIENT_VERSION: &str = "0.159.0";
 /// Codex OAuth 错误
 #[derive(Debug, thiserror::Error)]
 pub enum CodexOAuthError {
-    #[error("等待用户授权中")]
+    #[error("{label}", label = crate::t!("Waiting for user authorization", "等待用户授权中"))]
     AuthorizationPending,
 
-    #[error("用户拒绝授权")]
+    #[error("{label}", label = crate::t!("User denied authorization", "用户拒绝授权"))]
     AccessDenied,
 
-    #[error("Device Code 已过期")]
+    #[error("{label}", label = crate::t!("Device code expired", "Device Code 已过期"))]
     ExpiredToken,
 
-    #[error("OAuth Token 获取失败: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Failed to obtain OAuth token", "OAuth Token 获取失败"))]
     TokenFetchFailed(String),
 
     #[error("codex_oauth_duplicate_account")]
     DuplicateAccount,
 
-    #[error("Refresh Token 失效或已过期")]
+    #[error("{label}", label = crate::t!("Refresh token is invalid or expired", "Refresh Token 失效或已过期"))]
     RefreshTokenInvalid,
 
-    #[error("网络错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Network error", "网络错误"))]
     NetworkError(String),
 
-    #[error("解析错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Parse error", "解析错误"))]
     ParseError(String),
 
-    #[error("IO 错误: {0}")]
+    #[error("{label}: {0}", label = crate::t!("IO error", "IO 错误"))]
     IoError(String),
 
-    #[error("账号不存在: {0}")]
+    #[error("{label}: {0}", label = crate::t!("Account not found", "账号不存在"))]
     AccountNotFound(String),
 }
 
@@ -470,8 +470,9 @@ impl CodexOAuthManager {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(CodexOAuthError::NetworkError(format!(
-                "Device Code 请求失败: {status} - {text}"
+            return Err(CodexOAuthError::NetworkError(crate::t!(
+                format!("Device code request failed: {status} - {text}"),
+                format!("Device Code 请求失败: {status} - {text}")
             )));
         }
 
@@ -563,7 +564,11 @@ impl CodexOAuthManager {
 
         let entry = entry.ok_or_else(|| {
             CodexOAuthError::TokenFetchFailed(
-                "未找到对应的 user_code，请重新启动登录流程".to_string(),
+                crate::t!(
+                    "Matching user_code not found; restart the login flow",
+                    "未找到对应的 user_code，请重新启动登录流程"
+                )
+                .to_string(),
             )
         })?;
 
@@ -620,12 +625,24 @@ impl CodexOAuthManager {
             .await?;
 
         let refresh_token = tokens.refresh_token.clone().ok_or_else(|| {
-            CodexOAuthError::TokenFetchFailed("响应缺少 refresh_token".to_string())
+            CodexOAuthError::TokenFetchFailed(
+                crate::t!(
+                    "Response is missing refresh_token",
+                    "响应缺少 refresh_token"
+                )
+                .to_string(),
+            )
         })?;
 
         let (chatgpt_account_id, email) = extract_account_metadata_from_tokens(&tokens);
         let chatgpt_account_id = chatgpt_account_id.ok_or_else(|| {
-            CodexOAuthError::ParseError("无法从 token 中提取 chatgpt_account_id".to_string())
+            CodexOAuthError::ParseError(
+                crate::t!(
+                    "Cannot extract chatgpt_account_id from token",
+                    "无法从 token 中提取 chatgpt_account_id"
+                )
+                .to_string(),
+            )
         })?;
 
         let id_token = tokens
@@ -634,12 +651,16 @@ impl CodexOAuthManager {
             .filter(|token| !token.trim().is_empty())
             .ok_or_else(|| {
                 CodexOAuthError::TokenFetchFailed(
-                    "登录响应缺少 id_token，账号未保存，请重新登录".to_string(),
+                    crate::t!(
+                        "Login response is missing id_token; account was not saved. Sign in again",
+                        "登录响应缺少 id_token，账号未保存，请重新登录"
+                    )
+                    .to_string(),
                 )
             })?;
         if crate::codex_config::extract_codex_id_token_subject(&id_token).is_none() {
             return Err(CodexOAuthError::TokenFetchFailed(
-                "登录响应无法确认稳定用户身份，账号未保存，请重新登录".to_string(),
+                crate::t!("Login response cannot establish a stable user identity; account was not saved. Sign in again", "登录响应无法确认稳定用户身份，账号未保存，请重新登录").to_string(),
             ));
         }
 
@@ -696,8 +717,9 @@ impl CodexOAuthManager {
         if !response.status().is_success() {
             let status = response.status();
             let text = response.text().await.unwrap_or_default();
-            return Err(CodexOAuthError::TokenFetchFailed(format!(
-                "Token 交换失败: {status} - {text}"
+            return Err(CodexOAuthError::TokenFetchFailed(crate::t!(
+                format!("Token exchange failed: {status} - {text}"),
+                format!("Token 交换失败: {status} - {text}")
             )));
         }
 
@@ -743,8 +765,9 @@ impl CodexOAuthManager {
             {
                 return Err(CodexOAuthError::RefreshTokenInvalid);
             }
-            return Err(CodexOAuthError::TokenFetchFailed(format!(
-                "Refresh 失败: {status} - {text}"
+            return Err(CodexOAuthError::TokenFetchFailed(crate::t!(
+                format!("Refresh failed: {status} - {text}"),
+                format!("Refresh 失败: {status} - {text}")
             )));
         }
 
@@ -776,8 +799,9 @@ impl CodexOAuthManager {
                 .get(account_id)
                 .ok_or_else(|| CodexOAuthError::AccountNotFound(account_id.to_string()))?;
             let workspace = account.chatgpt_account_id.clone().ok_or_else(|| {
-                CodexOAuthError::ParseError(format!(
-                    "账号 {account_id} 缺少 workspace 身份，请重新认证"
+                CodexOAuthError::ParseError(crate::t!(
+                    format!("Account {account_id} is missing workspace identity; sign in again"),
+                    format!("账号 {account_id} 缺少 workspace 身份，请重新认证")
                 ))
             })?;
             (account.id_token.clone(), workspace)
@@ -793,9 +817,9 @@ impl CodexOAuthManager {
         };
 
         if managed_workspace != live_refresh.chatgpt_account_id {
-            return Err(CodexOAuthError::TokenFetchFailed(format!(
-                "Codex OAuth 账号 {account_id} 的 workspace 与磁盘凭据不一致，本次操作已取消"
-            )));
+            return Err(CodexOAuthError::TokenFetchFailed(crate::t!(format!("Codex OAuth account {account_id} workspace does not match the credentials on disk; operation cancelled"
+            ), format!("Codex OAuth 账号 {account_id} 的 workspace 与磁盘凭据不一致，本次操作已取消"
+            ))));
         }
         Ok(Some((
             live_refresh.refresh_token,
@@ -846,9 +870,9 @@ impl CodexOAuthManager {
                     return Err(Self::ambiguous_live_refresh_error(account_id));
                 }
                 RefreshTokenAdoptionOutcome::Adopted => {
-                    return Err(CodexOAuthError::TokenFetchFailed(format!(
-                        "Codex CLI 账号 {account_id} 的磁盘凭据在准备写入期间已刷新；为避免写入混合 token bundle，本次操作已取消，请重试"
-                    )));
+                    return Err(CodexOAuthError::TokenFetchFailed(crate::t!(format!("Codex CLI account {account_id} credentials on disk were refreshed while preparing the write; operation cancelled to avoid a mixed token bundle. Retry"
+                    ), format!("Codex CLI 账号 {account_id} 的磁盘凭据在准备写入期间已刷新；为避免写入混合 token bundle，本次操作已取消，请重试"
+                    ))));
                 }
                 RefreshTokenAdoptionOutcome::NotManaged => {
                     return Err(CodexOAuthError::AccountNotFound(account_id.to_string()));
@@ -867,7 +891,11 @@ impl CodexOAuthManager {
             (
                 account.chatgpt_account_id.clone().ok_or_else(|| {
                     CodexOAuthError::ParseError(
-                        "账号缺少 chatgpt_account_id，请重新认证".to_string(),
+                        crate::t!(
+                            "Account is missing chatgpt_account_id; sign in again",
+                            "账号缺少 chatgpt_account_id，请重新认证"
+                        )
+                        .to_string(),
                     )
                 })?,
                 account.id_token.clone(),
@@ -884,9 +912,9 @@ impl CodexOAuthManager {
     }
 
     fn ambiguous_live_refresh_error(account_id: &str) -> CodexOAuthError {
-        CodexOAuthError::TokenFetchFailed(format!(
-            "Codex CLI 账号 {account_id} 的磁盘凭据已变化，但无法安全判断 refresh token 新旧；为避免覆盖或删除有效登录，本次操作已取消。请先在认证中心重新登录该账号；若仍失败，请移除后重新登录"
-        ))
+        CodexOAuthError::TokenFetchFailed(crate::t!(format!("Codex CLI account {account_id} credentials on disk changed, but refresh token freshness cannot be determined safely. Operation cancelled to preserve the valid login. Sign in again in Auth Center; if that fails, remove the account and sign in again"
+        ), format!("Codex CLI 账号 {account_id} 的磁盘凭据已变化，但无法安全判断 refresh token 新旧；为避免覆盖或删除有效登录，本次操作已取消。请先在认证中心重新登录该账号；若仍失败，请移除后重新登录"
+        )))
     }
 
     pub(crate) async fn prepare_live_auth_for_account_switch_away(
@@ -1059,7 +1087,7 @@ impl CodexOAuthManager {
                 return Ok(());
             }
             return Err(CodexOAuthError::TokenFetchFailed(
-                "Codex 账号存储缺失但内存中仍有账号，请重启应用后重试".to_string(),
+                crate::t!("Codex account store is missing while accounts remain in memory; restart the app and retry", "Codex 账号存储缺失但内存中仍有账号，请重启应用后重试").to_string(),
             ));
         }
         let raw: serde_json::Value = serde_json::from_str(&fs::read_to_string(&self.storage_path)?)
@@ -1069,7 +1097,11 @@ impl CodexOAuthManager {
             .is_some_and(serde_json::Value::is_object)
         {
             return Err(CodexOAuthError::ParseError(
-                "Codex 账号存储缺少有效 accounts 字段".to_string(),
+                crate::t!(
+                    "Codex account store is missing a valid accounts field",
+                    "Codex 账号存储缺少有效 accounts 字段"
+                )
+                .to_string(),
             ));
         }
         let store: CodexOAuthStore = serde_json::from_value(raw)
@@ -1081,12 +1113,20 @@ impl CodexOAuthManager {
                 .any(|(key, account)| key.trim().is_empty() || key != &account.account_id)
         {
             return Err(CodexOAuthError::ParseError(
-                "Codex 账号存储版本或账号索引无效".to_string(),
+                crate::t!(
+                    "Codex account store version or account index is invalid",
+                    "Codex 账号存储版本或账号索引无效"
+                )
+                .to_string(),
             ));
         }
         if store.accounts.contains_key(account_id) {
             return Err(CodexOAuthError::TokenFetchFailed(
-                "Codex 账号仍在磁盘存储中，请重启应用后重试".to_string(),
+                crate::t!(
+                    "Codex account remains in the store on disk; restart the app and retry",
+                    "Codex 账号仍在磁盘存储中，请重启应用后重试"
+                )
+                .to_string(),
             ));
         }
         Ok(())
@@ -1104,9 +1144,9 @@ impl CodexOAuthManager {
             .is_none()
             || account.chatgpt_account_id.is_none()
         {
-            return Err(CodexOAuthError::ParseError(format!(
-                "账号 {account_id} 缺少 id_token 中可证明的用户身份或 workspace，请重新认证"
-            )));
+            return Err(CodexOAuthError::ParseError(crate::t!(format!("Account {account_id} is missing a verifiable user identity or workspace in id_token; sign in again"
+            ), format!("账号 {account_id} 缺少 id_token 中可证明的用户身份或 workspace，请重新认证"
+            ))));
         }
         Ok(())
     }
@@ -1235,7 +1275,11 @@ impl CodexOAuthManager {
             // R0 must never overwrite a newly committed R1/N0 chain.
             if account.refresh_token != refresh_token {
                 return Err(CodexOAuthError::TokenFetchFailed(
-                    "账号凭据已更新，已丢弃旧刷新响应".to_string(),
+                    crate::t!(
+                        "Account credentials were updated; discarded stale refresh response",
+                        "账号凭据已更新，已丢弃旧刷新响应"
+                    )
+                    .to_string(),
                 ));
             }
             if account.apply_refreshed_tokens(&new_tokens) {
@@ -1268,7 +1312,11 @@ impl CodexOAuthManager {
         }
         let chatgpt_account_id = chatgpt_account_id.ok_or_else(|| {
             CodexOAuthError::ParseError(
-                "无法从刷新后的 token 中提取 chatgpt_account_id".to_string(),
+                crate::t!(
+                    "Cannot extract chatgpt_account_id from refreshed token",
+                    "无法从刷新后的 token 中提取 chatgpt_account_id"
+                )
+                .to_string(),
             )
         })?;
 
@@ -1319,7 +1367,7 @@ impl CodexOAuthManager {
         match self.resolve_default_account_id().await {
             Some(id) => self.get_valid_token_for_account(&id).await,
             None => Err(CodexOAuthError::AccountNotFound(
-                "无可用的 ChatGPT 账号".to_string(),
+                crate::t!("No available ChatGPT account", "无可用的 ChatGPT 账号").to_string(),
             )),
         }
     }
@@ -1339,7 +1387,13 @@ impl CodexOAuthManager {
             .get(account_id)
             .ok_or_else(|| CodexOAuthError::AccountNotFound(account_id.to_string()))?;
         account.chatgpt_account_id.clone().ok_or_else(|| {
-            CodexOAuthError::ParseError("账号缺少 chatgpt_account_id，请重新认证".to_string())
+            CodexOAuthError::ParseError(
+                crate::t!(
+                    "Account is missing chatgpt_account_id; sign in again",
+                    "账号缺少 chatgpt_account_id，请重新认证"
+                )
+                .to_string(),
+            )
         })
     }
 
@@ -1690,14 +1744,19 @@ impl CodexOAuthManager {
                 .as_deref()
                 .unwrap_or(existing.account_id.as_str());
             if expected_workspace != chatgpt_account_id {
-                return Err(CodexOAuthError::TokenFetchFailed(format!(
-                    "重新登录的 ChatGPT workspace 与账号 {account_id} 不一致"
+                return Err(CodexOAuthError::TokenFetchFailed(crate::t!(
+                    format!("The signed-in ChatGPT workspace does not match account {account_id}"),
+                    format!("重新登录的 ChatGPT workspace 与账号 {account_id} 不一致")
                 )));
             }
 
             let new_id_token = id_token.as_deref().ok_or_else(|| {
                 CodexOAuthError::TokenFetchFailed(
-                    "重新登录未返回 id_token，原账号保持不变".to_string(),
+                    crate::t!(
+                        "Sign-in did not return id_token; original account is unchanged",
+                        "重新登录未返回 id_token，原账号保持不变"
+                    )
+                    .to_string(),
                 )
             })?;
             let existing_subject = existing
@@ -1708,8 +1767,9 @@ impl CodexOAuthManager {
             let user_identity_matches = match existing_subject.as_deref() {
                 Some(existing) if new_subject.as_deref() == Some(existing) => true,
                 Some(_) => {
-                    return Err(CodexOAuthError::TokenFetchFailed(format!(
-                        "重新登录的 ChatGPT 用户与账号 {account_id} 不一致"
+                    return Err(CodexOAuthError::TokenFetchFailed(crate::t!(
+                        format!("The signed-in ChatGPT user does not match account {account_id}"),
+                        format!("重新登录的 ChatGPT 用户与账号 {account_id} 不一致")
                     )));
                 }
                 None => {
@@ -1729,9 +1789,9 @@ impl CodexOAuthManager {
                 }
             };
             if !user_identity_matches {
-                return Err(CodexOAuthError::TokenFetchFailed(format!(
-                    "无法确认重新登录的 ChatGPT 用户属于账号 {account_id}，原账号保持不变"
-                )));
+                return Err(CodexOAuthError::TokenFetchFailed(crate::t!(format!("Cannot confirm that the signed-in ChatGPT user belongs to account {account_id}; original account is unchanged"
+                ), format!("无法确认重新登录的 ChatGPT 用户属于账号 {account_id}，原账号保持不变"
+                ))));
             }
         }
 
@@ -1907,14 +1967,19 @@ impl CodexOAuthManager {
             fs::create_dir_all(parent)?;
         }
 
-        let parent = self
-            .storage_path
-            .parent()
-            .ok_or_else(|| CodexOAuthError::IoError("无效的存储路径".to_string()))?;
+        let parent = self.storage_path.parent().ok_or_else(|| {
+            CodexOAuthError::IoError(
+                crate::t!("Invalid storage path", "无效的存储路径").to_string(),
+            )
+        })?;
         let file_name = self
             .storage_path
             .file_name()
-            .ok_or_else(|| CodexOAuthError::IoError("无效的存储文件名".to_string()))?
+            .ok_or_else(|| {
+                CodexOAuthError::IoError(
+                    crate::t!("Invalid storage filename", "无效的存储文件名").to_string(),
+                )
+            })?
             .to_string_lossy()
             .to_string();
         let ts = std::time::SystemTime::now()
@@ -3171,5 +3236,20 @@ mod managed_live_tests {
             assert!(!crate::codex_config::get_codex_auth_path().exists());
             assert!(!crate::codex_config::get_codex_managed_oauth_live_auth_marker_path().exists());
         });
+    }
+}
+
+#[cfg(test)]
+mod localized_error_tests {
+    use super::*;
+    use crate::i18n::{use_test_language, Language};
+
+    #[test]
+    fn account_errors_follow_the_selected_language() {
+        let error = CodexOAuthError::AccountNotFound("account-id".to_string());
+        let _language = use_test_language(Language::English);
+        assert_eq!(error.to_string(), "Account not found: account-id");
+        let _language = use_test_language(Language::Chinese);
+        assert_eq!(error.to_string(), "账号不存在: account-id");
     }
 }

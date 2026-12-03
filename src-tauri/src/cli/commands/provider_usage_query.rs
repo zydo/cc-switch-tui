@@ -72,22 +72,55 @@ const DEFAULT_USAGE_NEWAPI_PRESET: &str = r#"({
     };
   },
 })"#;
+const DEFAULT_USAGE_NEWAPI_PRESET_ZH: &str = r#"({
+  request: {
+    url: "{{baseUrl}}/api/user/self",
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer {{accessToken}}",
+      "User-Agent": "cc-switch-tui/1.0",
+      "New-Api-User": "{{userId}}"
+    },
+  },
+  extractor: function (response) {
+    if (response.success && response.data) {
+      return {
+        planName: response.data.group || "默认套餐",
+        remaining: response.data.quota / 500000,
+        used: response.data.used_quota / 500000,
+        total: (response.data.quota + response.data.used_quota) / 500000,
+        unit: "USD",
+      };
+    }
+    return {
+      isValid: false,
+      invalidMessage: response.message || "查询失败"
+    };
+  },
+})"#;
 
 #[derive(Subcommand)]
 pub enum ProviderUsageQueryCommand {
     /// Show a provider Usage Query configuration
+    #[command(about = crate::t!("Show a provider Usage Query configuration", "显示供应商的用量查询配置"), long_about = crate::t!("Show a provider Usage Query configuration", "显示供应商的用量查询配置"))]
     Show {
         /// Provider ID to inspect
+        #[arg(help = crate::t!("Provider ID to inspect", "要查看的供应商 ID"), long_help = crate::t!("Provider ID to inspect", "要查看的供应商 ID"))]
         id: String,
         /// Output raw Usage Query configuration as JSON
+        #[arg(help = crate::t!("Output raw Usage Query configuration as JSON", "以 JSON 输出原始用量查询配置"), long_help = crate::t!("Output raw Usage Query configuration as JSON", "以 JSON 输出原始用量查询配置"))]
         #[arg(long)]
         json: bool,
     },
     /// Set a provider Usage Query configuration
+    #[command(about = crate::t!("Set a provider Usage Query configuration", "设置供应商的用量查询配置"), long_about = crate::t!("Set a provider Usage Query configuration", "设置供应商的用量查询配置"))]
     Set(ProviderUsageQuerySetCommand),
     /// Clear a provider Usage Query configuration
+    #[command(about = crate::t!("Clear a provider Usage Query configuration", "清除供应商的用量查询配置"), long_about = crate::t!("Clear a provider Usage Query configuration", "清除供应商的用量查询配置"))]
     Clear {
         /// Provider ID to update
+        #[arg(help = crate::t!("Provider ID to update", "要更新的供应商 ID"), long_help = crate::t!("Provider ID to update", "要更新的供应商 ID"))]
         id: String,
     },
 }
@@ -95,35 +128,46 @@ pub enum ProviderUsageQueryCommand {
 #[derive(Args)]
 pub struct ProviderUsageQuerySetCommand {
     /// Provider ID to update
+    #[arg(help = crate::t!("Provider ID to update", "要更新的供应商 ID"), long_help = crate::t!("Provider ID to update", "要更新的供应商 ID"))]
     pub id: String,
     /// Enable Usage Query
+    #[arg(help = crate::t!("Enable Usage Query", "启用用量查询"), long_help = crate::t!("Enable Usage Query", "启用用量查询"))]
     #[arg(long, conflicts_with = "disabled")]
     pub enabled: bool,
     /// Disable Usage Query while keeping the configuration
+    #[arg(help = crate::t!("Disable Usage Query while keeping the configuration", "禁用用量查询，但保留配置"), long_help = crate::t!("Disable Usage Query while keeping the configuration", "禁用用量查询，但保留配置"))]
     #[arg(long, conflicts_with = "enabled")]
     pub disabled: bool,
     /// Usage Query template exposed by the TUI
+    #[arg(help = crate::t!("Usage Query template exposed by the TUI", "TUI 提供的用量查询模板"), long_help = crate::t!("Usage Query template exposed by the TUI", "TUI 提供的用量查询模板"))]
     #[arg(long, value_enum)]
     pub template: Option<UsageQueryTemplate>,
     /// JavaScript code for the Usage Query request/extractor
+    #[arg(help = crate::t!("JavaScript code for the Usage Query request/extractor", "用量查询请求和数据提取的 JavaScript 代码"), long_help = crate::t!("JavaScript code for the Usage Query request/extractor", "用量查询请求和数据提取的 JavaScript 代码"))]
     #[arg(long)]
     pub code: Option<String>,
     /// Script timeout in seconds
+    #[arg(help = crate::t!("Script timeout in seconds", "脚本超时秒数"), long_help = crate::t!("Script timeout in seconds", "脚本超时秒数"))]
     #[arg(long)]
     pub timeout: Option<u64>,
     /// Automatic query interval in minutes; 0 disables automatic querying
+    #[arg(help = crate::t!("Automatic query interval in minutes; 0 disables automatic querying", "自动查询间隔分钟数；0 表示关闭自动查询"), long_help = crate::t!("Automatic query interval in minutes; 0 disables automatic querying", "自动查询间隔分钟数；0 表示关闭自动查询"))]
     #[arg(long, value_name = "MINUTES")]
     pub auto_query_interval: Option<u64>,
     /// API key used by the general template
+    #[arg(help = crate::t!("API key used by the general template", "general 模板使用的 API 密钥"), long_help = crate::t!("API key used by the general template", "general 模板使用的 API 密钥"))]
     #[arg(long)]
     pub api_key: Option<String>,
     /// Base URL used by the general and newapi templates
+    #[arg(help = crate::t!("Base URL used by the general and newapi templates", "general 和 newapi 模板使用的基础 URL"), long_help = crate::t!("Base URL used by the general and newapi templates", "general 和 newapi 模板使用的基础 URL"))]
     #[arg(long)]
     pub base_url: Option<String>,
     /// Access token used by the newapi template
+    #[arg(help = crate::t!("Access token used by the newapi template", "newapi 模板使用的访问令牌"), long_help = crate::t!("Access token used by the newapi template", "newapi 模板使用的访问令牌"))]
     #[arg(long)]
     pub access_token: Option<String>,
     /// User ID used by the newapi template
+    #[arg(help = crate::t!("User ID used by the newapi template", "newapi 模板使用的用户 ID"), long_help = crate::t!("User ID used by the newapi template", "newapi 模板使用的用户 ID"))]
     #[arg(long)]
     pub user_id: Option<String>,
 }
@@ -185,43 +229,109 @@ fn show(app_type: AppType, id: &str, json: bool) -> Result<(), AppError> {
     }
 
     let Some(script) = usage_script else {
-        println!("{}", info("Usage Query: not configured"));
+        println!(
+            "{}",
+            info(crate::t!("Usage Query: not configured", "用量查询：未配置"))
+        );
         return Ok(());
     };
 
-    println!("Usage Query");
-    println!("  Provider: {id}");
-    println!("  Enabled: {}", script.enabled);
-    println!("  Language: {}", script.language);
+    println!("{}", crate::t!(format!("Usage Query"), format!("用量查询")));
     println!(
-        "  Template: {}",
-        effective_template_type(script, &app_type, &provider)
+        "{}",
+        crate::t!(format!("  Provider: {id}"), format!("  供应商：{id}"))
     );
     println!(
-        "  Timeout: {}",
-        script.timeout.unwrap_or(DEFAULT_USAGE_TIMEOUT)
+        "{}",
+        crate::t!(
+            format!("  Enabled: {}", script.enabled),
+            format!("  已启用：{}", script.enabled)
+        )
     );
     println!(
-        "  Auto Query Interval: {}",
-        script
-            .auto_query_interval
-            .unwrap_or(DEFAULT_USAGE_AUTO_QUERY_INTERVAL)
+        "{}",
+        crate::t!(
+            format!("  Language: {}", script.language),
+            format!("  语言：{}", script.language)
+        )
     );
-    print_optional("API Key", script.api_key.as_deref());
-    print_optional("Base URL", script.base_url.as_deref());
-    print_optional("Access Token", script.access_token.as_deref());
-    print_optional("User ID", script.user_id.as_deref());
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "  Template: {}",
+                effective_template_type(script, &app_type, &provider)
+            ),
+            format!(
+                "  模板：{}",
+                effective_template_type(script, &app_type, &provider)
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "  Timeout: {}",
+                script.timeout.unwrap_or(DEFAULT_USAGE_TIMEOUT)
+            ),
+            format!(
+                "  超时：{}",
+                script.timeout.unwrap_or(DEFAULT_USAGE_TIMEOUT)
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "  Auto Query Interval: {}",
+                script
+                    .auto_query_interval
+                    .unwrap_or(DEFAULT_USAGE_AUTO_QUERY_INTERVAL)
+            ),
+            format!(
+                "  自动查询间隔：{}",
+                script
+                    .auto_query_interval
+                    .unwrap_or(DEFAULT_USAGE_AUTO_QUERY_INTERVAL)
+            )
+        )
+    );
+    print_optional(crate::t!("API Key", "API 密钥"), script.api_key.as_deref());
     print_optional(
-        "Coding Plan Provider",
+        crate::t!("Base URL", "基础 URL"),
+        script.base_url.as_deref(),
+    );
+    print_optional(
+        crate::t!("Access Token", "访问令牌"),
+        script.access_token.as_deref(),
+    );
+    print_optional(crate::t!("User ID", "用户 ID"), script.user_id.as_deref());
+    print_optional(
+        crate::t!("Coding Plan Provider", "Coding Plan 供应商"),
         script.coding_plan_provider.as_deref(),
     );
     println!(
-        "  Code: {}",
-        if script.code.is_empty() {
-            "<empty>"
-        } else {
-            "set"
-        }
+        "{}",
+        crate::t!(
+            format!(
+                "  Code: {}",
+                if script.code.is_empty() {
+                    crate::t!("<empty>", "<空>")
+                } else {
+                    crate::t!("set", "已设置")
+                }
+            ),
+            format!(
+                "  代码：{}",
+                if script.code.is_empty() {
+                    crate::t!("<empty>", "<空>")
+                } else {
+                    crate::t!("set", "已设置")
+                }
+            )
+        )
     );
 
     Ok(())
@@ -300,7 +410,13 @@ fn set(app_type: AppType, command: ProviderUsageQuerySetCommand) -> Result<(), A
         ProviderService::update(&state, app_type, provider)?;
     }
 
-    println!("{}", success("✓ Usage Query configuration updated"));
+    println!(
+        "{}",
+        success(crate::t!(
+            "✓ Usage Query configuration updated",
+            "✓ 已更新用量查询配置"
+        ))
+    );
     Ok(())
 }
 
@@ -313,10 +429,10 @@ fn validate_usage_template_compatibility(
         let selecting_official = template == UsageQueryTemplate::OfficialSubscription;
         if official_subscription != selecting_official {
             return Err(AppError::InvalidInput(if official_subscription {
-                "Official providers only support the official-subscription Usage Query template"
+                crate::t!("Official providers only support the official-subscription Usage Query template", "官方供应商仅支持 official-subscription 用量查询模板")
                     .to_string()
             } else {
-                "The official-subscription Usage Query template is only available for official providers"
+                crate::t!("The official-subscription Usage Query template is only available for official providers", "official-subscription 用量查询模板仅适用于官方供应商")
                     .to_string()
             }));
         }
@@ -324,7 +440,7 @@ fn validate_usage_template_compatibility(
         && existing_template == Some(UsageQueryTemplate::OfficialSubscription.as_str())
     {
         return Err(AppError::InvalidInput(
-            "The saved official-subscription Usage Query template is incompatible with this custom provider; select a different template"
+            crate::t!("The saved official-subscription Usage Query template is incompatible with this custom provider; select a different template", "已保存的 official-subscription 用量查询模板不适用于此自定义供应商；请选择其他模板")
                 .to_string(),
         ));
     }
@@ -335,7 +451,13 @@ fn clear(app_type: AppType, id: &str) -> Result<(), AppError> {
     let state = get_state()?;
     if app_type == AppType::Pi {
         ProviderService::clear_pi_usage_script(&state, id)?;
-        println!("{}", success("✓ Usage Query configuration cleared"));
+        println!(
+            "{}",
+            success(crate::t!(
+                "✓ Usage Query configuration cleared",
+                "✓ 已清除用量查询配置"
+            ))
+        );
         return Ok(());
     }
     let mut provider = find_provider(&state, &app_type, id)?;
@@ -344,15 +466,24 @@ fn clear(app_type: AppType, id: &str) -> Result<(), AppError> {
     }
     ProviderService::update(&state, app_type, provider)?;
 
-    println!("{}", success("✓ Usage Query configuration cleared"));
+    println!(
+        "{}",
+        success(crate::t!(
+            "✓ Usage Query configuration cleared",
+            "✓ 已清除用量查询配置"
+        ))
+    );
     Ok(())
 }
 
 fn find_provider(state: &AppState, app_type: &AppType, id: &str) -> Result<Provider, AppError> {
     let config = state.config.read().unwrap();
-    let manager = config
-        .get_manager(app_type)
-        .ok_or_else(|| AppError::Message(format!("{} config not found", app_type.as_str())))?;
+    let manager = config.get_manager(app_type).ok_or_else(|| {
+        AppError::Message(crate::t!(
+            format!("{} config not found", app_type.as_str()),
+            format!("未找到 {} 配置", app_type.as_str())
+        ))
+    })?;
     manager.providers.get(id).cloned().ok_or_else(|| {
         AppError::localized(
             "provider.not_found",
@@ -470,7 +601,9 @@ fn default_code_for_template(template: UsageQueryTemplate) -> &'static str {
     match template {
         UsageQueryTemplate::Custom => DEFAULT_USAGE_CUSTOM_PRESET,
         UsageQueryTemplate::General => DEFAULT_USAGE_GENERAL_PRESET,
-        UsageQueryTemplate::Newapi => DEFAULT_USAGE_NEWAPI_PRESET,
+        UsageQueryTemplate::Newapi => {
+            crate::t!(DEFAULT_USAGE_NEWAPI_PRESET, DEFAULT_USAGE_NEWAPI_PRESET_ZH)
+        }
         UsageQueryTemplate::Balance => "",
         UsageQueryTemplate::OfficialSubscription => "",
     }
@@ -498,8 +631,10 @@ fn custom_usage_code_for_provider(app_type: &AppType, provider: &Provider) -> St
 fn usage_query_custom_variable_comment(app_type: &AppType, provider: &Provider) -> String {
     let (base_url, api_key) = usage_query_comment_credentials(app_type, provider);
     format!(
-        "// 支持的变量\n// {{{{baseUrl}}}}\n// =\n// {}\n// {{{{apiKey}}}}\n// =\n// {}\n\n",
-        base_url, api_key,
+        "// {}\n// {{{{baseUrl}}}}\n// =\n// {}\n// {{{{apiKey}}}}\n// =\n// {}\n\n",
+        crate::t!("Supported variables", "支持的变量"),
+        base_url,
+        api_key,
     )
 }
 
@@ -542,12 +677,20 @@ fn validate_usage_script_for_save(script: &UsageScript) -> Result<(), AppError> 
     let code = script.code.trim();
     if code.is_empty() {
         return Err(AppError::InvalidInput(
-            "Usage Query script cannot be empty when enabled".to_string(),
+            crate::t!(
+                "Usage Query script cannot be empty when enabled",
+                "启用用量查询时，脚本不能为空"
+            )
+            .to_string(),
         ));
     }
     if !code.contains("return") {
         return Err(AppError::InvalidInput(
-            "Usage Query script must contain a return statement when enabled".to_string(),
+            crate::t!(
+                "Usage Query script must contain a return statement when enabled",
+                "启用用量查询时，脚本必须包含 return 语句"
+            )
+            .to_string(),
         ));
     }
 
@@ -789,6 +932,41 @@ fn provider_codex_base_url(provider: &Provider) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn usage_query_cli_language_generated_explanations_and_help_follow_language() {
+        use crate::i18n::{use_test_language, Language};
+        let provider =
+            Provider::with_id("p".into(), "User name".into(), serde_json::json!({}), None);
+        for (language, comment, failure, help_text) in [
+            (
+                Language::English,
+                "// Supported variables",
+                "Query failed",
+                "Show a provider Usage Query configuration",
+            ),
+            (
+                Language::Chinese,
+                "// 支持的变量",
+                "查询失败",
+                "显示供应商的用量查询配置",
+            ),
+        ] {
+            let _language = use_test_language(language);
+            assert!(
+                usage_query_custom_variable_comment(&AppType::Claude, &provider)
+                    .starts_with(comment)
+            );
+            let code = default_code_for_template(UsageQueryTemplate::Newapi);
+            assert!(code.contains(failure));
+            assert!(code.contains("{{accessToken}}"));
+            assert!(code.contains("invalidMessage"));
+            let mut command = <ProviderUsageQueryCommand as clap::Subcommand>::augment_subcommands(
+                clap::Command::new("usage-query"),
+            );
+            assert!(command.render_long_help().to_string().contains(help_text));
+        }
+    }
+
     use super::*;
 
     fn set_command(template: Option<UsageQueryTemplate>) -> ProviderUsageQuerySetCommand {
@@ -1117,7 +1295,7 @@ mod tests {
         );
 
         assert!(script.code.starts_with(
-            "// 支持的变量\n// {{baseUrl}}\n// =\n// https://usage.example.com/v1\n// {{apiKey}}\n// =\n// sk-demo secret\n\n"
+            "// Supported variables\n// {{baseUrl}}\n// =\n// https://usage.example.com/v1\n// {{apiKey}}\n// =\n// sk-demo secret\n\n"
         ));
         assert!(script.code.contains(DEFAULT_USAGE_CUSTOM_PRESET));
     }
@@ -1279,7 +1457,7 @@ base_url = "https://api.deepseek.com"
             );
 
             let expected_prefix = format!(
-                "// 支持的变量\n// {{{{baseUrl}}}}\n// =\n// {expected_base_url}\n// {{{{apiKey}}}}\n// =\n// {expected_api_key}\n\n"
+                "// Supported variables\n// {{{{baseUrl}}}}\n// =\n// {expected_base_url}\n// {{{{apiKey}}}}\n// =\n// {expected_api_key}\n\n"
             );
             assert!(
                 script.code.starts_with(&expected_prefix),
@@ -1318,7 +1496,7 @@ base_url = "https://api.deepseek.com"
         );
 
         assert!(script.code.starts_with(
-            "// 支持的变量\n// {{baseUrl}}\n// =\n// https://chatgpt.com/backend-api/codex\n// {{apiKey}}\n// =\n// \n\n"
+            "// Supported variables\n// {{baseUrl}}\n// =\n// https://chatgpt.com/backend-api/codex\n// {{apiKey}}\n// =\n// \n\n"
         ));
     }
 

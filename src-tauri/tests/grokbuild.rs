@@ -250,6 +250,10 @@ async fn grok_responses_route_uses_grok_provider_and_credentials() {
     let app = Router::new().route("/v1/responses", post(|headers: HeaderMap, Json(body): Json<Value>| async move {
         assert_eq!(headers["authorization"], "Bearer test-key");
         assert_eq!(body["model"], "grok-test");
+        assert_eq!(body["tools"], json!([
+            {"type":"web_search"}, {"type":"x_search"},
+            {"type":"function", "name":"use_tool", "parameters":{"type":"object","properties":{}}}
+        ]));
         Json(json!({"id":"resp_grok", "object":"response", "status":"completed", "output":[{"type":"message", "role":"assistant", "content":[{"type":"output_text", "text":"grok ok"}]}]}))
     }));
     let upstream = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -267,7 +271,10 @@ async fn grok_responses_route_uses_grok_provider_and_credentials() {
             "http://127.0.0.1:{}/grokbuild/v1/responses",
             info.port
         ))
-        .json(&json!({"model":"grok-test", "input":"Hello", "stream":false}))
+        .json(&json!({"model":"grok-test", "input":"Hello", "stream":false, "tools":[
+            {"type":"web_search"}, {"type":"x_search"},
+            {"type":"function", "name":"use_tool", "parameters":{"type":"object","properties":{}}}
+        ]}))
         .send()
         .await
         .unwrap();

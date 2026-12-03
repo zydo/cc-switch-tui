@@ -50,12 +50,20 @@ pub fn auth_from_credentials(username: &str, password: &str) -> WebDavAuth {
 
 pub fn parse_base_url(raw: &str) -> Result<Url, AppError> {
     let trimmed = raw.trim();
-    let url = Url::parse(trimmed)
-        .map_err(|e| AppError::InvalidInput(format!("WebDAV base_url 不是合法 URL: {e}")))?;
+    let url = Url::parse(trimmed).map_err(|e| {
+        AppError::InvalidInput(crate::t!(
+            format!("WebDAV base_url is not a valid URL: {e}"),
+            format!("WebDAV base_url 不是合法 URL: {e}")
+        ))
+    })?;
     let scheme = url.scheme();
     if scheme != "http" && scheme != "https" {
         return Err(AppError::InvalidInput(
-            "WebDAV base_url 仅支持 http/https".to_string(),
+            crate::t!(
+                "WebDAV base_url only supports http/https",
+                "WebDAV base_url 仅支持 http/https"
+            )
+            .to_string(),
         ));
     }
     validate_provider_base_url(&url)?;
@@ -71,7 +79,7 @@ enum WebDavService {
 impl WebDavService {
     fn provider_name(self) -> &'static str {
         match self {
-            Self::Jianguoyun => "坚果云",
+            Self::Jianguoyun => crate::t!("Jianguoyun", "坚果云"),
             Self::Nutstore => "Nutstore",
         }
     }
@@ -84,25 +92,29 @@ impl WebDavService {
     }
 
     fn auth_hint(self) -> String {
-        format!(
-            "。{} 通常需要「第三方应用密码」，并且 base_url 应指向 /dav/ 下的目录。",
+        crate::t!(format!(". {} usually requires an app password, and base_url should point to a directory under /dav/.",
             self.provider_name()
-        )
+        ), format!("。{} 通常需要「第三方应用密码」，并且 base_url 应指向 /dav/ 下的目录。",
+            self.provider_name()
+        ))
     }
 
     fn writable_dir_hint(self) -> String {
-        format!(
-            "。{} 常见原因是 base_url 不在 /dav/ 可写目录下；请改为 {}",
+        crate::t!(format!(". A common cause for {} is that base_url is not under a writable /dav/ directory; change it to {}",
             self.provider_name(),
             self.dav_example()
-        )
+        ), format!("。{} 常见原因是 base_url 不在 /dav/ 可写目录下；请改为 {}",
+            self.provider_name(),
+            self.dav_example()
+        ))
     }
 
     fn followup_hint(self) -> String {
-        format!(
-            "。{} 请优先使用「第三方应用密码」，并确认 base_url 指向 /dav/ 下的可写目录。",
+        crate::t!(format!(". For {}, use an app password and confirm that base_url points to a writable directory under /dav/.",
             self.provider_name()
-        )
+        ), format!("。{} 请优先使用「第三方应用密码」，并确认 base_url 指向 /dav/ 下的可写目录。",
+            self.provider_name()
+        ))
     }
 }
 
@@ -126,10 +138,17 @@ fn validate_provider_base_url(url: &Url) -> Result<(), AppError> {
         return Ok(());
     }
 
-    Err(AppError::InvalidInput(format!(
-        "{} WebDAV base_url 必须指向 /dav 下的目录，例如 {}",
-        service.provider_name(),
-        service.dav_example()
+    Err(AppError::InvalidInput(crate::t!(
+        format!(
+            "{} WebDAV base_url must point to a directory under /dav, for example {}",
+            service.provider_name(),
+            service.dav_example()
+        ),
+        format!(
+            "{} WebDAV base_url 必须指向 /dav 下的目录，例如 {}",
+            service.provider_name(),
+            service.dav_example()
+        )
     )))
 }
 
@@ -140,11 +159,21 @@ fn detect_service_from_base_url(base_url: &str) -> Option<WebDavService> {
 }
 
 pub fn build_remote_url(base_url: &str, segments: &[String]) -> Result<String, AppError> {
-    let mut url = Url::parse(base_url)
-        .map_err(|e| AppError::InvalidInput(format!("WebDAV base_url 不是合法 URL: {e}")))?;
+    let mut url = Url::parse(base_url).map_err(|e| {
+        AppError::InvalidInput(crate::t!(
+            format!("WebDAV base_url is not a valid URL: {e}"),
+            format!("WebDAV base_url 不是合法 URL: {e}")
+        ))
+    })?;
     {
         let mut path_builder = url.path_segments_mut().map_err(|_| {
-            AppError::InvalidInput("WebDAV base_url 必须是分层目录地址".to_string())
+            AppError::InvalidInput(
+                crate::t!(
+                    "WebDAV base_url must be a hierarchical directory URL",
+                    "WebDAV base_url 必须是分层目录地址"
+                )
+                .to_string(),
+            )
         })?;
         path_builder.pop_if_empty();
         for segment in segments {
@@ -161,11 +190,23 @@ pub fn path_segments(raw: &str) -> impl Iterator<Item = &str> {
 }
 
 fn collection_url(raw: String) -> Result<String, AppError> {
-    let mut url = Url::parse(&raw)
-        .map_err(|e| AppError::InvalidInput(format!("WebDAV 目录 URL 不是合法 URL: {e}")))?;
+    let mut url = Url::parse(&raw).map_err(|e| {
+        AppError::InvalidInput(crate::t!(
+            format!("WebDAV directory URL is invalid: {e}"),
+            format!("WebDAV 目录 URL 不是合法 URL: {e}")
+        ))
+    })?;
     if !url.path().ends_with('/') {
         url.path_segments_mut()
-            .map_err(|_| AppError::InvalidInput("WebDAV 目录 URL 必须是分层地址".to_string()))?
+            .map_err(|_| {
+                AppError::InvalidInput(
+                    crate::t!(
+                        "WebDAV directory URL must be hierarchical",
+                        "WebDAV 目录 URL 必须是分层地址"
+                    )
+                    .to_string(),
+                )
+            })?
             .push("");
     }
     Ok(url.to_string())
@@ -209,14 +250,17 @@ pub fn webdav_status_error(
     url: &str,
 ) -> AppError {
     let display_url = redact_url(url);
-    let mut message = format!("WebDAV {operation} 失败: {status} ({display_url})");
+    let mut message = crate::t!(
+        format!("WebDAV {operation} failed: {status} ({display_url})"),
+        format!("WebDAV {operation} 失败: {status} ({display_url})")
+    );
     let service = detect_service_from_base_url(base_url);
 
     if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) {
         if let Some(service) = service {
             message.push_str(&service.auth_hint());
         } else {
-            message.push_str("。请检查 WebDAV 用户名、密码，以及该目录的读写权限。");
+            message.push_str(crate::t!(". Check the WebDAV username, password, and read/write permissions for this directory.", "。请检查 WebDAV 用户名、密码，以及该目录的读写权限。"));
         }
     } else if let Some(service) = service {
         if status == StatusCode::NOT_FOUND || status.is_redirection() {
@@ -224,18 +268,24 @@ pub fn webdav_status_error(
         } else if operation == "MKCOL" && status == StatusCode::CONFLICT {
             if service == WebDavService::Jianguoyun {
                 message.push_str(
-                    "。坚果云对分层自动建目录较敏感，请先在服务端手动创建上级目录后再重试。",
+                    crate::t!(". Jianguoyun may reject automatic creation of nested directories; create the parent directories on the server and retry.", "。坚果云对分层自动建目录较敏感，请先在服务端手动创建上级目录后再重试。"),
                 );
             } else {
-                message.push_str("。请确认上级目录存在，或将 remote_root/profile 调整到可写路径。");
+                message.push_str(crate::t!(". Confirm that the parent directory exists, or change remote_root/profile to a writable path.", "。请确认上级目录存在，或将 remote_root/profile 调整到可写路径。"));
             }
         } else if operation == "MKCOL" && status == StatusCode::METHOD_NOT_ALLOWED {
-            message.push_str("。目录可能已存在，可忽略此状态。");
+            message.push_str(crate::t!(
+                ". The directory may already exist; this status can be ignored.",
+                "。目录可能已存在，可忽略此状态。"
+            ));
         }
     } else if operation == "MKCOL" && status == StatusCode::METHOD_NOT_ALLOWED {
-        message.push_str("。目录可能已存在，可忽略此状态。");
+        message.push_str(crate::t!(
+            ". The directory may already exist; this status can be ignored.",
+            "。目录可能已存在，可忽略此状态。"
+        ));
     } else if operation == "MKCOL" && status == StatusCode::CONFLICT {
-        message.push_str("。请确认上级目录存在，或将 remote_root/profile 调整到可写路径。");
+        message.push_str(crate::t!(". Confirm that the parent directory exists, or change remote_root/profile to a writable path.", "。请确认上级目录存在，或将 remote_root/profile 调整到可写路径。"));
     }
     AppError::Message(message)
 }
@@ -263,7 +313,10 @@ pub async fn test_connection(base_url: &str, auth: &WebDavAuth) -> Result<(), Ap
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV 连接测试失败: {e}"),
+            crate::t!(
+                format!("WebDAV connection test failed: {e}"),
+                format!("WebDAV 连接测试失败: {e}")
+            ),
         ))
     })?;
     match resp.status() {
@@ -293,7 +346,10 @@ pub async fn put_bytes(
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV PUT 请求失败: {e}"),
+            crate::t!(
+                format!("WebDAV PUT request failed: {e}"),
+                format!("WebDAV PUT 请求失败: {e}")
+            ),
         ))
     })?;
     if !resp.status().is_success() {
@@ -320,7 +376,10 @@ pub async fn get_bytes(
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV GET 请求失败: {e}"),
+            crate::t!(
+                format!("WebDAV GET request failed: {e}"),
+                format!("WebDAV GET 请求失败: {e}")
+            ),
         ))
     })?;
     if resp.status() == StatusCode::NOT_FOUND {
@@ -338,29 +397,37 @@ pub async fn get_bytes(
     if let Some(limit) = max_bytes {
         if let Some(len) = resp.content_length() {
             if len > limit {
-                return Err(AppError::Message(format!(
-                    "WebDAV 响应超过大小限制 ({limit} bytes)"
+                return Err(AppError::Message(crate::t!(
+                    format!("WebDAV response exceeds the size limit ({limit} bytes)"),
+                    format!("WebDAV 响应超过大小限制 ({limit} bytes)")
                 )));
             }
         }
         let mut bytes = Vec::new();
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            let chunk =
-                chunk.map_err(|e| AppError::Message(format!("读取 WebDAV 响应失败: {e}")))?;
+            let chunk = chunk.map_err(|e| {
+                AppError::Message(crate::t!(
+                    format!("Failed to read WebDAV response: {e}"),
+                    format!("读取 WebDAV 响应失败: {e}")
+                ))
+            })?;
             if (bytes.len() as u64).saturating_add(chunk.len() as u64) > limit {
-                return Err(AppError::Message(format!(
-                    "WebDAV 响应超过大小限制 ({limit} bytes)"
+                return Err(AppError::Message(crate::t!(
+                    format!("WebDAV response exceeds the size limit ({limit} bytes)"),
+                    format!("WebDAV 响应超过大小限制 ({limit} bytes)")
                 )));
             }
             bytes.extend_from_slice(&chunk);
         }
         Ok(Some((bytes, etag)))
     } else {
-        let bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| AppError::Message(format!("读取 WebDAV 响应失败: {e}")))?;
+        let bytes = resp.bytes().await.map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Failed to read WebDAV response: {e}"),
+                format!("读取 WebDAV 响应失败: {e}")
+            ))
+        })?;
         Ok(Some((bytes.to_vec(), etag)))
     }
 }
@@ -379,7 +446,10 @@ pub async fn head_etag(url: &str, auth: &WebDavAuth) -> Result<Option<String>, A
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV HEAD 请求失败: {e}"),
+            crate::t!(
+                format!("WebDAV HEAD request failed: {e}"),
+                format!("WebDAV HEAD 请求失败: {e}")
+            ),
         ))
     })?;
     if resp.status() == StatusCode::NOT_FOUND {
@@ -421,7 +491,10 @@ async fn propfind_remote_dir(
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV PROPFIND 请求失败: {e}"),
+            crate::t!(
+                format!("WebDAV PROPFIND request failed: {e}"),
+                format!("WebDAV PROPFIND 请求失败: {e}")
+            ),
         ))
     })?;
     match resp.status() {
@@ -448,7 +521,10 @@ async fn mkcol_remote_dir(
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             base_url,
-            format!("WebDAV MKCOL 请求失败: {e}"),
+            crate::t!(
+                format!("WebDAV MKCOL request failed: {e}"),
+                format!("WebDAV MKCOL 请求失败: {e}")
+            ),
         ))
     })?;
     Ok(resp.status())
@@ -479,7 +555,10 @@ pub async fn delete_resource(url: &str, auth: &WebDavAuth) -> Result<bool, AppEr
     let resp = req.send().await.map_err(|e| {
         AppError::Message(with_service_hint(
             url,
-            format!("WebDAV DELETE 请求失败: {}: {e}", redact_url(url)),
+            crate::t!(
+                format!("WebDAV DELETE request failed: {}: {e}", redact_url(url)),
+                format!("WebDAV DELETE 请求失败: {}: {e}", redact_url(url))
+            ),
         ))
     })?;
     let status = resp.status();
@@ -599,6 +678,7 @@ mod tests {
 
     #[test]
     fn webdav_status_error_uses_nutstore_name_in_hints() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let err = webdav_status_error(
             "https://dav.nutstore.net/dav/team-space",
             "PROPFIND",

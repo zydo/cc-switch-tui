@@ -410,8 +410,8 @@ fn help_for_target(target: HelpTarget, app: &App, data: &UiData) -> HelpContent 
         HelpTarget::ProviderTemplate => HelpContent::new(
             texts::tui_provider_template_picker_title(),
             help_lines(
-                "模板列表包含全部可选模板：↑/↓ 移动，Enter 应用，Esc 关闭且不改动表单。表单字段里的“模板”行只显示当前选择，在该行按 Enter 即可打开列表。\n列表按“内置”和“第三方服务”分类，不使用推广标记或特殊高亮。Codex 的 DeepSeek 属于内置分组。\n应用模板会按模板改写表单，并按模板名称重新生成供应商 ID；选择 Custom 则恢复为空白默认值。手动填写的 ID 一律不保留。其余已填内容有的会被重置（如备注、本地代理设置），有的会被保留（如其他鉴权方式下填过的 API Key、用量查询设置）——切换模板后请逐项检查，不要指望靠它清除密钥。\n如果没有合适模板，保留 Custom 后直接填写字段。",
-                "The list holds every available template: ↑/↓ to move, Enter to apply, Esc to close without changing anything. The Template field row shows only the current selection; press Enter on that row to open this list.\nThe list groups Built-in and Third-party providers without promotional markers or special highlighting. Codex's DeepSeek belongs to the Built-in group.\nApplying a template rewrites the form for that template and regenerates the provider ID from its name; Custom instead restores the blank defaults. An ID you typed by hand never survives. Of everything else you already entered, some is reset (e.g. notes, local proxy settings) and some is kept (e.g. an API key typed under a different auth type, usage-query settings) — recheck the fields after switching, and do not rely on it to clear a secret.\nKeep Custom selected when no preset fits.",
+                "模板列表包含全部可选模板：↑/↓ 移动，Enter 应用，Esc 关闭且不改动表单。表单字段里的“模板”行只显示当前选择，在该行按 Enter 即可打开列表。\n列表按“内置”和“第三方服务”分类，不使用推广标记或特殊高亮。Codex 的 DeepSeek 属于内置分组。\n应用模板会按模板改写表单，并按模板名称重新生成供应商 ID；选择 Custom 则恢复为空白默认值。手动填写的 ID 一律不保留。其余已填内容有的会被重置（如备注、本地代理设置），有的会被保留（如其他鉴权方式下填过的 API Key、用量查询设置）——切换模板后请逐项检查，不要指望靠它清除密钥。\n需要本地路由的模板在路由未启用时会提示；保存并选用后请在主页按 P 开启，再重启应用。\n如果没有合适模板，保留 Custom 后直接填写字段。",
+                "The list holds every available template: ↑/↓ to move, Enter to apply, Esc to close without changing anything. The Template field row shows only the current selection; press Enter on that row to open this list.\nThe list groups Built-in and Third-party providers without promotional markers or special highlighting. Codex's DeepSeek belongs to the Built-in group.\nApplying a template rewrites the form for that template and regenerates the provider ID from its name; Custom instead restores the blank defaults. An ID you typed by hand never survives. Of everything else you already entered, some is reset (e.g. notes, local proxy settings) and some is kept (e.g. an API key typed under a different auth type, usage-query settings) — recheck the fields after switching, and do not rely on it to clear a secret.\nTemplates that need local routing show a notice when routing is off. After saving and selecting the provider, press P on the home page to enable it, then restart the app.\nKeep Custom selected when no preset fits.",
             ),
         ),
         HelpTarget::ProviderField { app_type, field } => provider_field_help(app_type, field),
@@ -571,6 +571,12 @@ fn global_help_lines(app: &App, data: &UiData) -> Vec<String> {
         "- {}",
         texts::tui_help_line_providers(&app.app_type)
     ));
+    if matches!(app.app_type, AppType::Claude | AppType::Codex) {
+        lines.push(tr(
+            "“需要路由”标记表示供应商必须经过本地代理以注入托管登录凭据、转换协议或处理完整 URL；这是供应商的使用要求，不是代理运行状态。Claude 中的 Codex/xAI 和 Codex 中的 xAI 都需要路由。保存并选用后在主页按 P 开启当前应用的路由，再重启应用；原生官方登录和可直连供应商不显示此标记。",
+            "Needs routing marks providers that require the local proxy for managed login credentials, protocol translation, or full URLs. It describes a provider requirement, not the current proxy state. This includes Codex/xAI under Claude and xAI under Codex. Save and select the provider, press P on the home page to enable routing for the current app, then restart the app. Native official login and direct-compatible providers have no badge.",
+        ).to_string());
+    }
     lines.push(keymap_bullet("MCP", keymap::mcp::help_items(app, data)));
     if hermes {
         lines.push(format!("- {}", texts::tui_help_line_memory()));
@@ -1270,5 +1276,34 @@ fn provider_usage_query_overlay_target(app: &App, field: UsageQueryField) -> Hel
     HelpTarget::UsageQueryField {
         template: provider.usage_query_template,
         field,
+    }
+}
+
+#[cfg(test)]
+mod routing_help_tests {
+    use super::*;
+
+    #[test]
+    fn routing_help_follows_language_on_list_and_template() {
+        for language in [i18n::Language::English, i18n::Language::Chinese] {
+            let _lang = i18n::use_test_language(language);
+            let app = App::new(Some(AppType::Claude));
+            let data = UiData::default();
+            let global = global_help_lines(&app, &data).join("\n");
+            let template = help_for_target(HelpTarget::ProviderTemplate, &app, &data)
+                .lines
+                .join("\n");
+            if language == i18n::Language::English {
+                assert!(global.contains("Needs routing marks providers"));
+                assert!(!global.contains("供应商必须经过本地代理"));
+                assert!(template.contains("Templates that need local routing"));
+                assert!(!template.contains("需要本地路由的模板"));
+            } else {
+                assert!(global.contains("供应商必须经过本地代理"));
+                assert!(!global.contains("Needs routing marks providers"));
+                assert!(template.contains("需要本地路由的模板"));
+                assert!(!template.contains("Templates that need local routing"));
+            }
+        }
     }
 }

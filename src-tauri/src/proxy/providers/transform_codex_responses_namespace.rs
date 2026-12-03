@@ -49,10 +49,7 @@ pub(crate) struct NamespacedName {
 /// flatten; derives names exactly as [`flatten_request_namespaces`] does.
 pub(crate) fn namespace_restore_map(request_body: &Value) -> HashMap<String, NamespacedName> {
     let mut map = HashMap::new();
-    let Some(tools) = request_body.get("tools").and_then(Value::as_array) else {
-        return map;
-    };
-    for tool in tools {
+    for tool in request_tools(request_body) {
         if tool.get("type").and_then(Value::as_str) != Some("namespace") {
             continue;
         }
@@ -63,7 +60,7 @@ pub(crate) fn namespace_restore_map(request_body: &Value) -> HashMap<String, Nam
         if namespace.is_empty() {
             continue;
         }
-        for child in namespace_children(tool) {
+        for child in namespace_children(&tool) {
             if child.get("type").and_then(Value::as_str) != Some("function") {
                 continue;
             }
@@ -81,6 +78,9 @@ pub(crate) fn namespace_restore_map(request_body: &Value) -> HashMap<String, Nam
             });
         }
     }
+    if let Some(input) = request_body.get("input") {
+        let _ = collect_history_names(input, &mut map, &Default::default());
+    }
     map
 }
 
@@ -93,20 +93,19 @@ pub(crate) fn namespace_restore_map(request_body: &Value) -> HashMap<String, Nam
 /// collapse to the same flat name — the upstream could not disambiguate them,
 /// so failing loudly beats silently dropping a tool (matches sub2api).
 pub(crate) fn flatten_request_namespaces(body: &mut Value) -> Result<bool, ProxyError> {
-    let Some(tools) = body.get("tools").and_then(Value::as_array) else {
-        return Ok(false);
-    };
-    if !tools
+    let tools = request_tools(body);
+    let has_namespaces = tools
         .iter()
-        .any(|tool| tool.get("type").and_then(Value::as_str) == Some("namespace"))
-    {
+        .any(|tool| tool.get("type").and_then(Value::as_str) == Some("namespace"));
+    let has_history = body.get("input").is_some_and(has_namespaced_calls);
+    if !has_namespaces && !has_history {
         return Ok(false);
     }
 
     // Names already occupied by top-level function/custom tools; a namespace
     // child flattening onto one of these is an unrecoverable collision.
     let mut top_level = std::collections::HashSet::new();
-    for tool in tools {
+    for tool in &tools {
         let typ = tool.get("type").and_then(Value::as_str).unwrap_or("");
         if typ == "function" || typ == "custom" {
             if let Some(name) = tool.get("name").and_then(Value::as_str) {
@@ -118,33 +117,71 @@ pub(crate) fn flatten_request_namespaces(body: &mut Value) -> Result<bool, Proxy
         }
     }
 
+    // Ordinary historical calls can outlive their declaration as well. Reserve
+    // their names before flattening any namespaced history, regardless of order.
+    if let Some(input) = body.get("input") {
+        collect_plain_history_names(input, &mut top_level);
+    }
+
     // Validate flat-name uniqueness before mutating anything.
     let mut owners: HashMap<String, NamespacedName> = HashMap::new();
-    for tool in tools {
+    for tool in &tools {
         if tool.get("type").and_then(Value::as_str) != Some("namespace") {
             continue;
         }
-        let Some(namespace) = tool.get("name").and_then(Value::as_str).map(str::trim) else {
-            continue;
-        };
-        if namespace.is_empty() {
-            continue;
+        let namespace = tool
+            .get("name")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .ok_or_else(|| {
+                ProxyError::TransformError(
+                    crate::t!("namespace tool is missing its name", "命名空间工具缺少名称").into(),
+                )
+            })?;
+        if tool
+            .get("tools")
+            .or_else(|| tool.get("children"))
+            .and_then(Value::as_array)
+            .is_none()
+        {
+            return Err(ProxyError::TransformError(
+                crate::t!(
+                    "namespace tool is missing its children",
+                    "命名空间工具缺少子工具列表"
+                )
+                .into(),
+            ));
         }
         for child in namespace_children(tool) {
             if child.get("type").and_then(Value::as_str) != Some("function") {
-                continue;
+                return Err(ProxyError::TransformError(
+                    crate::t!(
+                        "xAI namespace children must be function tools",
+                        "xAI 命名空间的子工具必须是 function 工具"
+                    )
+                    .into(),
+                ));
             }
-            let Some(name) = child.get("name").and_then(Value::as_str).map(str::trim) else {
-                continue;
-            };
-            if name.is_empty() {
-                continue;
-            }
+            let name = child
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .ok_or_else(|| {
+                    ProxyError::TransformError(
+                        crate::t!(
+                            "namespace child is missing its name",
+                            "命名空间子工具缺少名称"
+                        )
+                        .into(),
+                    )
+                })?;
             let flat = flatten_namespace_tool_name(namespace, name);
             if top_level.contains(&flat) {
-                return Err(ProxyError::TransformError(format!(
-                    "namespace tool {namespace:?}/{name:?} flattens to {flat:?} which \
-                     collides with a top-level tool of the same name; rename one of them"
+                return Err(ProxyError::TransformError(crate::t!(
+                    format!("namespace tool {namespace:?}/{name:?} flattens to {flat:?} which collides with a top-level tool of the same name; rename one of them"),
+                    format!("命名空间工具 {namespace:?}/{name:?} 转换为 {flat:?} 后与顶层工具同名；请重命名其中一个工具")
                 )));
             }
             let entry = NamespacedName {
@@ -153,10 +190,9 @@ pub(crate) fn flatten_request_namespaces(body: &mut Value) -> Result<bool, Proxy
             };
             if let Some(prev) = owners.get(&flat) {
                 if *prev != entry {
-                    return Err(ProxyError::TransformError(format!(
-                        "namespace tools {:?}/{:?} and {namespace:?}/{name:?} both flatten to \
-                         {flat:?}; rename one of them",
-                        prev.namespace, prev.name
+                    return Err(ProxyError::TransformError(crate::t!(
+                        format!("namespace tools {:?}/{:?} and {namespace:?}/{name:?} both flatten to {flat:?}; rename one of them", prev.namespace, prev.name),
+                        format!("命名空间工具 {:?}/{:?} 与 {namespace:?}/{name:?} 都转换为 {flat:?}；请重命名其中一个工具", prev.namespace, prev.name)
                     )));
                 }
             } else {
@@ -165,17 +201,20 @@ pub(crate) fn flatten_request_namespaces(body: &mut Value) -> Result<bool, Proxy
         }
     }
 
-    // Rebuild the tools array with namespace children lifted to top level.
-    let tools = body
-        .get("tools")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    // Historical calls may reference tools no longer declared on this turn.
+    // Include their identity in collision checks and flatten them consistently.
+    if let Some(input) = body.get("input") {
+        collect_history_names(input, &mut owners, &top_level)?;
+    }
+
+    // Rebuild declarations, including tools loaded through additional_tools.
     let mut flattened: Vec<Value> = Vec::with_capacity(tools.len());
     let mut seen_flat = std::collections::HashSet::new();
     for tool in tools {
         if tool.get("type").and_then(Value::as_str) != Some("namespace") {
-            flattened.push(tool);
+            if !flattened.contains(&tool) {
+                flattened.push(tool);
+            }
             continue;
         }
         let Some(namespace) = tool.get("name").and_then(Value::as_str).map(str::trim) else {
@@ -202,7 +241,19 @@ pub(crate) fn flatten_request_namespaces(body: &mut Value) -> Result<bool, Proxy
             flattened.push(lifted);
         }
     }
-    body["tools"] = json!(flattened);
+    if has_namespaces {
+        body["tools"] = json!(flattened);
+        if let Some(input) = body.get_mut("input").and_then(Value::as_array_mut) {
+            input.retain(|item| {
+                item.get("type").and_then(Value::as_str) != Some("additional_tools")
+            });
+            for item in input {
+                if item.get("type").and_then(Value::as_str) == Some("tool_search_output") {
+                    flatten_request_namespaces(item)?;
+                }
+            }
+        }
+    }
 
     // Rewrite namespace-qualified function_call items in the replayed history.
     if let Some(input) = body.get_mut("input") {
@@ -244,6 +295,120 @@ pub(crate) fn restore_sse_event_namespaces(
         return false;
     }
     restore_value(event, map)
+}
+
+// Codex may declare dynamically loaded tools in an input carrier rather than
+// at the top level. Flatten before sanitization removes those private carriers.
+fn request_tools(body: &Value) -> Vec<Value> {
+    let mut tools = body
+        .get("tools")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(input) = body.get("input").and_then(Value::as_array) {
+        for item in input {
+            if matches!(
+                item.get("type").and_then(Value::as_str),
+                Some("additional_tools" | "tool_search_output")
+            ) {
+                if let Some(loaded) = item.get("tools").and_then(Value::as_array) {
+                    tools.extend(loaded.iter().cloned());
+                }
+            }
+        }
+    }
+    tools
+}
+
+fn has_namespaced_calls(value: &Value) -> bool {
+    match value {
+        Value::Array(items) => items.iter().any(has_namespaced_calls),
+        Value::Object(obj) => {
+            (obj.get("type").and_then(Value::as_str) == Some("function_call")
+                && obj
+                    .get("namespace")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty()))
+                || obj.values().any(has_namespaced_calls)
+        }
+        _ => false,
+    }
+}
+
+fn collect_plain_history_names(value: &Value, names: &mut std::collections::HashSet<String>) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_plain_history_names(item, names);
+            }
+        }
+        Value::Object(obj) => {
+            if obj.get("type").and_then(Value::as_str) == Some("function_call") {
+                if obj
+                    .get("namespace")
+                    .and_then(Value::as_str)
+                    .is_none_or(|v| v.trim().is_empty())
+                {
+                    if let Some(name) = obj.get("name").and_then(Value::as_str) {
+                        names.insert(name.trim().to_owned());
+                    }
+                }
+                return;
+            }
+            for child in obj.values() {
+                collect_plain_history_names(child, names);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_history_names(
+    value: &Value,
+    owners: &mut HashMap<String, NamespacedName>,
+    top_level: &std::collections::HashSet<String>,
+) -> Result<(), ProxyError> {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_history_names(item, owners, top_level)?;
+            }
+        }
+        Value::Object(obj) => {
+            if obj.get("type").and_then(Value::as_str) == Some("function_call") {
+                if let (Some(namespace), Some(name)) = (
+                    obj.get("namespace").and_then(Value::as_str),
+                    obj.get("name").and_then(Value::as_str),
+                ) {
+                    if !namespace.trim().is_empty() && !name.trim().is_empty() {
+                        let entry = NamespacedName {
+                            namespace: namespace.trim().to_string(),
+                            name: name.trim().to_string(),
+                        };
+                        let flat = flatten_namespace_tool_name(&entry.namespace, &entry.name);
+                        if top_level.contains(&flat)
+                            || owners.get(&flat).is_some_and(|existing| existing != &entry)
+                        {
+                            return Err(ProxyError::TransformError(
+                                crate::t!(
+                                    "namespace history tool name collides with another tool",
+                                    "历史记录中的命名空间工具名称与另一工具冲突"
+                                )
+                                .into(),
+                            ));
+                        }
+                        owners.insert(flat, entry);
+                    }
+                }
+                return Ok(());
+            }
+            for child in obj.values() {
+                collect_history_names(child, owners, top_level)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 fn namespace_children(tool: &Value) -> Vec<Value> {
@@ -464,6 +629,256 @@ mod tests {
             ],
             "tool_choice": { "type": "namespace", "name": "mcp__files__" }
         })
+    }
+
+    #[test]
+    fn namespace_validation_errors_follow_selected_language() {
+        let cases = [
+            (
+                json!({"tools":[{"type":"namespace", "tools":[]}]}),
+                "missing its name",
+                "缺少名称",
+            ),
+            (
+                json!({"tools":[{"type":"namespace", "name":"n"}]}),
+                "missing its children",
+                "缺少子工具列表",
+            ),
+            (
+                json!({"tools":[{"type":"namespace", "name":"n", "tools":[{"type":"custom", "name":"f"}]}]}),
+                "must be function tools",
+                "必须是 function 工具",
+            ),
+            (
+                json!({"tools":[{"type":"namespace", "name":"n", "tools":[{"type":"function"}]}]}),
+                "missing its name",
+                "缺少名称",
+            ),
+            (
+                json!({"tools":[{"type":"function", "name":"n__f"},{"type":"namespace", "name":"n", "tools":[{"type":"function", "name":"f"}]}]}),
+                "collides with a top-level",
+                "与顶层工具同名",
+            ),
+            (
+                json!({"tools":[{"type":"namespace", "name":"n", "tools":[{"type":"function", "name":"f__g"}]},{"type":"namespace", "name":"n__f", "tools":[{"type":"function", "name":"g"}]}]}),
+                "both flatten to",
+                "都转换为",
+            ),
+            (
+                json!({"tools":[{"type":"function", "name":"n__f"}], "input":[{"type":"function_call", "namespace":"n", "name":"f"}]}),
+                "history tool name collides",
+                "历史记录中的命名空间工具名称",
+            ),
+        ];
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            for (body, english, chinese) in &cases {
+                let mut request = body.clone();
+                let ProxyError::TransformError(message) =
+                    flatten_request_namespaces(&mut request).unwrap_err()
+                else {
+                    panic!("expected transform error")
+                };
+                let (expected, absent) = if language == crate::i18n::Language::English {
+                    (english, chinese)
+                } else {
+                    (chinese, english)
+                };
+                assert!(message.contains(expected), "{message}");
+                assert!(!message.contains(absent), "{message}");
+                assert_eq!(&request, body);
+            }
+        }
+    }
+
+    #[test]
+    fn loaded_namespace_tools_survive_sanitizing_and_restore_their_identity() {
+        let mut body = namespace_request();
+        let tools = body.as_object_mut().unwrap().remove("tools").unwrap();
+        body["input"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type":"additional_tools", "tools": tools}));
+        let map = namespace_restore_map(&body);
+        assert!(flatten_request_namespaces(&mut body).unwrap());
+        super::super::transform_codex_responses_xai_sanitize::sanitize_xai_responses_request(
+            &mut body,
+        );
+        assert_eq!(body["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(body["input"].as_array().unwrap().len(), 1);
+        assert_eq!(body["input"][0]["name"], "mcp__files____read");
+        assert_eq!(map["mcp__files____read"].name, "read");
+        assert!(!flatten_request_namespaces(&mut body).unwrap());
+    }
+
+    #[test]
+    fn tool_search_output_declarations_flatten_without_losing_search_result() {
+        let mut body = json!({"tools":[{"type":"tool_search"}], "input":[{"type":"tool_search_output", "call_id":"search_call", "status":"completed", "tools":[{"type":"namespace", "name":"plugin", "tools":[{"type":"function", "name":"lookup", "parameters":{"type":"object"}}]}]}]});
+        let map = namespace_restore_map(&body);
+        assert!(flatten_request_namespaces(&mut body).unwrap());
+        assert_eq!(body["tools"][1]["name"], "plugin__lookup");
+        assert_eq!(body["input"][0]["type"], "tool_search_output");
+        assert_eq!(body["input"][0]["call_id"], "search_call");
+        assert_eq!(body["input"][0]["status"], "completed");
+        assert_eq!(body["input"][0]["tools"][0]["name"], "plugin__lookup");
+        assert_eq!(body["input"][0]["tools"][0]["type"], "function");
+        assert_eq!(map["plugin__lookup"].name, "lookup");
+    }
+
+    #[test]
+    fn historical_plain_names_cannot_alias_namespaced_calls_in_either_order() {
+        let plain = json!({"type":"function_call", "call_id":"plain", "name":"old__read", "arguments":"{}"});
+        let namespaced = json!({"type":"function_call", "call_id":"namespaced", "namespace":"old", "name":"read", "arguments":"{}"});
+        for input in [json!([plain, namespaced]), json!([namespaced, plain])] {
+            let mut request = json!({"input":input});
+            let before = request.clone();
+            assert!(flatten_request_namespaces(&mut request).is_err());
+            assert_eq!(request, before);
+        }
+    }
+
+    #[test]
+    fn history_without_current_declaration_is_flattened_and_collision_checked() {
+        let mut body = json!({"input": [{"type":"function_call", "namespace":"old", "name":"read", "call_id":"old_call", "arguments":"{}"}, {"type":"function_call_output", "call_id":"old_call", "output":"unchanged"}]});
+        let map = namespace_restore_map(&body);
+        assert!(flatten_request_namespaces(&mut body).unwrap());
+        assert_eq!(body["input"][0]["name"], "old__read");
+        assert!(body["input"][0].get("namespace").is_none());
+        assert_eq!(body["input"][1]["output"], "unchanged");
+        assert!(body.get("tools").is_none());
+        assert_eq!(map["old__read"].namespace, "old");
+        body["input"][0]["name"] = json!("read");
+        body["input"][0]["namespace"] = json!("old");
+        body["tools"] = json!([{"type":"function", "name":"old__read"}]);
+        let original = body.clone();
+        assert!(flatten_request_namespaces(&mut body).is_err());
+        assert_eq!(body, original);
+    }
+
+    #[test]
+    fn unsupported_namespace_child_fails_instead_of_disappearing() {
+        let mut body = json!({"tools":[{"type":"namespace", "name":"plugin", "tools":[{"type":"custom", "name":"run"}]}]});
+        let original = body.clone();
+        assert!(flatten_request_namespaces(&mut body).is_err());
+        assert_eq!(body, original);
+    }
+
+    #[tokio::test]
+    async fn strict_xai_mock_rejects_namespace_then_round_trips_json_and_sse() {
+        use axum::{
+            http::StatusCode,
+            response::{IntoResponse, Response},
+            routing::post,
+            Json, Router,
+        };
+        async fn strict_upstream(Json(body): Json<Value>) -> Response {
+            if body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["type"] == "namespace")
+            {
+                return (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    Json(json!({"error":"unknown variant namespace"})),
+                )
+                    .into_response();
+            }
+            assert_eq!(body["tools"].as_array().unwrap().len(), 4);
+            assert!(body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|tool| tool["type"] == "tool_search"));
+            assert_eq!(body["input"][0]["name"], "mcp__files____read");
+            assert!(body["input"][0].get("namespace").is_none());
+            assert_eq!(body["input"][0]["call_id"], "c1");
+            let call = json!({"type":"function_call", "name":"mcp__files____write", "call_id":"c2", "arguments":"{\"text\":\"你好\"}"});
+            if body["stream"] == true {
+                let added = json!({"type":"response.output_item.added", "item":call.clone()});
+                let completed = json!({"type":"response.completed", "response":{"output":[call]}});
+                return (
+                    [("content-type", "text/event-stream")],
+                    format!("data: {added}\n\ndata: {completed}\n\ndata: [DONE]\n\n"),
+                )
+                    .into_response();
+            }
+            Json(json!({"output":[call]})).into_response()
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1/responses", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                Router::new().route("/v1/responses", post(strict_upstream)),
+            )
+            .await
+            .unwrap()
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let mut request = namespace_request();
+        request["tools"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type":"tool_search"}));
+        assert_eq!(
+            client
+                .post(&url)
+                .json(&request)
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+        // Emulate a dynamically loaded declaration in addition to the rejected
+        // top-level shape: both use exactly the request/response map below.
+        let tools = request.as_object_mut().unwrap().remove("tools").unwrap();
+        request["input"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"type":"additional_tools", "tools":tools}));
+        let map = namespace_restore_map(&request);
+        flatten_request_namespaces(&mut request).unwrap();
+        super::super::transform_codex_responses_xai_sanitize::sanitize_xai_responses_request(
+            &mut request,
+        );
+        let response = client.post(&url).json(&request).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut response: Value = response.json().await.unwrap();
+        assert!(restore_response_namespaces(&mut response, &map));
+        assert_eq!(response["output"][0]["namespace"], "mcp__files__");
+        assert_eq!(response["output"][0]["name"], "write");
+        assert_eq!(response["output"][0]["call_id"], "c2");
+        assert_eq!(response["output"][0]["arguments"], "{\"text\":\"你好\"}");
+        request["stream"] = json!(true);
+        let response = client.post(&url).json(&request).send().await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = response.bytes().await.unwrap();
+        // Exercise arbitrary network and UTF-8 boundaries, including final event.
+        let chunks: Vec<_> = bytes
+            .chunks(1)
+            .map(|chunk| Ok::<_, std::io::Error>(Bytes::copy_from_slice(chunk)))
+            .collect();
+        let restored = create_namespace_restore_sse_stream(stream::iter(chunks), map);
+        futures::pin_mut!(restored);
+        let mut collected = Vec::new();
+        while let Some(chunk) = restored.next().await {
+            collected.extend_from_slice(&chunk.unwrap());
+        }
+        let collected = String::from_utf8(collected).unwrap();
+        assert_eq!(
+            collected.matches("\"namespace\":\"mcp__files__\"").count(),
+            2
+        );
+        assert_eq!(collected.matches("\"name\":\"write\"").count(), 2);
+        assert!(!collected.contains("mcp__files____write"));
+        assert!(collected.contains("你好"));
+        assert!(collected.ends_with("data: [DONE]\n\n"));
+        server.abort();
     }
 
     #[test]

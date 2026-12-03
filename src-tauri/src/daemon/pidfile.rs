@@ -28,11 +28,22 @@ impl std::fmt::Display for AcquireError {
             Self::AlreadyHeld { pid: Some(p) } => {
                 write!(
                     f,
-                    "another cc-switch-tui daemon is already running (pid {p})"
+                    "{}",
+                    crate::t!(
+                        format!("another cc-switch-tui daemon is already running (pid {p})"),
+                        format!("另一个 cc-switch-tui 守护进程已在运行（pid {p}）")
+                    )
                 )
             }
             Self::AlreadyHeld { pid: None } => {
-                write!(f, "another cc-switch-tui daemon is already running")
+                write!(
+                    f,
+                    "{}",
+                    crate::t!(
+                        "another cc-switch-tui daemon is already running",
+                        "另一个 cc-switch-tui 守护进程已在运行"
+                    )
+                )
             }
             Self::Io(e) => write!(f, "{e}"),
         }
@@ -68,13 +79,19 @@ impl PidFile {
         if !metadata.is_file() {
             return Err(AcquireError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                format!("daemon pidfile is not a regular file: {}", path.display()),
+                crate::t!(
+                    format!("daemon pidfile is not a regular file: {}", path.display()),
+                    format!("守护进程 PID 文件不是普通文件：{}", path.display())
+                ),
             )));
         }
         if metadata.nlink() != 1 {
             return Err(AcquireError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                format!("daemon pidfile must not be hard-linked: {}", path.display()),
+                crate::t!(
+                    format!("daemon pidfile must not be hard-linked: {}", path.display()),
+                    format!("守护进程 PID 文件不能是硬链接：{}", path.display())
+                ),
             )));
         }
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
@@ -203,5 +220,23 @@ mod tests {
             Err(AcquireError::Io(_))
         ));
         assert_eq!(std::fs::read(&target).expect("read target"), b"sentinel");
+    }
+}
+
+#[cfg(test)]
+mod language_tests {
+    use super::*;
+    #[test]
+    fn daemon_pidfile_error_follows_language_and_preserves_pid() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, expected) in [
+            (Language::English, "already running"),
+            (Language::Chinese, "已在运行"),
+        ] {
+            let _language = use_test_language(language);
+            let error = AcquireError::AlreadyHeld { pid: Some(123) }.to_string();
+            assert!(error.contains(expected), "{error}");
+            assert!(error.contains("123"));
+        }
     }
 }

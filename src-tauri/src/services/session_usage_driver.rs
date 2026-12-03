@@ -369,17 +369,24 @@ where
     // stat，供 fix 2 的 skip 前身份校验复用——不额外多做一次 IO。
     let mut fresh_meta: Option<fs::Metadata> = None;
     let mut file_modified = if let Some(file) = opened_file.as_ref() {
-        let metadata = file
-            .metadata()
-            .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+        let metadata = file.metadata().map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to read file metadata: {e}"),
+                format!("无法读取文件元数据: {e}")
+            ))
+        })?;
         let modified = metadata_modified_nanos(&metadata);
         fresh_meta = Some(metadata);
         modified
     } else if file_mtime > 0 {
         file_mtime
     } else {
-        let metadata = fs::metadata(file_path)
-            .map_err(|e| AppError::Config(format!("无法读取文件元数据: {e}")))?;
+        let metadata = fs::metadata(file_path).map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to read file metadata: {e}"),
+                format!("无法读取文件元数据: {e}")
+            ))
+        })?;
         let modified = metadata_modified_nanos(&metadata);
         fresh_meta = Some(metadata);
         modified
@@ -428,9 +435,12 @@ where
 
     let mut file = match opened_file.take() {
         Some(file) => file,
-        None => {
-            fs::File::open(file_path).map_err(|e| AppError::Config(format!("无法打开文件: {e}")))?
-        }
+        None => fs::File::open(file_path).map_err(|e| {
+            AppError::Config(crate::t!(
+                format!("Failed to open file: {e}"),
+                format!("无法打开文件: {e}")
+            ))
+        })?,
     };
     let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
 
@@ -473,13 +483,21 @@ where
             (state, last_offset, byte_offset, last_offset)
         }
         ResumeDecision::RescanFromZero => {
-            file.seek(SeekFrom::Start(0))
-                .map_err(|e| AppError::Config(format!("无法定位文件偏移: {e}")))?;
+            file.seek(SeekFrom::Start(0)).map_err(|e| {
+                AppError::Config(crate::t!(
+                    format!("Failed to seek file offset: {e}"),
+                    format!("无法定位文件偏移: {e}")
+                ))
+            })?;
             (init_state(), 0i64, 0u64, 0i64)
         }
         ResumeDecision::LineSkipFallback => {
-            file.seek(SeekFrom::Start(0))
-                .map_err(|e| AppError::Config(format!("无法定位文件偏移: {e}")))?;
+            file.seek(SeekFrom::Start(0)).map_err(|e| {
+                AppError::Config(crate::t!(
+                    format!("Failed to seek file offset: {e}"),
+                    format!("无法定位文件偏移: {e}")
+                ))
+            })?;
             (init_state(), 0i64, 0u64, last_offset)
         }
     };
@@ -506,8 +524,9 @@ where
             Ok(0) => break,
             Ok(n) => n,
             Err(e) => {
-                return Err(AppError::Config(format!(
-                    "读取会话日志失败 ({file_path_str}): {e}"
+                return Err(AppError::Config(crate::t!(
+                    format!("Failed to read session log ({file_path_str}): {e}"),
+                    format!("读取会话日志失败 ({file_path_str}): {e}")
                 )))
             }
         };

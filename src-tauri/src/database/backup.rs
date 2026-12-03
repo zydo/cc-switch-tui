@@ -28,9 +28,12 @@ static BACKUP_FILE_OPERATION_LOCK: Mutex<()> = Mutex::new(());
 type BackupFileOperationGuard = MutexGuard<'static, ()>;
 
 fn lock_backup_file_operations() -> Result<BackupFileOperationGuard, AppError> {
-    BACKUP_FILE_OPERATION_LOCK
-        .lock()
-        .map_err(|e| AppError::Database(format!("Backup file operation lock failed: {e}")))
+    BACKUP_FILE_OPERATION_LOCK.lock().map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Backup file operation lock failed: {e}"),
+            format!("获取备份文件操作锁失败: {e}")
+        ))
+    })
 }
 
 const IMPORT_ALLOWED_PRAGMAS: &[&str] = &["foreign_keys", "user_version"];
@@ -80,17 +83,32 @@ where
     match step(-1)? {
         StepResult::Done => Ok(()),
         StepResult::Busy => Err(AppError::Database(
-            "SQLite backup could not acquire a required lock before busy_timeout elapsed"
-                .to_string(),
+            crate::t!(
+                "SQLite backup could not acquire a required lock before busy_timeout elapsed",
+                "SQLite 备份未能在 busy_timeout 超时前获取所需锁"
+            )
+            .to_string(),
         )),
         StepResult::Locked => Err(AppError::Database(
-            "SQLite backup source connection is locked by an active write".to_string(),
+            crate::t!(
+                "SQLite backup source connection is locked by an active write",
+                "SQLite 备份源连接被正在进行的写入锁定"
+            )
+            .to_string(),
         )),
         StepResult::More => Err(AppError::Database(
-            "SQLite backup did not complete a full-copy step".to_string(),
+            crate::t!(
+                "SQLite backup did not complete a full-copy step",
+                "SQLite 备份未完成完整复制步骤"
+            )
+            .to_string(),
         )),
         _ => Err(AppError::Database(
-            "SQLite backup returned an unsupported step result".to_string(),
+            crate::t!(
+                "SQLite backup returned an unsupported step result",
+                "SQLite 备份返回不支持的步骤结果"
+            )
+            .to_string(),
         )),
     }
 }
@@ -290,7 +308,11 @@ impl Database {
 
         // 在临时数据库执行导入，确保失败不会污染主库
         let temp_file = NamedTempFile::new().map_err(|e| AppError::IoContext {
-            context: "创建临时数据库文件失败".to_string(),
+            context: crate::t!(
+                "Failed to create temporary database file",
+                "创建临时数据库文件失败"
+            )
+            .to_string(),
             source: e,
         })?;
         let temp_path = temp_file.path().to_path_buf();
@@ -310,7 +332,12 @@ impl Database {
         temp_conn.authorizer(
             None::<fn(rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Authorization>,
         );
-        batch_result.map_err(|e| AppError::Database(format!("执行 SQL 导入失败: {e}")))?;
+        batch_result.map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to import SQL: {e}"),
+                format!("执行 SQL 导入失败: {e}")
+            ))
+        })?;
         if !temp_conn.is_autocommit() {
             let _ = temp_conn.execute_batch("ROLLBACK;");
             return Err(AppError::localized(
@@ -359,9 +386,9 @@ impl Database {
     /// 从 SQL 文件导入，返回生成的备份 ID（若无备份则为空字符串）
     pub fn import_sql(&self, source_path: &Path) -> Result<String, AppError> {
         if !source_path.exists() {
-            return Err(AppError::InvalidInput(format!(
-                "SQL 文件不存在: {}",
-                source_path.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!("SQL file does not exist: {}", source_path.display()),
+                format!("SQL 文件不存在: {}", source_path.display())
             )));
         }
 
@@ -402,9 +429,12 @@ impl Database {
         target_conn: &Connection,
         tables: &[&str],
     ) -> Result<(), AppError> {
-        let tx = target_conn
-            .unchecked_transaction()
-            .map_err(|e| AppError::Database(format!("开启恢复事务失败: {e}")))?;
+        let tx = target_conn.unchecked_transaction().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to begin restore transaction: {e}"),
+                format!("开启恢复事务失败: {e}")
+            ))
+        })?;
 
         for table in tables {
             if !Self::table_exists(source_conn, table)? || !Self::table_exists(&tx, table)? {
@@ -424,7 +454,12 @@ impl Database {
                 .join(", ");
 
             tx.execute(&format!("DELETE FROM {quoted_table}"), [])
-                .map_err(|e| AppError::Database(format!("清空表 {table} 失败: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to clear table {table}: {e}"),
+                        format!("清空表 {table} 失败: {e}")
+                    ))
+                })?;
 
             let placeholders = (1..=columns.len())
                 .map(|idx| format!("?{idx}"))
@@ -432,16 +467,27 @@ impl Database {
                 .join(", ");
             let insert_sql =
                 format!("INSERT INTO {quoted_table} ({quoted_columns}) VALUES ({placeholders})");
-            let mut insert_stmt = tx
-                .prepare(&insert_sql)
-                .map_err(|e| AppError::Database(format!("准备表 {table} 插入语句失败: {e}")))?;
+            let mut insert_stmt = tx.prepare(&insert_sql).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to prepare insert statement for table {table}: {e}"),
+                    format!("准备表 {table} 插入语句失败: {e}")
+                ))
+            })?;
 
             let mut stmt = source_conn
                 .prepare(&format!("SELECT {quoted_columns} FROM {quoted_table}"))
-                .map_err(|e| AppError::Database(format!("读取表 {table} 失败: {e}")))?;
-            let mut rows = stmt
-                .query([])
-                .map_err(|e| AppError::Database(format!("查询表 {table} 数据失败: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to read table {table}: {e}"),
+                        format!("读取表 {table} 失败: {e}")
+                    ))
+                })?;
+            let mut rows = stmt.query([]).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to query table {table}: {e}"),
+                    format!("查询表 {table} 数据失败: {e}")
+                ))
+            })?;
 
             while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
                 let mut values = Vec::with_capacity(columns.len());
@@ -454,14 +500,23 @@ impl Database {
 
                 insert_stmt
                     .execute(rusqlite::params_from_iter(values.iter()))
-                    .map_err(|e| AppError::Database(format!("恢复表 {table} 数据失败: {e}")))?;
+                    .map_err(|e| {
+                        AppError::Database(crate::t!(
+                            format!("Failed to restore table {table}: {e}"),
+                            format!("恢复表 {table} 数据失败: {e}")
+                        ))
+                    })?;
             }
         }
 
         Self::restore_sqlite_sequences(source_conn, &tx, tables)?;
 
-        tx.commit()
-            .map_err(|e| AppError::Database(format!("提交恢复事务失败: {e}")))?;
+        tx.commit().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to commit restore transaction: {e}"),
+                format!("提交恢复事务失败: {e}")
+            ))
+        })?;
         Ok(())
     }
 
@@ -481,28 +536,47 @@ impl Database {
                 "SELECT seq FROM sqlite_sequence
                  WHERE name = ?1 ORDER BY rowid DESC LIMIT 1",
             )
-            .map_err(|e| AppError::Database(format!("读取 AUTOINCREMENT 序列失败: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to read AUTOINCREMENT sequence: {e}"),
+                    format!("读取 AUTOINCREMENT 序列失败: {e}")
+                ))
+            })?;
         for table in tables {
             target_conn
                 .execute("DELETE FROM sqlite_sequence WHERE name = ?1", [*table])
                 .map_err(|e| {
-                    AppError::Database(format!("清理表 {table} 的 AUTOINCREMENT 序列失败: {e}"))
+                    AppError::Database(crate::t!(
+                        format!("Failed to clear AUTOINCREMENT sequence for table {table}: {e}"),
+                        format!("清理表 {table} 的 AUTOINCREMENT 序列失败: {e}")
+                    ))
                 })?;
 
-            let mut rows = source_stmt
-                .query([*table])
-                .map_err(|e| AppError::Database(format!("查询表 {table} 序列失败: {e}")))?;
+            let mut rows = source_stmt.query([*table]).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to query sequence for table {table}: {e}"),
+                    format!("查询表 {table} 序列失败: {e}")
+                ))
+            })?;
             if let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
-                let sequence = row
-                    .get::<_, Value>(0)
-                    .map_err(|e| AppError::Database(format!("解析表 {table} 序列失败: {e}")))?;
+                let sequence = row.get::<_, Value>(0).map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to parse sequence for table {table}: {e}"),
+                        format!("解析表 {table} 序列失败: {e}")
+                    ))
+                })?;
                 target_conn
                     .execute(
                         "INSERT INTO sqlite_sequence (name, seq) VALUES (?1, ?2)",
                         rusqlite::params![table, sequence],
                     )
                     .map_err(|e| {
-                        AppError::Database(format!("恢复表 {table} 的 AUTOINCREMENT 序列失败: {e}"))
+                        AppError::Database(crate::t!(
+                            format!(
+                                "Failed to restore AUTOINCREMENT sequence for table {table}: {e}"
+                            ),
+                            format!("恢复表 {table} 的 AUTOINCREMENT 序列失败: {e}")
+                        ))
                     })?;
             }
         }
@@ -542,7 +616,12 @@ impl Database {
                  WHERE auto_failover_enabled != 0",
                 [],
             )
-            .map_err(|e| AppError::Database(format!("清理导入的自动故障转移状态失败: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to clear imported automatic failover state: {e}"),
+                    format!("清理导入的自动故障转移状态失败: {e}")
+                ))
+            })?;
 
         Ok(())
     }
@@ -555,7 +634,12 @@ impl Database {
 
             target_conn
                 .execute(&format!("DELETE FROM {}", Self::quote_ident(table)), [])
-                .map_err(|e| AppError::Database(format!("清空表 {table} 失败: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to clear table {table}: {e}"),
+                        format!("清空表 {table} 失败: {e}")
+                    ))
+                })?;
         }
 
         Ok(())
@@ -579,11 +663,21 @@ impl Database {
                     row.get(0)
                 })
                 .optional()
-                .map_err(|e| AppError::Database(format!("读取本地 settings 键 {key} 失败: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to read local settings key {key}: {e}"),
+                        format!("读取本地 settings 键 {key} 失败: {e}")
+                    ))
+                })?;
 
             target_conn
                 .execute("DELETE FROM settings WHERE key = ?1", [*key])
-                .map_err(|e| AppError::Database(format!("清理远端 settings 键 {key} 失败: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to clear remote settings key {key}: {e}"),
+                        format!("清理远端 settings 键 {key} 失败: {e}")
+                    ))
+                })?;
 
             if let Some(value) = local_value {
                 target_conn
@@ -592,7 +686,10 @@ impl Database {
                         rusqlite::params![*key, value],
                     )
                     .map_err(|e| {
-                        AppError::Database(format!("恢复本地 settings 键 {key} 失败: {e}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to restore local settings key {key}: {e}"),
+                            format!("恢复本地 settings 键 {key} 失败: {e}")
+                        ))
                     })?;
             }
         }
@@ -659,10 +756,22 @@ impl Database {
         );
 
         let mut stmt = source_conn.prepare(&select_sql).map_err(|e| {
-            AppError::Database(format!("读取本地表 {} 的列组失败: {e}", group.table))
+            AppError::Database(crate::t!(
+                format!(
+                    "Failed to read column group from local table {}: {e}",
+                    group.table
+                ),
+                format!("读取本地表 {} 的列组失败: {e}", group.table)
+            ))
         })?;
         let mut rows = stmt.query([]).map_err(|e| {
-            AppError::Database(format!("查询本地表 {} 的列组数据失败: {e}", group.table))
+            AppError::Database(crate::t!(
+                format!(
+                    "Failed to query column group data from local table {}: {e}",
+                    group.table
+                ),
+                format!("查询本地表 {} 的列组数据失败: {e}", group.table)
+            ))
         })?;
 
         while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
@@ -681,7 +790,13 @@ impl Database {
             target_conn
                 .execute(&update_sql, rusqlite::params_from_iter(values.iter()))
                 .map_err(|e| {
-                    AppError::Database(format!("恢复本地表 {} 的列组失败: {e}", group.table))
+                    AppError::Database(crate::t!(
+                        format!(
+                            "Failed to restore column group in local table {}: {e}",
+                            group.table
+                        ),
+                        format!("恢复本地表 {} 的列组失败: {e}", group.table)
+                    ))
                 })?;
         }
 
@@ -726,7 +841,9 @@ impl Database {
 
         let backup_dir = db_path
             .parent()
-            .ok_or_else(|| AppError::Config("无效的数据库路径".to_string()))?
+            .ok_or_else(|| {
+                AppError::Config(crate::t!("Invalid database path", "无效的数据库路径").to_string())
+            })?
             .join("backups");
 
         // The migration coordinator can supply a database outside the
@@ -765,9 +882,12 @@ impl Database {
         };
         backup_result?;
         Self::validate_sqlite_integrity(&dest_conn)?;
-        dest_conn
-            .close()
-            .map_err(|(_, e)| AppError::Database(format!("关闭数据库安全备份失败: {e}")))?;
+        dest_conn.close().map_err(|(_, e)| {
+            AppError::Database(crate::t!(
+                format!("Failed to close safety backup database: {e}"),
+                format!("关闭数据库安全备份失败: {e}")
+            ))
+        })?;
 
         let mut candidate = backup_dir.join(format!("{}.db", Self::new_db_backup_id()));
         before_first_publish(&candidate)?;
@@ -836,16 +956,22 @@ impl Database {
             use std::os::unix::fs::OpenOptionsExt;
             match std::fs::symlink_metadata(backup_path) {
                 Ok(meta) if meta.file_type().is_symlink() => {
-                    return Err(AppError::InvalidInput(format!(
-                        "数据库备份文件不能是符号链接: {}",
-                        backup_path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Database backup file cannot be a symbolic link: {}",
+                            backup_path.display()
+                        ),
+                        format!("数据库备份文件不能是符号链接: {}", backup_path.display())
                     )));
                 }
                 Ok(meta) if meta.is_file() => return Ok(None),
                 Ok(_) => {
-                    return Err(AppError::InvalidInput(format!(
-                        "数据库备份路径不是普通文件: {}",
-                        backup_path.display()
+                    return Err(AppError::InvalidInput(crate::t!(
+                        format!(
+                            "Database backup path is not a regular file: {}",
+                            backup_path.display()
+                        ),
+                        format!("数据库备份路径不是普通文件: {}", backup_path.display())
                     )));
                 }
                 Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -909,14 +1035,20 @@ impl Database {
 
     fn canonicalize_existing_parent(path: &Path) -> Result<PathBuf, AppError> {
         let Some(file_name) = path.file_name() else {
-            return Err(AppError::InvalidInput(format!(
-                "数据库备份路径缺少文件名: {}",
-                path.display()
+            return Err(AppError::InvalidInput(crate::t!(
+                format!(
+                    "Database backup path is missing a filename: {}",
+                    path.display()
+                ),
+                format!("数据库备份路径缺少文件名: {}", path.display())
             )));
         };
-        let parent = path
-            .parent()
-            .ok_or_else(|| AppError::InvalidInput(format!("无效路径: {}", path.display())))?;
+        let parent = path.parent().ok_or_else(|| {
+            AppError::InvalidInput(crate::t!(
+                format!("Invalid path: {}", path.display()),
+                format!("无效路径: {}", path.display())
+            ))
+        })?;
         let parent = parent.canonicalize().map_err(|e| AppError::io(parent, e))?;
         Ok(parent.join(file_name))
     }
@@ -970,14 +1102,27 @@ impl Database {
     }
 
     fn validate_sqlite_integrity(conn: &Connection) -> Result<(), AppError> {
-        let mut stmt = conn
-            .prepare("PRAGMA quick_check;")
-            .map_err(|e| AppError::Database(format!("检查数据库完整性失败: {e}")))?;
+        let mut stmt = conn.prepare("PRAGMA quick_check;").map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to check database integrity: {e}"),
+                format!("检查数据库完整性失败: {e}")
+            ))
+        })?;
         let results = stmt
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|e| AppError::Database(format!("检查数据库完整性失败: {e}")))?
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to check database integrity: {e}"),
+                    format!("检查数据库完整性失败: {e}")
+                ))
+            })?
             .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| AppError::Database(format!("检查数据库完整性失败: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to check database integrity: {e}"),
+                    format!("检查数据库完整性失败: {e}")
+                ))
+            })?;
 
         if results.len() == 1 && results[0].eq_ignore_ascii_case("ok") {
             return Ok(());
@@ -1127,22 +1272,38 @@ impl Database {
             let quoted_table = Self::quote_ident(table);
             let mut stmt = conn
                 .prepare(&format!("PRAGMA table_info({quoted_table})"))
-                .map_err(|e| AppError::Database(format!("Failed to inspect table {table}: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to inspect table {table}: {e}"),
+                        format!("检查表 {table} 失败: {e}")
+                    ))
+                })?;
             let rows = stmt
                 .query_map([], |row| {
                     Ok((row.get::<_, String>(1)?, row.get::<_, i64>(5)?))
                 })
-                .map_err(|e| AppError::Database(format!("Failed to inspect table {table}: {e}")))?;
-            let columns = rows
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| AppError::Database(format!("Failed to inspect table {table}: {e}")))?;
+                .map_err(|e| {
+                    AppError::Database(crate::t!(
+                        format!("Failed to inspect table {table}: {e}"),
+                        format!("检查表 {table} 失败: {e}")
+                    ))
+                })?;
+            let columns = rows.collect::<Result<Vec<_>, _>>().map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to inspect table {table}: {e}"),
+                    format!("检查表 {table} 失败: {e}")
+                ))
+            })?;
 
             for required in *required_columns {
                 if !columns
                     .iter()
                     .any(|(actual, _)| actual.eq_ignore_ascii_case(required))
                 {
-                    violations.push(format!("{table}.{required} is missing"));
+                    violations.push(crate::t!(
+                        format!("{table}.{required} is missing"),
+                        format!("缺少 {table}.{required}")
+                    ));
                 }
             }
 
@@ -1157,17 +1318,29 @@ impl Database {
                 .map(|(_, name)| name)
                 .collect::<Vec<_>>();
             if primary_key != *expected_primary_key {
-                violations.push(format!(
-                    "{table} has primary key ({}) instead of ({})",
-                    primary_key.join(", "),
-                    expected_primary_key.join(", ")
+                violations.push(crate::t!(
+                    format!(
+                        "{table} has primary key ({}) instead of ({})",
+                        primary_key.join(", "),
+                        expected_primary_key.join(", ")
+                    ),
+                    format!(
+                        "{table} 的主键为（{}），预期为（{}）",
+                        primary_key.join(", "),
+                        expected_primary_key.join(", ")
+                    )
                 ));
             }
         }
 
         let mut index_stmt = conn
             .prepare("PRAGMA index_list(\"session_usage_dedup\")")
-            .map_err(|e| AppError::Database(format!("Failed to inspect dedup indexes: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to inspect dedup indexes: {e}"),
+                    format!("检查去重索引失败: {e}")
+                ))
+            })?;
         let index_rows = index_stmt
             .query_map([], |row| {
                 Ok((
@@ -1176,10 +1349,18 @@ impl Database {
                     row.get::<_, i64>(4)?,
                 ))
             })
-            .map_err(|e| AppError::Database(format!("Failed to inspect dedup indexes: {e}")))?;
-        let indexes = index_rows
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| AppError::Database(format!("Failed to inspect dedup indexes: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to inspect dedup indexes: {e}"),
+                    format!("检查去重索引失败: {e}")
+                ))
+            })?;
+        let indexes = index_rows.collect::<Result<Vec<_>, _>>().map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to inspect dedup indexes: {e}"),
+                format!("检查去重索引失败: {e}")
+            ))
+        })?;
         match indexes
             .iter()
             .find(|(name, _, _)| name == "idx_session_usage_dedup_semantic")
@@ -1188,17 +1369,26 @@ impl Database {
                 let mut columns_stmt = conn
                     .prepare("PRAGMA index_info(\"idx_session_usage_dedup_semantic\")")
                     .map_err(|e| {
-                        AppError::Database(format!("Failed to inspect dedup index columns: {e}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to inspect dedup index columns: {e}"),
+                            format!("检查去重索引列失败: {e}")
+                        ))
                     })?;
                 let column_rows = columns_stmt
                     .query_map([], |row| row.get::<_, Option<String>>(2))
                     .map_err(|e| {
-                        AppError::Database(format!("Failed to inspect dedup index columns: {e}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to inspect dedup index columns: {e}"),
+                            format!("检查去重索引列失败: {e}")
+                        ))
                     })?;
                 let columns = column_rows
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|e| {
-                        AppError::Database(format!("Failed to inspect dedup index columns: {e}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to inspect dedup index columns: {e}"),
+                            format!("检查去重索引列失败: {e}")
+                        ))
                     })?
                     .into_iter()
                     .collect::<Option<Vec<_>>>();
@@ -1208,21 +1398,42 @@ impl Database {
                     "has_entry_id".to_string(),
                 ];
                 if columns.as_ref() != Some(&expected) {
-                    violations.push(format!(
-                        "idx_session_usage_dedup_semantic has columns ({}) instead of ({})",
-                        columns
-                            .unwrap_or_default()
-                            .into_iter()
-                            .collect::<Vec<_>>()
-                            .join(", "),
-                        expected.join(", ")
+                    violations.push(crate::t!(
+                        format!(
+                            "idx_session_usage_dedup_semantic has columns ({}) instead of ({})",
+                            columns
+                                .unwrap_or_default()
+                                .into_iter()
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            expected.join(", ")
+                        ),
+                        format!(
+                            "idx_session_usage_dedup_semantic 的列为（{}），预期为（{}）",
+                            columns
+                                .unwrap_or_default()
+                                .into_iter()
+                                .collect::<Vec<_>>()
+                                .join(", "),
+                            expected.join(", ")
+                        )
                     ));
                 }
             }
             Some(_) => violations.push(
-                "idx_session_usage_dedup_semantic must be non-unique and non-partial".to_string(),
+                crate::t!(
+                    "idx_session_usage_dedup_semantic must be non-unique and non-partial",
+                    "idx_session_usage_dedup_semantic 必须为非唯一且非部分索引"
+                )
+                .to_string(),
             ),
-            None => violations.push("idx_session_usage_dedup_semantic is missing".to_string()),
+            None => violations.push(
+                crate::t!(
+                    "idx_session_usage_dedup_semantic is missing",
+                    "缺少 idx_session_usage_dedup_semantic"
+                )
+                .to_string(),
+            ),
         }
 
         if violations.is_empty() {
@@ -1423,21 +1634,35 @@ impl Database {
 
         let mut stmt = conn
             .prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name")
-            .map_err(|e| AppError::Database(format!("读取 AUTOINCREMENT 序列失败: {e}")))?;
-        let mut rows = stmt
-            .query([])
-            .map_err(|e| AppError::Database(format!("查询 AUTOINCREMENT 序列失败: {e}")))?;
+            .map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to read AUTOINCREMENT sequence: {e}"),
+                    format!("读取 AUTOINCREMENT 序列失败: {e}")
+                ))
+            })?;
+        let mut rows = stmt.query([]).map_err(|e| {
+            AppError::Database(crate::t!(
+                format!("Failed to query AUTOINCREMENT sequence: {e}"),
+                format!("查询 AUTOINCREMENT 序列失败: {e}")
+            ))
+        })?;
         let mut values = Vec::new();
         while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
-            let table: String = row
-                .get(0)
-                .map_err(|e| AppError::Database(format!("解析 AUTOINCREMENT 表名失败: {e}")))?;
+            let table: String = row.get(0).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse AUTOINCREMENT table name: {e}"),
+                    format!("解析 AUTOINCREMENT 表名失败: {e}")
+                ))
+            })?;
             if Self::should_skip_export_table(&table, policy) {
                 continue;
             }
-            let sequence = row
-                .get_ref(1)
-                .map_err(|e| AppError::Database(format!("解析表 {table} 序列失败: {e}")))?;
+            let sequence = row.get_ref(1).map_err(|e| {
+                AppError::Database(crate::t!(
+                    format!("Failed to parse sequence for table {table}: {e}"),
+                    format!("解析表 {table} 序列失败: {e}")
+                ))
+            })?;
             values.push(format!(
                 "({}, {})",
                 Self::format_sql_value(ValueRef::Text(table.as_bytes()))?,
@@ -2221,6 +2446,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn file_database_backup_rejects_other_user_writable_backup_dir() -> Result<(), AppError> {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         use std::os::unix::fs::PermissionsExt;
 
         let temp = tempfile::tempdir().expect("create temp dir");

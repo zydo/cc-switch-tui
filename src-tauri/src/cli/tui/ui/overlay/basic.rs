@@ -44,6 +44,43 @@ pub(super) fn render_confirm_overlay(
     theme: &theme::Theme,
     confirm: &crate::cli::tui::app::ConfirmOverlay,
 ) {
+    if let ConfirmAction::ProviderRoutingChoice { temporary, .. } = &confirm.action {
+        let actions = [
+            ("Esc", crate::t!("Cancel", "取消")),
+            (
+                "D",
+                if *temporary {
+                    crate::t!("Launch directly anyway", "仍然直连启动")
+                } else {
+                    crate::t!("Switch directly anyway", "仍然直连切换")
+                },
+            ),
+            (
+                "R",
+                if *temporary {
+                    crate::t!(
+                        "Enable proxy, switch globally, and launch",
+                        "开启 Proxy、全局切换并启动"
+                    )
+                } else {
+                    crate::t!("Start routing and use this provider", "开始路由并使用它")
+                },
+            ),
+        ];
+        render_action_dialog(
+            frame,
+            content_area,
+            theme,
+            ActionDialogSpec {
+                title: &confirm.title,
+                message: &confirm.message,
+                actions: &actions,
+                min_size: (OVERLAY_FIXED_LG.0, OVERLAY_FIXED_MD.1),
+                border: overlay_border_style(theme, true),
+            },
+        );
+        return;
+    }
     let keys: &[(&str, &str)] = match &confirm.action {
         ConfirmAction::ClaudeEditorConflict { .. } => &[
             ("M", crate::t!("Keep mine", "保留我的修改")),

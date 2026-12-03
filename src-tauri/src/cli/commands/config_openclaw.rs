@@ -22,36 +22,45 @@ use crate::openclaw_config::{
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawCommand {
     /// Show OpenClaw config paths
+    #[command(about = crate::t!("Show OpenClaw config paths", "显示 OpenClaw 配置路径"), long_about = crate::t!("Show OpenClaw config paths", "显示 OpenClaw 配置路径"))]
     Path,
 
     /// Check OpenClaw config health
+    #[command(about = crate::t!("Check OpenClaw config health", "检查 OpenClaw 配置健康状态"), long_about = crate::t!("Check OpenClaw config health", "检查 OpenClaw 配置健康状态"))]
     Health {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
 
     /// Manage OpenClaw config directory override
+    #[command(about = crate::t!("Manage OpenClaw config directory override", "管理 OpenClaw 配置目录覆盖设置"), long_about = crate::t!("Manage OpenClaw config directory override", "管理 OpenClaw 配置目录覆盖设置"))]
     #[command(subcommand)]
     Dir(OpenClawDirCommand),
 
     /// Manage OpenClaw env config
+    #[command(about = crate::t!("Manage OpenClaw env config", "管理 OpenClaw 环境配置"), long_about = crate::t!("Manage OpenClaw env config", "管理 OpenClaw 环境配置"))]
     #[command(subcommand)]
     Env(OpenClawEnvCommand),
 
     /// Manage OpenClaw tools config
+    #[command(about = crate::t!("Manage OpenClaw tools config", "管理 OpenClaw 工具配置"), long_about = crate::t!("Manage OpenClaw tools config", "管理 OpenClaw 工具配置"))]
     #[command(subcommand)]
     Tools(OpenClawToolsCommand),
 
     /// Manage OpenClaw agents defaults
+    #[command(about = crate::t!("Manage OpenClaw agents defaults", "管理 OpenClaw 智能体默认设置"), long_about = crate::t!("Manage OpenClaw agents defaults", "管理 OpenClaw 智能体默认设置"))]
     #[command(subcommand)]
     Agents(OpenClawAgentsCommand),
 
     /// Manage OpenClaw workspace files
+    #[command(about = crate::t!("Manage OpenClaw workspace files", "管理 OpenClaw 工作区文件"), long_about = crate::t!("Manage OpenClaw workspace files", "管理 OpenClaw 工作区文件"))]
     #[command(subcommand)]
     Workspace(OpenClawWorkspaceCommand),
 
     /// Manage OpenClaw daily memory files
+    #[command(about = crate::t!("Manage OpenClaw daily memory files", "管理 OpenClaw 每日记忆文件"), long_about = crate::t!("Manage OpenClaw daily memory files", "管理 OpenClaw 每日记忆文件"))]
     #[command(subcommand)]
     Memory(OpenClawMemoryCommand),
 }
@@ -59,60 +68,78 @@ pub enum OpenClawCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawDirCommand {
     /// Show current OpenClaw config directory
+    #[command(about = crate::t!("Show current OpenClaw config directory", "显示当前 OpenClaw 配置目录"), long_about = crate::t!("Show current OpenClaw config directory", "显示当前 OpenClaw 配置目录"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Set OpenClaw config directory override
+    #[command(about = crate::t!("Set OpenClaw config directory override", "设置 OpenClaw 配置目录覆盖值"), long_about = crate::t!("Set OpenClaw config directory override", "设置 OpenClaw 配置目录覆盖值"))]
     Set {
         /// Directory containing openclaw.json
+        #[arg(help = crate::t!("Directory containing openclaw.json", "包含 openclaw.json 的目录"), long_help = crate::t!("Directory containing openclaw.json", "包含 openclaw.json 的目录"))]
         path: PathBuf,
     },
     /// Clear OpenClaw config directory override
+    #[command(about = crate::t!("Clear OpenClaw config directory override", "清除 OpenClaw 配置目录覆盖值"), long_about = crate::t!("Clear OpenClaw config directory override", "清除 OpenClaw 配置目录覆盖值"))]
     Clear,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawEnvCommand {
     /// Show OpenClaw env config
+    #[command(about = crate::t!("Show OpenClaw env config", "显示 OpenClaw 环境配置"), long_about = crate::t!("Show OpenClaw env config", "显示 OpenClaw 环境配置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Replace OpenClaw env config from JSON
+    #[command(about = crate::t!("Replace OpenClaw env config from JSON", "使用 JSON 替换 OpenClaw 环境配置"), long_about = crate::t!("Replace OpenClaw env config from JSON", "使用 JSON 替换 OpenClaw 环境配置"))]
     Set(JsonInputArgs),
     /// Set one env key to a JSON value, or a string when parsing fails
+    #[command(about = crate::t!("Set one env key to a JSON value, or a string when parsing fails", "将环境键设置为 JSON 值；解析失败时使用字符串"), long_about = crate::t!("Set one env key to a JSON value, or a string when parsing fails", "将环境键设置为 JSON 值；解析失败时使用字符串"))]
     Put { key: String, value: String },
     /// Remove one env key
+    #[command(about = crate::t!("Remove one env key", "移除一个环境键"), long_about = crate::t!("Remove one env key", "移除一个环境键"))]
     Unset { key: String },
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawToolsCommand {
     /// Show OpenClaw tools config
+    #[command(about = crate::t!("Show OpenClaw tools config", "显示 OpenClaw 工具配置"), long_about = crate::t!("Show OpenClaw tools config", "显示 OpenClaw 工具配置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Replace OpenClaw tools config from JSON
+    #[command(about = crate::t!("Replace OpenClaw tools config from JSON", "使用 JSON 替换 OpenClaw 工具配置"), long_about = crate::t!("Replace OpenClaw tools config from JSON", "使用 JSON 替换 OpenClaw 工具配置"))]
     Set(JsonInputArgs),
     /// Set or clear tools profile
+    #[command(about = crate::t!("Set or clear tools profile", "设置或清除工具配置档"), long_about = crate::t!("Set or clear tools profile", "设置或清除工具配置档"))]
     Profile {
         /// Profile value supported by the TUI
+        #[arg(help = crate::t!("Profile value supported by the TUI", "TUI 支持的配置档值"), long_help = crate::t!("Profile value supported by the TUI", "TUI 支持的配置档值"))]
         #[arg(value_enum, conflicts_with = "clear")]
         profile: Option<OpenClawToolsProfile>,
 
         /// Clear the profile field
+        #[arg(help = crate::t!("Clear the profile field", "清除配置档字段"), long_help = crate::t!("Clear the profile field", "清除配置档字段"))]
         #[arg(long)]
         clear: bool,
     },
     /// Manage tools allow rules
+    #[command(about = crate::t!("Manage tools allow rules", "管理工具允许规则"), long_about = crate::t!("Manage tools allow rules", "管理工具允许规则"))]
     #[command(subcommand)]
     Allow(OpenClawRuleListCommand),
     /// Manage tools deny rules
+    #[command(about = crate::t!("Manage tools deny rules", "管理工具拒绝规则"), long_about = crate::t!("Manage tools deny rules", "管理工具拒绝规则"))]
     #[command(subcommand)]
     Deny(OpenClawRuleListCommand),
 }
@@ -128,52 +155,68 @@ pub enum OpenClawToolsProfile {
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawRuleListCommand {
     /// List rules
+    #[command(about = crate::t!("List rules", "列出规则"), long_about = crate::t!("List rules", "列出规则"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Add a rule
+    #[command(about = crate::t!("Add a rule", "添加规则"), long_about = crate::t!("Add a rule", "添加规则"))]
     Add { rule: String },
     /// Remove a rule by exact value
+    #[command(about = crate::t!("Remove a rule by exact value", "按精确值移除规则"), long_about = crate::t!("Remove a rule by exact value", "按精确值移除规则"))]
     Remove { rule: String },
     /// Set a rule by 1-based list index
+    #[command(about = crate::t!("Set a rule by 1-based list index", "按从 1 开始的列表索引设置规则"), long_about = crate::t!("Set a rule by 1-based list index", "按从 1 开始的列表索引设置规则"))]
     #[command(name = "set-at")]
     SetAt { index: usize, rule: String },
     /// Insert a rule before a 1-based list index; use len+1 to append
+    #[command(about = crate::t!("Insert a rule before a 1-based list index; use len+1 to append", "在从 1 开始的索引前插入规则；使用 len+1 追加"), long_about = crate::t!("Insert a rule before a 1-based list index; use len+1 to append", "在从 1 开始的索引前插入规则；使用 len+1 追加"))]
     #[command(name = "insert-at")]
     InsertAt { index: usize, rule: String },
     /// Remove one rule by 1-based list index
+    #[command(about = crate::t!("Remove one rule by 1-based list index", "按从 1 开始的列表索引移除规则"), long_about = crate::t!("Remove one rule by 1-based list index", "按从 1 开始的列表索引移除规则"))]
     #[command(name = "remove-at")]
     RemoveAt { index: usize },
     /// Clear all rules
+    #[command(about = crate::t!("Clear all rules", "清除所有规则"), long_about = crate::t!("Clear all rules", "清除所有规则"))]
     Clear,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawAgentsCommand {
     /// Show OpenClaw agents defaults
+    #[command(about = crate::t!("Show OpenClaw agents defaults", "显示 OpenClaw 智能体默认设置"), long_about = crate::t!("Show OpenClaw agents defaults", "显示 OpenClaw 智能体默认设置"))]
     Show {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Replace OpenClaw agents defaults from JSON
+    #[command(about = crate::t!("Replace OpenClaw agents defaults from JSON", "使用 JSON 替换 OpenClaw 智能体默认设置"), long_about = crate::t!("Replace OpenClaw agents defaults from JSON", "使用 JSON 替换 OpenClaw 智能体默认设置"))]
     Set(JsonInputArgs),
     /// Set or clear primary model
+    #[command(about = crate::t!("Set or clear primary model", "设置或清除主模型"), long_about = crate::t!("Set or clear primary model", "设置或清除主模型"))]
     Primary {
         /// Primary model id
+        #[arg(help = crate::t!("Primary model id", "主模型 ID"), long_help = crate::t!("Primary model id", "主模型 ID"))]
         #[arg(conflicts_with = "clear")]
         model: Option<String>,
 
         /// Clear primary model
+        #[arg(help = crate::t!("Clear primary model", "清除主模型"), long_help = crate::t!("Clear primary model", "清除主模型"))]
         #[arg(long)]
         clear: bool,
     },
     /// Manage fallback model list
+    #[command(about = crate::t!("Manage fallback model list", "管理备用模型列表"), long_about = crate::t!("Manage fallback model list", "管理备用模型列表"))]
     #[command(subcommand)]
     Fallback(OpenClawFallbackCommand),
     /// Manage runtime defaults
+    #[command(about = crate::t!("Manage runtime defaults", "管理运行时默认设置"), long_about = crate::t!("Manage runtime defaults", "管理运行时默认设置"))]
     #[command(subcommand)]
     Runtime(OpenClawAgentsRuntimeCommand),
 }
@@ -181,37 +224,47 @@ pub enum OpenClawAgentsCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawFallbackCommand {
     /// List fallback models
+    #[command(about = crate::t!("List fallback models", "列出备用模型"), long_about = crate::t!("List fallback models", "列出备用模型"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Add a fallback model
+    #[command(about = crate::t!("Add a fallback model", "添加备用模型"), long_about = crate::t!("Add a fallback model", "添加备用模型"))]
     Add { model: String },
     /// Remove a fallback model by exact value
+    #[command(about = crate::t!("Remove a fallback model by exact value", "按精确值移除备用模型"), long_about = crate::t!("Remove a fallback model by exact value", "按精确值移除备用模型"))]
     Remove { model: String },
     /// Set a fallback model by 1-based list index
+    #[command(about = crate::t!("Set a fallback model by 1-based list index", "按从 1 开始的列表索引设置备用模型"), long_about = crate::t!("Set a fallback model by 1-based list index", "按从 1 开始的列表索引设置备用模型"))]
     #[command(name = "set-at")]
     SetAt { index: usize, model: String },
     /// Insert a fallback model before a 1-based list index; use len+1 to append
+    #[command(about = crate::t!("Insert a fallback model before a 1-based list index; use len+1 to append", "在从 1 开始的索引前插入备用模型；使用 len+1 追加"), long_about = crate::t!("Insert a fallback model before a 1-based list index; use len+1 to append", "在从 1 开始的索引前插入备用模型；使用 len+1 追加"))]
     #[command(name = "insert-at")]
     InsertAt { index: usize, model: String },
     /// Remove one fallback model by 1-based list index
+    #[command(about = crate::t!("Remove one fallback model by 1-based list index", "按从 1 开始的列表索引移除备用模型"), long_about = crate::t!("Remove one fallback model by 1-based list index", "按从 1 开始的列表索引移除备用模型"))]
     #[command(name = "remove-at")]
     RemoveAt { index: usize },
     /// Clear all fallback models
+    #[command(about = crate::t!("Clear all fallback models", "清除所有备用模型"), long_about = crate::t!("Clear all fallback models", "清除所有备用模型"))]
     Clear,
 }
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawAgentsRuntimeCommand {
     /// Set a runtime field
+    #[command(about = crate::t!("Set a runtime field", "设置运行时字段"), long_about = crate::t!("Set a runtime field", "设置运行时字段"))]
     Set {
         #[arg(value_enum)]
         field: OpenClawRuntimeField,
         value: String,
     },
     /// Unset a runtime field
+    #[command(about = crate::t!("Unset a runtime field", "清除运行时字段"), long_about = crate::t!("Unset a runtime field", "清除运行时字段"))]
     Unset {
         #[arg(value_enum)]
         field: OpenClawRuntimeField,
@@ -229,30 +282,38 @@ pub enum OpenClawRuntimeField {
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawWorkspaceCommand {
     /// List allowed OpenClaw workspace files
+    #[command(about = crate::t!("List allowed OpenClaw workspace files", "列出允许的 OpenClaw 工作区文件"), long_about = crate::t!("List allowed OpenClaw workspace files", "列出允许的 OpenClaw 工作区文件"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Check whether an allowed workspace file exists
+    #[command(about = crate::t!("Check whether an allowed workspace file exists", "检查允许的工作区文件是否存在"), long_about = crate::t!("Check whether an allowed workspace file exists", "检查允许的工作区文件是否存在"))]
     Exists {
         filename: String,
 
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Show workspace file content
+    #[command(about = crate::t!("Show workspace file content", "显示工作区文件内容"), long_about = crate::t!("Show workspace file content", "显示工作区文件内容"))]
     Show { filename: String },
     /// Write workspace file content, reading stdin when --content is omitted
+    #[command(about = crate::t!("Write workspace file content, reading stdin when --content is omitted", "写入工作区文件内容；省略 --content 时读取标准输入"), long_about = crate::t!("Write workspace file content, reading stdin when --content is omitted", "写入工作区文件内容；省略 --content 时读取标准输入"))]
     Set {
         filename: String,
 
         /// Inline file content
+        #[arg(help = crate::t!("Inline file content", "内联文件内容"), long_help = crate::t!("Inline file content", "内联文件内容"))]
         #[arg(long)]
         content: Option<String>,
     },
     /// Open the OpenClaw workspace directory in the system file manager
+    #[command(about = crate::t!("Open the OpenClaw workspace directory in the system file manager", "在系统文件管理器中打开 OpenClaw 工作区目录"), long_about = crate::t!("Open the OpenClaw workspace directory in the system file manager", "在系统文件管理器中打开 OpenClaw 工作区目录"))]
     #[command(name = "open-dir")]
     OpenDir,
 }
@@ -260,38 +321,48 @@ pub enum OpenClawWorkspaceCommand {
 #[derive(Subcommand, Debug, Clone)]
 pub enum OpenClawMemoryCommand {
     /// List daily memory files
+    #[command(about = crate::t!("List daily memory files", "列出每日记忆文件"), long_about = crate::t!("List daily memory files", "列出每日记忆文件"))]
     List {
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Show daily memory file content
+    #[command(about = crate::t!("Show daily memory file content", "显示每日记忆文件内容"), long_about = crate::t!("Show daily memory file content", "显示每日记忆文件内容"))]
     Show { filename: String },
     /// Write daily memory content, reading stdin when --content is omitted
+    #[command(about = crate::t!("Write daily memory content, reading stdin when --content is omitted", "写入每日记忆内容；省略 --content 时读取标准输入"), long_about = crate::t!("Write daily memory content, reading stdin when --content is omitted", "写入每日记忆内容；省略 --content 时读取标准输入"))]
     Set {
         filename: String,
 
         /// Inline file content
+        #[arg(help = crate::t!("Inline file content", "内联文件内容"), long_help = crate::t!("Inline file content", "内联文件内容"))]
         #[arg(long)]
         content: Option<String>,
     },
     /// Search daily memory files
+    #[command(about = crate::t!("Search daily memory files", "搜索每日记忆文件"), long_about = crate::t!("Search daily memory files", "搜索每日记忆文件"))]
     Search {
         query: String,
 
         /// Print machine-readable JSON
+        #[arg(help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"), long_help = crate::t!("Print machine-readable JSON", "输出机器可读的 JSON"))]
         #[arg(long)]
         json: bool,
     },
     /// Delete a daily memory file
+    #[command(about = crate::t!("Delete a daily memory file", "删除每日记忆文件"), long_about = crate::t!("Delete a daily memory file", "删除每日记忆文件"))]
     Delete {
         filename: String,
 
         /// Confirm deletion without prompting
+        #[arg(help = crate::t!("Confirm deletion without prompting", "直接确认删除，不再询问"), long_help = crate::t!("Confirm deletion without prompting", "直接确认删除，不再询问"))]
         #[arg(long)]
         yes: bool,
     },
     /// Open the OpenClaw daily memory directory in the system file manager
+    #[command(about = crate::t!("Open the OpenClaw daily memory directory in the system file manager", "在系统文件管理器中打开 OpenClaw 每日记忆目录"), long_about = crate::t!("Open the OpenClaw daily memory directory in the system file manager", "在系统文件管理器中打开 OpenClaw 每日记忆目录"))]
     #[command(name = "open-dir")]
     OpenDir,
 }
@@ -299,10 +370,12 @@ pub enum OpenClawMemoryCommand {
 #[derive(Args, Debug, Clone)]
 pub struct JsonInputArgs {
     /// Inline JSON object
+    #[arg(help = crate::t!("Inline JSON object", "内联 JSON 对象"), long_help = crate::t!("Inline JSON object", "内联 JSON 对象"))]
     #[arg(long = "json", value_name = "JSON", conflicts_with = "file")]
     json: Option<String>,
 
     /// Read JSON object from file
+    #[arg(help = crate::t!("Read JSON object from file", "从文件读取 JSON 对象"), long_help = crate::t!("Read JSON object from file", "从文件读取 JSON 对象"))]
     #[arg(long, conflicts_with = "json")]
     file: Option<PathBuf>,
 }
@@ -421,21 +494,67 @@ fn path_summary() -> OpenClawPathSummary {
 fn show_path() -> Result<(), AppError> {
     let summary = path_summary();
 
-    println!("{}", highlight("OpenClaw Configuration Paths"));
-    println!("{}", "=".repeat(50));
-    println!("Config dir:   {}", summary.config_dir);
-    println!("Config file:  {}", summary.config_path);
     println!(
-        "Override dir: {}",
-        summary.override_dir.as_deref().unwrap_or("N/A")
+        "{}",
+        highlight(crate::t!(
+            "OpenClaw Configuration Paths",
+            "OpenClaw 配置路径"
+        ))
+    );
+    println!("{}", "=".repeat(50));
+    println!(
+        "{}",
+        crate::t!(
+            format!("Config dir:   {}", summary.config_dir),
+            format!("配置目录：    {}", summary.config_dir)
+        )
     );
     println!(
-        "Exists:       {}",
-        if Path::new(&summary.config_path).exists() {
-            "yes"
-        } else {
-            "no"
-        }
+        "{}",
+        crate::t!(
+            format!("Config file:  {}", summary.config_path),
+            format!("配置文件：    {}", summary.config_path)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Override dir: {}",
+                summary
+                    .override_dir
+                    .as_deref()
+                    .unwrap_or(crate::t!("N/A", "无"))
+            ),
+            format!(
+                "覆盖目录：    {}",
+                summary
+                    .override_dir
+                    .as_deref()
+                    .unwrap_or(crate::t!("N/A", "无"))
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Exists:       {}",
+                if Path::new(&summary.config_path).exists() {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            ),
+            format!(
+                "是否存在：    {}",
+                if Path::new(&summary.config_path).exists() {
+                    crate::t!("yes", "是")
+                } else {
+                    crate::t!("no", "否")
+                }
+            )
+        )
     );
 
     Ok(())
@@ -453,12 +572,27 @@ fn show_health(json: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("OpenClaw Config Health"));
+    println!(
+        "{}",
+        highlight(crate::t!("OpenClaw Config Health", "OpenClaw 配置健康检查"))
+    );
     println!("{}", "=".repeat(50));
-    println!("Config dir:  {}", summary.config_dir);
-    println!("Config file: {}", summary.config_path);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Config dir:  {}", summary.config_dir),
+            format!("配置目录：   {}", summary.config_dir)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Config file: {}", summary.config_path),
+            format!("配置文件：   {}", summary.config_path)
+        )
+    );
     if summary.warnings.is_empty() {
-        println!("{}", success("No warnings."));
+        println!("{}", success(crate::t!("No warnings.", "没有警告。")));
     } else {
         print_warnings(&summary.warnings);
     }
@@ -503,12 +637,36 @@ fn show_dir(json: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("OpenClaw Config Directory"));
-    println!("{}", "=".repeat(50));
-    println!("Effective: {}", summary.config_dir);
     println!(
-        "Override:  {}",
-        summary.override_dir.as_deref().unwrap_or("N/A")
+        "{}",
+        highlight(crate::t!("OpenClaw Config Directory", "OpenClaw 配置目录"))
+    );
+    println!("{}", "=".repeat(50));
+    println!(
+        "{}",
+        crate::t!(
+            format!("Effective: {}", summary.config_dir),
+            format!("实际目录：{}", summary.config_dir)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Override:  {}",
+                summary
+                    .override_dir
+                    .as_deref()
+                    .unwrap_or(crate::t!("N/A", "无"))
+            ),
+            format!(
+                "覆盖目录：{}",
+                summary
+                    .override_dir
+                    .as_deref()
+                    .unwrap_or(crate::t!("N/A", "无"))
+            )
+        )
     );
     Ok(())
 }
@@ -518,20 +676,33 @@ fn set_dir(path: Option<String>) -> Result<(), AppError> {
     settings.openclaw_config_dir = path;
     crate::settings::update_settings(settings)?;
 
-    println!("{}", success("OpenClaw config directory saved."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "OpenClaw config directory saved.",
+            "OpenClaw 配置目录已保存。"
+        ))
+    );
 
     if crate::sync_policy::should_sync_live(&AppType::OpenClaw) {
         let state = crate::store::AppState::try_new()?;
         if let Err(err) = crate::services::ProviderService::sync_openclaw_to_live(&state) {
             println!(
                 "{}",
-                warning(&format!(
-                    "OpenClaw live config sync failed after directory change: {err}"
+                warning(&crate::t!(
+                    format!("OpenClaw live config sync failed after directory change: {err}"),
+                    format!("目录更改后同步 OpenClaw 当前配置失败：{err}")
                 ))
             );
         }
     } else {
-        println!("{}", warning("OpenClaw live config sync skipped."));
+        println!(
+            "{}",
+            warning(crate::t!(
+                "OpenClaw live config sync skipped.",
+                "已跳过 OpenClaw 当前配置同步。"
+            ))
+        );
     }
 
     Ok(())
@@ -548,9 +719,18 @@ fn show_env(json: bool) -> Result<(), AppError> {
 }
 
 fn set_env(args: JsonInputArgs) -> Result<(), AppError> {
-    let env: OpenClawEnvConfig = read_json_arg(args, "OpenClaw env JSON is required.")?;
+    let env: OpenClawEnvConfig = read_json_arg(
+        args,
+        crate::t!(
+            "OpenClaw env JSON is required.",
+            "需要提供 OpenClaw 环境配置 JSON。"
+        ),
+    )?;
     let outcome = set_env_config(&env)?;
-    print_write_outcome("OpenClaw env config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw env config saved.", "OpenClaw 环境配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -560,7 +740,10 @@ fn put_env(key: &str, raw_value: &str) -> Result<(), AppError> {
     env.vars
         .insert(key.to_string(), parse_json_value_or_string(raw_value));
     let outcome = set_env_config(&env)?;
-    print_write_outcome("OpenClaw env config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw env config saved.", "OpenClaw 环境配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -569,7 +752,10 @@ fn unset_env(key: &str) -> Result<(), AppError> {
     let mut env = get_env_config()?;
     env.vars.remove(key);
     let outcome = set_env_config(&env)?;
-    print_write_outcome("OpenClaw env config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw env config saved.", "OpenClaw 环境配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -580,31 +766,62 @@ fn show_tools(json: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("OpenClaw Tools"));
+    println!(
+        "{}",
+        highlight(crate::t!("OpenClaw Tools", "OpenClaw 工具"))
+    );
     println!("{}", "=".repeat(50));
-    println!("Profile: {}", tools.profile.as_deref().unwrap_or("N/A"));
-    print_string_list("Allow", &tools.allow);
-    print_string_list("Deny", &tools.deny);
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Profile: {}",
+                tools.profile.as_deref().unwrap_or(crate::t!("N/A", "无"))
+            ),
+            format!(
+                "配置档：{}",
+                tools.profile.as_deref().unwrap_or(crate::t!("N/A", "无"))
+            )
+        )
+    );
+    print_string_list(crate::t!("Allow", "允许列表"), &tools.allow);
+    print_string_list(crate::t!("Deny", "拒绝列表"), &tools.deny);
     if !tools.extra.is_empty() {
         println!();
-        println!("Extra:");
+        println!(
+            "{}",
+            crate::t!("Extra:".to_string(), "其他字段：".to_string())
+        );
         print_json(&tools.extra)?;
     }
     Ok(())
 }
 
 fn set_tools(args: JsonInputArgs) -> Result<(), AppError> {
-    let tools: OpenClawToolsConfig = read_json_arg(args, "OpenClaw tools JSON is required.")?;
+    let tools: OpenClawToolsConfig = read_json_arg(
+        args,
+        crate::t!(
+            "OpenClaw tools JSON is required.",
+            "需要提供 OpenClaw 工具配置 JSON。"
+        ),
+    )?;
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
 fn set_tools_profile(profile: Option<OpenClawToolsProfile>, clear: bool) -> Result<(), AppError> {
     if profile.is_none() && !clear {
         return Err(AppError::InvalidInput(
-            "Provide a profile value or --clear.".to_string(),
+            crate::t!(
+                "Provide a profile value or --clear.",
+                "请提供配置档值或 --clear。"
+            )
+            .to_string(),
         ));
     }
 
@@ -616,7 +833,10 @@ fn set_tools_profile(profile: Option<OpenClawToolsProfile>, clear: bool) -> Resu
     };
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -655,7 +875,10 @@ fn add_rule(kind: ToolsRuleKind, rule: &str) -> Result<(), AppError> {
     rule_list_mut(&mut tools, kind).push(rule);
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -665,7 +888,10 @@ fn remove_rule(kind: ToolsRuleKind, rule: &str) -> Result<(), AppError> {
     rule_list_mut(&mut tools, kind).retain(|value| value != rule);
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -680,7 +906,10 @@ fn set_rule_at(kind: ToolsRuleKind, index: usize, rule: &str) -> Result<(), AppE
     )?;
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -695,7 +924,10 @@ fn insert_rule_at(kind: ToolsRuleKind, index: usize, rule: &str) -> Result<(), A
     )?;
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -704,7 +936,10 @@ fn remove_rule_at(kind: ToolsRuleKind, index: usize) -> Result<(), AppError> {
     remove_list_item_at(rule_list_mut(&mut tools, kind), index, rule_label(kind))?;
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -713,7 +948,10 @@ fn clear_rules(kind: ToolsRuleKind) -> Result<(), AppError> {
     rule_list_mut(&mut tools, kind).clear();
     let tools = normalize_tools_config(&tools);
     let outcome = set_tools_config(&tools)?;
-    print_write_outcome("OpenClaw tools config saved.", &outcome);
+    print_write_outcome(
+        crate::t!("OpenClaw tools config saved.", "OpenClaw 工具配置已保存。"),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -733,8 +971,8 @@ fn rule_list_mut(tools: &mut OpenClawToolsConfig, kind: ToolsRuleKind) -> &mut V
 
 fn rule_label(kind: ToolsRuleKind) -> &'static str {
     match kind {
-        ToolsRuleKind::Allow => "Allow",
-        ToolsRuleKind::Deny => "Deny",
+        ToolsRuleKind::Allow => crate::t!("Allow", "允许列表"),
+        ToolsRuleKind::Deny => crate::t!("Deny", "拒绝列表"),
     }
 }
 
@@ -745,45 +983,105 @@ fn show_agents(json: bool) -> Result<(), AppError> {
         return Ok(());
     }
 
-    println!("{}", highlight("OpenClaw Agents Defaults"));
+    println!(
+        "{}",
+        highlight(crate::t!(
+            "OpenClaw Agents Defaults",
+            "OpenClaw 智能体默认设置"
+        ))
+    );
     println!("{}", "=".repeat(50));
     let form = OpenClawAgentsFormLike::from_snapshot(defaults.as_ref());
-    println!("Primary model:  {}", blank_as_na(form.primary_model.trim()));
-    print_string_list("Fallbacks", &form.fallbacks);
-    println!("Workspace:      {}", blank_as_na(form.workspace.trim()));
-    println!("Timeout:        {}", blank_as_na(form.timeout.trim()));
     println!(
-        "Context tokens: {}",
-        blank_as_na(form.context_tokens.trim())
+        "{}",
+        crate::t!(
+            format!("Primary model:  {}", blank_as_na(form.primary_model.trim())),
+            format!("主模型：        {}", blank_as_na(form.primary_model.trim()))
+        )
+    );
+    print_string_list(crate::t!("Fallbacks", "备用模型"), &form.fallbacks);
+    println!(
+        "{}",
+        crate::t!(
+            format!("Workspace:      {}", blank_as_na(form.workspace.trim())),
+            format!("工作区：        {}", blank_as_na(form.workspace.trim()))
+        )
     );
     println!(
-        "Max concurrent: {}",
-        blank_as_na(form.max_concurrent.trim())
+        "{}",
+        crate::t!(
+            format!("Timeout:        {}", blank_as_na(form.timeout.trim())),
+            format!("超时时间：      {}", blank_as_na(form.timeout.trim()))
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Context tokens: {}",
+                blank_as_na(form.context_tokens.trim())
+            ),
+            format!(
+                "上下文 token：  {}",
+                blank_as_na(form.context_tokens.trim())
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Max concurrent: {}",
+                blank_as_na(form.max_concurrent.trim())
+            ),
+            format!(
+                "最大并发数：    {}",
+                blank_as_na(form.max_concurrent.trim())
+            )
+        )
     );
     if !form.defaults_extra.is_empty()
         || !form.model_extra.is_empty()
         || form.model_catalog.is_some()
     {
         println!();
-        println!("Extra:");
+        println!(
+            "{}",
+            crate::t!("Extra:".to_string(), "其他字段：".to_string())
+        );
         print_json(&defaults)?;
     }
     Ok(())
 }
 
 fn set_agents(args: JsonInputArgs) -> Result<(), AppError> {
-    let defaults: OpenClawAgentsDefaults =
-        read_json_arg(args, "OpenClaw agents defaults JSON is required.")?;
+    let defaults: OpenClawAgentsDefaults = read_json_arg(
+        args,
+        crate::t!(
+            "OpenClaw agents defaults JSON is required.",
+            "需要提供 OpenClaw 智能体默认设置 JSON。"
+        ),
+    )?;
     let defaults = OpenClawAgentsFormLike::from_snapshot(Some(&defaults)).to_config();
     let outcome = set_agents_defaults(&defaults)?;
-    print_write_outcome("OpenClaw agents defaults saved.", &outcome);
+    print_write_outcome(
+        crate::t!(
+            "OpenClaw agents defaults saved.",
+            "OpenClaw 智能体默认设置已保存。"
+        ),
+        &outcome,
+    );
     Ok(())
 }
 
 fn set_agents_primary(model: Option<String>, clear: bool) -> Result<(), AppError> {
     if model.is_none() && !clear {
         return Err(AppError::InvalidInput(
-            "Provide a primary model or --clear.".to_string(),
+            crate::t!(
+                "Provide a primary model or --clear.",
+                "请提供主模型或 --clear。"
+            )
+            .to_string(),
         ));
     }
 
@@ -815,7 +1113,7 @@ fn list_fallbacks(json: bool) -> Result<(), AppError> {
     if json {
         print_json(&form.fallbacks)?;
     } else {
-        print_indexed_string_list("Fallbacks", &form.fallbacks);
+        print_indexed_string_list(crate::t!("Fallbacks", "备用模型"), &form.fallbacks);
     }
     Ok(())
 }
@@ -840,7 +1138,12 @@ fn set_fallback_at(index: usize, model: &str) -> Result<(), AppError> {
     let model = non_empty("model", model)?.to_string();
     let defaults = get_agents_defaults()?;
     let mut form = OpenClawAgentsFormLike::from_snapshot(defaults.as_ref());
-    set_list_item_at(&mut form.fallbacks, index, model, "Fallbacks")?;
+    set_list_item_at(
+        &mut form.fallbacks,
+        index,
+        model,
+        crate::t!("Fallbacks", "备用模型"),
+    )?;
     save_agents_form(form)
 }
 
@@ -848,14 +1151,23 @@ fn insert_fallback_at(index: usize, model: &str) -> Result<(), AppError> {
     let model = non_empty("model", model)?.to_string();
     let defaults = get_agents_defaults()?;
     let mut form = OpenClawAgentsFormLike::from_snapshot(defaults.as_ref());
-    insert_list_item_at(&mut form.fallbacks, index, model, "Fallbacks")?;
+    insert_list_item_at(
+        &mut form.fallbacks,
+        index,
+        model,
+        crate::t!("Fallbacks", "备用模型"),
+    )?;
     save_agents_form(form)
 }
 
 fn remove_fallback_at(index: usize) -> Result<(), AppError> {
     let defaults = get_agents_defaults()?;
     let mut form = OpenClawAgentsFormLike::from_snapshot(defaults.as_ref());
-    remove_list_item_at(&mut form.fallbacks, index, "Fallbacks")?;
+    remove_list_item_at(
+        &mut form.fallbacks,
+        index,
+        crate::t!("Fallbacks", "备用模型"),
+    )?;
     save_agents_form(form)
 }
 
@@ -913,7 +1225,11 @@ fn unset_runtime(field: OpenClawRuntimeField) -> Result<(), AppError> {
 fn save_agents_form(form: OpenClawAgentsFormLike) -> Result<(), AppError> {
     if form.has_unmigratable_legacy_timeout() {
         return Err(AppError::InvalidInput(
-            "Legacy agents.defaults.timeout must be numeric before saving.".to_string(),
+            crate::t!(
+                "Legacy agents.defaults.timeout must be numeric before saving.",
+                "旧版 agents.defaults.timeout 必须为数值才能保存。"
+            )
+            .to_string(),
         ));
     }
 
@@ -925,7 +1241,13 @@ fn save_agents_form_allow_legacy_timeout_migration(
 ) -> Result<(), AppError> {
     let defaults = form.to_config();
     let outcome = set_agents_defaults(&defaults)?;
-    print_write_outcome("OpenClaw agents defaults saved.", &outcome);
+    print_write_outcome(
+        crate::t!(
+            "OpenClaw agents defaults saved.",
+            "OpenClaw 智能体默认设置已保存。"
+        ),
+        &outcome,
+    );
     Ok(())
 }
 
@@ -943,11 +1265,19 @@ fn list_workspace(json: bool) -> Result<(), AppError> {
     }
 
     let mut table = create_table();
-    table.set_header(vec!["File", "Exists"]);
+    table.set_header(vec![
+        crate::t!("File", "文件"),
+        crate::t!("Exists", "是否存在"),
+    ]);
     for file in files {
         table.add_row(vec![
             file.filename.to_string(),
-            if file.exists { "yes" } else { "no" }.to_string(),
+            if file.exists {
+                crate::t!("yes", "是")
+            } else {
+                crate::t!("no", "否")
+            }
+            .to_string(),
         ]);
     }
     println!("{table}");
@@ -963,7 +1293,14 @@ fn workspace_exists(filename: &str, json: bool) -> Result<(), AppError> {
             exists,
         })?;
     } else {
-        println!("{}", if exists { "yes" } else { "no" });
+        println!(
+            "{}",
+            if exists {
+                crate::t!("yes", "是")
+            } else {
+                crate::t!("no", "否")
+            }
+        );
     }
     Ok(())
 }
@@ -971,7 +1308,13 @@ fn workspace_exists(filename: &str, json: bool) -> Result<(), AppError> {
 fn show_workspace_file(filename: &str) -> Result<(), AppError> {
     match workspace::read_workspace_file(filename.to_string()).map_err(AppError::Message)? {
         Some(content) => print!("{content}"),
-        None => println!("{}", info("Workspace file does not exist.")),
+        None => println!(
+            "{}",
+            info(crate::t!(
+                "Workspace file does not exist.",
+                "工作区文件不存在。"
+            ))
+        ),
     }
     Ok(())
 }
@@ -979,13 +1322,25 @@ fn show_workspace_file(filename: &str) -> Result<(), AppError> {
 fn set_workspace_file(filename: &str, content: Option<String>) -> Result<(), AppError> {
     let content = read_content_arg(content)?;
     workspace::write_workspace_file(filename.to_string(), content).map_err(AppError::Message)?;
-    println!("{}", success("OpenClaw workspace file saved."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "OpenClaw workspace file saved.",
+            "OpenClaw 工作区文件已保存。"
+        ))
+    );
     Ok(())
 }
 
 fn open_workspace_dir() -> Result<(), AppError> {
     workspace::open_workspace_directory((), String::new()).map_err(AppError::Message)?;
-    println!("{}", success("Opened OpenClaw workspace directory."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Opened OpenClaw workspace directory.",
+            "已打开 OpenClaw 工作区目录。"
+        ))
+    );
     Ok(())
 }
 
@@ -997,12 +1352,23 @@ fn list_memory(json: bool) -> Result<(), AppError> {
     }
 
     if files.is_empty() {
-        println!("{}", info("No daily memory files found."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No daily memory files found.",
+                "未找到每日记忆文件。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["File", "Date", "Size", "Preview"]);
+    table.set_header(vec![
+        crate::t!("File", "文件"),
+        crate::t!("Date", "日期"),
+        crate::t!("Size", "大小"),
+        crate::t!("Preview", "预览"),
+    ]);
     for file in files {
         table.add_row(vec![
             file.filename,
@@ -1018,7 +1384,13 @@ fn list_memory(json: bool) -> Result<(), AppError> {
 fn show_memory_file(filename: &str) -> Result<(), AppError> {
     match workspace::read_daily_memory_file(filename.to_string()).map_err(AppError::Message)? {
         Some(content) => print!("{content}"),
-        None => println!("{}", info("Daily memory file does not exist.")),
+        None => println!(
+            "{}",
+            info(crate::t!(
+                "Daily memory file does not exist.",
+                "每日记忆文件不存在。"
+            ))
+        ),
     }
     Ok(())
 }
@@ -1026,7 +1398,13 @@ fn show_memory_file(filename: &str) -> Result<(), AppError> {
 fn set_memory_file(filename: &str, content: Option<String>) -> Result<(), AppError> {
     let content = read_content_arg(content)?;
     workspace::write_daily_memory_file(filename.to_string(), content).map_err(AppError::Message)?;
-    println!("{}", success("OpenClaw daily memory file saved."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "OpenClaw daily memory file saved.",
+            "OpenClaw 每日记忆文件已保存。"
+        ))
+    );
     Ok(())
 }
 
@@ -1039,12 +1417,22 @@ fn search_memory(query: &str, json: bool) -> Result<(), AppError> {
     }
 
     if results.is_empty() {
-        println!("{}", info("No daily memory matches found."));
+        println!(
+            "{}",
+            info(crate::t!(
+                "No daily memory matches found.",
+                "未找到匹配的每日记忆。"
+            ))
+        );
         return Ok(());
     }
 
     let mut table = create_table();
-    table.set_header(vec!["File", "Matches", "Snippet"]);
+    table.set_header(vec![
+        crate::t!("File", "文件"),
+        crate::t!("Matches", "匹配数"),
+        crate::t!("Snippet", "片段"),
+    ]);
     for result in results {
         table.add_row(vec![
             result.filename,
@@ -1058,24 +1446,44 @@ fn search_memory(query: &str, json: bool) -> Result<(), AppError> {
 
 fn delete_memory(filename: &str, yes: bool) -> Result<(), AppError> {
     if !yes {
-        let confirm = inquire::Confirm::new(&format!("Delete daily memory file '{filename}'?"))
-            .with_default(false)
-            .prompt()
-            .map_err(|e| AppError::Message(format!("Prompt failed: {e}")))?;
+        let confirm = inquire::Confirm::new(&crate::t!(
+            format!("Delete daily memory file '{filename}'?"),
+            format!("是否删除每日记忆文件“{filename}”？")
+        ))
+        .with_default(false)
+        .prompt()
+        .map_err(|e| {
+            AppError::Message(crate::t!(
+                format!("Prompt failed: {e}"),
+                format!("交互提示失败：{e}")
+            ))
+        })?;
         if !confirm {
-            println!("{}", info("Cancelled."));
+            println!("{}", info(crate::t!("Cancelled.", "已取消。")));
             return Ok(());
         }
     }
 
     workspace::delete_daily_memory_file(filename.to_string()).map_err(AppError::Message)?;
-    println!("{}", success("OpenClaw daily memory file deleted."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "OpenClaw daily memory file deleted.",
+            "OpenClaw 每日记忆文件已删除。"
+        ))
+    );
     Ok(())
 }
 
 fn open_memory_dir() -> Result<(), AppError> {
     workspace::open_workspace_directory((), "memory".to_string()).map_err(AppError::Message)?;
-    println!("{}", success("Opened OpenClaw daily memory directory."));
+    println!(
+        "{}",
+        success(crate::t!(
+            "Opened OpenClaw daily memory directory.",
+            "已打开 OpenClaw 每日记忆目录。"
+        ))
+    );
     Ok(())
 }
 
@@ -1086,12 +1494,21 @@ fn read_json_arg<T: DeserializeOwned>(args: JsonInputArgs, missing: &str) -> Res
         (None, None) => return Err(AppError::InvalidInput(missing.to_string())),
         (Some(_), Some(_)) => {
             return Err(AppError::InvalidInput(
-                "Use either --json or --file, not both.".to_string(),
+                crate::t!(
+                    "Use either --json or --file, not both.",
+                    "请使用 --json 或 --file，不能同时使用。"
+                )
+                .to_string(),
             ))
         }
     };
 
-    serde_json::from_str(&raw).map_err(|e| AppError::InvalidInput(format!("Invalid JSON: {e}")))
+    serde_json::from_str(&raw).map_err(|e| {
+        AppError::InvalidInput(crate::t!(
+            format!("Invalid JSON: {e}"),
+            format!("JSON 无效：{e}")
+        ))
+    })
 }
 
 fn read_content_arg(content: Option<String>) -> Result<String, AppError> {
@@ -1103,7 +1520,7 @@ fn read_content_arg(content: Option<String>) -> Result<String, AppError> {
     io::stdin()
         .read_to_string(&mut content)
         .map_err(|e| AppError::IoContext {
-            context: "failed to read stdin".to_string(),
+            context: crate::t!("failed to read stdin", "读取标准输入失败").to_string(),
             source: e,
         })?;
     Ok(content)
@@ -1116,7 +1533,10 @@ fn parse_json_value_or_string(raw: &str) -> Value {
 fn non_empty<'a>(label: &str, value: &'a str) -> Result<&'a str, AppError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        Err(AppError::InvalidInput(format!("{label} cannot be empty.")))
+        Err(AppError::InvalidInput(crate::t!(
+            format!("{label} cannot be empty."),
+            format!("{label} 不能为空。")
+        )))
     } else {
         Ok(trimmed)
     }
@@ -1171,12 +1591,14 @@ fn insert_list_offset(len: usize, index: usize, label: &str) -> Result<usize, Ap
 fn list_index_error(label: &str, index: usize, len: usize, insert: bool) -> AppError {
     let max = if insert { len + 1 } else { len };
     if max == 0 {
-        AppError::InvalidInput(format!(
-            "{label} index {index} is out of range; list is empty."
+        AppError::InvalidInput(crate::t!(
+            format!("{label} index {index} is out of range; list is empty."),
+            format!("{label} 索引 {index} 越界；列表为空。")
         ))
     } else {
-        AppError::InvalidInput(format!(
-            "{label} index {index} is out of range; expected 1..={max}."
+        AppError::InvalidInput(crate::t!(
+            format!("{label} index {index} is out of range; expected 1..={max}."),
+            format!("{label} 索引 {index} 越界；有效范围为 1..={max}。")
         ))
     }
 }
@@ -1191,7 +1613,10 @@ fn print_json<T: Serialize>(value: &T) -> Result<(), AppError> {
 
 fn print_string_list(label: &str, values: &[String]) {
     if values.is_empty() {
-        println!("{label}: N/A");
+        println!(
+            "{}",
+            crate::t!(format!("{label}: N/A"), format!("{label}：无"))
+        );
         return;
     }
 
@@ -1203,7 +1628,10 @@ fn print_string_list(label: &str, values: &[String]) {
 
 fn print_indexed_string_list(label: &str, values: &[String]) {
     if values.is_empty() {
-        println!("{label}: N/A");
+        println!(
+            "{}",
+            crate::t!(format!("{label}: N/A"), format!("{label}：无"))
+        );
         return;
     }
 
@@ -1216,7 +1644,13 @@ fn print_indexed_string_list(label: &str, values: &[String]) {
 fn print_write_outcome(message: &str, outcome: &OpenClawWriteOutcome) {
     println!("{}", success(message));
     if let Some(path) = outcome.backup_path.as_deref() {
-        println!("{}", info(&format!("Backup: {path}")));
+        println!(
+            "{}",
+            info(&crate::t!(
+                format!("Backup: {path}"),
+                format!("备份：{path}")
+            ))
+        );
     }
     if !outcome.warnings.is_empty() {
         print_warnings(&outcome.warnings);
@@ -1239,7 +1673,7 @@ fn print_warnings(warnings: &[OpenClawHealthWarning]) {
 
 fn blank_as_na(value: &str) -> &str {
     if value.trim().is_empty() {
-        "N/A"
+        crate::t!("N/A", "无")
     } else {
         value
     }
@@ -1331,6 +1765,21 @@ mod tests {
             }
             set_test_home_override(self.old_home.as_deref().map(Path::new));
             crate::settings::reload_test_settings();
+        }
+    }
+
+    #[test]
+    fn openclaw_validation_errors_follow_language() {
+        for (language, expected) in [
+            (crate::i18n::Language::English, "index 0 is out of range"),
+            (crate::i18n::Language::Chinese, "索引 0 越界"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let AppError::InvalidInput(message) = list_index_error("Fallbacks", 0, 2, false) else {
+                panic!("invalid input");
+            };
+            assert!(message.contains(expected));
+            assert!(message.contains("1..=2"));
         }
     }
 

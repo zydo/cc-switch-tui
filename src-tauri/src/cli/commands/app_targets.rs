@@ -48,9 +48,15 @@ pub(crate) fn parse_app_targets(
     }
 
     if targets.is_empty() {
-        return Err(AppError::InvalidInput(format!(
-            "Please provide at least one app. Supported apps: {}",
-            supported_app_target_labels_for(feature)
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "Please provide at least one app. Supported apps: {}",
+                supported_app_target_labels_for(feature)
+            ),
+            format!(
+                "请至少提供一个应用。支持的应用：{}",
+                supported_app_target_labels_for(feature)
+            )
         )));
     }
 
@@ -60,23 +66,41 @@ pub(crate) fn parse_app_targets(
 fn parse_app_target(value: &str, feature: &str) -> Result<AppType, AppError> {
     let normalized = value.trim().to_lowercase().replace('-', "");
     let app = AppType::from_str(&normalized).map_err(|_| {
-        AppError::InvalidInput(format!(
-            "Unsupported app id: '{value}'. Supported apps: {}",
-            supported_app_target_labels_for(feature)
+        AppError::InvalidInput(crate::t!(
+            format!(
+                "Unsupported app id: '{value}'. Supported apps: {}",
+                supported_app_target_labels_for(feature)
+            ),
+            format!(
+                "不支持的应用 ID：“{value}”。支持的应用：{}",
+                supported_app_target_labels_for(feature)
+            )
         ))
     })?;
 
     if matches!(app, AppType::OpenClaw) {
-        return Err(AppError::InvalidInput(format!(
-            "{feature} does not support openclaw yet. Supported apps: {}",
-            supported_app_target_labels_for(feature)
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "{feature} does not support openclaw yet. Supported apps: {}",
+                supported_app_target_labels_for(feature)
+            ),
+            format!(
+                "{feature} 暂不支持 openclaw。支持的应用：{}",
+                supported_app_target_labels_for(feature)
+            )
         )));
     }
 
     if matches!(app, AppType::Pi) && feature.eq_ignore_ascii_case("MCP") {
-        return Err(AppError::InvalidInput(format!(
-            "{feature} does not support pi. Supported apps: {}",
-            supported_app_target_labels_for(feature)
+        return Err(AppError::InvalidInput(crate::t!(
+            format!(
+                "{feature} does not support pi. Supported apps: {}",
+                supported_app_target_labels_for(feature)
+            ),
+            format!(
+                "{feature} 不支持 pi。支持的应用：{}",
+                supported_app_target_labels_for(feature)
+            )
         )));
     }
 
@@ -93,6 +117,24 @@ pub(crate) fn app_target_names(apps: &[AppType]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_target_errors_follow_language_and_keep_app_ids() {
+        for (language, expected) in [
+            (crate::i18n::Language::English, "Unsupported app id"),
+            (crate::i18n::Language::Chinese, "不支持的应用 ID"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let AppError::InvalidInput(message) =
+                parse_app_targets(&["unknown-app".into()], "MCP").unwrap_err()
+            else {
+                panic!("invalid input");
+            };
+            assert!(message.contains(expected));
+            assert!(message.contains("unknown-app"));
+            assert!(message.contains("claude, codex"));
+        }
+    }
 
     #[test]
     fn parse_app_targets_accepts_backend_ids_and_aliases() {

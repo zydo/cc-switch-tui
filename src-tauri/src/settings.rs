@@ -845,7 +845,10 @@ fn settings_store() -> &'static RwLock<AppSettings> {
 pub fn reload_settings() -> Result<(), AppError> {
     let fresh_settings = AppSettings::load();
     let mut guard = settings_store().write().expect("写入设置锁失败");
+    let language = fresh_settings.language.clone();
     *guard = fresh_settings;
+    drop(guard);
+    crate::i18n::sync_language_from_settings(language.as_deref());
     Ok(())
 }
 
@@ -922,7 +925,10 @@ pub fn update_settings(mut new_settings: AppSettings) -> Result<(), AppError> {
     new_settings.save()?;
 
     let mut guard = settings_store().write().expect("写入设置锁失败");
+    let language = new_settings.language.clone();
     *guard = new_settings;
+    drop(guard);
+    crate::i18n::sync_language_from_settings(language.as_deref());
     Ok(())
 }
 

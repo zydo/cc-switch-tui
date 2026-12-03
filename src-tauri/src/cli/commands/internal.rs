@@ -26,9 +26,12 @@ pub fn execute(cmd: InternalCommand) -> Result<(), AppError> {
         #[cfg(unix)]
         InternalCommand::ReleaseCodexLock { lock_fd } => {
             if unsafe { libc::flock(lock_fd, libc::LOCK_UN) } != 0 {
-                return Err(AppError::Config(format!(
-                    "Failed to release Codex launch lock: {}",
-                    std::io::Error::last_os_error()
+                return Err(AppError::Config(crate::t!(
+                    format!(
+                        "Failed to release Codex launch lock: {}",
+                        std::io::Error::last_os_error()
+                    ),
+                    format!("释放 Codex 启动锁失败：{}", std::io::Error::last_os_error())
                 )));
             }
             Ok(())

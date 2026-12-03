@@ -440,17 +440,25 @@ fn open_directory(path: &Path) -> Result<bool, String> {
     #[cfg(target_os = "android")]
     let mut command = Command::new("termux-open");
 
-    let status = command
-        .arg(path)
-        .status()
-        .map_err(|error| format!("Failed to open directory {}: {error}", path.display()))?;
+    let status = command.arg(path).status().map_err(|error| {
+        crate::t!(
+            format!("Failed to open directory {}: {error}", path.display()),
+            format!("无法打开目录 {}：{error}", path.display())
+        )
+    })?;
 
     if status.success() {
         Ok(true)
     } else {
-        Err(format!(
-            "Failed to open directory {}: opener exited with status {status}",
-            path.display()
+        Err(crate::t!(
+            format!(
+                "Failed to open directory {}: opener exited with status {status}",
+                path.display()
+            ),
+            format!(
+                "无法打开目录 {}：打开程序退出状态为 {status}",
+                path.display()
+            )
         ))
     }
 }

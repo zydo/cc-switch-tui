@@ -54,7 +54,10 @@ impl Database {
                 continue;
             }
             let parse_error = |error: serde_json::Error| {
-                AppError::Database(format!("供应商 {id} 配置无效: {error}"))
+                AppError::Database(crate::t!(
+                    format!("Invalid configuration for provider {id}: {error}"),
+                    format!("供应商 {id} 配置无效: {error}")
+                ))
             };
             let mut meta: serde_json::Value =
                 serde_json::from_str(&meta_text).map_err(parse_error)?;
@@ -67,7 +70,12 @@ impl Database {
                 provider.category = Some("official".to_string());
             }
             meta.as_object_mut()
-                .ok_or_else(|| AppError::Config(format!("供应商 {id} 的 meta 必须是对象")))?
+                .ok_or_else(|| {
+                    AppError::Config(crate::t!(
+                        format!("Provider {id} meta must be an object"),
+                        format!("供应商 {id} 的 meta 必须是对象")
+                    ))
+                })?
                 .remove("authBinding");
             // The CLI uses providerType to opt into managed quota queries. An
             // unbound official row must not start querying the default account.
@@ -79,7 +87,10 @@ impl Database {
             settings
                 .as_object_mut()
                 .ok_or_else(|| {
-                    AppError::Config(format!("供应商 {id} 的 settings_config 必须是对象"))
+                    AppError::Config(crate::t!(
+                        format!("Provider {id} settings_config must be an object"),
+                        format!("供应商 {id} 的 settings_config 必须是对象")
+                    ))
                 })?
                 .insert("auth".to_string(), serde_json::json!({}));
             tx.execute(
@@ -336,7 +347,10 @@ impl Database {
 
             let settings_config: serde_json::Value =
                 serde_json::from_str(seed.settings_config_json).map_err(|err| {
-                    AppError::Database(format!("Seed JSON parse failed for {}: {err}", seed.id))
+                    AppError::Database(crate::t!(
+                        format!("Seed JSON parse failed for {}: {err}", seed.id),
+                        format!("解析 {} 的初始 JSON 失败: {err}", seed.id)
+                    ))
                 })?;
 
             let mut provider = Provider::with_id(
@@ -408,7 +422,10 @@ impl Database {
                 params![
                     provider.name,
                     serde_json::to_string(&provider.settings_config).map_err(|e| {
-                        AppError::Database(format!("Failed to serialize settings_config: {e}"))
+                        AppError::Database(crate::t!(
+                            format!("Failed to serialize settings_config: {e}"),
+                            format!("序列化 settings_config 失败: {e}")
+                        ))
                     })?,
                     provider.website_url,
                     provider.category,
@@ -417,9 +434,12 @@ impl Database {
                     provider.notes,
                     provider.icon,
                     provider.icon_color,
-                    serde_json::to_string(&meta_clone).map_err(|e| AppError::Database(format!(
-                        "Failed to serialize meta: {e}"
-                    )))?,
+                    serde_json::to_string(&meta_clone).map_err(|e| AppError::Database(
+                        crate::t!(
+                            format!("Failed to serialize meta: {e}"),
+                            format!("序列化 meta 失败: {e}")
+                        )
+                    ))?,
                     is_current,
                     in_failover_queue,
                     provider.id,
@@ -439,7 +459,7 @@ impl Database {
                     app_type,
                     provider.name,
                     serde_json::to_string(&provider.settings_config)
-                        .map_err(|e| AppError::Database(format!("Failed to serialize settings_config: {e}")))?,
+                        .map_err(|e| AppError::Database(crate::t!(format!("Failed to serialize settings_config: {e}"), format!("序列化 settings_config 失败: {e}"))))?,
                     provider.website_url,
                     provider.category,
                     provider.created_at,
@@ -448,7 +468,7 @@ impl Database {
                     provider.icon,
                     provider.icon_color,
                     serde_json::to_string(&meta_clone)
-                        .map_err(|e| AppError::Database(format!("Failed to serialize meta: {e}")))?,
+                        .map_err(|e| AppError::Database(crate::t!(format!("Failed to serialize meta: {e}"), format!("序列化 meta 失败: {e}"))))?,
                     is_current,
                     in_failover_queue,
                 ],
@@ -499,7 +519,7 @@ impl Database {
 
         if takeover_enabled && auto_failover_enabled && queued_count == 1 && deleting_queued {
             return Err(AppError::InvalidInput(
-                "At least one provider must remain in the failover queue while proxy failover is active.".to_string(),
+                crate::t!("At least one provider must remain in the failover queue while proxy failover is active.", "代理故障转移启用时，队列中必须至少保留一个供应商。").to_string(),
             ));
         }
 
@@ -547,9 +567,12 @@ impl Database {
         conn.execute(
             "UPDATE providers SET settings_config = ?1 WHERE id = ?2 AND app_type = ?3",
             params![
-                serde_json::to_string(settings_config).map_err(|e| AppError::Database(format!(
-                    "Failed to serialize settings_config: {e}"
-                )))?,
+                serde_json::to_string(settings_config).map_err(|e| AppError::Database(
+                    crate::t!(
+                        format!("Failed to serialize settings_config: {e}"),
+                        format!("序列化 settings_config 失败: {e}")
+                    )
+                ))?,
                 provider_id,
                 app_type
             ],

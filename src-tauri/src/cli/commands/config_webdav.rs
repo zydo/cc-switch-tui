@@ -10,9 +10,11 @@ use crate::{
 #[derive(Subcommand, Debug, Clone)]
 pub enum WebDavCommand {
     /// Show current WebDAV sync settings
+    #[command(about = crate::t!("Show current WebDAV sync settings", "显示当前 WebDAV 同步设置"), long_about = crate::t!("Show current WebDAV sync settings", "显示当前 WebDAV 同步设置"))]
     Show,
 
     /// Create or update WebDAV sync settings
+    #[command(about = crate::t!("Create or update WebDAV sync settings", "创建或更新 WebDAV 同步设置"), long_about = crate::t!("Create or update WebDAV sync settings", "创建或更新 WebDAV 同步设置"))]
     Set {
         #[arg(long)]
         base_url: Option<String>,
@@ -43,9 +45,11 @@ pub enum WebDavCommand {
     },
 
     /// Clear stored WebDAV sync settings
+    #[command(about = crate::t!("Clear stored WebDAV sync settings", "清除已保存的 WebDAV 同步设置"), long_about = crate::t!("Clear stored WebDAV sync settings", "清除已保存的 WebDAV 同步设置"))]
     Clear,
 
     /// Apply Jianguoyun preset settings
+    #[command(about = crate::t!("Apply Jianguoyun preset settings", "应用坚果云预设设置"), long_about = crate::t!("Apply Jianguoyun preset settings", "应用坚果云预设设置"))]
     Jianguoyun {
         #[arg(long)]
         username: String,
@@ -67,15 +71,19 @@ pub enum WebDavCommand {
     },
 
     /// Check whether the current WebDAV settings can connect successfully
+    #[command(about = crate::t!("Check whether the current WebDAV settings can connect successfully", "检查当前 WebDAV 设置是否能成功连接"), long_about = crate::t!("Check whether the current WebDAV settings can connect successfully", "检查当前 WebDAV 设置是否能成功连接"))]
     CheckConnection,
 
     /// Upload the current local snapshot to WebDAV
+    #[command(about = crate::t!("Upload the current local snapshot to WebDAV", "将当前本地快照上传到 WebDAV"), long_about = crate::t!("Upload the current local snapshot to WebDAV", "将当前本地快照上传到 WebDAV"))]
     Upload,
 
     /// Download the current remote snapshot from WebDAV
+    #[command(about = crate::t!("Download the current remote snapshot from WebDAV", "从 WebDAV 下载当前远程快照"), long_about = crate::t!("Download the current remote snapshot from WebDAV", "从 WebDAV 下载当前远程快照"))]
     Download,
 
     /// Migrate legacy V1 remote data to V2 protocol
+    #[command(about = crate::t!("Migrate legacy V1 remote data to V2 protocol", "将旧版 V1 远程数据迁移到 V2 协议"), long_about = crate::t!("Migrate legacy V1 remote data to V2 protocol", "将旧版 V1 远程数据迁移到 V2 协议"))]
     MigrateV1ToV2,
 }
 
@@ -140,29 +148,98 @@ fn show() -> Result<(), AppError> {
 
     println!("{}", highlight(crate::t!("WebDAV Sync", "WebDAV 同步")));
     println!("{}", "═".repeat(60));
-    println!("Enabled:      {}", yes_no(settings.enabled));
-    println!("Base URL:     {}", settings.base_url);
-    println!("Remote Root:  {}", settings.remote_root);
-    println!("Profile:      {}", settings.profile);
-    println!("Username:     {}", blank_as_na(&settings.username));
-    println!("Password:     {}", blank_as_na(&settings.password));
-    println!("Auto Sync:    {}", yes_no(settings.auto_sync));
     println!(
-        "Last Sync:    {}",
-        settings
-            .status
-            .last_sync_at
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "N/A".to_string())
+        "{}",
+        crate::t!(
+            format!("Enabled:      {}", yes_no(settings.enabled)),
+            format!("已启用：      {}", yes_no(settings.enabled))
+        )
     );
     println!(
-        "Last Error:   {}",
-        settings
-            .status
-            .last_error
-            .clone()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "N/A".to_string())
+        "{}",
+        crate::t!(
+            format!("Base URL:     {}", settings.base_url),
+            format!("基础 URL：    {}", settings.base_url)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Remote Root:  {}", settings.remote_root),
+            format!("远程根目录：  {}", settings.remote_root)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Profile:      {}", settings.profile),
+            format!("配置档：      {}", settings.profile)
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Username:     {}", blank_as_na(&settings.username)),
+            format!("用户名：      {}", blank_as_na(&settings.username))
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Password:     {}", blank_as_na(&settings.password)),
+            format!("密码：        {}", blank_as_na(&settings.password))
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!("Auto Sync:    {}", yes_no(settings.auto_sync)),
+            format!("自动同步：    {}", yes_no(settings.auto_sync))
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Last Sync:    {}",
+                settings
+                    .status
+                    .last_sync_at
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| crate::t!("N/A", "无").to_string())
+            ),
+            format!(
+                "上次同步：    {}",
+                settings
+                    .status
+                    .last_sync_at
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| crate::t!("N/A", "无").to_string())
+            )
+        )
+    );
+    println!(
+        "{}",
+        crate::t!(
+            format!(
+                "Last Error:   {}",
+                settings
+                    .status
+                    .last_error
+                    .clone()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| crate::t!("N/A", "无").to_string())
+            ),
+            format!(
+                "最近错误：    {}",
+                settings
+                    .status
+                    .last_error
+                    .clone()
+                    .filter(|value| !value.trim().is_empty())
+                    .unwrap_or_else(|| crate::t!("N/A", "无").to_string())
+            )
+        )
     );
 
     Ok(())
@@ -338,16 +415,16 @@ fn merged_settings(
 
 fn yes_no(value: bool) -> &'static str {
     if value {
-        "yes"
+        crate::t!("yes", "是")
     } else {
-        "no"
+        crate::t!("no", "否")
     }
 }
 
 fn blank_as_na(value: &str) -> &str {
     let trimmed = value.trim();
     if trimmed.is_empty() {
-        "N/A"
+        crate::t!("N/A", "无")
     } else {
         trimmed
     }
@@ -357,6 +434,20 @@ fn blank_as_na(value: &str) -> &str {
 mod tests {
     use super::merged_settings;
     use crate::{WebDavSyncSettings, WebDavSyncStatus};
+
+    #[test]
+    fn sync_display_values_follow_language_without_changing_user_values() {
+        for (language, yes, no, missing) in [
+            (crate::i18n::Language::English, "yes", "no", "N/A"),
+            (crate::i18n::Language::Chinese, "是", "否", "无"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            assert_eq!(super::yes_no(true), yes);
+            assert_eq!(super::yes_no(false), no);
+            assert_eq!(super::blank_as_na("  "), missing);
+            assert_eq!(super::blank_as_na(" user-value "), "user-value");
+        }
+    }
 
     #[test]
     fn merged_settings_updates_selected_fields_only() {
