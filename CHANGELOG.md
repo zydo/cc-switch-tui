@@ -3,7 +3,7 @@
 Changes to the independently maintained **CC-Switch TUI** project are recorded here.
 Its version sequence is separate from upstream CC-Switch CLI.
 
-## Unreleased
+## 0.1.1 — 2026-12-03
 
 - Add Grok Build provider management and xAI OAuth support.
 - Reuse verified native Grok logins, preserve account bindings, and coordinate OAuth refreshes.
