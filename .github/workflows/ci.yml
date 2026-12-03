@@ -61,6 +61,7 @@ jobs:
         working-directory: src-tauri
         run: |
           python3 ../scripts/test_homebrew_handoff.py
+          python3 ../packaging/homebrew/test_update_formula.py
           python3 ../scripts/test_release.py
           python3 ../scripts/test_dependabot_policy.py
   required-ci:
@@ -139,8 +140,11 @@ jobs:
             gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease=false --latest="$promote"
           fi
   homebrew:
-    name: Request stable Homebrew update
+    name: Publish stable Homebrew formula
     needs: publish
+    concurrency:
+      group: homebrew-stable-update
+      cancel-in-progress: false
     if: github.repository == 'zydo/cc-switch-tui' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-24.04
     steps:
@@ -148,7 +152,8 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
-      - name: Send the verified published release to the tap
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Push the verified stable formula to the tap
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

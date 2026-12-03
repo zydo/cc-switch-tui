@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish a data-only tap request after a stable release; never push tap main."""
+"""Publish the verified stable release formula directly to the Homebrew tap."""
 
 import argparse
 import json
@@ -10,31 +10,30 @@ import shlex
 import subprocess
 import tempfile
 import time
-import urllib.request
+import sys
 
 TAP = "zydo/homebrew-tap"
 SOURCE = "zydo/cc-switch-tui"
-DATA = ".github/release-requests/cc-switch-tui.json"
+DATA = "Formula/cc-switch-tui.rb"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging/homebrew"))
+import update_formula
+
+GITHUB_HOST_KEY = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
 
 
 def fetch(path):
-    request = urllib.request.Request(
-        "https://api.github.com/" + path, headers={"User-Agent": "release-handoff"}
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        raw = response.read(2 * 1024 * 1024 + 1)
-    if len(raw) > 2 * 1024 * 1024:
-        raise ValueError("GitHub response exceeds limit")
-    return json.loads(raw)
+    return json.loads(update_formula.fetch("https://api.github.com/" + path))
 
 
-def publish_request(version, source_sha, release_id, private_key):
+def publish_formula(version, source_sha, release_id, private_key):
     if not re.fullmatch(r"\d+\.\d+\.\d+", version) or not re.fullmatch(
         r"[0-9a-f]{40}", source_sha
     ):
         raise ValueError("Stable version and immutable source SHA required")
     if type(release_id) is not int or release_id <= 0 or not private_key.strip():
-        raise ValueError("Release identity and dedicated request credential required")
+        raise ValueError(
+            "Release identity and dedicated deployment credential required"
+        )
     release = fetch(f"repos/{SOURCE}/releases/tags/v{version}")
     if (
         release["id"] != release_id
@@ -55,25 +54,21 @@ def publish_request(version, source_sha, release_id, private_key):
         target = fetch(f"repos/{SOURCE}/git/tags/{target['sha']}")["object"]
     if target["type"] != "commit" or target["sha"] != source_sha:
         raise ValueError("Source release tag does not point to the validated commit")
-    with tempfile.TemporaryDirectory(prefix="homebrew-handoff-") as tmp:
+    candidate = update_formula.generate(version)
+    with tempfile.TemporaryDirectory(prefix="homebrew-release-") as tmp:
         root = Path(tmp)
-        key = root / "request-key"
+        key = root / "deploy-key"
         hosts = root / "known-hosts"
         repo = root / "tap"
-        key.write_text(private_key)
-        key.chmod(0o600)
-        meta = fetch("meta")
-        keys = meta["ssh_keys"]
-        if not keys or any(
-            not re.fullmatch(
-                r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+", k
-            )
-            for k in keys
-        ):
-            raise ValueError("Unexpected GitHub SSH host keys")
-        hosts.write_text("".join("github.com " + k + "\n" for k in keys))
+        with open(
+            key, "x", opener=lambda path, flags: os.open(path, flags, 0o600)
+        ) as stream:
+            stream.write(private_key.rstrip() + "\n")
+        hosts.write_text(GITHUB_HOST_KEY + "\n")
         env = os.environ.copy()
         env.pop("SSH_AUTH_SOCK", None)
+        env.pop("HOMEBREW_TAP_REQUEST_KEY", None)
+        env.pop("GH_TOKEN", None)
         env["GIT_SSH_COMMAND"] = (
             "ssh -F /dev/null -o BatchMode=yes -o IdentityAgent=none -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="
             + shlex.quote(str(hosts))
@@ -103,55 +98,46 @@ def publish_request(version, source_sha, release_id, private_key):
             env=env,
             check=True,
         )
-        base = git("rev-parse", "HEAD", output=True)
-        branch = f"release/cc-switch-tui/v{version}"
-        remote = git(
-            "ls-remote", "--heads", "origin", f"refs/heads/{branch}", output=True
+        git("config", "user.name", "github-actions[bot]")
+        git(
+            "config",
+            "user.email",
+            "41898282+github-actions[bot]@users.noreply.github.com",
         )
-        if remote:
-            git("fetch", "--depth=1", "origin", f"refs/heads/{branch}")
-            git("switch", "--detach", "FETCH_HEAD")
-            old = json.loads((repo / DATA).read_text())
-            if any(
-                old[k] != v
-                for k, v in {
-                    "version": version,
-                    "source_sha": source_sha,
-                    "release_id": release_id,
-                }.items()
+        for attempt in range(3):
+            git("fetch", "--depth=1", "origin", "main")
+            git("reset", "--hard", "FETCH_HEAD")
+            if fetch(f"repos/{SOURCE}/releases/latest")["id"] != release_id:
+                print("Skip release superseded while updating the tap")
+                return False
+            path = repo / DATA
+            existing = path.read_text() if path.exists() else ""
+            current = re.search(r'^  version "(\d+\.\d+\.\d+)"$', existing, re.M)
+            if current and tuple(map(int, current[1].split("."))) > tuple(
+                map(int, version.split("."))
             ):
-                raise ValueError(
-                    "Existing version request has different immutable release identity"
+                print("Tap already carries a newer stable release")
+                return False
+            if existing == candidate:
+                print("Tap already carries the verified formula")
+                return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(candidate)
+            git("add", "--", DATA)
+            if git("diff", "--cached", "--name-only", output=True) != DATA:
+                raise ValueError("Release update may change only its formula")
+            git("commit", "-m", f"cc-switch-tui {version}")
+            try:
+                git("push", "origin", "HEAD:refs/heads/main")
+                print(
+                    f"Published cc-switch-tui {version} formula; tap CI validates the update"
                 )
-            base = old["tap_base_sha"]
-        if not re.fullmatch(r"[0-9a-f]{40}", base):
-            raise ValueError("Invalid trusted tap base")
-        path = repo / DATA
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(
-                {
-                    "version": version,
-                    "source_sha": source_sha,
-                    "release_id": release_id,
-                    "tap_base_sha": base,
-                    "nonce": time.time_ns(),
-                },
-                sort_keys=True,
-            )
-            + "\n"
-        )
-        git("config", "user.name", "Release handoff")
-        git("config", "user.email", "noreply@github.com")
-        git("add", "--", DATA)
-        if git("diff", "--cached", "--name-only", output=True) != DATA:
-            raise ValueError("Handoff may change only the request data file")
-        git("commit", "-m", f"Request cc-switch-tui v{version} formula update")
-        git("push", "origin", f"HEAD:refs/heads/{branch}")
-    print(
-        f"Homebrew request delivered for {version}; tap validates and starts its updater automatically"
-    )
-    return True
+                return True
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                time.sleep(2)
+    return False
 
 
 if __name__ == "__main__":
@@ -160,7 +146,7 @@ if __name__ == "__main__":
     parser.add_argument("source_sha")
     parser.add_argument("release_id", type=int)
     args = parser.parse_args()
-    publish_request(
+    publish_formula(
         args.version.removeprefix("v"),
         args.source_sha,
         args.release_id,

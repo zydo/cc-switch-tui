@@ -91,8 +91,9 @@ class PolicyTests(unittest.TestCase):
 
     def test_native_merge_is_authority_and_no_pr_code_executes(self):
         self.assertNotRegex(WORKFLOW, r'(?m)^\s*-\s*uses:')
-        self.assertIn('pull_request_target:', WORKFLOW)
-        self.assertIn("github.actor == 'dependabot[bot]'", WORKFLOW)
+        self.assertIn('workflow_run:', WORKFLOW)
+        self.assertNotIn('pull_request_target:', WORKFLOW)
+        self.assertIn("github.event.workflow_run.actor.login == 'dependabot[bot]'", WORKFLOW)
         self.assertNotIn('run_started_at', WORKFLOW)
         self.assertIn('Approval is not a CI attestation', WORKFLOW)
         self.assertNotIn('--admin', WORKFLOW)
