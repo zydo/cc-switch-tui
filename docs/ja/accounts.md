@@ -90,3 +90,44 @@ Grok Official のプロキシプロファイルはバックエンド検索を有
 バイナリ更新後は古い TUI セッションを再起動し、管理ルートを無効化してから再度有効化し、ワーカーに更新を読み込ませてください。HTTP 403 `personal-team-blocked:spending-limit` はアカウントの支出制限による拒否で、モデル生成の成功を示しません。再試行前にアカウントの制限とサブスクリプションのクォータを確認してください。
 
 デーモンの制御と対応プラットフォームは[プロキシ管理](proxy.md)をご覧ください。
+
+<a id="antigravity-official-accounts"></a>
+
+## Antigravity の公式アカウント
+
+Antigravity は Google のネイティブサブスクリプションと、設定可能な API プロバイダーに対応します。共有プリセット、直接接続／Proxy の要件、検証状況は [Antigravity API プロバイダー](antigravity-providers.md)をご覧ください。DeepSeek は実サービスで検証済みです。他のベンダー設定は公式プロトコルに基づきますが、それぞれのアカウントでの検証が必要です。
+
+`--app agy` で Antigravity を選択します（別名: `antigravity`、`antigravity-cli`）。Google サブスクリプションのログインには、インストール済みの `agy` CLI のブラウザ認証を使用します。新規ログインの前に CLI をインストールしてください。
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+既存のネイティブログインは明示的にインポートした場合のみ保存されます。管理アカウントを削除してもネイティブクライアントからはログアウトしません。TUI のアカウント画面では `i` で現在のログインをインポートし、ログイン中は `p` でブラウザのコールバック URL を入力します。
+
+Antigravity のMCP、プロンプト、スキルは `~/.gemini/config/` を使用し、Gemini CLI の `.env` と OAuth 認証情報とは分離されています。管理アカウントは CC-Switch TUI の専用設定ディレクトリに保存されます。
+
+プロバイダーを保存・改名しても Google のネイティブアカウントは切り替わりません。アカウントの紐付けを適用するには、プロバイダーを明示的に有効化してください。切り替え後は既存の Antigravity CLI／デスクトップセッションを再起動します。
+
+中断された有効化は専用の復旧記録を保持します。自動復旧でネイティブ認証情報を上書きすることはありません。アカウントと確定済み設定が一致しない場合、エラーに `auth agy list`、`auth agy switch <account-id>`、`auth agy import-current` による明示的な復旧手順を表示します。アカウントコマンドはアプリのデータベース起動処理に依存しません。その後、目的のプロバイダーを再度有効化してください。
+
+Antigravity の履歴は TUI のセッション画面と既存のセッションコマンドから利用できます。
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+ネイティブのサブスクリプションモデル一覧は `agy models` で取得します。現在のネイティブアカウントの一覧を読み取るだけで、アカウントの切り替えやモデルの選択は行いません。
+
+使用量はネイティブセッションログから取り込みます。デスクトップ／ACP セッションは閲覧でき、削除と CLI 再開は対応する CLI セッションのみ利用できます。上流管理ツール専用の profile ディレクトリは自動スキャンしません。
+
+Antigravity の公式プロバイダーは、使用量スクリプトを設定せずにクォータを照会できます。ネイティブの `agy --print /usage --output-format json` を使い、Gemini と Claude/GPT の共有グループごとに 5 時間・週次の制限を分けて表示します（Gemini Argon の独立した枠が返された場合も別表示）。CLI と TUI は使用済み割合とリセット時刻を表示し、満額でリセット予定のない枠にはカウントダウンを表示しません。明示的なアカウントの紐付けを維持し、非アクティブなアカウントには最後のキャッシュを使い、ネイティブログインを切り替えません。API ゲートウェイの有効時は公式クォータをライブ照会しません。[公式モデルクォータの説明](https://antigravity.google/docs/cli/commands/usage)も参照してください。

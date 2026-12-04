@@ -29,17 +29,16 @@
       <br><strong>Codex</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <br><strong>Gemini CLI</strong>
+      <img src="assets/agents/antigravity.svg" alt="Antigravity" width="48" height="48">
+      <br><strong>Antigravity</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <a href="assets/agents/grok-light.png#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
       <a href="assets/agents/grok-dark.png#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
       <br><strong>Grok Build</strong>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="160">
       <a href="assets/agents/opencode-light.svg#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
       <a href="assets/agents/opencode-dark.svg#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
@@ -50,6 +49,8 @@
       <a href="assets/agents/hermes-dark.svg#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
       <br><strong>Hermes</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48">
       <br><strong>OpenClaw</strong>
@@ -59,14 +60,25 @@
       <a href="assets/agents/pi-dark.svg#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
       <br><strong>Pi</strong>
     </td>
+    <td align="center" width="160">
+      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <br><strong>Gemini CLI</strong>
+    </td>
   </tr>
 </table>
+
+Antigravity の公式アカウント・モデル・クォータ：[設定ガイド](docs/ja/accounts.md#antigravity-official-accounts)。
 
 
 CC-Switch TUI は、**プロバイダーの切り替え、アカウント管理、MCP サーバー、プロンプト、スキル、セッション履歴、ローカルプロキシ制御**を一つのターミナルインターフェース（CLI と TUI）にまとめます。
 本プロジェクトは [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) の独立したフォークで、
 その上流は [CC-Switch](https://github.com/farion1231/cc-switch) です。
 名前、設定の分離、リリースについては[プロジェクトの背景](docs/ja/project-background.md)をご覧ください。
+
+<p align="center">
+<img src="assets/screenshots/home-en.png" alt="ホーム" width="100%"/>
+</p>
 
 ## リリース
 
@@ -106,22 +118,6 @@ cc-switch-tui
 エージェントを選び、プロバイダー、アカウント、プロンプト、スキル、設定を管理できます。
 `?` でコンテキストヘルプを表示します。スクリプトや個別のコマンドについては[コマンドラインガイド](docs/ja/cli.md)をご覧ください。
 
-## TUI（テキストベースのユーザーインターフェース）
-
-デモ設定を使用した現在の TUI のスクリーンショットです。
-
-### ホーム
-
-<img src="assets/screenshots/home-en.png" alt="ホーム" width="100%"/>
-
-### プロバイダー
-
-<img src="assets/screenshots/switch-en.png" alt="プロバイダー" width="100%"/>
-
-### 設定
-
-<img src="assets/screenshots/settings-en.png" alt="設定" width="100%"/>
-
 ## 機能
 
 - **プロバイダーとアカウント** — API プロバイダーの切り替えと OAuth ログインの管理。
@@ -140,6 +136,8 @@ cc-switch-tui
 - [インストール](docs/ja/installation.md)
 - [コマンドラインガイド](docs/ja/cli.md)
 - [アカウント管理と xAI ルーティング](docs/ja/accounts.md)
+- [Antigravity API プロバイダー](docs/ja/antigravity-providers.md)
+- [AI サブスクリプションを使えるサードパーティー製コーディングエージェントは？](docs/ja/subscription-compatibility.md)
 - [プロキシ管理](docs/ja/proxy.md)
 - [設定、バックアップ、同期](docs/ja/configuration.md)
 - [トラブルシューティングと FAQ](docs/ja/troubleshooting.md)

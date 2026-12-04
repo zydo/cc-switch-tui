@@ -90,3 +90,44 @@ Grok Official 代理档案启用后端搜索，并保留 MCP 服务器及用户�
 更新二进制后，请重启旧 TUI 会话并关闭再开启托管路由，让 worker 加载更新。HTTP 403 `personal-team-blocked:spending-limit` 表示账号支出限制拒绝请求，不代表模型生成成功。重试前请检查账号限制和订阅额度。
 
 daemon 控制与平台支持见[代理管理](proxy.md)。
+
+<a id="antigravity-official-accounts"></a>
+
+## Antigravity 官方账号
+
+Antigravity 支持 Google 原生订阅账号和可配置的 API 供应商。共享厂商模板、直连／代理要求及兼容性验证见 [Antigravity API 供应商](antigravity-providers.md)。DeepSeek 已完成真实服务验证；其它厂商预设遵循其官方协议，仍需使用对应账号验证。
+
+使用 `--app agy` 选择 Antigravity，别名为 `antigravity`、`antigravity-cli`。Google 订阅账号通过已安装的 `agy` CLI 原生浏览器流程登录；新登录前请先安装该 CLI。
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+仅在显式导入时收录已有原生登录。删除托管账号不会注销原生客户端。在 TUI 托管账号页面，`i` 导入当前原生登录，登录期间按 `p` 粘贴浏览器回调 URL。
+
+Antigravity 的MCP、提示词和技能使用 `~/.gemini/config/`，与 Gemini CLI 的 `.env` 和 OAuth 凭据分开。托管账号记录保存在 CC-Switch TUI 私有配置目录中。
+
+保存或重命名供应商不会切换 Google 原生账号；请显式激活供应商以应用账号绑定。切换后请重启已有 Antigravity CLI／桌面会话。
+
+中断的激活会保留私有恢复记录。自动恢复不会覆盖原生凭据；若账号与已提交配置无法核对，错误提示会给出 `auth agy list`、`auth agy switch <account-id>` 和 `auth agy import-current` 等显式恢复操作。账号命令不依赖应用数据库启动恢复，完成后请重新激活所需供应商。
+
+可在 TUI 的会话页面或现有会话命令中查看 Antigravity 历史：
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+原生订阅模型发现使用 `agy models`，只读取当前原生账号的模型目录，不切换账号，也不选择模型。
+
+用量从原生会话日志导入。原生桌面端／ACP 会话可读取；仅对支持的 CLI 会话来源提供删除和 CLI 恢复。不自动扫描上游管理器的私有 profile 目录。
+
+Antigravity 官方供应商无需配置用量脚本即可查询额度。查询使用原生 `agy --print /usage --output-format json`：Gemini 与 Claude/GPT 共享组分别保留五小时和周额度（若返回 Gemini Argon 的独立窗口，也单独显示）。CLI 和 TUI 显示已用百分比及重置时间；全满且没有计划重置时间的额度不显示倒计时。查询保留显式账号绑定：非当前账号使用最近缓存的额度，不会切换原生登录。API 网关启用期间不实时查询官方额度。参见[官方模型额度文档](https://antigravity.google/docs/cli/commands/usage)。

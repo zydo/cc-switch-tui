@@ -94,10 +94,16 @@ Stable installs use signed, prebuilt release archives.
 
 ## CI and tag-triggered release
 
-`CI and release` runs on main pushes, PRs, manual dispatch, and `v*` tag pushes.
-Ordinary main and PR runs validate Rust code and release tooling. Version tags
-and manual runs with `release_validation=true` additionally run benchmarks,
-build platform packages and validate real installers. Linux x64/ARM64 musl and
+`CI` runs on main pushes, PRs and manual dispatches. It validates Rust code
+and release tooling, and reports the protected `Required CI` check. It never
+signs or publishes artifacts.
+
+`Release validation` is a separate manual workflow that runs CI, benchmarks,
+platform packaging and real installer acceptance. It produces unsigned test
+artifacts without access to signing or tap credentials.
+
+`Release` runs only on `v*` tag pushes. After checking the tag, it calls the same
+release-validation workflow, then signs, publishes and updates Homebrew. Linux x64/ARM64 musl and
 glibc, Windows x64 and macOS universal artifacts are produced. The macOS slices
 are built on Intel runners and checked with `lipo`; Intel installer acceptance
 runs in CI, with native Apple Silicon acceptance available in the isolated VM.
@@ -116,8 +122,9 @@ mtimes, and it does not replace any build, installer, signing or release gate.
 Cache hits and misses are reported by the cache action; cold builds and hosted
 runner queues can still dominate latency.
 
-Manual main runs with release validation enabled rehearse signing. Publishing
-is triggered by a version tag.
+For a packaging rehearsal, run `Release validation` and choose the intended
+branch. For ordinary branch checks, run `CI`; neither workflow has a release-mode
+flag. Signing and publishing require a version tag through `Release`.
 PR jobs never receive the signing key. A tag must exactly match the Cargo version,
 point to an ancestor of main and have `docs/releases/<tag>.md` notes. Only after
 all checks, all platform installations and signing succeed can that tag's run

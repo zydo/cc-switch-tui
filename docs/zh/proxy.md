@@ -8,7 +8,7 @@
 
 **功能：** 每个应用可独立启用/禁用代理、每个应用可配置监听端口、由 daemon 管理 worker、当前路由检查、首页遥测、token 统计，以及用于调试的前台运行模式。
 
-本地代理可将 Claude Code、Codex、Gemini、Grok Build 路由到 CC-Switch TUI，适配 OpenAI Responses API 与 Chat Completions 供应商，让 Codex 使用 Anthropic Messages-compatible 供应商，并在支持的路径下接入 DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral 等主流 OpenAI-compatible 模型。
+本地代理可将 Claude Code、Codex、Gemini、Grok Build 和 Antigravity API 供应商路由到 CC-Switch TUI，适配 OpenAI Responses API 与 Chat Completions 供应商，让 Codex 使用 Anthropic Messages-compatible 供应商，并在支持的路径下接入 DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral 等主流 OpenAI-compatible 模型。
 
 ```bash
 cc-switch-tui proxy show                              # Show proxy configuration, routes, and daemon worker status
@@ -21,7 +21,7 @@ cc-switch-tui --app codex proxy config --listen-port 15822
 cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
 ```
 
-普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini、Grok Build）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。
+普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini、Grok Build、Antigravity）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。
 
 > **平台支持：** 由 daemon 托管的代理依赖 Unix 域 socket 的 supervisor，**仅在 macOS 和 Linux 上可用**。Windows CLI 不提供 `daemon` 子命令，`proxy enable` 会返回 `managed sessions are only supported on unix`。Windows 上如需本地代理，请改用前台模式直接启动中转（不依赖 supervisor）：
 >
@@ -32,3 +32,5 @@ cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; r
 > `proxy show` 与 `proxy config` 在所有平台均可用。参见上游 issue [#294](https://github.com/SaladDay/cc-switch-cli/issues/294)。
 
 OAuth 配置见[托管账号与 xAI 路由](accounts.md)，端口冲突处理见[故障排查](troubleshooting.md)。
+
+Antigravity 支持 Google 原生订阅账号和可配置的 API 供应商。共享厂商模板、直连／代理要求及兼容性验证见 [Antigravity API 供应商](antigravity-providers.md)。DeepSeek 已完成真实服务验证；其它厂商预设遵循其官方协议，仍需使用对应账号验证。

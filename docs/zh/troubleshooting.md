@@ -89,9 +89,10 @@ cc-switch-tui
 
 <br>
 
-CC-Switch TUI 目前支持八个 AI 编程助手：
+CC-Switch TUI 目前支持九个 AI 编程助手：
 - **Claude Code** (`--app claude`，默认)
 - **Codex** (`--app codex`)
+- **Antigravity** (`--app agy`)
 - **Gemini** (`--app gemini`)
 - **Grok Build** (`--app grokbuild`)
 - **OpenCode** (`--app opencode`)
@@ -118,3 +119,7 @@ cc-switch-tui --app codex provider list
 - 相关日志或错误信息
 
 </details>
+
+### Antigravity
+
+使用 Antigravity 前请安装原生 `agy` CLI，通过 `auth agy login` 登录，或用 `auth agy import-current` 显式导入已有登录。切换账号后重启原生客户端。官方额度查询需要原生登录，显示的是**已用**百分比，agy `/usage` 显示剩余百分比。在供应商行按 `r` 刷新；后台查询不会切换账号。参见[账号与额度](accounts.md#antigravity-official-accounts)。

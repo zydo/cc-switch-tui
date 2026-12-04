@@ -89,3 +89,42 @@ The **Proxy Dashboard** shows request activity. **Usage** records tokens reporte
 After updating the binary, restart old TUI sessions and disable/re-enable managed routes so workers load the update. HTTP 403 `personal-team-blocked:spending-limit` indicates an account spending-limit rejection, not successful model generation. Check account limits and subscription quota before retrying.
 
 See [proxy management](proxy.md) for daemon controls and platform support.
+
+## Antigravity official accounts
+
+Antigravity supports native Google subscription accounts and configurable API providers. See [Antigravity API providers](antigravity-providers.md) for shared vendor templates, direct/Proxy requirements and compatibility evidence. DeepSeek has real-service validation; other vendor presets follow their documented protocols and still need account-specific verification.
+
+Select Antigravity with `--app agy` (aliases: `antigravity`, `antigravity-cli`). Google subscription accounts use the installed `agy` CLI's native browser login. Install that CLI before starting a new login.
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+Existing native logins are collected only when explicitly imported. Removing a managed account does not sign out the native client. In the TUI managed-account screen, `i` imports the current native login and `p` accepts the browser callback URL during login.
+
+Antigravity MCP, prompts and skills use `~/.gemini/config/`; they are separate from Gemini CLI's `.env` and OAuth credentials. Managed account records stay under CC-Switch TUI's private configuration directory.
+
+Saving or renaming a provider does not switch Google's native account; explicitly activate the provider to apply its account binding. After a switch, restart existing Antigravity CLI/Desktop sessions.
+
+Interrupted activations keep a private recovery record. Recovery never overwrites native credentials automatically. If the account and committed configuration cannot be reconciled, the error gives `auth agy list`, `auth agy switch <account-id>` and `auth agy import-current` as explicit recovery choices. Account commands remain available independently of application database startup; then activate the intended provider again.
+
+Antigravity session history is available through the TUI Sessions page and the existing session commands:
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+Native subscription model discovery uses `agy models`. It reads the current native account’s catalog without changing the account or selecting a model.
+
+Usage is imported from native session logs. Native desktop/ACP sessions can be read; deletion and CLI resume are offered only for supported CLI session sources. Upstream manager-private profile directories are not scanned automatically.
+
+Official Antigravity cards expose Quota without configuring a usage script. Queries use native `agy --print /usage --output-format json`: Gemini and Claude/GPT shared groups each retain separate five-hour and weekly limits (plus the separate Gemini Argon window when returned). CLI and TUI show used percentages and reset times; a full bucket without a scheduled reset has no countdown. Explicit account bindings are preserved: inactive accounts use their last cached quota rather than switching the native login. Live official quota is unavailable while an API gateway is active. See the [official model quota documentation](https://antigravity.google/docs/cli/commands/usage).

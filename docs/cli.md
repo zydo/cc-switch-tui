@@ -13,7 +13,7 @@ cc-switch-tui provider list              # List providers
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
 cc-switch-tui provider export <id>       # Export a Claude provider to a standalone settings file
-cc-switch-tui provider stream-check <id> # Check provider stream health
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui start claude <id>          # Launch Claude with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id>           # Launch Codex with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id> --shared-sessions # Share persistent Codex history across providers (macOS/Linux)
@@ -28,11 +28,12 @@ cc-switch-tui proxy show                 # Inspect proxy routes and status
 
 # Use the global `--app` flag to target specific applications:
 cc-switch-tui --app claude provider list    # Manage Claude providers
-cc-switch-tui --app codex mcp sync          # Sync Codex MCP servers
+cc-switch-tui mcp sync                     # Sync MCP configuration across all supported apps
 cc-switch-tui --app gemini prompts list     # List Gemini prompts
 cc-switch-tui --app hermes provider list    # Manage Hermes providers
 cc-switch-tui --app openclaw provider list  # Manage OpenClaw providers
 cc-switch-tui --app grokbuild provider list # Manage Grok Build providers
+cc-switch-tui --app agy provider list       # Manage Antigravity official accounts
 cc-switch-tui --app pi provider list        # Manage Pi providers
 
 # Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, `pi`
@@ -50,12 +51,12 @@ See the command groups below for more examples.
 
 ## Provider Management
 
-Manage API configurations for **Claude Code**, **Codex**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) follows the same switch semantics: the Grok Official entry uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
+Manage API configurations for **Claude Code**, **Codex**, **Antigravity**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) follows the same switch semantics: the Grok Official entry uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
 
 Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch TUI does not modify Pi login credentials or its global default provider/model.
 The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.
 
-**Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or stream health checks where supported.
+**Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or endpoint connectivity checks where supported.
 
 ```bash
 cc-switch-tui provider list              # List all providers
@@ -68,14 +69,16 @@ cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider
 cc-switch-tui provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
 cc-switch-tui provider speedtest <id>    # Test API latency
-cc-switch-tui provider stream-check <id> # Run stream health check
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui provider fetch-models <id> # Fetch remote model list
 cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
 ```
 
+`stream-check` probes endpoint reachability; an HTTP response does not prove API-key validity, model availability or successful inference.
+
 ## MCP Server Management
 
-Manage Model Context Protocol servers across Claude, Codex, Gemini, Grok Build, OpenCode, and Hermes.
+Manage Model Context Protocol servers across Claude, Codex, Antigravity, Gemini, Grok Build, OpenCode, and Hermes.
 
 **Features:** Unified management, multi-app support, stdio/http/sse transports, authenticated remote-server headers, automatic sync, and TOML/JSON live-config adapters.
 
@@ -87,15 +90,17 @@ cc-switch-tui mcp delete <id>            # Delete MCP server
 cc-switch-tui mcp enable <id> --app claude   # Enable for specific app
 cc-switch-tui mcp disable <id> --app claude  # Disable for specific app
 cc-switch-tui mcp validate <command>     # Validate command in PATH
-cc-switch-tui mcp sync                   # Sync to live files
-cc-switch-tui mcp import --app claude    # Import from live config
+cc-switch-tui mcp sync                   # Sync across all supported apps
+cc-switch-tui mcp import                # Import from all supported app configs
 ```
+
+`mcp sync` and `mcp import` operate across all supported apps; omit `--app` for these commands. Sync follows each server’s enabled-app settings and skips uninitialized apps.
 
 ## Prompts Management
 
 Manage system prompt presets for AI coding assistants.
 
-**Cross-app support:** Claude (`CLAUDE.md`), Codex (`AGENTS.md`), Gemini (`GEMINI.md`), Grok Build (`AGENTS.md`), OpenCode (`AGENTS.md`), Hermes (`AGENTS.md`), OpenClaw (`AGENTS.md`), Pi (`AGENTS.md`, native system prompts, and prompt templates).
+**Cross-app support:** Claude (`CLAUDE.md`), Codex (`AGENTS.md`), Antigravity (`AGENTS.md`), Gemini (`GEMINI.md`), Grok Build (`AGENTS.md`), OpenCode (`AGENTS.md`), Hermes (`AGENTS.md`), OpenClaw (`AGENTS.md`), Pi (`AGENTS.md`, native system prompts, and prompt templates).
 
 ```bash
 cc-switch-tui prompts list               # List prompt presets
@@ -113,7 +118,7 @@ cc-switch-tui --app pi prompts templates list     # List Pi prompt templates
 
 ## Skills Management
 
-Manage and extend Claude Code/Codex/Gemini/Grok Build/OpenCode/Hermes/Pi capabilities with community skills.
+Manage and extend Claude Code/Codex/Antigravity/Gemini/Grok Build/OpenCode/Hermes/Pi capabilities with community skills.
 
 **Features:** SSOT-based skills store, multi-app enable/disable, sync to app directories, manual update checks/updates, unmanaged scan/import, repo discovery, skills.sh marketplace search.
 
@@ -148,7 +153,7 @@ The TUI home page shows a responsive 30-day view by app and model, including tok
 
 Review saved assistant sessions, resume a session with one command, delete old records, and import local session logs into token/cost statistics.
 
-**Features:** complete paged history, cross-app scanning, message preview, copyable resume commands, safe deletion, JSON output, visible-page token/cost details, and usage sync for Claude, Codex, Gemini, OpenCode, and Pi. Hermes cost is shown when available.
+**Features:** complete paged history, cross-app scanning, message preview, copyable resume commands, safe deletion, JSON output, visible-page token/cost details, and usage sync for Claude, Codex, Gemini, Antigravity, OpenCode, and Pi. Hermes cost is shown when available.
 
 ```bash
 cc-switch-tui sessions list --all        # List saved sessions across supported apps
@@ -165,7 +170,7 @@ Inspect environment conflicts and whether required local CLIs are installed.
 ```bash
 cc-switch-tui env check                  # Check environment conflicts
 cc-switch-tui env list                   # List relevant environment variables
-cc-switch-tui env tools                  # Check Claude/Codex/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
+cc-switch-tui env tools                  # Check Claude/Codex/Antigravity/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
 ```
 
 ## Multi-language Support
@@ -198,3 +203,9 @@ cc-switch-tui update --version vX.Y.Z    # Update to a specific version
 ```
 
 Automated install/activation currently targets `bash` and `zsh` only. Other shells remain available through the raw generator path, for example `cc-switch-tui completions fish`.
+
+### Antigravity
+
+Antigravity supports native Google subscription accounts and configurable API providers. See [Antigravity API providers](antigravity-providers.md) for shared vendor templates, direct/Proxy requirements and compatibility evidence. DeepSeek has real-service validation; other vendor presets follow their documented protocols and still need account-specific verification.
+
+For Antigravity, install the native `agy` CLI and use `auth agy login` or explicitly import an existing login with `auth agy import-current`. Restart native clients after account switching. Official Quota requires native login and displays **used** percentages, while agy `/usage` displays remaining percentages. Refresh it with `r` on the provider row; the background query does not switch accounts. See [accounts and quota](accounts.md#antigravity-official-accounts).

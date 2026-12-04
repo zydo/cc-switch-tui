@@ -3,6 +3,15 @@
 Changes to the independently maintained **CC-Switch TUI** project are recorded here.
 Its version sequence is separate from upstream CC-Switch CLI.
 
+## Unreleased
+
+- Clarify disabled, unavailable, failed and unconfigured states across CLI/TUI prompts; preserve diagnostic causes and avoid success toasts for failed queries.
+
+- Add Antigravity official Google account login, explicit import, binding and switching, with native model discovery, MCP, prompts, skills, sessions and usage.
+- Query native Antigravity subscription quota with separate Gemini and Claude/GPT windows, localized TUI/CLI displays and terminal-independent background queries.
+- Add shared Antigravity vendor presets, custom OpenAI/Gemini gateways, Anthropic Messages routing, compatible failover, and consistent localized Needs Proxy prompts. Validate direct and routed conversations/tools against DeepSeek; other vendors still require real-account validation.
+- Add the official Antigravity icon and synchronize the English, Chinese and Japanese guides.
+
 ## 0.1.1 — 2026-12-03
 
 - Add Grok Build provider management and xAI OAuth support.

@@ -25,7 +25,7 @@ cargo test --test provider_commands        # Run a single integration test targe
 cargo test --features test-hooks           # Run tests with the test-hooks feature enabled
 ```
 
-The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. Ordinary CI runs formatting, unit and integration tests, and Linux/Windows compilation checks. Full packaging and signing run for version tags or explicit release-validation dispatches.
+The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. Ordinary CI runs formatting, unit and integration tests, and Linux/Windows compilation checks. The separate `Release validation` workflow runs unsigned packaging and installer checks on manual dispatch. Only the tag-triggered `Release` workflow signs and publishes.
 
 ## Documentation
 
@@ -33,7 +33,7 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Project overview
 
-CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
+CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Antigravity, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
 
 The main crate is `src-tauri/`; the repository root contains docs, assets, install/update scripts, packaging metadata, and Nix files.
 
@@ -47,7 +47,7 @@ Key Rust entry points:
 - `src/cli/interactive/` and `src/cli/tui/` contain the interactive ratatui UI, runtime action handlers, forms, overlays, route state, and UI rendering.
 - `src/services/` contains durable business logic used by commands and the TUI: providers, auth, MCP, prompts, skills, proxy, WebDAV sync, stream checks, speed tests, environment checks, visible apps, subscription/coding-plan quota checks, and state coordination.
 - `src/database/` is the SQLite persistence layer. `Database` owns a mutex-wrapped rusqlite connection, schema creation/migration, backups, and DAO modules for providers, MCP, prompts, skills, settings, proxy state, stream checks, universal providers, and failover queues.
-- `src/app_config.rs`, `src/provider.rs`, and app-specific config modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/mod.rs`) define the shared configuration model and live-file adapters for supported apps.
+- `src/app_config.rs`, `src/provider.rs`, and app-specific config modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `agy_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/mod.rs`) define the shared configuration model and live-file adapters for supported apps.
 - `src/deeplink/` implements the `ccswitch://v1/import?...` import protocol for provider resources and is exported through `lib.rs` for tests and callers.
 - `src/proxy/` implements the local multi-app proxy with Axum handlers, request forwarding, provider routing/failover, provider-specific transformations, response/stream handling, usage logging, model mapping, cache/thinking rectifiers, circuit breaking, and metrics.
 - `src/daemon/` implements the Unix supervisor daemon, IPC protocol, logging, pidfile, and restart support.
@@ -65,6 +65,7 @@ Live config files are separate from CC-Switch TUI storage and are only synced or
 - Codex: `~/.codex/auth.json`, `~/.codex/config.toml`, `~/.codex/AGENTS.md`
 - Gemini: `~/.gemini/.env`, `~/.gemini/settings.json`, `~/.gemini/GEMINI.md`
 - Grok Build: `~/.grok/config.toml`
+- Antigravity: `~/.gemini/config/` (MCP, prompts, skills), `~/.gemini/antigravity-cli/` (native sessions/settings); native Google credentials use the OS keychain or native file storage.
 - OpenCode: `~/.config/opencode/opencode.json`, `~/.config/opencode/AGENTS.md`
 - Hermes: Hermes config directory from settings or default app location, with app-specific provider/prompt/MCP handling
 - OpenClaw: `~/.openclaw/openclaw.json`, `~/.openclaw/AGENTS.md`
@@ -80,7 +81,7 @@ Adding or changing a user-facing command usually requires updates in three layer
 2. Implement command I/O and prompts in `src/cli/commands/`, keeping durable logic in `src/services/` when behavior is shared with the TUI or other commands.
 3. Add or update tests under `src-tauri/tests/` or module-local `#[cfg(test)]` tests.
 
-The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Gemini and Grok Build primarily switch a current provider.
+The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `agy`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Antigravity, Gemini and Grok Build primarily switch a current provider.
 
 Commands that normally create startup state call `AppState::try_new_with_startup_recovery()` before dispatch. `update`, `completions`, `internal`, and Unix `daemon` commands intentionally bypass normal startup state so they can run even when the user database has a future schema version or daemon-specific logging needs apply. When commands run under the daemon socket environment, startup state is also skipped so the daemon-owned process can coordinate state.
 
@@ -133,3 +134,7 @@ When adding integration tests that touch HOME, app config directories, or live c
 - Create a sandbox before executing test cases or commands that write app configuration.
 - Container/VM tests must receive only Git-tracked or explicitly allowlisted source snapshots, never the entire checkout with ignored credentials or signing keys. Read-only mounts and host UID/mode mappings do not provide read isolation. Verify secret directories and real user state are absent before running test code.
 - Prefer temporary directories and explicit environment overrides for tests that exercise live config sync/import paths.
+
+## Antigravity support status
+
+Antigravity supports native Google account workflows plus Gemini, OpenAI Chat Completions and proxied Anthropic Messages providers. Reuse shared vendor presets rather than duplicating endpoints/models. Native client wire protocol and upstream API format are distinct: OpenAI and Anthropic routes share native Chat transport, while Gemini routes remain separate. Keep the shared Needs Proxy classification and EN/ZH activation behavior consistent with other apps. DeepSeek is verified with real agy conversations/tools; other vendor presets have documentation and mock coverage, not real-account validation. Details: docs/antigravity-providers.md.

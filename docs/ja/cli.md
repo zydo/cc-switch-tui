@@ -13,7 +13,7 @@ cc-switch-tui provider list              # List providers
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
 cc-switch-tui provider export <id>       # Export a Claude provider to a standalone settings file
-cc-switch-tui provider stream-check <id> # Check provider stream health
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui start claude <id>          # Launch Claude with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id>           # Launch Codex with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id> --shared-sessions # Share persistent Codex history across providers (macOS/Linux)
@@ -28,11 +28,12 @@ cc-switch-tui proxy show                 # Inspect proxy routes and status
 
 # Use the global `--app` flag to target specific applications:
 cc-switch-tui --app claude provider list    # Manage Claude providers
-cc-switch-tui --app codex mcp sync          # Sync Codex MCP servers
+cc-switch-tui mcp sync                     # Sync MCP configuration across all supported apps
 cc-switch-tui --app gemini prompts list     # List Gemini prompts
 cc-switch-tui --app hermes provider list    # Manage Hermes providers
 cc-switch-tui --app openclaw provider list  # Manage OpenClaw providers
 cc-switch-tui --app grokbuild provider list # Manage Grok Build providers
+cc-switch-tui --app agy provider list       # Manage Antigravity official accounts
 cc-switch-tui --app pi provider list        # Manage Pi providers
 
 # Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, `pi`
@@ -52,12 +53,12 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ## プロバイダー管理
 
-**Claude Code**、**Codex**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw**、**Pi** の API 設定を管理します。Grok Build (xAI) は同じ切り替えセマンティクスに従います。Grok Official エントリーは直接接続時にネイティブ xAI OAuth を使用し（[ログインの再利用とルートでの更新](accounts.md)を参照）、サードパーティープロバイダーは選択された `[model."<name>"]` プロファイルと `[models].default` だけを `~/.grok/config.toml` に書き込み、グローバル設定・他のカスタムモデル・`[mcp_servers]` を保持します。
+**Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw**、**Pi** の API 設定を管理します。Grok Build (xAI) は同じ切り替えセマンティクスに従います。Grok Official エントリーは直接接続時にネイティブ xAI OAuth を使用し（[ログインの再利用とルートでの更新](accounts.md)を参照）、サードパーティープロバイダーは選択された `[model."<name>"]` プロファイルと `[models].default` だけを `~/.grok/config.toml` に書き込み、グローバル設定・他のカスタムモデル・`[mcp_servers]` を保持します。
 
 Pi のプロバイダー管理は、Pi 本来の追加型の構成モデルに従い、`models.json.providers` の登録内容を基準にします。CC-Switch TUI は、Pi のログイン認証情報やグローバルのデフォルトプロバイダー・モデルを変更しません。
 Pi の TUI は、他のアプリと同じテーブル、フォーム、ショートカットの操作体系を採用し、Presets、System Prompts、Prompt Templates をそれぞれ独立したページとして提供します。
 
-**主な機能：** ワンクリックでの切り替え、Claude の設定を単独ファイルにエクスポート、複数エンドポイントへの対応、API キー管理、リモートのモデル検出、対応アプリでの速度テストやストリームの正常性確認など。
+**主な機能：** ワンクリックでの切り替え、Claude の設定を単独ファイルにエクスポート、複数エンドポイントへの対応、API キー管理、リモートのモデル検出、対応アプリでの速度テストやエンドポイントの接続確認など。
 
 ```bash
 cc-switch-tui provider list              # List all providers
@@ -70,16 +71,18 @@ cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider
 cc-switch-tui provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
 cc-switch-tui provider speedtest <id>    # Test API latency
-cc-switch-tui provider stream-check <id> # Run stream health check
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui provider fetch-models <id> # Fetch remote model list
 cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
 ```
+
+`stream-check` はエンドポイントへの到達性を確認します。HTTP 応答が返っても、API キーの有効性、モデルの提供状況、推論成功を保証しません。
 
 <a id="mcp-server-management"></a>
 
 ## MCP サーバー管理
 
-Claude、Codex、Gemini、Grok Build、OpenCode、Hermes の Model Context Protocol サーバーをまとめて管理します。
+Claude、Codex、Antigravity、Gemini、Grok Build、OpenCode、Hermes の Model Context Protocol サーバーをまとめて管理します。
 
 **主な機能：** 一元管理、複数アプリへの対応、stdio/http/sse トランスポート、リモートサーバー認証用ヘッダー、自動同期、TOML/JSON 形式の実設定ファイルへの対応。
 
@@ -91,9 +94,11 @@ cc-switch-tui mcp delete <id>            # Delete MCP server
 cc-switch-tui mcp enable <id> --app claude   # Enable for specific app
 cc-switch-tui mcp disable <id> --app claude  # Disable for specific app
 cc-switch-tui mcp validate <command>     # Validate command in PATH
-cc-switch-tui mcp sync                   # Sync to live files
-cc-switch-tui mcp import --app claude    # Import from live config
+cc-switch-tui mcp sync                   # Sync across all supported apps
+cc-switch-tui mcp import                # Import from all supported app configs
 ```
+
+`mcp sync` と `mcp import` は対応する全アプリを対象にするため、この 2 つのコマンドでは `--app` を省略してください。同期は各サーバーのアプリ有効化設定に従い、未初期化のアプリをスキップします。
 
 <a id="prompts-management"></a>
 
@@ -101,7 +106,7 @@ cc-switch-tui mcp import --app claude    # Import from live config
 
 AI コーディングアシスタントのシステムプロンプトのプリセットを管理します。
 
-**対応アプリ：** Claude（`CLAUDE.md`）、Codex（`AGENTS.md`）、Gemini（`GEMINI.md`）、Grok Build（`AGENTS.md`）、OpenCode（`AGENTS.md`）、Hermes（`AGENTS.md`）、OpenClaw（`AGENTS.md`）、Pi（`AGENTS.md`、ネイティブのシステムプロンプト、プロンプトテンプレート）。
+**対応アプリ：** Claude（`CLAUDE.md`）、Codex（`AGENTS.md`）、Antigravity（`AGENTS.md`）、Gemini（`GEMINI.md`）、Grok Build（`AGENTS.md`）、OpenCode（`AGENTS.md`）、Hermes（`AGENTS.md`）、OpenClaw（`AGENTS.md`）、Pi（`AGENTS.md`、ネイティブのシステムプロンプト、プロンプトテンプレート）。
 
 ```bash
 cc-switch-tui prompts list               # List prompt presets
@@ -179,7 +184,7 @@ cc-switch-tui sessions sync-usage --all  # Sync local logs into usage statistics
 ```bash
 cc-switch-tui env check                  # Check environment conflicts
 cc-switch-tui env list                   # List relevant environment variables
-cc-switch-tui env tools                  # Check Claude/Codex/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
+cc-switch-tui env tools                  # Check Claude/Codex/Antigravity/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
 ```
 
 <a id="multi-language-support"></a>
@@ -216,3 +221,9 @@ cc-switch-tui update --version vX.Y.Z    # Update to a specific version
 ```
 
 自動インストールと有効化は、現在 `bash` と `zsh` のみに対応しています。他のシェル向けには、`cc-switch-tui completions fish` のように補完スクリプトを直接生成できます。
+
+### Antigravity
+
+Antigravity は Google のネイティブサブスクリプションと、設定可能な API プロバイダーに対応します。共有プリセット、直接接続／Proxy の要件、検証状況は [Antigravity API プロバイダー](antigravity-providers.md)をご覧ください。DeepSeek は実サービスで検証済みです。他のベンダー設定は公式プロトコルに基づきますが、それぞれのアカウントでの検証が必要です。
+
+Antigravity ではネイティブ `agy` CLI をインストールし、`auth agy login` でログインするか、`auth agy import-current` で既存のログインを明示的に取り込みます。アカウントの切り替え後はネイティブクライアントを再起動してください。公式クォータにはネイティブログインが必要で、**使用済み**割合を表示します。agy `/usage` は残りの割合を表示します。プロバイダー行で `r` を押すと更新できます。バックグラウンド照会でアカウントは切り替わりません。[アカウントとクォータ](accounts.md#antigravity-official-accounts)を参照してください。

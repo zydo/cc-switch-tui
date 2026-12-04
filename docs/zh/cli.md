@@ -13,7 +13,7 @@ cc-switch-tui provider list              # List providers
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
 cc-switch-tui provider export <id>       # Export a Claude provider to a standalone settings file
-cc-switch-tui provider stream-check <id> # Check provider stream health
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui start claude <id>          # Launch Claude with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id>           # Launch Codex with this provider without switching globally (macOS/Linux)
 cc-switch-tui start codex <id> --shared-sessions # Share persistent Codex history across providers (macOS/Linux)
@@ -28,11 +28,12 @@ cc-switch-tui proxy show                 # Inspect proxy routes and status
 
 # Use the global `--app` flag to target specific applications:
 cc-switch-tui --app claude provider list    # Manage Claude providers
-cc-switch-tui --app codex mcp sync          # Sync Codex MCP servers
+cc-switch-tui mcp sync                     # Sync MCP configuration across all supported apps
 cc-switch-tui --app gemini prompts list     # List Gemini prompts
 cc-switch-tui --app hermes provider list    # Manage Hermes providers
 cc-switch-tui --app openclaw provider list  # Manage OpenClaw providers
 cc-switch-tui --app grokbuild provider list # Manage Grok Build providers
+cc-switch-tui --app agy provider list       # Manage Antigravity official accounts
 cc-switch-tui --app pi provider list        # Manage Pi providers
 
 # Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, `pi`
@@ -52,12 +53,12 @@ cc-switch-tui --app pi provider list        # Manage Pi providers
 
 ## 供应商管理
 
-管理 **Claude Code**、**Codex**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Official 条目在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
+管理 **Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Official 条目在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
 
 Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch TUI 不会修改 Pi 的登录凭据或全局默认供应商/模型。
 Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。
 
-**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、流式健康检查等诊断能力。
+**功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、端点连通性检查等诊断能力。
 
 ```bash
 cc-switch-tui provider list              # List all providers
@@ -70,16 +71,18 @@ cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider
 cc-switch-tui provider export <id>       # Export to ./.claude/settings.local.json for Claude auto-load
 cc-switch-tui provider speedtest <id>    # Test API latency
-cc-switch-tui provider stream-check <id> # Run stream health check
+cc-switch-tui provider stream-check <id> # Check provider endpoint connectivity
 cc-switch-tui provider fetch-models <id> # Fetch remote model list
 cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custom settings file path
 ```
+
+`stream-check` 只探测端点连通性；收到 HTTP 响应不代表 API Key 有效、模型可用或推理成功。
 
 <a id="mcp-server-management"></a>
 
 ## MCP 服务器管理
 
-跨 Claude、Codex、Gemini、Grok Build、OpenCode 与 Hermes 管理模型上下文协议服务器。
+跨 Claude、Codex、Antigravity、Gemini、Grok Build、OpenCode 与 Hermes 管理模型上下文协议服务器。
 
 **功能：** 统一管理、多应用支持、stdio/http/sse 传输、远程服务器认证 headers、自动同步，以及 TOML/JSON live 配置适配。
 
@@ -91,9 +94,11 @@ cc-switch-tui mcp delete <id>            # Delete MCP server
 cc-switch-tui mcp enable <id> --app claude   # Enable for specific app
 cc-switch-tui mcp disable <id> --app claude  # Disable for specific app
 cc-switch-tui mcp validate <command>     # Validate command in PATH
-cc-switch-tui mcp sync                   # Sync to live files
-cc-switch-tui mcp import --app claude    # Import from live config
+cc-switch-tui mcp sync                   # Sync across all supported apps
+cc-switch-tui mcp import                # Import from all supported app configs
 ```
+
+`mcp sync` 和 `mcp import` 跨所有受支持的应用操作，请不要用 `--app` 限定这两个命令。同步遵循每个服务器的应用启用设置，并跳过尚未初始化的应用。
 
 <a id="prompts-management"></a>
 
@@ -101,7 +106,7 @@ cc-switch-tui mcp import --app claude    # Import from live config
 
 管理 AI 编码助手的系统提示词预设。
 
-**跨应用支持：** Claude (`CLAUDE.md`)、Codex (`AGENTS.md`)、Gemini (`GEMINI.md`)、Grok Build (`AGENTS.md`)、OpenCode (`AGENTS.md`)、Hermes (`AGENTS.md`)、OpenClaw (`AGENTS.md`)、Pi（`AGENTS.md`、原生系统提示词和 prompt templates）。
+**跨应用支持：** Claude (`CLAUDE.md`)、Codex (`AGENTS.md`)、Antigravity (`AGENTS.md`)、Gemini (`GEMINI.md`)、Grok Build (`AGENTS.md`)、OpenCode (`AGENTS.md`)、Hermes (`AGENTS.md`)、OpenClaw (`AGENTS.md`)、Pi（`AGENTS.md`、原生系统提示词和 prompt templates）。
 
 ```bash
 cc-switch-tui prompts list               # List prompt presets
@@ -179,7 +184,7 @@ cc-switch-tui sessions sync-usage --all  # Sync local logs into usage statistics
 ```bash
 cc-switch-tui env check                  # Check environment conflicts
 cc-switch-tui env list                   # List relevant environment variables
-cc-switch-tui env tools                  # Check Claude/Codex/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
+cc-switch-tui env tools                  # Check Claude/Codex/Antigravity/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLIs
 ```
 
 <a id="multi-language-support"></a>
@@ -216,3 +221,9 @@ cc-switch-tui update --version vX.Y.Z    # Update to a specific version
 ```
 
 自动安装 / 激活当前只支持 `bash` 和 `zsh`。其他 shell 仍然可以通过 raw generator 路径使用，例如 `cc-switch-tui completions fish`。
+
+### Antigravity
+
+Antigravity 支持 Google 原生订阅账号和可配置的 API 供应商。共享厂商模板、直连／代理要求及兼容性验证见 [Antigravity API 供应商](antigravity-providers.md)。DeepSeek 已完成真实服务验证；其它厂商预设遵循其官方协议，仍需使用对应账号验证。
+
+使用 Antigravity 前请安装原生 `agy` CLI，通过 `auth agy login` 登录，或用 `auth agy import-current` 显式导入已有登录。切换账号后重启原生客户端。官方额度查询需要原生登录，显示的是**已用**百分比，agy `/usage` 显示剩余百分比。在供应商行按 `r` 刷新；后台查询不会切换账号。参见[账号与额度](accounts.md#antigravity-official-accounts)。
