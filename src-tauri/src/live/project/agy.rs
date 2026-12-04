@@ -31,6 +31,7 @@ pub const GOOGLE_GEMINI_API_URL: &str = "https://generativelanguage.googleapis.c
 /// 网关协议：`genai`（Gemini 原生，agy 的默认）或 `openai`（Chat Completions）。
 pub const WIRE_GENAI: &str = "genai";
 pub const WIRE_OPENAI: &str = "openai";
+pub const WIRE_ANTHROPIC: &str = "anthropic";
 
 /// agy 在网关模式下一律发 `Authorization: Bearer`；只认 `x-goog-api-key` 的 Gemini 中转
 /// （包括 Google 自己的 API）靠这个头兜底。实测 agy 原样转发，不当作保留头丢掉。
@@ -207,7 +208,7 @@ fn trimmed(value: &Value) -> Option<String> {
 
 fn wire_protocol(options: Option<&Map<String, Value>>) -> &'static str {
     match option_text(options, "wireProtocol").as_deref() {
-        Some(WIRE_OPENAI) => WIRE_OPENAI,
+        Some(WIRE_OPENAI | WIRE_ANTHROPIC) => WIRE_OPENAI,
         _ => WIRE_GENAI,
     }
 }
@@ -379,6 +380,56 @@ pub fn split_effort_marker(model: &str) -> Option<(&str, &'static str)> {
 /// 行里配的网关协议（没配是 genai）。
 pub fn row_wire_protocol(settings: &Value) -> &'static str {
     wire_protocol(settings.get("gateway").and_then(Value::as_object))
+}
+
+/// Upstream format may differ from agy's native gateway wire format.
+pub fn row_upstream_protocol(settings: &Value) -> &'static str {
+    if settings
+        .pointer("/gateway/wireProtocol")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        == Some(WIRE_ANTHROPIC)
+    {
+        WIRE_ANTHROPIC
+    } else {
+        row_wire_protocol(settings)
+    }
+}
+
+/// Standard upstream API base, including a version segment where required.
+pub fn upstream_base_url(settings: &Value) -> String {
+    let raw = settings
+        .pointer("/env/GOOGLE_GEMINI_BASE_URL")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(GOOGLE_GEMINI_API_URL)
+        .trim_end_matches('/');
+    match row_upstream_protocol(settings) {
+        WIRE_ANTHROPIC if !raw.ends_with("/v1") => format!("{raw}/v1"),
+        WIRE_OPENAI
+            if reqwest::Url::parse(raw).is_ok_and(|u| u.path().trim_matches('/').is_empty()) =>
+        {
+            format!("{raw}/v1")
+        }
+        WIRE_GENAI => gateway_url(raw),
+        _ => raw.into(),
+    }
+}
+
+pub fn requires_proxy(settings: &Value) -> bool {
+    match row_upstream_protocol(settings) {
+        WIRE_ANTHROPIC => true,
+        WIRE_OPENAI => settings
+            .pointer("/env/GOOGLE_GEMINI_BASE_URL")
+            .and_then(Value::as_str)
+            .and_then(|s| reqwest::Url::parse(s.trim()).ok())
+            .is_some_and(|url| {
+                let path = url.path().trim_end_matches('/');
+                !path.is_empty() && !path.ends_with("/v1")
+            }),
+        _ => false,
+    }
 }
 
 /// 行里用户配的请求头（去掉空名、空值）。路由模式下由代理加到上游请求上；不含直连时自动补的

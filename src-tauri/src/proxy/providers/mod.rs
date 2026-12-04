@@ -1,5 +1,6 @@
 mod adapter;
 pub mod agy;
+pub mod agy_anthropic;
 mod auth;
 mod claude;
 mod codex;

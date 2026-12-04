@@ -453,6 +453,34 @@ mod tests {
     }
 
     #[test]
+    fn agy_provider_badge_uses_the_shared_english_and_chinese_labels() {
+        let _lock = super::super::tests::lock_env();
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let mut app = App::new(Some(AppType::Agy));
+            app.route = Route::Providers;
+            app.focus = Focus::Content;
+            let mut data = current_official_claude_data();
+            data.providers.rows[0].provider = Provider::with_id(
+                "official".into(),
+                "Messages API".into(),
+                json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://example.test/anthropic"},"gateway":{"wireProtocol":"anthropic"}}),
+                None,
+            );
+            let all = all_text(&super::super::tests::render_with_size(&app, &data, 180, 40));
+            let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+            let label: String = texts::tui_provider_needs_proxy_label()
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            assert!(compact.contains(&format!("[{label}]")), "{all}");
+        }
+    }
+
+    #[test]
     fn agy_quota_renders_all_model_groups_and_windows() {
         let _lock = super::super::tests::lock_env();
         for language in [

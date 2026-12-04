@@ -142,11 +142,8 @@ async fn gateway_models(
 ) -> Result<Vec<String>, AppError> {
     let gateway = &projection.top["gateway"];
     let genai = projection.wire_protocol() == Some("genai");
-    let url = format!(
-        "{}/{}/models",
-        gateway["url"].as_str().unwrap_or_default(),
-        if genai { "v1beta" } else { "v1" }
-    );
+    let base = crate::live::project::agy::upstream_base_url(&provider.settings_config);
+    let url = format!("{base}/{}", if genai { "v1beta/models" } else { "models" });
     let mut builder = reqwest::Client::builder()
         .timeout(TIMEOUT)
         .redirect(reqwest::redirect::Policy::none());
@@ -176,6 +173,21 @@ async fn gateway_models(
             .parse()
             .map_err(|_| gateway_error())?,
     );
+    if crate::proxy::providers::agy::uses_anthropic(provider) {
+        headers.remove(reqwest::header::AUTHORIZATION);
+        headers.insert(
+            "x-api-key",
+            gateway["apiKey"]
+                .as_str()
+                .unwrap_or_default()
+                .parse()
+                .map_err(|_| gateway_error())?,
+        );
+        headers.insert(
+            "anthropic-version",
+            "2023-06-01".parse().expect("static header"),
+        );
+    }
     if let Some(custom) = gateway.get("customHeaders").and_then(Value::as_object) {
         for (name, value) in custom {
             headers.insert(

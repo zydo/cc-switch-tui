@@ -367,7 +367,10 @@ impl App {
                     return Action::None;
                 };
                 if data::quota_target_for_provider(&self.app_type, row).is_none() {
-                    self.push_toast(texts::tui_toast_quota_not_available(), ToastKind::Info);
+                    self.push_toast(
+                        crate::cli::provider_quota::quota_unavailable_message(&row.provider),
+                        ToastKind::Info,
+                    );
                     return Action::None;
                 }
                 Action::ProviderQuotaRefresh { id: row.id.clone() }

@@ -334,7 +334,10 @@ fn queue_provider_quota_refresh(
         return;
     };
     let Some(target) = data::quota_target_for_provider(&app.app_type, row) else {
-        app.push_toast(texts::tui_toast_quota_not_available(), ToastKind::Info);
+        app.push_toast(
+            crate::cli::provider_quota::quota_unavailable_message(&row.provider),
+            ToastKind::Info,
+        );
         return;
     };
 

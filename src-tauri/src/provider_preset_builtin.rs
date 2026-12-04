@@ -4,6 +4,8 @@ use serde_json::{json, Value};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum BuiltinProviderPresetId {
     DeepSeek,
+    Kimi,
+    Qwen,
     ZhipuGlm,
     ZhipuGlmEn,
     ModelScope,
@@ -21,8 +23,69 @@ pub(crate) fn builtin_provider_preset_value(
     match app_type {
         AppType::Claude => Some(claude_provider_preset(preset)),
         AppType::Codex => Some(codex_provider_preset(preset)),
+        AppType::Agy => agy_provider_preset(preset),
         _ => None,
     }
+}
+
+fn compatible_vendor_info(
+    preset: BuiltinProviderPresetId,
+) -> (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+) {
+    match preset {
+        BuiltinProviderPresetId::Kimi => (
+            "Kimi",
+            "https://platform.moonshot.ai",
+            "https://api.moonshot.ai/v1",
+            "kimi-k3.1-pro",
+            "moonshot",
+        ),
+        BuiltinProviderPresetId::Qwen => (
+            "Qwen",
+            "https://www.alibabacloud.com/product/modelstudio",
+            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+            "qwen3.8-max",
+            "qwen",
+        ),
+        _ => unreachable!("only additional compatible vendors"),
+    }
+}
+
+fn agy_provider_preset(preset: BuiltinProviderPresetId) -> Option<Value> {
+    use BuiltinProviderPresetId::*;
+    let mut seed = match preset {
+        DeepSeek | Kimi | Qwen => codex_provider_preset(preset),
+        ZhipuGlm | ZhipuGlmEn => claude_provider_preset(preset),
+        _ => return None,
+    };
+    let (base, model, protocol) = if matches!(preset, DeepSeek | Kimi | Qwen) {
+        let config: toml::Value = seed["settingsConfig"]["config"].as_str()?.parse().ok()?;
+        (
+            config["model_providers"]["custom"]["base_url"]
+                .as_str()?
+                .to_owned(),
+            config["model"].as_str()?.to_owned(),
+            "openai",
+        )
+    } else {
+        let env = &seed["settingsConfig"]["env"];
+        (
+            env["ANTHROPIC_BASE_URL"].as_str()?.to_owned(),
+            env["ANTHROPIC_MODEL"]
+                .as_str()?
+                .trim_end_matches("[1M]")
+                .to_owned(),
+            "anthropic",
+        )
+    };
+    seed["settingsConfig"] = json!({"env":{"GEMINI_API_KEY":"","GOOGLE_GEMINI_BASE_URL":base},"gateway":{"wireProtocol":protocol,"models":[model],"defaultModel":model}});
+    seed.as_object_mut()?.remove("meta");
+    Some(seed)
 }
 
 pub(crate) fn with_opencode_go_usage_script(mut provider: Value) -> Value {
@@ -95,6 +158,25 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
     use BuiltinProviderPresetId::*;
 
     match preset {
+        Kimi | Qwen => {
+            let (name, website, base, model, icon) = compatible_vendor_info(preset);
+            let mut seed = claude_provider(
+                name,
+                website,
+                base,
+                "ANTHROPIC_AUTH_TOKEN",
+                model,
+                model,
+                model,
+                model,
+                "cn_official",
+                icon,
+                "#6366F1",
+                None,
+            );
+            seed["meta"] = json!({"apiFormat":"openai_chat"});
+            seed
+        }
         DeepSeek => claude_provider(
             "DeepSeek",
             "https://platform.deepseek.com",
@@ -347,6 +429,22 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
     use BuiltinProviderPresetId::*;
 
     match preset {
+        Kimi | Qwen => {
+            let (name, website, base, model, icon) = compatible_vendor_info(preset);
+            codex_provider(
+                name,
+                website,
+                icon,
+                base,
+                model,
+                "cn_official",
+                icon,
+                "#6366F1",
+                Some("openai_chat"),
+                vec![json!({"model":model,"displayName":model})],
+                None,
+            )
+        }
         DeepSeek => codex_provider(
             "DeepSeek",
             "https://platform.deepseek.com",
@@ -512,5 +610,33 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             Vec::new(),
             None,
         ),
+    }
+}
+
+#[cfg(test)]
+mod agy_tests {
+    use super::*;
+    #[test]
+    fn agy_presets_reuse_shared_vendor_metadata_and_native_model_catalogs() {
+        use BuiltinProviderPresetId::*;
+        for preset in [DeepSeek, ZhipuGlm, ZhipuGlmEn, Kimi, Qwen] {
+            let agy = builtin_provider_preset_value(&AppType::Agy, preset).unwrap();
+            let source = if matches!(preset, ZhipuGlm | ZhipuGlmEn) {
+                claude_provider_preset(preset)
+            } else {
+                codex_provider_preset(preset)
+            };
+            assert_eq!(agy["name"], source["name"]);
+            assert_eq!(agy["websiteUrl"], source["websiteUrl"]);
+            assert_eq!(agy["icon"], source["icon"]);
+            let mut provider: crate::Provider = serde_json::from_value(agy).unwrap();
+            provider.settings_config["env"]["GEMINI_API_KEY"] = json!("fixture");
+            let projected = crate::agy_config::projection(&provider).unwrap();
+            assert_eq!(projected.wire_protocol(), Some("openai"));
+            assert_eq!(
+                projected.top["models"]["list"][0]["modelId"],
+                provider.settings_config["gateway"]["defaultModel"]
+            );
+        }
     }
 }

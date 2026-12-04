@@ -768,7 +768,7 @@ pub enum ProviderCommand {
         /// Claude API-key field, or Codex Anthropic upstream auth field
         #[arg(long, value_enum)]
         api_key_field: Option<ClaudeApiKeyFieldArg>,
-        /// Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic; Antigravity: genai|openai)
+        /// Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic; Antigravity: genai|openai|anthropic)
         #[arg(long)]
         api_format: Option<String>,
         /// Emulate the Claude Code client for a Codex Anthropic upstream

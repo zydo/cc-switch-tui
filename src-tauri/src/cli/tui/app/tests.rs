@@ -2982,7 +2982,7 @@ mod tests {
             app.toast.as_ref(),
             Some(toast)
                 if toast.kind == ToastKind::Info
-                    && toast.message == texts::tui_toast_quota_not_available()
+                    && toast.message == texts::tui_toast_usage_query_disabled()
         ));
     }
 

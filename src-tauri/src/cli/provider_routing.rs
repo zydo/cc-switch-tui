@@ -50,6 +50,16 @@ pub(crate) fn provider_routing_requirement(
                 None
             }
         }
+        AppType::Agy => {
+            if crate::agy_config::projection(provider).is_ok_and(|p| !p.is_login())
+                && crate::live::project::agy::requires_proxy(&provider.settings_config)
+            {
+                return Some(crate::live::project::agy::row_upstream_protocol(
+                    &provider.settings_config,
+                ));
+            }
+            return None;
+        }
         _ => return None,
     };
     format.or_else(|| {
@@ -68,6 +78,38 @@ mod tests {
     use super::*;
     use crate::provider::ProviderMeta;
     use serde_json::json;
+
+    #[test]
+    fn agy_uses_shared_routing_rules_for_anthropic_and_nonstandard_api_bases() {
+        for (protocol, base, needs_proxy) in [
+            ("openai", "https://api.deepseek.com", false),
+            ("openai", "https://api.moonshot.ai/v1", false),
+            (
+                "openai",
+                "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+                false,
+            ),
+            ("openai", "https://api.z.ai/api/coding/paas/v4", true),
+            ("anthropic", "https://api.deepseek.com/anthropic", true),
+            ("genai", "https://generativelanguage.googleapis.com", false),
+        ] {
+            let provider = Provider::with_id(
+                "p".into(),
+                "p".into(),
+                json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":base},"gateway":{"wireProtocol":protocol}}),
+                None,
+            );
+            assert_eq!(
+                provider_requires_routing(&AppType::Agy, &provider),
+                needs_proxy,
+                "{protocol} {base}"
+            );
+        }
+        let mut native =
+            Provider::with_id("native".into(), "Google".into(), json!({"env":{}}), None);
+        native.category = Some("official".into());
+        assert!(!provider_requires_routing(&AppType::Agy, &native));
+    }
 
     #[test]
     fn routing_requirement_matrix_covers_managed_and_protocol_providers() {

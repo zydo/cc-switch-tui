@@ -231,6 +231,94 @@ pub async fn build_passthrough_response(
         })
 }
 
+pub async fn build_agy_anthropic_response(
+    response: LiveResponse,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+    requested_streaming: bool,
+) -> Result<PreparedResponse, ProxyError> {
+    let status = response.status();
+    if requested_streaming && status.is_success() && is_sse_response(&response) {
+        let headers = response.headers().clone();
+        let mut builder = Response::builder().status(status);
+        copy_headers(&mut builder, &headers, true, true);
+        let completion = StreamCompletion::default();
+        let upstream = with_stream_timeouts(
+            response.bytes_stream(),
+            first_byte_timeout,
+            idle_timeout,
+            None,
+        );
+        let transformed = super::providers::agy_anthropic::stream(upstream);
+        let outcome = completion.clone();
+        let stream = async_stream::stream! {
+            tokio::pin!(transformed);
+            while let Some(chunk) = transformed.next().await {
+                match chunk {
+                    Ok(bytes) => yield Ok::<_, std::io::Error>(bytes),
+                    Err(error) => { outcome.record_error(error.to_string()); yield Err(error); return; }
+                }
+            }
+            outcome.record_success();
+        };
+        return builder
+            .body(Body::from_stream(stream))
+            .map(|response| PreparedResponse::streaming(response, completion))
+            .map_err(|e| ProxyError::RequestFailed(e.to_string()));
+    }
+    let (headers, body) = read_decoded_buffered_response(response, first_byte_timeout).await?;
+    build_buffered_agy_anthropic_response(status, &headers, body, requested_streaming)
+}
+
+pub fn build_buffered_agy_anthropic_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: Bytes,
+    requested_streaming: bool,
+) -> Result<PreparedResponse, ProxyError> {
+    if !status.is_success() {
+        return build_buffered_passthrough_response(status, headers, body);
+    }
+    if !requested_streaming {
+        return build_buffered_json_response_inner(
+            status,
+            headers,
+            body,
+            super::providers::agy_anthropic::response,
+        );
+    }
+    let value: Value =
+        serde_json::from_slice(&body).map_err(|e| ProxyError::TransformError(e.to_string()))?;
+    let chat = super::providers::agy_anthropic::response(value)?;
+    let logging_body = Bytes::from(
+        serde_json::to_vec(&chat).map_err(|e| ProxyError::TransformError(e.to_string()))?,
+    );
+    let mut delta = chat["choices"][0]["message"].clone();
+    if let Some(calls) = delta.get_mut("tool_calls").and_then(Value::as_array_mut) {
+        for (index, call) in calls.iter_mut().enumerate() {
+            call["index"] = Value::from(index);
+        }
+    }
+    let event = serde_json::json!({"id":chat["id"],"object":"chat.completion.chunk","created":0,"model":chat["model"],"choices":[{"index":0,"delta":delta,"finish_reason":null}]});
+    let finish = serde_json::json!({"id":chat["id"],"object":"chat.completion.chunk","created":0,"model":chat["model"],"choices":[{"index":0,"delta":{},"finish_reason":chat["choices"][0]["finish_reason"]}],"usage":chat["usage"]});
+    let bytes = Bytes::from(format!(
+        "data: {event}\n\ndata: {finish}\n\ndata: [DONE]\n\n"
+    ));
+    let mut builder = Response::builder().status(status);
+    copy_headers(&mut builder, headers, true, true);
+    builder
+        .body(Body::from(bytes.clone()))
+        .map(|response| {
+            PreparedResponse::buffered(
+                response,
+                estimate_tokens_from_bytes(&logging_body),
+                None,
+                logging_body,
+            )
+        })
+        .map_err(|e| ProxyError::RequestFailed(e.to_string()))
+}
+
 pub async fn build_json_response<F>(
     response: LiveResponse,
     first_byte_timeout: Option<Duration>,

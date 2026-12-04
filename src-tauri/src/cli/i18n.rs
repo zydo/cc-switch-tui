@@ -8462,11 +8462,19 @@ pub mod texts {
         }
     }
 
+    pub fn tui_toast_usage_query_disabled() -> &'static str {
+        if is_chinese() {
+            "用量查询尚未启用，请在供应商编辑页启用后再刷新。"
+        } else {
+            "Usage Query is not enabled. Enable it in the provider editor before refreshing."
+        }
+    }
+
     pub fn tui_toast_quota_not_available() -> &'static str {
         if is_chinese() {
-            "当前供应商没有官方额度查询。"
+            "当前用量查询配置不可用，请在供应商编辑页检查配置。"
         } else {
-            "This provider has no official quota query."
+            "Usage Query configuration is unavailable. Review it in the provider editor."
         }
     }
 

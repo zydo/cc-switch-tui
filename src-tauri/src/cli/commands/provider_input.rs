@@ -48,6 +48,10 @@ pub enum ProviderAddTemplate {
     Qiniu,
     Fenno,
     Deepseek,
+    Glm,
+    GlmEn,
+    Kimi,
+    Qwen,
     XaiOauth,
 }
 
@@ -73,6 +77,10 @@ impl ProviderAddTemplate {
             Self::Qiniu => "qiniu",
             Self::Fenno => "fenno",
             Self::Deepseek => "deepseek",
+            Self::Glm => "glm",
+            Self::GlmEn => "glm-en",
+            Self::Kimi => "kimi",
+            Self::Qwen => "qwen",
         }
     }
 
@@ -96,6 +104,10 @@ impl ProviderAddTemplate {
                 | Self::Qiniu
                 | Self::Fenno
                 | Self::Deepseek
+                | Self::Glm
+                | Self::GlmEn
+                | Self::Kimi
+                | Self::Qwen
         )
     }
 }
@@ -258,6 +270,19 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         });
     }
 
+    if *app_type == AppType::Agy {
+        choices.extend(
+            [
+                (ProviderAddTemplate::Deepseek, "DeepSeek"),
+                (ProviderAddTemplate::Glm, "Zhipu GLM"),
+                (ProviderAddTemplate::GlmEn, "Zhipu GLM en"),
+                (ProviderAddTemplate::Kimi, "Kimi"),
+                (ProviderAddTemplate::Qwen, "Qwen"),
+            ]
+            .into_iter()
+            .map(|(template, label)| ProviderAddTemplateChoice { template, label }),
+        );
+    }
     choices
 }
 
@@ -351,6 +376,25 @@ pub fn build_provider_template_seed(
         ));
     }
 
+    if *app_type == AppType::Agy {
+        let preset = match template {
+            ProviderAddTemplate::Deepseek => Some(BuiltinProviderPresetId::DeepSeek),
+            ProviderAddTemplate::Glm => Some(BuiltinProviderPresetId::ZhipuGlm),
+            ProviderAddTemplate::GlmEn => Some(BuiltinProviderPresetId::ZhipuGlmEn),
+            ProviderAddTemplate::Kimi => Some(BuiltinProviderPresetId::Kimi),
+            ProviderAddTemplate::Qwen => Some(BuiltinProviderPresetId::Qwen),
+            _ => None,
+        };
+        if let Some(preset) = preset {
+            let value = builtin_provider_preset_value(app_type, preset)
+                .ok_or_else(|| unsupported_template_error(template))?;
+            let mut provider: Provider =
+                serde_json::from_value(value).map_err(|e| AppError::Config(e.to_string()))?;
+            provider.id = generate_provider_id(&provider.name, existing_ids);
+            return Ok(provider);
+        }
+    }
+
     // Match the desktop presets: Codex names the managed xAI template
     // "xAI (Grok) OAuth" to tell it apart from an API-key preset.
     let name = match (app_type, template) {
@@ -383,6 +427,10 @@ pub fn build_provider_template_seed(
 
 fn template_default_name(template: ProviderAddTemplate) -> Result<&'static str, AppError> {
     Ok(match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => return Err(unsupported_template_error(template)),
         ProviderAddTemplate::ClaudeOfficial => "Claude Official",
         ProviderAddTemplate::CodexOauth => "Codex",
         ProviderAddTemplate::OpenaiOfficial => "OpenAI Official",
@@ -409,6 +457,10 @@ fn template_default_name(template: ProviderAddTemplate) -> Result<&'static str, 
 
 fn template_default_website_url(template: ProviderAddTemplate) -> Option<&'static str> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => None,
         ProviderAddTemplate::ClaudeOfficial => Some("https://www.anthropic.com/claude-code"),
         ProviderAddTemplate::CodexOauth => Some("https://openai.com/chatgpt/pricing"),
         ProviderAddTemplate::OpenaiOfficial => Some("https://chatgpt.com/codex"),
@@ -435,6 +487,10 @@ fn template_default_website_url(template: ProviderAddTemplate) -> Option<&'stati
 
 fn template_default_category(template: ProviderAddTemplate) -> Option<&'static str> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => None,
         ProviderAddTemplate::Api88 => Some("aggregator"),
         ProviderAddTemplate::ClaudeOfficial
         | ProviderAddTemplate::OpenaiOfficial
@@ -462,6 +518,10 @@ fn template_default_meta(
     template: ProviderAddTemplate,
 ) -> Option<ProviderMeta> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => None,
         ProviderAddTemplate::CodexOauth => Some(ProviderMeta {
             provider_type: Some("codex_oauth".to_string()),
             api_format: Some("openai_responses".to_string()),
@@ -526,6 +586,10 @@ fn template_default_meta(
 
 fn template_default_icon(template: ProviderAddTemplate) -> Option<&'static str> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => None,
         ProviderAddTemplate::Api88 => Some("88api"),
         ProviderAddTemplate::Deepseek => Some("deepseek"),
         ProviderAddTemplate::Runapi => Some("runapi"),
@@ -550,6 +614,10 @@ fn template_default_icon(template: ProviderAddTemplate) -> Option<&'static str> 
 
 fn template_default_icon_color(template: ProviderAddTemplate) -> Option<&'static str> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => None,
         ProviderAddTemplate::Deepseek => Some("#1E88E5"),
         ProviderAddTemplate::Custom
         | ProviderAddTemplate::ClaudeOfficial
@@ -577,6 +645,10 @@ fn build_provider_template_settings_config(
     template: ProviderAddTemplate,
 ) -> Result<Value, AppError> {
     match template {
+        ProviderAddTemplate::Glm
+        | ProviderAddTemplate::GlmEn
+        | ProviderAddTemplate::Kimi
+        | ProviderAddTemplate::Qwen => return Err(unsupported_template_error(template)),
         ProviderAddTemplate::ClaudeOfficial => Ok(json!({ "env": {} })),
         ProviderAddTemplate::CodexOauth => Ok(json!({
             "env": codex_oauth_claude_env(),
@@ -4713,12 +4785,19 @@ fn prompt_agy_config(current: Option<&Value>) -> Result<Value, AppError> {
             .and_then(Value::as_str)
             .unwrap_or(""),
     )?;
-    let protocol = Select::new(crate::t!("API format", "API 格式"), vec!["genai", "openai"])
-        .with_starting_cursor(usize::from(
-            current.is_some_and(|v| crate::live::project::agy::row_wire_protocol(v) == "openai"),
-        ))
-        .prompt()
-        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+    let protocol = Select::new(
+        crate::t!("API format", "API 格式"),
+        vec!["genai", "openai", "anthropic"],
+    )
+    .with_starting_cursor(
+        match current.map(crate::live::project::agy::row_upstream_protocol) {
+            Some("anthropic") => 2,
+            Some("openai") => 1,
+            _ => 0,
+        },
+    )
+    .prompt()
+    .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
     crate::agy_config::settings_from_fields(
         current,
         Some(&key),

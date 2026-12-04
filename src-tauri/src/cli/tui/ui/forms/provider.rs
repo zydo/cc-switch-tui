@@ -1998,13 +1998,7 @@ pub(crate) fn provider_field_label_and_value(
         }
         ProviderAddField::CodexApiKey => texts::tui_label_api_key().to_string(),
         ProviderAddField::LocalProxySettings => texts::tui_label_local_proxy_settings().to_string(),
-        ProviderAddField::AgyWireProtocol => {
-            if crate::cli::i18n::is_chinese() {
-                "网关协议".into()
-            } else {
-                "Gateway protocol".into()
-            }
-        }
+        ProviderAddField::AgyWireProtocol => texts::tui_label_claude_api_format().to_string(),
         ProviderAddField::GeminiAuthType => {
             strip_trailing_colon(texts::auth_type_label()).to_string()
         }

@@ -489,3 +489,26 @@ async fn codex_chat_buffered_error_converts_non_json_body_to_responses_error() {
     assert_eq!(body["error"]["message"], "upstream unavailable");
     assert_eq!(body["error"]["type"], "upstream_error");
 }
+
+#[test]
+fn agy_buffered_stream_fallback_keeps_json_usage_separate_from_sse_body() {
+    let upstream = serde_json::json!({"id":"m","model":"actual-failover-model","content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":11,"cache_read_input_tokens":7,"cache_creation_input_tokens":3,"output_tokens":5}});
+    let result = super::build_buffered_agy_anthropic_response(
+        reqwest::StatusCode::OK,
+        &reqwest::header::HeaderMap::new(),
+        bytes::Bytes::from(upstream.to_string()),
+        true,
+    )
+    .unwrap();
+    let logged: serde_json::Value =
+        serde_json::from_slice(result.body_bytes.as_ref().unwrap()).unwrap();
+    assert_eq!(logged["model"], "actual-failover-model");
+    assert_eq!(logged["usage"]["prompt_tokens"], 21);
+    assert_eq!(logged["usage"]["completion_tokens"], 5);
+    assert_eq!(logged["usage"]["prompt_tokens_details"]["cached_tokens"], 7);
+    assert_eq!(logged["usage"]["cache_creation_input_tokens"], 3);
+    assert_eq!(
+        result.response.headers()["content-type"],
+        "text/event-stream"
+    );
+}

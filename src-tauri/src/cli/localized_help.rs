@@ -451,7 +451,7 @@ fn description_exact(text: &str) -> Option<&'static str> {
         "Write content into a memory file\n\nIf `--content` is omitted, the new content is read from stdin." => "向记忆文件写入内容\n\n省略 `--content` 时，从标准输入读取新内容。",
         "Write daily memory content, reading stdin when --content is omitted" => "写入每日记忆内容；省略 --content 时读取标准输入",
         "Write workspace file content, reading stdin when --content is omitted" => "写入工作区文件内容；省略 --content 时读取标准输入",
-        "Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic; Antigravity: genai|openai)" => "供应商 API 格式（Claude：anthropic|openai_chat|openai_responses|gemini_native；Codex：responses|chat|anthropic；Antigravity：genai|openai）",
+        "Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic; Antigravity: genai|openai|anthropic)" => "供应商 API 格式（Claude：anthropic|openai_chat|openai_responses|gemini_native；Codex：responses|chat|anthropic；Antigravity：genai|openai|anthropic）",
         "Start the supervisor daemon. Without --detach, runs in the foreground (useful for debugging or running under systemd / launchd)" => "启动监督守护进程；不使用 --detach 时在前台运行（适合调试或由 systemd／launchd 管理）",
         "Write content into a memory file" => "写入记忆文件内容",
         "Manage Antigravity native Google subscription accounts" => "管理 Antigravity 原生 Google 订阅账号",

@@ -468,10 +468,10 @@ impl App {
                     return Action::None;
                 }
                 if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {
-                    provider.agy_wire_protocol = if provider.agy_wire_protocol == "genai" {
-                        "openai"
-                    } else {
-                        "genai"
+                    provider.agy_wire_protocol = match provider.agy_wire_protocol.as_str() {
+                        "genai" => "openai",
+                        "openai" => "anthropic",
+                        _ => "genai",
                     }
                     .into();
                 }

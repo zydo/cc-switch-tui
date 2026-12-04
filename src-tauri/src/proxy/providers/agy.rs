@@ -1,27 +1,43 @@
-//! Antigravity 适配器：路由模式下把 agy 的请求原样转给路由那家。
-//!
-//! agy 只讲两种上游协议，代理不转格式：
-//! - genai（Gemini 原生）：和直连时 agy 发出去的一样，带 `Authorization: Bearer` 和
-//!   `x-goog-api-key` 两个头（直连时后一个由 `live::project::agy` 写进网关的请求头）；
-//! - openai（Chat Completions）：只带 `Authorization: Bearer`。
-//!
-//! 地址按直连的规则处理：去掉末尾的 `/v1beta` 或 `/v1`，再拼 agy 请求里的 `/v1beta/...` 或
-//! `/v1/...`；没填地址用 Google 自己的 Gemini API。行里用户配的请求头由转发层另外加上
-//! （[`upstream_headers`]）。
-//!
-//! 唯一会改请求的是推理强度变体（[`rewrite_effort_variant`]）：只对用户主动选的
-//! `<模型>@<档位>` 生效，去掉标记、覆盖一个生成参数，不碰对话内容，没选变体的请求一个
-//! 字节都不改。用量记录用的 ID 从请求的 `labels` 里读（[`session_usage_id`]），只读不改。
+//! Antigravity gateway routing. The native client speaks Gemini or OpenAI Chat.
+//! OpenAI/Gemini providers pass through; Anthropic providers translate from Chat.
+//! Each candidate resolves its own API base, credentials and configured model.
+//! Native session IDs keep proxy usage correlated with session-log imports.
 
 use serde_json::{json, Value};
 
 use super::{AuthInfo, AuthStrategy, ProviderAdapter};
 use crate::live::project::agy::{
-    gateway_url, row_custom_headers, row_wire_protocol, split_effort_marker, GOOGLE_GEMINI_API_URL,
-    GOOG_API_KEY_HEADER, WIRE_OPENAI,
+    row_custom_headers, row_wire_protocol, split_effort_marker, GOOG_API_KEY_HEADER, WIRE_OPENAI,
 };
 use crate::provider::Provider;
 use crate::proxy::error::ProxyError;
+
+pub fn uses_anthropic(provider: &Provider) -> bool {
+    crate::live::project::agy::row_upstream_protocol(&provider.settings_config) == "anthropic"
+}
+
+/// Preserve a selected model supported by this card; use its configured default
+/// when a client still names a model from another failover candidate.
+pub fn upstream_model<'a>(provider: &'a Provider, requested: &str) -> Option<&'a str> {
+    let gateway = provider.settings_config.get("gateway")?;
+    let models = gateway.get("models")?.as_array()?;
+    let normalized = || {
+        models
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+    };
+    if normalized().any(|model| model == requested) {
+        return None;
+    }
+    gateway
+        .get("defaultModel")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|model| normalized().any(|entry| entry == *model))
+        .or_else(|| normalized().next())
+}
 
 pub struct AgyAdapter;
 
@@ -182,14 +198,16 @@ impl ProviderAdapter for AgyAdapter {
     }
 
     fn extract_base_url(&self, provider: &Provider) -> Result<String, ProxyError> {
-        Ok(gateway_url(
-            env_text(provider, "GOOGLE_GEMINI_BASE_URL").unwrap_or(GOOGLE_GEMINI_API_URL),
+        Ok(crate::live::project::agy::upstream_base_url(
+            &provider.settings_config,
         ))
     }
 
     fn extract_auth(&self, provider: &Provider) -> Option<AuthInfo> {
         let key = env_text(provider, "GEMINI_API_KEY")?.to_string();
-        let strategy = if row_wire_protocol(&provider.settings_config) == WIRE_OPENAI {
+        let strategy = if uses_anthropic(provider) {
+            AuthStrategy::Anthropic
+        } else if row_wire_protocol(&provider.settings_config) == WIRE_OPENAI {
             AuthStrategy::Bearer
         } else {
             AuthStrategy::Google
@@ -201,8 +219,23 @@ impl ProviderAdapter for AgyAdapter {
         format!(
             "{}/{}",
             base_url.trim_end_matches('/'),
-            endpoint.trim_start_matches('/')
+            if endpoint.starts_with("/v1/") {
+                endpoint.trim_start_matches("/v1/")
+            } else {
+                endpoint.trim_start_matches('/')
+            }
         )
+    }
+
+    fn needs_transform(&self, provider: &Provider) -> bool {
+        uses_anthropic(provider)
+    }
+    fn transform_request(&self, body: Value, provider: &Provider) -> Result<Value, ProxyError> {
+        if uses_anthropic(provider) {
+            super::agy_anthropic::request(body)
+        } else {
+            Ok(body)
+        }
     }
 
     fn add_auth_headers(
@@ -210,6 +243,11 @@ impl ProviderAdapter for AgyAdapter {
         request: reqwest::RequestBuilder,
         auth: &AuthInfo,
     ) -> reqwest::RequestBuilder {
+        if auth.strategy == AuthStrategy::Anthropic {
+            return request
+                .header("x-api-key", &auth.api_key)
+                .header("anthropic-version", "2023-06-01");
+        }
         let request = request.bearer_auth(&auth.api_key);
         if auth.strategy == AuthStrategy::Google {
             request.header(GOOG_API_KEY_HEADER, &auth.api_key)
@@ -222,7 +260,52 @@ impl ProviderAdapter for AgyAdapter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::live::project::agy::GOOGLE_GEMINI_API_URL;
     use serde_json::json;
+
+    #[test]
+    fn model_fallback_matches_the_normalized_native_catalog() {
+        let mut provider = row(
+            json!({"env":{"GEMINI_API_KEY":"fixture"},"gateway":{"models":[" a ","b"],"defaultModel":" b "}}),
+        );
+        assert_eq!(upstream_model(&provider, "a"), None);
+        assert_eq!(upstream_model(&provider, "b"), None);
+        assert_eq!(upstream_model(&provider, "other-provider-model"), Some("b"));
+        provider.settings_config["gateway"]
+            .as_object_mut()
+            .unwrap()
+            .remove("defaultModel");
+        assert_eq!(upstream_model(&provider, "other-provider-model"), Some("a"));
+    }
+
+    #[test]
+    fn nonstandard_openai_base_and_anthropic_auth_follow_upstream_contract() {
+        let provider = row(
+            json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://api.z.ai/api/coding/paas/v4"},"gateway":{"wireProtocol":"openai"}}),
+        );
+        let adapter = AgyAdapter;
+        assert_eq!(
+            adapter.build_url(
+                &adapter.extract_base_url(&provider).unwrap(),
+                "/v1/chat/completions"
+            ),
+            "https://api.z.ai/api/coding/paas/v4/chat/completions"
+        );
+        let provider = row(
+            json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://api.example/anthropic"},"gateway":{"wireProtocol":"anthropic"}}),
+        );
+        assert!(adapter.needs_transform(&provider));
+        assert_eq!(
+            adapter.build_url(
+                &adapter.extract_base_url(&provider).unwrap(),
+                "/v1/messages"
+            ),
+            "https://api.example/anthropic/v1/messages"
+        );
+        let mut names = header_names(&provider);
+        names.sort();
+        assert_eq!(names, ["anthropic-version", "x-api-key"]);
+    }
 
     #[test]
     fn the_requested_model_is_read_and_replaced_where_each_protocol_carries_it() {

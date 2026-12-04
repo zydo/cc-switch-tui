@@ -238,6 +238,37 @@ static PROVIDER_TEMPLATE_DEFS_GEMINI: [ProviderTemplateDef; 2] = [
     },
 ];
 
+static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 7] = [
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Custom,
+        label: "Custom",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::GoogleOAuth,
+        label: "Google OAuth",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
+        label: "DeepSeek",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::ZhipuGlm),
+        label: "Zhipu GLM",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::ZhipuGlmEn),
+        label: "Zhipu GLM en",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::Kimi),
+        label: "Kimi",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::Qwen),
+        label: "Qwen",
+    },
+];
+
 static PROVIDER_TEMPLATE_DEFS_OPENCODE: [ProviderTemplateDef; 1] = [ProviderTemplateDef {
     id: ProviderTemplateId::Custom,
     label: "Custom",
@@ -262,7 +293,8 @@ pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [Pr
     match app_type {
         AppType::Claude => &PROVIDER_TEMPLATE_DEFS_CLAUDE,
         AppType::Codex => &PROVIDER_TEMPLATE_DEFS_CODEX,
-        AppType::Gemini | AppType::Agy => &PROVIDER_TEMPLATE_DEFS_GEMINI,
+        AppType::Gemini => &PROVIDER_TEMPLATE_DEFS_GEMINI,
+        AppType::Agy => &PROVIDER_TEMPLATE_DEFS_AGY,
         AppType::OpenCode => &PROVIDER_TEMPLATE_DEFS_OPENCODE,
         AppType::Hermes => &PROVIDER_TEMPLATE_DEFS_HERMES,
         AppType::OpenClaw => &PROVIDER_TEMPLATE_DEFS_OPENCLAW,
@@ -793,6 +825,10 @@ impl ProviderAddFormState {
         match app_type {
             AppType::Claude => self.reset_claude_template_state(),
             AppType::Codex => self.reset_codex_template_state(),
+            AppType::Agy => {
+                self.gemini_auth_type = GeminiAuthType::ApiKey;
+                self.gemini_api_key.set("");
+            }
             _ => return,
         }
         self.extra = provider_value;

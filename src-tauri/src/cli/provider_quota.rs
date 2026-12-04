@@ -95,6 +95,20 @@ pub(crate) fn provider_display_name(app_type: &AppType, id: &str, provider: &Pro
     provider.name.clone()
 }
 
+/// Call when no refresh target is available; distinguish opt-in from invalid configuration.
+pub(crate) fn quota_unavailable_message(provider: &Provider) -> &'static str {
+    if provider
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.usage_script.as_ref())
+        .is_some_and(|script| script.enabled)
+    {
+        crate::cli::i18n::texts::tui_toast_quota_not_available()
+    } else {
+        crate::cli::i18n::texts::tui_toast_usage_query_disabled()
+    }
+}
+
 pub(crate) fn quota_target_for_provider(
     app_type: &AppType,
     id: &str,
@@ -337,6 +351,42 @@ mod tests {
 
     use super::*;
     use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta, UsageScript};
+
+    #[test]
+    fn unavailable_query_distinguishes_disabled_from_invalid_configuration_in_both_languages() {
+        use crate::i18n::{use_test_language, Language};
+        for language in [Language::English, Language::Chinese] {
+            let _language = use_test_language(language);
+            let mut provider = test_provider(
+                "deepseek",
+                "DeepSeek",
+                json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://api.deepseek.com"}}),
+            );
+            assert_eq!(
+                quota_unavailable_message(&provider),
+                crate::cli::i18n::texts::tui_toast_usage_query_disabled()
+            );
+            set_usage_script(&mut provider, false, "balance");
+            assert!(quota_target_for_provider(&AppType::Agy, "deepseek", &provider).is_none());
+            assert_eq!(
+                quota_unavailable_message(&provider),
+                crate::cli::i18n::texts::tui_toast_usage_query_disabled()
+            );
+            set_usage_script(&mut provider, true, "balance");
+            assert!(matches!(
+                quota_target_for_provider(&AppType::Agy, "deepseek", &provider)
+                    .unwrap()
+                    .kind,
+                QuotaTargetKind::UsageScript
+            ));
+            set_usage_script(&mut provider, true, "official_subscription");
+            assert!(quota_target_for_provider(&AppType::Agy, "deepseek", &provider).is_none());
+            assert_eq!(
+                quota_unavailable_message(&provider),
+                crate::cli::i18n::texts::tui_toast_quota_not_available()
+            );
+        }
+    }
 
     #[test]
     fn agy_native_quota_is_available_and_preserves_account_binding() {

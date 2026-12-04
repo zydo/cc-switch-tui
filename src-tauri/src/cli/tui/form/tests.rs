@@ -8424,3 +8424,36 @@ fn agy_oauth_template_switches_to_api_key_without_an_official_marker() {
     let provider: Provider = serde_json::from_value(value).unwrap();
     assert!(!crate::agy_config::projection(&provider).unwrap().is_login());
 }
+
+#[test]
+fn agy_vendor_templates_match_cli_and_keep_upstream_protocol_after_editing() {
+    for (label, template, protocol) in [
+        ("DeepSeek", ProviderAddTemplate::Deepseek, "openai"),
+        ("Zhipu GLM", ProviderAddTemplate::Glm, "anthropic"),
+        ("Zhipu GLM en", ProviderAddTemplate::GlmEn, "anthropic"),
+        ("Kimi", ProviderAddTemplate::Kimi, "openai"),
+        ("Qwen", ProviderAddTemplate::Qwen, "openai"),
+    ] {
+        let mut form = ProviderAddFormState::new(AppType::Agy);
+        form.apply_template(template_index_by_label(AppType::Agy, label), &[]);
+        assert_eq!(form.gemini_auth_type, GeminiAuthType::ApiKey);
+        assert_eq!(form.agy_wire_protocol, protocol);
+        form.gemini_api_key.set("fixture");
+        let value = form.to_provider_json_value();
+        let cli = build_provider_template_seed(&AppType::Agy, template, &[]).unwrap();
+        assert_eq!(
+            value["settingsConfig"]["env"]["GOOGLE_GEMINI_BASE_URL"],
+            cli.settings_config["env"]["GOOGLE_GEMINI_BASE_URL"]
+        );
+        assert_eq!(
+            value["settingsConfig"]["gateway"]["defaultModel"],
+            cli.settings_config["gateway"]["defaultModel"]
+        );
+        let provider: Provider = serde_json::from_value(value).unwrap();
+        crate::agy_config::projection(&provider).unwrap();
+        assert_eq!(
+            crate::cli::provider_routing::provider_requires_routing(&AppType::Agy, &provider),
+            protocol == "anthropic"
+        );
+    }
+}

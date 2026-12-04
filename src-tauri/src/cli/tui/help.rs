@@ -878,7 +878,7 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
             ),
         ),
         ProviderAddField::AgyWireProtocol => HelpContent::new(
-            "Antigravity", help_lines("genai 使用 Gemini 原生 API；openai 使用 Chat Completions。故障转移仅使用相同协议的候选。", "genai uses the Gemini API; openai uses Chat Completions. Failover only selects candidates using the same protocol.")),
+            "Antigravity", help_lines("genai 使用 Gemini；openai 使用 Chat Completions；anthropic 通过代理使用 Messages。OpenAI 和 Anthropic 路由共享原生 Chat 格式，可用于故障转移。非标准 API 基础路径也可能需要代理。", "genai uses Gemini; openai uses Chat Completions; anthropic uses Messages through Proxy. OpenAI and Anthropic routes share the native Chat wire format for failover. Nonstandard API base paths may also need Proxy.")),
         ProviderAddField::GeminiAuthType => HelpContent::new(
             texts::auth_type_label(),
             help_lines(

@@ -2102,6 +2102,26 @@ mod tests {
     }
 
     #[test]
+    fn agy_proxy_notice_matches_other_apps_and_disappears_when_route_is_ready() {
+        let provider = Provider::with_id(
+            "messages".into(),
+            "Messages".into(),
+            json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://example.test/anthropic"},"gateway":{"wireProtocol":"anthropic"}}),
+            None,
+        );
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            assert!(
+                matches!(provider_switch_proxy_notice_overlay(&AppType::Agy,&provider,false),Some(Overlay::Confirm(ConfirmOverlay{message,..})) if message==texts::tui_provider_requires_routing_message())
+            );
+            assert!(provider_switch_proxy_notice_overlay(&AppType::Agy, &provider, true).is_none());
+        }
+    }
+
+    #[test]
     fn routing_switch_notice_covers_managed_providers_only_when_needed() {
         let mut provider = Provider::with_id("xai".into(), "xAI".into(), json!({}), None);
         provider.meta = Some(crate::provider::ProviderMeta {

@@ -149,6 +149,23 @@ impl RequestForwarder {
         let is_copilot = is_claude_request
             && (provider.is_github_copilot() || base_url.contains("githubcopilot.com"));
         let (mut mapped_body, _, _) = apply_model_mapping(body.clone(), provider);
+        if *app_type == crate::AppType::Agy {
+            if let Some(requested) = super::super::providers::agy::request_model_id(
+                endpoint.split('?').next().unwrap_or(endpoint),
+                &mapped_body,
+            ) {
+                if let Some(model) =
+                    super::super::providers::agy::upstream_model(provider, &requested)
+                {
+                    upstream_endpoint = super::super::providers::agy::replace_request_model(
+                        &upstream_endpoint,
+                        &mut mapped_body,
+                        model,
+                    );
+                }
+            }
+        }
+
         // Grok Build 接管后 live 固定为 Responses；按供应商的 api_backend 转换上游协议。
         let codex_responses_to_chat = should_convert_codex_responses_to_chat(provider, endpoint)
             && matches!(app_type, AppType::Codex | AppType::GrokBuild);
@@ -284,6 +301,20 @@ impl RequestForwarder {
             upstream_endpoint = rewrite_codex_responses_endpoint_to_anthropic(endpoint);
         }
 
+        if *app_type == crate::AppType::Agy
+            && super::super::providers::agy::uses_anthropic(provider)
+        {
+            if endpoint.split('?').next() != Some("/v1/chat/completions") {
+                return Err(ProxyError::InvalidRequest(
+                    crate::t!(
+                        "Unsupported Antigravity Anthropic route",
+                        "不支持的 Antigravity Anthropic 路由"
+                    )
+                    .into(),
+                ));
+            }
+            upstream_endpoint = "/v1/messages".to_string();
+        }
         let mut codex_anthropic_one_m = false;
         let mut request_body = if codex_responses_to_chat {
             let explicit_prompt_cache_key = mapped_body

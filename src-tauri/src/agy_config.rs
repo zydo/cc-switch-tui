@@ -394,9 +394,9 @@ fn live_settings_of(row: &Value, official: bool) -> Result<Value, AppError> {
         .is_some_and(|value| !value.trim().is_empty());
     if has_endpoint && !has_key {
         return Err(AppError::localized(
-            "gemini.validation.missing_api_key",
-            "Gemini 配置缺少必需字段: GEMINI_API_KEY",
-            "Gemini config missing required field: GEMINI_API_KEY",
+            "agy.validation.missing_api_key",
+            "Antigravity 供应商缺少 API 密钥",
+            "Antigravity provider is missing an API key",
         ));
     }
     validate_gateway_options(settings.get("gateway"), has_endpoint)?;
@@ -436,17 +436,17 @@ fn validate_gateway_options(options: Option<&Value>, has_endpoint: bool) -> Resu
         .map(str::trim)
     {
         None | Some("") | Some(WIRE_GENAI) => {}
-        Some(WIRE_OPENAI) if has_endpoint => {}
-        Some(WIRE_OPENAI) => {
+        Some(WIRE_OPENAI | "anthropic") if has_endpoint => {}
+        Some(WIRE_OPENAI | "anthropic") => {
             return Err(invalid(
-                "the OpenAI protocol needs an endpoint URL",
-                "OpenAI 协议需要端点 URL",
+                "the OpenAI/Anthropic protocol needs an endpoint URL",
+                "OpenAI/Anthropic 协议需要端点 URL",
             ))
         }
         Some(_) => {
             return Err(invalid(
-                "wireProtocol must be genai or openai",
-                "wireProtocol 必须为 genai 或 openai",
+                "wireProtocol must be genai, openai or anthropic",
+                "wireProtocol 必须为 genai、openai 或 anthropic",
             ))
         }
     }
@@ -924,10 +924,11 @@ pub fn normalize_wire_protocol(value: &str) -> Result<&'static str, AppError> {
     match value.trim() {
         "genai" | "gemini" | "gemini_native" => Ok("genai"),
         "openai" | "openai_chat" => Ok("openai"),
+        "anthropic" | "messages" => Ok("anthropic"),
         _ => Err(AppError::InvalidInput(
             crate::t!(
-                "Antigravity wire protocol must be genai or openai",
-                "Antigravity 协议必须为 genai 或 openai"
+                "Antigravity wire protocol must be genai, openai or anthropic",
+                "Antigravity 协议必须为 genai、openai 或 anthropic"
             )
             .into(),
         )),

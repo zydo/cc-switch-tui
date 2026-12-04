@@ -320,7 +320,7 @@ pub async fn handle_gemini(
     handle_passthrough_request(state, headers, body, AppType::Gemini, endpoint).await
 }
 
-/// Antigravity's own gateway wire protocol is forwarded without conversion.
+/// Route Antigravity's native wire format, translating per upstream provider.
 pub async fn handle_agy(
     State(state): State<ProxyServerState>,
     uri: Uri,
@@ -868,7 +868,26 @@ async fn handle_passthrough_request_with_model(
             provider: forward_result.provider.clone(),
             current_provider_id_at_start: context.current_provider_id_at_start.clone(),
         });
+        let converts_agy_anthropic = context.app_type == AppType::Agy
+            && super::providers::agy::uses_anthropic(&forward_result.provider);
         let response_result = match response {
+            super::forwarder::StreamingResponse::Live(response) if converts_agy_anthropic => {
+                super::response::build_agy_anthropic_response(
+                    response,
+                    remaining_timeout(first_byte_timeout, request_started_at),
+                    context.streaming_idle_timeout(),
+                    true,
+                )
+                .await
+            }
+            super::forwarder::StreamingResponse::Buffered(response) if converts_agy_anthropic => {
+                super::response::build_buffered_agy_anthropic_response(
+                    status,
+                    &response.headers,
+                    response.body,
+                    true,
+                )
+            }
             super::forwarder::StreamingResponse::Live(response)
                 if converts_codex_anthropic
                     && status.is_success()
@@ -1063,7 +1082,16 @@ async fn handle_passthrough_request_with_model(
         false,
         passthrough_usage_log_policy(&context.app_type, &forward_result.provider, &endpoint),
     ));
-    let response_result = if converts_codex_chat {
+    let response_result = if context.app_type == AppType::Agy
+        && super::providers::agy::uses_anthropic(&forward_result.provider)
+    {
+        super::response::build_buffered_agy_anthropic_response(
+            response.status,
+            &response.headers,
+            response.body,
+            false,
+        )
+    } else if converts_codex_chat {
         build_buffered_codex_chat_response(
             response.status,
             &response.headers,
