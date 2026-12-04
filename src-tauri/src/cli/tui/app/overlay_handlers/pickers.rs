@@ -1530,11 +1530,11 @@ impl App {
                 Action::None
             }
             KeyCode::Down => {
-                *selected = (*selected + 1).min(5);
+                *selected = (*selected + 1).min(6);
                 Action::None
             }
             KeyCode::Char(' ') => {
-                let app_type = app_type_for_picker_index(*selected);
+                let app_type = mcp_app_type_for_picker_index(*selected);
                 let enabled = apps.is_enabled_for(&app_type);
                 apps.set_enabled_for(&app_type, !enabled);
                 Action::None
@@ -1611,7 +1611,7 @@ impl App {
                 Action::None
             }
             KeyCode::Down => {
-                *selected = (*selected + 1).min(7);
+                *selected = (*selected + 1).min(8);
                 Action::None
             }
             KeyCode::Char(' ') => {
@@ -1680,7 +1680,7 @@ impl App {
                 Action::None
             }
             KeyCode::Down => {
-                *selected = (*selected + 1).min(6);
+                *selected = (*selected + 1).min(7);
                 Action::None
             }
             KeyCode::Char(' ') => {

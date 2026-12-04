@@ -147,6 +147,8 @@ pub struct ProxyTakeoverStatus {
     pub gemini: bool,
     #[serde(default)]
     pub grokbuild: bool,
+    #[serde(default)]
+    pub agy: bool,
 }
 
 /// API 格式类型（预留，当前不需要格式转换）

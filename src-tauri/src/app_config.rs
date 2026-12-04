@@ -16,6 +16,8 @@ pub struct McpApps {
     #[serde(default)]
     pub grokbuild: bool,
     #[serde(default)]
+    pub agy: bool,
+    #[serde(default)]
     pub opencode: bool,
     #[serde(default)]
     pub hermes: bool,
@@ -29,6 +31,7 @@ impl McpApps {
             AppType::Codex => self.codex,
             AppType::Gemini => self.gemini,
             AppType::GrokBuild => self.grokbuild,
+            AppType::Agy => self.agy,
             AppType::OpenCode => self.opencode,
             AppType::Hermes => self.hermes,
             AppType::OpenClaw => false,
@@ -43,6 +46,7 @@ impl McpApps {
             AppType::Codex => self.codex = enabled,
             AppType::Gemini => self.gemini = enabled,
             AppType::GrokBuild => self.grokbuild = enabled,
+            AppType::Agy => self.agy = enabled,
             AppType::OpenCode => self.opencode = enabled,
             AppType::Hermes => self.hermes = enabled,
             AppType::OpenClaw => {}
@@ -65,6 +69,9 @@ impl McpApps {
         if self.grokbuild {
             apps.push(AppType::GrokBuild);
         }
+        if self.agy {
+            apps.push(AppType::Agy);
+        }
         if self.opencode {
             apps.push(AppType::OpenCode);
         }
@@ -80,6 +87,7 @@ impl McpApps {
             && !self.codex
             && !self.gemini
             && !self.grokbuild
+            && !self.agy
             && !self.opencode
             && !self.hermes
     }
@@ -97,6 +105,8 @@ pub struct SkillApps {
     #[serde(default)]
     pub grokbuild: bool,
     #[serde(default)]
+    pub agy: bool,
+    #[serde(default)]
     pub opencode: bool,
     #[serde(default)]
     pub hermes: bool,
@@ -111,6 +121,7 @@ impl SkillApps {
             AppType::Codex => self.codex,
             AppType::Gemini => self.gemini,
             AppType::GrokBuild => self.grokbuild,
+            AppType::Agy => self.agy,
             AppType::OpenCode => self.opencode,
             AppType::Hermes => self.hermes,
             AppType::OpenClaw => false,
@@ -124,6 +135,7 @@ impl SkillApps {
             AppType::Codex => self.codex = enabled,
             AppType::Gemini => self.gemini = enabled,
             AppType::GrokBuild => self.grokbuild = enabled,
+            AppType::Agy => self.agy = enabled,
             AppType::OpenCode => self.opencode = enabled,
             AppType::Hermes => self.hermes = enabled,
             AppType::OpenClaw => {}
@@ -136,6 +148,7 @@ impl SkillApps {
             && !self.codex
             && !self.gemini
             && !self.grokbuild
+            && !self.agy
             && !self.opencode
             && !self.hermes
             && !self.pi
@@ -162,6 +175,7 @@ impl SkillApps {
         self.codex |= other.codex;
         self.gemini |= other.gemini;
         self.grokbuild |= other.grokbuild;
+        self.agy |= other.agy;
         self.opencode |= other.opencode;
         self.hermes |= other.hermes;
         self.pi |= other.pi;
@@ -278,6 +292,8 @@ pub struct McpRoot {
     #[serde(skip)]
     pub grokbuild: McpConfig,
     #[serde(skip)]
+    pub agy: McpConfig,
+    #[serde(skip)]
     pub pi: McpConfig,
 }
 
@@ -294,6 +310,7 @@ impl Default for McpRoot {
             hermes: McpConfig::default(),
             openclaw: McpConfig::default(),
             grokbuild: McpConfig::default(),
+            agy: McpConfig::default(),
             pi: McpConfig::default(),
         }
     }
@@ -318,6 +335,8 @@ pub struct PromptRoot {
     #[serde(default)]
     pub grokbuild: PromptConfig,
     #[serde(default)]
+    pub agy: PromptConfig,
+    #[serde(default)]
     pub opencode: PromptConfig,
     #[serde(default)]
     pub hermes: PromptConfig,
@@ -341,6 +360,8 @@ pub enum AppType {
     Gemini,
     #[cfg_attr(feature = "cli", value(name = "grokbuild", aliases = ["grok", "grok-build", "grok_build"]))]
     GrokBuild,
+    #[cfg_attr(feature = "cli", value(name = "agy", aliases = ["antigravity", "antigravity-cli"]))]
+    Agy,
     OpenCode,
     Hermes,
     OpenClaw,
@@ -354,6 +375,7 @@ impl AppType {
             AppType::Codex => "codex",
             AppType::Gemini => "gemini",
             AppType::GrokBuild => "grokbuild",
+            AppType::Agy => "agy",
             AppType::OpenCode => "opencode",
             AppType::Hermes => "hermes",
             AppType::OpenClaw => "openclaw",
@@ -371,7 +393,7 @@ impl AppType {
     pub fn supports_failover(&self) -> bool {
         matches!(
             self,
-            AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild
+            AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild | AppType::Agy
         )
     }
 
@@ -385,6 +407,7 @@ impl AppType {
             AppType::Hermes,
             AppType::OpenClaw,
             AppType::Pi,
+            AppType::Agy,
         ]
         .into_iter()
     }
@@ -406,6 +429,7 @@ impl FromStr for AppType {
             "codex" => Ok(AppType::Codex),
             "gemini" => Ok(AppType::Gemini),
             "grokbuild" | "grok-build" | "grok_build" | "grok" => Ok(AppType::GrokBuild),
+            "agy" | "antigravity" | "antigravity-cli" => Ok(AppType::Agy),
             "opencode" => Ok(AppType::OpenCode),
             "hermes" => Ok(AppType::Hermes),
             "openclaw" => Ok(AppType::OpenClaw),
@@ -413,10 +437,10 @@ impl FromStr for AppType {
             other => Err(AppError::localized(
                 "unsupported_app",
                 format!(
-                    "不支持的应用标识: '{other}'。可选值: claude, codex, gemini, grokbuild, opencode, hermes, openclaw, pi。"
+                    "不支持的应用标识: '{other}'。可选值: claude, codex, gemini, grokbuild, agy, opencode, hermes, openclaw, pi。"
                 ),
                 format!(
-                    "Unsupported app id: '{other}'. Allowed: claude, codex, gemini, grokbuild, opencode, hermes, openclaw, pi."
+                    "Unsupported app id: '{other}'. Allowed: claude, codex, gemini, grokbuild, agy, opencode, hermes, openclaw, pi."
                 ),
             )),
         }
@@ -453,6 +477,7 @@ impl CommonConfigSnippets {
             AppType::Codex => self.codex.as_ref(),
             AppType::Gemini => self.gemini.as_ref(),
             AppType::GrokBuild => None,
+            AppType::Agy => None,
             AppType::OpenCode => self.opencode.as_ref(),
             AppType::Hermes => self.hermes.as_ref(),
             AppType::OpenClaw => self.openclaw.as_ref(),
@@ -467,6 +492,7 @@ impl CommonConfigSnippets {
             AppType::Codex => self.codex = snippet,
             AppType::Gemini => self.gemini = snippet,
             AppType::GrokBuild => {}
+            AppType::Agy => {}
             AppType::OpenCode => self.opencode = snippet,
             AppType::Hermes => self.hermes = snippet,
             AppType::OpenClaw => self.openclaw = snippet,
@@ -511,6 +537,7 @@ impl Default for MultiAppConfig {
         apps.insert("codex".to_string(), ProviderManager::default());
         apps.insert("gemini".to_string(), ProviderManager::default());
         apps.insert("grokbuild".to_string(), ProviderManager::default());
+        apps.insert("agy".to_string(), ProviderManager::default());
         apps.insert("opencode".to_string(), ProviderManager::default());
         apps.insert("hermes".to_string(), ProviderManager::default());
         apps.insert("openclaw".to_string(), ProviderManager::default());
@@ -623,6 +650,7 @@ impl MultiAppConfig {
         }
 
         config.ensure_app(&AppType::GrokBuild);
+        config.ensure_app(&AppType::Agy);
         if !config.apps.contains_key("pi") {
             config
                 .apps
@@ -697,6 +725,7 @@ impl MultiAppConfig {
             AppType::Hermes => &self.mcp.hermes,
             AppType::OpenClaw => &self.mcp.openclaw,
             AppType::GrokBuild => &self.mcp.grokbuild,
+            AppType::Agy => &self.mcp.agy,
             AppType::Pi => &self.mcp.pi,
         }
     }
@@ -711,6 +740,7 @@ impl MultiAppConfig {
             AppType::Hermes => &mut self.mcp.hermes,
             AppType::OpenClaw => &mut self.mcp.openclaw,
             AppType::GrokBuild => &mut self.mcp.grokbuild,
+            AppType::Agy => &mut self.mcp.agy,
             AppType::Pi => &mut self.mcp.pi,
         }
     }
@@ -751,6 +781,7 @@ impl MultiAppConfig {
                 AppType::OpenClaw => continue,
                 // grokbuild / pi 的分应用桶是 #[serde(skip)] 的占位，没有旧数据。
                 AppType::GrokBuild => continue,
+                AppType::Agy => continue,
                 AppType::Pi => continue,
             };
 

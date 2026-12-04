@@ -467,7 +467,7 @@ impl ProviderAddFormState {
                     settings_obj.insert("config".into(), updated["config"].clone());
                 }
             }
-            AppType::Gemini => {
+            AppType::Gemini | AppType::Agy => {
                 let env_value = settings_obj
                     .entry("env".to_string())
                     .or_insert_with(|| json!({}));
@@ -497,6 +497,29 @@ impl ProviderAddFormState {
                             &self.gemini_base_url.value,
                         );
                         set_or_remove_trimmed(env_obj, "GEMINI_MODEL", &self.gemini_model.value);
+                    }
+                }
+                if self.app_type == AppType::Agy {
+                    if let Some(env) = settings_obj.get_mut("env").and_then(Value::as_object_mut) {
+                        env.remove("GEMINI_MODEL");
+                    }
+                    if self.gemini_auth_type == GeminiAuthType::ApiKey {
+                        let options = settings_obj.entry("gateway").or_insert_with(|| json!({}));
+                        if let Some(options) = options.as_object_mut() {
+                            options.insert("wireProtocol".into(), json!(self.agy_wire_protocol));
+                            let model = self.gemini_model.value.trim();
+                            if !model.is_empty() {
+                                let models = options.entry("models").or_insert_with(|| json!([]));
+                                if let Some(models) = models.as_array_mut() {
+                                    if !models.iter().any(|v| v.as_str() == Some(model)) {
+                                        models.push(json!(model));
+                                    }
+                                }
+                                options.insert("defaultModel".into(), json!(model));
+                            }
+                        }
+                    } else {
+                        settings_obj.remove("gateway");
                     }
                 }
             }
@@ -802,6 +825,25 @@ impl ProviderAddFormState {
             }
         }
 
+        if self.app_type == AppType::Agy {
+            if self.gemini_auth_type == GeminiAuthType::ApiKey {
+                if let Some(meta) = provider_obj.get_mut("meta").and_then(Value::as_object_mut) {
+                    if meta.get("partnerPromotionKey").and_then(Value::as_str)
+                        == Some("google-official")
+                    {
+                        meta.remove("partnerPromotionKey");
+                    }
+                }
+            }
+            provider_obj.insert(
+                "category".into(),
+                json!(if self.gemini_auth_type == GeminiAuthType::OAuth {
+                    "official"
+                } else {
+                    "third_party"
+                }),
+            );
+        }
         Value::Object(provider_obj)
     }
 
@@ -1112,7 +1154,8 @@ impl ProviderAddFormState {
                 }),
             );
         } else {
-            let is_managed = |value: &str| matches!(value, "codex_oauth" | "xai_oauth");
+            let is_managed =
+                |value: &str| matches!(value, "codex_oauth" | "xai_oauth" | "agy_oauth");
             if meta_obj
                 .get("providerType")
                 .and_then(Value::as_str)
@@ -1440,7 +1483,7 @@ pub(crate) fn strip_common_config_from_settings(
     }
 
     match app_type {
-        AppType::Gemini => {
+        AppType::Gemini | AppType::Agy => {
             *settings_value = ProviderService::remove_common_config_from_settings_for_preview(
                 app_type,
                 settings_value,

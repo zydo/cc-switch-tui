@@ -24,12 +24,37 @@ pub(super) fn populate_form_from_provider(
     match app_type {
         AppType::Claude => populate_claude_form(form, provider),
         AppType::Codex => populate_codex_form(form, provider),
-        AppType::Gemini => populate_gemini_form(form, provider),
+        AppType::Gemini | AppType::Agy => populate_gemini_form(form, provider),
         AppType::GrokBuild => populate_grokbuild_form(form, provider),
         AppType::OpenCode => populate_opencode_form(form, provider),
         AppType::Hermes => populate_hermes_form(form, provider),
         AppType::OpenClaw => populate_openclaw_form(form, provider),
         AppType::Pi => populate_openclaw_form(form, provider),
+    }
+    if *app_type == AppType::Agy {
+        form.agy_wire_protocol = provider
+            .settings_config
+            .pointer("/gateway/wireProtocol")
+            .and_then(Value::as_str)
+            .unwrap_or("genai")
+            .into();
+        if let Some(model) = provider
+            .settings_config
+            .pointer("/gateway/defaultModel")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                provider
+                    .settings_config
+                    .pointer("/gateway/models/0")
+                    .and_then(Value::as_str)
+            })
+        {
+            form.gemini_model.set(model);
+        }
+        form.managed_account_id = provider
+            .meta
+            .as_ref()
+            .and_then(|m| m.managed_account_id_for("agy_oauth"));
     }
     if matches!(app_type, AppType::Codex) && provider.is_codex_official() {
         form.managed_account_id = provider

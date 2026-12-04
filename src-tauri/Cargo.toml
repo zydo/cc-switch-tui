@@ -83,6 +83,9 @@ rust_decimal = "1.33"
 json5 = "0.4"
 json-five = "0.3.1"
 
+# Native Antigravity subprocess lifecycle
+process-wrap = { version = "10.0.2", features = ["tokio1"] }
+
 # Network and async
 # Keep bundled roots for portable builds and add OS roots for enterprise/private CAs.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "rustls-tls-native-roots", "json", "stream", "socks"] }
@@ -90,6 +93,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "sync"
 futures = "0.3"
 async-stream = "0.3"
 bytes = "1.5"
+prost = "0.14"
 axum = "0.7"
 tower = "0.5"
 tower-http = { version = "0.5", features = ["cors"] }
@@ -114,6 +118,9 @@ percent-encoding = "2.3"
 unicode-width = { version = "0.1", optional = true }
 tachyonfx = { version = "0.25", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "~5.1.0", features = ["rt-async-io-crypto-rust"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 winreg = { version = "0.52", optional = true }
 self-replace = { version = "1", optional = true }
@@ -121,6 +128,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Credentials",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
     "Win32_System_Threading",

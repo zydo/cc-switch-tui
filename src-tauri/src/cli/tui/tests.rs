@@ -5454,6 +5454,7 @@ fn startup_hidden_requested_app_bootstrap_uses_visible_app_normalization_before_
     let temp_home = TempDir::new().expect("create temp home");
     let _env = EnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: true,
         codex: true,
         gemini: false,

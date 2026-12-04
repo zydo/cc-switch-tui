@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use providers::{claude, codex, gemini, hermes, openclaw, opencode, pi};
+use providers::{agy, claude, codex, gemini, hermes, openclaw, opencode, pi};
 use scan_cache_store::ScanCacheStore;
 
 /// Session metadata as rendered on the Sessions page.
@@ -209,8 +209,8 @@ pub(crate) fn sort_by_recent(sessions: &mut [SessionMeta]) {
 /// Providers in the stable order used by the "all providers" manifest stream.
 /// SQLite-only sources (opencode.db / hermes state.db) are queried inside their
 /// provider module and are intentionally not covered by the file cache.
-pub(crate) const CACHED_PROVIDERS: [&str; 7] = [
-    "codex", "claude", "opencode", "openclaw", "gemini", "hermes", "pi",
+pub(crate) const CACHED_PROVIDERS: [&str; 8] = [
+    "codex", "claude", "opencode", "openclaw", "gemini", "hermes", "pi", "agy",
 ];
 
 /// Legacy snapshot row cap (one historical 100-row page plus look-ahead).
@@ -249,6 +249,8 @@ pub(crate) fn stream_sessions_for_provider_cancellable(
         "gemini" => gemini::stream_sessions_cancellable(store, force, on_session, is_cancelled)
             .map(|stats| (stats, None)),
         "hermes" => hermes::stream_sessions_cancellable(store, force, on_session, is_cancelled)
+            .map(|stats| (stats, None)),
+        "agy" => agy::stream_sessions_cancellable(store, force, on_session, is_cancelled)
             .map(|stats| (stats, None)),
         "pi" => pi::stream_sessions_cancellable(store, force, on_session, is_cancelled)
             .map(|stats| (stats, None)),
@@ -444,6 +446,9 @@ fn search_provider_cancellable(
             gemini::search_session_cancellable(meta, needle, is_cancelled)
         }),
         "hermes" => hermes::search_sessions_cancellable(metas, needle, is_cancelled),
+        "agy" => search_file_provider(metas, is_cancelled, |meta| {
+            agy::search_session_cancellable(meta, needle, is_cancelled)
+        }),
         "pi" => search_file_provider(metas, is_cancelled, |meta| {
             pi::search_session_cancellable(meta, needle, is_cancelled)
         }),
@@ -500,6 +505,7 @@ pub(crate) fn load_messages_cancellable(
         "openclaw" => openclaw::load_messages_cancellable(path, is_cancelled),
         "gemini" => gemini::load_messages_cancellable(path, is_cancelled),
         "hermes" => hermes::load_messages_cancellable(path, is_cancelled),
+        "agy" => agy::load_messages_cancellable(path, is_cancelled),
         "pi" => pi::load_messages_cancellable(path, is_cancelled),
         _ => Err(format!("Unsupported provider: {provider_id}")),
     }
@@ -518,6 +524,11 @@ pub fn delete_session(
         return hermes::delete_session_sqlite(session_id, source_path);
     }
 
+    if provider_id == "agy" {
+        let path = Path::new(source_path);
+        let root = agy::validate_source(path)?;
+        return agy::delete_session(&root, path, session_id);
+    }
     let root = provider_root(provider_id)?;
     delete_session_with_root(provider_id, session_id, Path::new(source_path), &root)
 }

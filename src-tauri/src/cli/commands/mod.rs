@@ -1,3 +1,4 @@
+pub(crate) mod agy_models;
 pub(crate) mod app_targets;
 pub mod auth;
 pub mod completions;

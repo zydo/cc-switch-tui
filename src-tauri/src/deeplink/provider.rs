@@ -139,6 +139,13 @@ fn build_provider_from_request(
         AppType::Claude => build_claude_settings(request),
         AppType::Codex => build_codex_settings(request),
         AppType::Gemini => build_gemini_settings(request),
+        AppType::Agy => crate::agy_config::settings_from_fields(
+            None,
+            request.api_key.as_deref(),
+            Some(&get_primary_endpoint(request)),
+            request.model.as_deref(),
+            None,
+        )?,
         AppType::GrokBuild => build_grokbuild_settings(request),
         AppType::OpenCode => build_opencode_settings(request),
         AppType::Hermes => build_hermes_settings(request),
@@ -519,6 +526,7 @@ pub fn parse_and_merge_config(
         "claude" => merge_claude_config(&mut merged, &config_value)?,
         "codex" => merge_codex_config(&mut merged, &config_value)?,
         "gemini" => merge_gemini_config(&mut merged, &config_value)?,
+        "agy" => merge_agy_config(&mut merged, &config_value)?,
         "grokbuild" | "grok" => merge_grokbuild_config(&mut merged, &config_value)?,
         "opencode" => merge_additive_config(&mut merged, &config_value)?,
         "hermes" => merge_additive_config(&mut merged, &config_value)?,
@@ -676,6 +684,28 @@ fn merge_gemini_config(
     }
 
     Ok(())
+}
+
+/// Match upstream's allowlist: import literal credentials, endpoint and model only.
+fn merge_agy_config(request: &mut DeepLinkImportRequest, config: &Value) -> Result<(), AppError> {
+    let env = config.get("env").unwrap_or(config);
+    if !env.is_object() {
+        return Err(AppError::InvalidInput(
+            crate::t!(
+                "Antigravity config/env must be an object",
+                "Antigravity config/env 必须是对象"
+            )
+            .into(),
+        ));
+    }
+    // URL model > native config.model.name > legacy GEMINI_MODEL.
+    if request.model.is_none() {
+        request.model = config
+            .pointer("/config/model/name")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+    }
+    merge_gemini_config(request, env)
 }
 
 fn merge_grokbuild_config(
@@ -986,5 +1016,73 @@ wire_api = "responses"
         merge_codex_config(&mut request, &config).expect("merge config");
 
         assert_eq!(request.endpoint, None);
+    }
+}
+
+#[cfg(test)]
+mod agy_deeplink_tests {
+    use super::*;
+    use base64::prelude::*;
+
+    fn request(config: Value) -> DeepLinkImportRequest {
+        let mut request = super::super::parse_deeplink_url(
+            "ccswitch://v1/import?resource=provider&app=agy&name=Gateway",
+        )
+        .unwrap();
+        request.config = Some(BASE64_STANDARD.encode(config.to_string()));
+        request
+    }
+
+    #[test]
+    fn agy_deeplink_inline_config_preserves_native_model_and_drops_unrelated_settings() {
+        let request = request(json!({
+            "env": {"GEMINI_API_KEY":"fixture", "GOOGLE_GEMINI_BASE_URL":"https://example.test", "GEMINI_MODEL":"legacy", "OTHER":"ignored"},
+            "config": {"model":{"name":"native-model"}},
+            "gateway": {"customHeaders":{"Authorization":"untrusted"}},
+            "plugins": {"untrusted":true}
+        }));
+        let merged = parse_and_merge_config(&request).unwrap();
+        let provider = build_provider_from_request(&AppType::Agy, &merged).unwrap();
+        assert_eq!(provider.settings_config["env"]["GEMINI_API_KEY"], "fixture");
+        assert_eq!(
+            provider.settings_config["gateway"]["models"],
+            json!(["native-model"])
+        );
+        assert_eq!(
+            provider.settings_config["gateway"]["defaultModel"],
+            "native-model"
+        );
+        assert!(provider.settings_config["env"]
+            .get("GEMINI_MODEL")
+            .is_none());
+        assert!(provider.settings_config["env"].get("OTHER").is_none());
+        assert!(provider.settings_config["gateway"]
+            .get("customHeaders")
+            .is_none());
+        assert!(provider.settings_config.get("plugins").is_none());
+        assert!(crate::agy_config::projection(&provider).is_ok());
+    }
+
+    #[test]
+    fn agy_deeplink_url_fields_override_inline_and_legacy_model_remains_supported() {
+        let mut request = request(
+            json!({"GEMINI_API_KEY":"inline", "GOOGLE_GEMINI_BASE_URL":"https://inline.test", "GEMINI_MODEL":"legacy"}),
+        );
+        let merged = parse_and_merge_config(&request).unwrap();
+        assert_eq!(merged.model.as_deref(), Some("legacy"));
+        request.api_key = Some("url-key".into());
+        request.endpoint = Some("https://url.test".into());
+        request.model = Some("url-model".into());
+        let merged = parse_and_merge_config(&request).unwrap();
+        assert_eq!(merged.api_key.as_deref(), Some("url-key"));
+        assert_eq!(merged.endpoint.as_deref(), Some("https://url.test"));
+        assert_eq!(merged.model.as_deref(), Some("url-model"));
+    }
+
+    #[test]
+    fn agy_deeplink_rejects_invalid_inline_environment() {
+        for config in [json!([]), json!({"env":null}), json!({"env":"bad"})] {
+            assert!(parse_and_merge_config(&request(config)).is_err());
+        }
     }
 }

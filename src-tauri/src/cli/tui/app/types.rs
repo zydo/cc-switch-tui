@@ -4510,6 +4510,9 @@ impl CodexHistoryConfirmState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextSubmit {
+    AgyLoginResponse {
+        flow_id: String,
+    },
     ConfigExport,
     ConfigImport,
     ConfigBackupName,
@@ -4564,7 +4567,8 @@ impl std::fmt::Debug for TextInputState {
             TextSubmit::SettingsOutboundProxyUrl => {
                 input.value = crate::proxy::http_client::mask_url(&input.value);
             }
-            TextSubmit::SettingsOutboundProxyUsername
+            TextSubmit::AgyLoginResponse { .. }
+            | TextSubmit::SettingsOutboundProxyUsername
             | TextSubmit::SettingsOutboundProxyPassword => {
                 if !input.value.is_empty() {
                     input.value = "***".to_string();

@@ -28,6 +28,19 @@ impl ProviderRouter {
         let mut result = Vec::new();
         let mut total_providers = 0usize;
         let mut circuit_open_count = 0usize;
+        let agy_protocol = if app_type == "agy" {
+            let route = self
+                .current_provider(app_type)?
+                .ok_or(ProxyError::NoProvidersConfigured)?;
+            if !crate::agy_config::can_route(&route) {
+                return Err(ProxyError::NoProvidersConfigured);
+            }
+            Some(crate::live::project::agy::row_wire_protocol(
+                &route.settings_config,
+            ))
+        } else {
+            None
+        };
 
         let auto_failover_enabled = self
             .db
@@ -49,12 +62,26 @@ impl ProviderRouter {
                 .map(|item| item.provider_id)
                 .collect::<Vec<_>>();
 
-            total_providers = ordered_ids.len();
+            total_providers = if agy_protocol.is_some() {
+                0
+            } else {
+                ordered_ids.len()
+            };
 
             for provider_id in ordered_ids {
                 let Some(provider) = all_providers.get(&provider_id).cloned() else {
                     continue;
                 };
+
+                if let Some(protocol) = agy_protocol {
+                    if !crate::agy_config::can_route(&provider)
+                        || crate::live::project::agy::row_wire_protocol(&provider.settings_config)
+                            != protocol
+                    {
+                        continue;
+                    }
+                    total_providers += 1;
+                }
 
                 let breaker = self
                     .get_or_create_circuit_breaker(&format!("{app_type}:{}", provider.id))
@@ -242,3 +269,49 @@ impl ProviderRouter {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod agy_tests {
+    use super::*;
+    use serde_json::json;
+    #[tokio::test]
+    async fn agy_candidates_are_key_based_and_use_the_active_wire_protocol() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let db = Arc::new(Database::memory().unwrap());
+        for (id, protocol, official) in [
+            ("official", "openai", true),
+            ("genai", "genai", false),
+            ("a", "openai", false),
+            ("b", "openai", false),
+        ] {
+            let mut p = Provider::with_id(
+                id.into(),
+                id.into(),
+                json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"http://127.0.0.1"},"gateway":{"wireProtocol":protocol}}),
+                None,
+            );
+            if official {
+                p.category = Some("official".into());
+            }
+            db.save_provider("agy", &p).unwrap();
+            db.add_to_failover_queue("agy", id).unwrap();
+        }
+        db.set_current_provider("agy", "a").unwrap();
+        let mut config = db.get_proxy_config_for_app("agy").await.unwrap();
+        config.enabled = true;
+        config.auto_failover_enabled = true;
+        db.update_proxy_config_for_app(config).await.unwrap();
+        let router = ProviderRouter::new(db);
+        assert_eq!(
+            router
+                .select_providers("agy")
+                .await
+                .unwrap()
+                .iter()
+                .map(|p| p.id.as_str())
+                .collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+    }
+}

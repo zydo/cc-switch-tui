@@ -116,7 +116,7 @@ fn show_proxy() -> Result<(), AppError> {
 fn set_proxy_enabled(app_type: AppType, enabled: bool) -> Result<(), AppError> {
     if !matches!(
         app_type,
-        AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild
+        AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild | AppType::Agy
     ) {
         return Err(AppError::InvalidInput(crate::t!(
             format!("proxy takeover is not supported for {}", app_type.as_str()),
@@ -168,7 +168,7 @@ fn configure_proxy(
     if listen_port.is_some()
         && !matches!(
             app_type,
-            AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild
+            AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild | AppType::Agy
         )
     {
         return Err(AppError::InvalidInput(crate::t!(
@@ -460,7 +460,11 @@ async fn apply_takeovers(
 ) -> Result<(), String> {
     for app in takeovers {
         match app {
-            AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild => {
+            AppType::Claude
+            | AppType::Codex
+            | AppType::Gemini
+            | AppType::GrokBuild
+            | AppType::Agy => {
                 service.set_takeover_for_app(app.as_str(), true).await?;
             }
             _ => {
@@ -819,6 +823,7 @@ mod tests {
             ..Default::default()
         };
         let takeover = ProxyTakeoverStatus {
+            agy: false,
             claude: true,
             codex: false,
             gemini: true,

@@ -262,7 +262,7 @@ pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [Pr
     match app_type {
         AppType::Claude => &PROVIDER_TEMPLATE_DEFS_CLAUDE,
         AppType::Codex => &PROVIDER_TEMPLATE_DEFS_CODEX,
-        AppType::Gemini => &PROVIDER_TEMPLATE_DEFS_GEMINI,
+        AppType::Gemini | AppType::Agy => &PROVIDER_TEMPLATE_DEFS_GEMINI,
         AppType::OpenCode => &PROVIDER_TEMPLATE_DEFS_OPENCODE,
         AppType::Hermes => &PROVIDER_TEMPLATE_DEFS_HERMES,
         AppType::OpenClaw => &PROVIDER_TEMPLATE_DEFS_OPENCLAW,
@@ -294,6 +294,7 @@ pub(super) fn provider_after_third_party_template_defs(
         AppType::Claude => &PROVIDER_TEMPLATE_DEFS_CLAUDE_AFTER_THIRD_PARTY,
         AppType::Codex => &PROVIDER_TEMPLATE_DEFS_CODEX_AFTER_THIRD_PARTY,
         AppType::Gemini
+        | AppType::Agy
         | AppType::GrokBuild
         | AppType::OpenCode
         | AppType::Hermes
@@ -871,7 +872,7 @@ impl ProviderAddFormState {
                     });
                 }
             }
-            AppType::Gemini => {
+            AppType::Gemini | AppType::Agy => {
                 self.gemini_auth_type = GeminiAuthType::ApiKey;
                 self.gemini_api_key.set("");
                 self.gemini_base_url.set(preset.gemini_base_url);

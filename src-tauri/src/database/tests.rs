@@ -463,7 +463,7 @@ fn schema_migration_repairs_legacy_workbuddy_versions() {
         Database::set_user_version(&conn, version).unwrap();
         for _ in 0..2 {
             Database::apply_schema_migrations_on_conn(&conn).unwrap();
-            assert_eq!(Database::get_user_version(&conn).unwrap(), 26);
+            assert_eq!(Database::get_user_version(&conn).unwrap(), SCHEMA_VERSION);
             for table in ["mcp_servers", "skills"] {
                 let flags: (i64, i64, i64, i64) = conn
                     .query_row(
@@ -2802,7 +2802,7 @@ fn migration_from_v3_8_schema_v1_to_current_schema_v3() {
     let proxy_rows: i64 = conn
         .query_row("SELECT COUNT(*) FROM proxy_config", [], |r| r.get(0))
         .expect("count proxy_config rows");
-    assert_eq!(proxy_rows, 4);
+    assert_eq!(proxy_rows, 5);
 
     // model_pricing 应具备默认数据（迁移时会 seed）
     let pricing_rows: i64 = conn
@@ -4296,5 +4296,68 @@ fn init_and_backup_work_under_symlinked_home_parent() {
     assert_eq!(
         std::fs::metadata(&home).unwrap().permissions().mode() & 0o777,
         0o750
+    );
+}
+
+#[test]
+fn agy_migration_preserves_proxy_settings_indexes_and_triggers() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE proxy_config (
+        app_type TEXT PRIMARY KEY CHECK(app_type IN ('claude','codex','gemini','grokbuild')),
+        listen_port INTEGER NOT NULL DEFAULT 15821,
+        enabled INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO proxy_config VALUES ('grokbuild', 17000, 1);
+        CREATE INDEX proxy_enabled_test ON proxy_config(enabled);
+        CREATE TABLE proxy_audit(app_type TEXT);
+        CREATE TRIGGER proxy_audit_test AFTER UPDATE ON proxy_config BEGIN
+            INSERT INTO proxy_audit VALUES (new.app_type); END;",
+    )
+    .unwrap();
+    Database::set_user_version(&conn, 26).unwrap();
+    Database::apply_schema_migrations_on_conn(&conn).unwrap();
+    let preserved: (i64, i64) = conn
+        .query_row(
+            "SELECT listen_port, enabled FROM proxy_config WHERE app_type='grokbuild'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(preserved, (17000, 1));
+    assert_eq!(
+        conn.query_row(
+            "SELECT COUNT(*) FROM proxy_config WHERE app_type='agy'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name='proxy_enabled_test' AND type='index'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )
+        .unwrap(),
+        1
+    );
+    conn.execute(
+        "UPDATE proxy_config SET enabled=0 WHERE app_type='grokbuild'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        conn.query_row("SELECT app_type FROM proxy_audit", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "grokbuild"
+    );
+    Database::apply_schema_migrations_on_conn(&conn).unwrap();
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM proxy_config", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
     );
 }

@@ -24,7 +24,7 @@ pub enum UsageLogPolicy {
 }
 
 fn input_token_semantics_for_app(app_type: &AppType) -> i64 {
-    if matches!(app_type.as_str(), "codex" | "gemini" | "grokbuild") {
+    if matches!(app_type.as_str(), "codex" | "gemini" | "grokbuild" | "agy") {
         INPUT_TOKEN_SEMANTICS_TOTAL
     } else {
         INPUT_TOKEN_SEMANTICS_FRESH
@@ -44,6 +44,7 @@ pub struct RequestLogContext {
     pub app_type: AppType,
     pub provider: Provider,
     pub request_model: String,
+    pub usage_request_id: Option<String>,
     pub session_id: String,
     pub started_at: std::time::Instant,
     pub is_streaming: bool,
@@ -61,6 +62,7 @@ impl RequestLogContext {
             app_type: context.app_type.clone(),
             provider,
             request_model: context.request_model.clone(),
+            usage_request_id: context.usage_request_id.clone(),
             session_id: context.session_id.clone(),
             started_at: context.start_time,
             is_streaming,
@@ -198,13 +200,33 @@ async fn insert_request_log(
         model,
         &pricing_config.pricing_model_source,
     );
+    let pricing_model = if context.app_type == AppType::Agy {
+        crate::live::project::agy::split_effort_marker(pricing_model)
+            .map(|(base, _)| base)
+            .unwrap_or(pricing_model)
+    } else {
+        pricing_model
+    };
     let cost = calculate_cost(
         &context.app_type,
         &usage,
         lookup_model_pricing(state.db.as_ref(), pricing_model).as_ref(),
         pricing_config.cost_multiplier,
     );
-    let request_id = usage.dedup_request_id();
+    let request_id = if context.app_type == AppType::Agy {
+        if status_code >= 400 {
+            uuid::Uuid::new_v4().to_string()
+        } else if usage.has_billable_tokens() {
+            let Some(id) = context.usage_request_id.as_ref() else {
+                return;
+            };
+            id.clone()
+        } else {
+            return;
+        }
+    } else {
+        usage.dedup_request_id()
+    };
     let created_at = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs() as i64)

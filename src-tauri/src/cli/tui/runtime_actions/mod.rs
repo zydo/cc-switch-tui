@@ -1131,14 +1131,28 @@ pub(crate) fn handle_action(
             auth_provider,
             account_id,
         } => settings::managed_auth_start_login(&mut ctx, auth_provider, account_id),
-        Action::ManagedAuthCancelLogin { device_code } => {
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| AppError::Message(e.to_string()))?;
-            rt.block_on(
-                crate::services::CodexOAuthService::manager().cancel_device_flow(&device_code),
-            );
+        Action::ManagedAuthImportAgy => {
+            if let Some(tx) = ctx.managed_auth_req_tx {
+                let _ = tx.send(ManagedAuthReq::ImportAgy);
+            }
+            Ok(())
+        }
+        Action::ManagedAuthSubmitAgy { flow_id, response } => {
+            if let Some(tx) = ctx.managed_auth_req_tx {
+                let _ = tx.send(ManagedAuthReq::SubmitAgy { flow_id, response });
+            }
+            Ok(())
+        }
+        Action::ManagedAuthCancelLogin {
+            auth_provider,
+            device_code,
+        } => {
+            if let Some(tx) = ctx.managed_auth_req_tx {
+                let _ = tx.send(ManagedAuthReq::Cancel {
+                    auth_provider,
+                    device_code,
+                });
+            }
             Ok(())
         }
         Action::ManagedAuthSetDefault {
@@ -1874,6 +1888,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = EnvGuard::set_home(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -1886,6 +1901,7 @@ mod tests {
         .expect("save initial visible apps");
 
         let next_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -1948,6 +1964,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = EnvGuard::set_home(temp_home.path());
         let initial_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -1972,6 +1989,7 @@ mod tests {
             &mut data,
             Action::SetVisibleApps {
                 apps: crate::settings::VisibleApps {
+                    agy: false,
                     claude: true,
                     codex: false,
                     gemini: false,
@@ -2002,6 +2020,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = EnvGuard::set_home(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -2015,6 +2034,7 @@ mod tests {
         write_invalid_legacy_config(temp_home.path());
 
         let next_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -2054,6 +2074,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = EnvGuard::set_home(temp_home.path());
         let initial_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -2075,6 +2096,7 @@ mod tests {
             &mut data,
             Action::SetVisibleApps {
                 apps: crate::settings::VisibleApps {
+                    agy: false,
                     claude: false,
                     codex: false,
                     gemini: false,
@@ -2106,6 +2128,7 @@ mod tests {
         let _env = EnvGuard::set_home(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -2120,6 +2143,7 @@ mod tests {
         crate::settings::update_settings(settings).expect("save settings");
 
         let next_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -2168,6 +2192,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = EnvGuard::set_home(temp_home.path());
         let initial_visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -2196,6 +2221,7 @@ mod tests {
             &mut data,
             Action::SwitchVisibleAppsToManual {
                 apps: crate::settings::VisibleApps {
+                    agy: false,
                     claude: true,
                     codex: false,
                     gemini: false,

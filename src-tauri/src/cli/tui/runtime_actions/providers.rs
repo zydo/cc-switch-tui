@@ -448,6 +448,7 @@ pub(super) fn set_failover_queue(
 
     let state = load_state()?;
     if enabled {
+        crate::cli::failover_policy::validate_candidate(&state.db, &ctx.app.app_type, &id)?;
         state
             .db
             .add_to_failover_queue(ctx.app.app_type.as_str(), &id)?;
@@ -694,6 +695,26 @@ pub(super) fn model_fetch(
         );
         return Ok(());
     };
+    let agy_provider = match ctx.app.form.as_ref() {
+        Some(super::super::form::FormState::ProviderAdd(form))
+            if form.app_type == crate::AppType::Agy
+                && (field == ProviderAddField::GeminiModel
+                    || (field == ProviderAddField::ManagedAccount
+                        && form.gemini_auth_type == super::super::form::GeminiAuthType::OAuth)) =>
+        {
+            let provider = serde_json::from_value(form.to_provider_json_value()).map_err(|_| {
+                AppError::Message(
+                    crate::t!(
+                        "Invalid Antigravity provider form",
+                        "Antigravity 供应商表单无效"
+                    )
+                    .into(),
+                )
+            })?;
+            Some(crate::cli::commands::agy_models::ModelRequest(provider))
+        }
+        _ => None,
+    };
     let request_id = next_model_fetch_request_id();
 
     ctx.app.overlay = Overlay::ModelFetchPicker {
@@ -716,6 +737,7 @@ pub(super) fn model_fetch(
 
     if let Err(err) = tx.send(ModelFetchReq::Fetch {
         request_id,
+        agy_provider,
         base_url,
         is_full_url,
         api_key,

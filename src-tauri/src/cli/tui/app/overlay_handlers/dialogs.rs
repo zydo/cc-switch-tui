@@ -231,10 +231,15 @@ impl App {
                         let device_code = self
                             .managed_auth_login
                             .as_ref()
-                            .map(|login| login.device_code.clone());
+                            .map(|login| (login.auth_provider.clone(), login.device_code.clone()));
                         self.cancel_managed_auth_login();
                         device_code
-                            .map(|device_code| Action::ManagedAuthCancelLogin { device_code })
+                            .map(
+                                |(auth_provider, device_code)| Action::ManagedAuthCancelLogin {
+                                    auth_provider,
+                                    device_code,
+                                },
+                            )
                             .unwrap_or(Action::None)
                     }
                     ConfirmAction::ProxyEnableAndAutoFailover { app_type } => {
@@ -640,6 +645,10 @@ impl App {
                     });
                     Action::None
                 }
+            },
+            TextSubmit::AgyLoginResponse { flow_id } => Action::ManagedAuthSubmitAgy {
+                flow_id,
+                response: crate::services::auth::LoginResponse(raw),
             },
             TextSubmit::ProviderCustomUserAgent => {
                 if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {

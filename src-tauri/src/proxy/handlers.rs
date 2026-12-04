@@ -320,6 +320,66 @@ pub async fn handle_gemini(
     handle_passthrough_request(state, headers, body, AppType::Gemini, endpoint).await
 }
 
+/// Antigravity's own gateway wire protocol is forwarded without conversion.
+pub async fn handle_agy(
+    State(state): State<ProxyServerState>,
+    uri: Uri,
+    headers: HeaderMap,
+    Json(mut body): Json<Value>,
+) -> Response {
+    let mut path = uri
+        .path()
+        .strip_prefix("/agy")
+        .unwrap_or(uri.path())
+        .to_string();
+    let requested_model = super::providers::agy::request_model_id(&path, &body);
+    if let Some((rewritten, _)) = super::providers::agy::rewrite_effort_variant(&path, &mut body) {
+        path = rewritten;
+    }
+    if let Some(query) = uri.query() {
+        path.push('?');
+        path.push_str(query);
+    }
+    handle_passthrough_request_with_model(state, headers, body, AppType::Agy, path, requested_model)
+        .await
+}
+
+pub async fn handle_agy_models(State(state): State<ProxyServerState>, uri: Uri) -> Response {
+    let result: Result<Response,ProxyError> = async {
+        let providers=state.provider_router.select_providers("agy").await?;
+        let provider=providers.first().ok_or(ProxyError::NoProvidersConfigured)?;
+        let path=uri.path().strip_prefix("/agy").unwrap_or(uri.path());
+        let protocol=crate::live::project::agy::row_wire_protocol(&provider.settings_config);
+        if (protocol == "openai") != path.starts_with("/v1/") {
+            return Ok((StatusCode::BAD_REQUEST,Json(json!({"error":crate::t!("Antigravity gateway protocol does not match the active route", "Antigravity 网关协议与当前路由不匹配")}))).into_response());
+        }
+        if path=="/v1beta/models" {
+            if let Some(models)=crate::live::project::agy::genai_model_list(&provider.settings_config) {return Ok(Json(models).into_response());}
+        }
+        if path=="/v1/models" {
+            let projection=crate::agy_config::projection(provider).map_err(|e|ProxyError::ConfigError(e.to_string()))?;
+            if let Some(list)=projection.route_models.as_ref().and_then(|m|m.get("list")).and_then(Value::as_array) {
+                return Ok(Json(json!({"object":"list","data":list.iter().filter_map(|entry|entry.get("modelId")).map(|id|json!({"id":id,"object":"model"})).collect::<Vec<_>>()})).into_response());
+            }
+        }
+        let adapter=super::providers::agy::AgyAdapter;
+        let path = super::providers::agy::rewrite_effort_variant(path, &mut Value::Null).map(|(path,_)|path).unwrap_or_else(||path.to_owned());
+        let endpoint=uri.query().map(|q|format!("{path}?{q}")).unwrap_or(path);
+        let url=adapter.build_url(&adapter.extract_base_url(provider)?,&endpoint);
+        let auth=adapter.extract_auth(provider).ok_or_else(||ProxyError::ConfigError(crate::t!("Antigravity gateway API key is missing", "缺少 Antigravity 网关 API 密钥").into()))?;
+        let mut request=adapter.add_auth_headers(super::http_client::get().get(url).timeout(Duration::from_secs(30)),&auth);
+        request=super::providers::agy::apply_upstream_headers(request,provider);
+        let response=request.send().await.map_err(|e|ProxyError::Internal(e.to_string()))?;
+        let status=response.status();
+        let content_type=response.headers().get("content-type").cloned();
+        let bytes=response.bytes().await.map_err(|e|ProxyError::Internal(e.to_string()))?;
+        let mut response=(status,bytes).into_response();
+        if let Some(value)=content_type {response.headers_mut().insert("content-type",value);}
+        Ok(response)
+    }.await;
+    result.unwrap_or_else(proxy_error_response)
+}
+
 async fn handle_claude_request(
     state: ProxyServerState,
     headers: HeaderMap,
@@ -670,16 +730,51 @@ async fn handle_passthrough_request(
     app_type: AppType,
     endpoint: String,
 ) -> Response {
+    handle_passthrough_request_with_model(state, headers, body, app_type, endpoint, None).await
+}
+
+async fn handle_passthrough_request_with_model(
+    state: ProxyServerState,
+    headers: HeaderMap,
+    body: Value,
+    app_type: AppType,
+    endpoint: String,
+    requested_model: Option<String>,
+) -> Response {
     state
         .record_estimated_input_tokens(estimate_tokens_from_value(&body))
         .await;
-    let context = match HandlerContext::load(&state, app_type, &headers, &body).await {
+    let mut context = match HandlerContext::load(&state, app_type, &headers, &body).await {
         Ok(context) => context,
         Err(error) => {
             state.record_request_error(&error).await;
             return proxy_error_response(error);
         }
     };
+
+    if context.app_type == AppType::Agy {
+        context.usage_request_id = super::providers::agy::session_usage_id(
+            endpoint.split('?').next().unwrap_or(&endpoint),
+            &body,
+        );
+        if let Some(model) =
+            requested_model.or_else(|| super::providers::agy::request_model_id(&endpoint, &body))
+        {
+            context.request_model = model;
+        }
+        let protocol = context
+            .primary_provider()
+            .map(|p| crate::live::project::agy::row_wire_protocol(&p.settings_config));
+        if protocol.is_some_and(|p| (p == "openai") != endpoint.starts_with("/v1/")) {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(
+                    json!({"error":crate::t!("Antigravity gateway protocol does not match the active route", "Antigravity 网关协议与当前路由不匹配")}),
+                ),
+            )
+                .into_response();
+        }
+    }
 
     let forwarder = match RequestForwarder::new(context.provider_router.clone()) {
         Ok(forwarder) => forwarder
@@ -1407,7 +1502,7 @@ fn request_is_streaming(app_type: &AppType, endpoint: &str, body: &Value) -> boo
         return true;
     }
 
-    matches!(app_type, AppType::Gemini)
+    matches!(app_type, AppType::Gemini | AppType::Agy)
         && (endpoint.contains("alt=sse") || endpoint.contains(":streamGenerateContent"))
 }
 

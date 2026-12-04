@@ -13,7 +13,7 @@ impl Database {
     pub fn get_all_mcp_servers(&self) -> Result<IndexMap<String, McpServer>, AppError> {
         let conn = lock_conn!(self.conn);
         let mut stmt = conn.prepare(
-            "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes
+            "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_agy
              FROM mcp_servers
              ORDER BY name ASC, id ASC"
         ).map_err(|e| AppError::Database(e.to_string()))?;
@@ -50,6 +50,7 @@ impl Database {
                             grokbuild: enabled_grokbuild,
                             opencode: enabled_opencode,
                             hermes: enabled_hermes,
+                            agy: row.get(13)?,
                         },
                         description,
                         homepage,
@@ -74,8 +75,8 @@ impl Database {
         conn.execute(
             "INSERT INTO mcp_servers (
                 id, name, server_config, description, homepage, docs, tags,
-                enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+                enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_agy
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 server_config = excluded.server_config,
@@ -88,7 +89,8 @@ impl Database {
                 enabled_gemini = excluded.enabled_gemini,
                 enabled_grokbuild = excluded.enabled_grokbuild,
                 enabled_opencode = excluded.enabled_opencode,
-                enabled_hermes = excluded.enabled_hermes",
+                enabled_hermes = excluded.enabled_hermes,
+                enabled_agy = excluded.enabled_agy",
             params![
                 server.id,
                 server.name,
@@ -106,6 +108,7 @@ impl Database {
                 server.apps.grokbuild,
                 server.apps.opencode,
                 server.apps.hermes,
+                server.apps.agy,
             ],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;

@@ -3714,7 +3714,18 @@ fn managed_accounts_page_summary(app: &App) -> String {
 
 fn managed_account_key_items(app: &App) -> Vec<(&'static str, &'static str)> {
     if app.managed_auth_login.is_some() {
-        return vec![("Esc", texts::tui_key_cancel())];
+        let mut items = vec![("Esc", texts::tui_key_cancel())];
+        if app.app_type == crate::AppType::Agy {
+            items.push((
+                "p",
+                if crate::cli::i18n::is_chinese() {
+                    "粘贴授权码"
+                } else {
+                    "Paste authorization code"
+                },
+            ));
+        }
+        return items;
     }
 
     let mut items = vec![
@@ -3722,6 +3733,16 @@ fn managed_account_key_items(app: &App) -> Vec<(&'static str, &'static str)> {
         ("r", texts::tui_key_refresh()),
     ];
 
+    if app.app_type == crate::AppType::Agy {
+        items.push((
+            "i",
+            if crate::cli::i18n::is_chinese() {
+                "收录当前登录"
+            } else {
+                "Import current sign-in"
+            },
+        ));
+    }
     if app.managed_auth_loading {
         return items;
     }
@@ -3843,7 +3864,11 @@ fn managed_account_list_item(
     let meta = truncate_to_display_width(
         &format!(
             "{} · {} · {} {account_id}",
-            texts::tui_managed_accounts_chatgpt_provider(),
+            if account.provider == "agy_oauth" {
+                "Google / Antigravity"
+            } else {
+                texts::tui_managed_accounts_chatgpt_provider()
+            },
             texts::tui_managed_accounts_authenticated(),
             texts::tui_label_id()
         ),

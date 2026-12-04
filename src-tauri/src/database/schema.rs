@@ -131,7 +131,7 @@ impl Database {
 
         // 8. Proxy Config 表（每应用一行，app_type 主键）
         conn.execute("CREATE TABLE IF NOT EXISTS proxy_config (
-            app_type TEXT PRIMARY KEY CHECK (app_type IN ('claude','codex','gemini','grokbuild')),
+            app_type TEXT PRIMARY KEY CHECK (app_type IN ('claude','codex','gemini','grokbuild','agy')),
             proxy_enabled INTEGER NOT NULL DEFAULT 0, listen_address TEXT NOT NULL DEFAULT '127.0.0.1',
             listen_port INTEGER NOT NULL DEFAULT 15821, enable_logging INTEGER NOT NULL DEFAULT 1,
             enabled INTEGER NOT NULL DEFAULT 0, auto_failover_enabled INTEGER NOT NULL DEFAULT 0,
@@ -680,6 +680,10 @@ impl Database {
                             }
                         }
                         Self::set_user_version(conn, 26)?;
+                    }
+                    26 => {
+                        Self::migrate_v26_to_v27(conn)?;
+                        Self::set_user_version(conn, 27)?;
                     }
                     _ => {
                         return Err(AppError::Database(crate::t!(format!("Unknown database version {version}; cannot migrate to {SCHEMA_VERSION}"
@@ -1777,6 +1781,44 @@ impl Database {
                 "INTEGER NOT NULL DEFAULT 0",
             )?;
         }
+        Ok(())
+    }
+
+    /// Antigravity owns an independent proxy row; preserve all existing columns,
+    /// settings, indexes and triggers when extending the app-type constraint.
+    fn migrate_v26_to_v27(conn: &Connection) -> Result<(), AppError> {
+        if !Self::table_exists(conn, "proxy_config")? {
+            return Ok(());
+        }
+        let sql: String = conn.query_row(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='proxy_config'",
+            [],
+            |row| row.get(0),
+        )?;
+        if !sql.contains("'agy'") {
+            let objects: Vec<String> = {
+                let mut statement=conn.prepare("SELECT sql FROM sqlite_master WHERE tbl_name='proxy_config' AND type IN ('index','trigger') AND sql IS NOT NULL")?;
+                let rows = statement.query_map([], |row| row.get(0))?;
+                rows.collect::<Result<_, _>>()?
+            };
+            let rewritten = sql
+                .replacen("proxy_config", "proxy_config_agy", 1)
+                .replace("'grokbuild'", "'grokbuild','agy'");
+            conn.execute_batch(&rewritten)?;
+            conn.execute(
+                "INSERT INTO proxy_config_agy SELECT * FROM proxy_config",
+                [],
+            )?;
+            conn.execute("DROP TABLE proxy_config", [])?;
+            conn.execute("ALTER TABLE proxy_config_agy RENAME TO proxy_config", [])?;
+            for sql in objects {
+                conn.execute_batch(&sql)?;
+            }
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO proxy_config (app_type) VALUES ('agy')",
+            [],
+        )?;
         Ok(())
     }
 

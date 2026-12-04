@@ -326,6 +326,7 @@ fn set_mcp_enabled_for_codex_writes_live_config() {
                 }
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: false, // 初始未启用
                 gemini: false,
@@ -415,6 +416,7 @@ fn set_mcp_enabled_for_codex_writes_remote_headers_once_as_http_headers() {
                 }
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: false,
@@ -551,6 +553,7 @@ fn upsert_server_skips_live_sync_when_gemini_uninitialized() {
             "url": "http://localhost:1234"
         }),
         apps: McpApps {
+            agy: false,
             claude: false,
             codex: false,
             gemini: true,
@@ -621,6 +624,7 @@ fn upsert_server_disables_app_removes_from_gemini_live() {
                 "url": url
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: true,
@@ -646,6 +650,7 @@ fn upsert_server_disables_app_removes_from_gemini_live() {
             "url": url
         }),
         apps: McpApps {
+            agy: false,
             claude: false,
             codex: false,
             gemini: false,
@@ -710,6 +715,7 @@ fn sync_all_enabled_removes_disabled_gemini_server_from_live_config() {
                 "url": url
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: false,

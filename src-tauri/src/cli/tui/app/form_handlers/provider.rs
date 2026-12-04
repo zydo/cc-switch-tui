@@ -313,6 +313,14 @@ impl App {
                 }
                 Some(Action::None)
             }
+            KeyCode::Char('m') if selected == ProviderAddField::ManagedAccount => {
+                let native_agy = self.form.as_ref().is_some_and(|form| {
+                    matches!(form, FormState::ProviderAdd(provider)
+                        if provider.app_type == AppType::Agy
+                            && provider.gemini_auth_type == form::GeminiAuthType::OAuth)
+                });
+                native_agy.then(|| self.handle_provider_model_fetch(selected))
+            }
             KeyCode::Char('f')
                 if matches!(
                     selected,
@@ -452,6 +460,20 @@ impl App {
                 };
                 if let Err(err) = toggle_result {
                     self.push_toast(err, ToastKind::Warning);
+                }
+                Action::None
+            }
+            ProviderAddField::AgyWireProtocol => {
+                if key.code != KeyCode::Enter {
+                    return Action::None;
+                }
+                if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {
+                    provider.agy_wire_protocol = if provider.agy_wire_protocol == "genai" {
+                        "openai"
+                    } else {
+                        "genai"
+                    }
+                    .into();
                 }
                 Action::None
             }

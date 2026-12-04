@@ -32,7 +32,7 @@ fn inquire_color_for_app(app_type: &AppType) -> InquireColor {
     match app_type {
         AppType::Codex => InquireColor::LightGreen,
         AppType::Claude => InquireColor::LightCyan,
-        AppType::Gemini => InquireColor::LightMagenta,
+        AppType::Gemini | AppType::Agy => InquireColor::LightMagenta,
         AppType::GrokBuild => InquireColor::LightCyan,
         AppType::OpenCode => InquireColor::LightGreen,
         AppType::Hermes => InquireColor::LightBlue,
@@ -86,7 +86,7 @@ fn highlight_color_for_app(app_type: &AppType) -> Color {
     match app_type {
         AppType::Codex => Color::BrightGreen,
         AppType::Claude => Color::BrightCyan,
-        AppType::Gemini => Color::BrightMagenta,
+        AppType::Gemini | AppType::Agy => Color::BrightMagenta,
         AppType::GrokBuild => Color::BrightCyan,
         AppType::OpenCode => Color::BrightGreen,
         AppType::Hermes => Color::BrightBlue,

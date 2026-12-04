@@ -291,6 +291,20 @@ fn list_available(app_type: AppType) -> Result<(), AppError> {
     let providers = state
         .db
         .get_available_providers_for_failover(app_type.as_str())?;
+    let providers = providers
+        .into_iter()
+        .filter_map(|provider| {
+            match crate::cli::failover_policy::validate_candidate(
+                &state.db,
+                &app_type,
+                &provider.id,
+            ) {
+                Ok(()) => Some(Ok(provider)),
+                Err(AppError::InvalidInput(_)) if app_type == AppType::Agy => None,
+                Err(error) => Some(Err(error)),
+            }
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
     if providers.is_empty() {
         println!(
             "{}",
@@ -326,6 +340,7 @@ fn add_provider(app_type: AppType, id: &str) -> Result<(), AppError> {
     ensure_failover_supported(&app_type)?;
     let state = get_state()?;
     ensure_provider_exists(&state, &app_type, id)?;
+    crate::cli::failover_policy::validate_candidate(&state.db, &app_type, id)?;
 
     if state.db.is_in_failover_queue(app_type.as_str(), id)? {
         println!(
@@ -553,6 +568,7 @@ fn takeover_enabled_for(takeovers: &ProxyTakeoverStatus, app_type: &AppType) -> 
         AppType::Codex => takeovers.codex,
         AppType::Gemini => takeovers.gemini,
         AppType::GrokBuild => takeovers.grokbuild,
+        AppType::Agy => takeovers.agy,
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => false,
     }
 }

@@ -358,6 +358,7 @@ pub struct ProxySnapshot {
     pub codex_takeover: bool,
     pub gemini_takeover: bool,
     pub grokbuild_takeover: bool,
+    pub agy_takeover: bool,
     #[allow(dead_code)]
     pub default_cost_multiplier: Option<String>,
     pub configured_listen_address: String,
@@ -407,6 +408,7 @@ impl ProxySnapshot {
             AppType::Codex => Some(self.codex_takeover),
             AppType::Gemini => Some(self.gemini_takeover),
             AppType::GrokBuild => Some(self.grokbuild_takeover),
+            AppType::Agy => Some(self.agy_takeover),
             AppType::OpenCode => None,
             AppType::Hermes => None,
             AppType::OpenClaw => None,
@@ -1730,7 +1732,7 @@ fn extract_api_url(settings_config: &Value, app_type: &AppType) -> Option<String
             .get("config")
             .and_then(Value::as_str)
             .and_then(crate::codex_config::extract_codex_base_url),
-        AppType::Gemini => settings_config
+        AppType::Gemini | AppType::Agy => settings_config
             .get("env")
             .and_then(|env| {
                 env.get("GOOGLE_GEMINI_BASE_URL")
@@ -3531,8 +3533,10 @@ fn usage_provider_name_sql(log_alias: &str, provider_alias: &str) -> String {
          WHEN '_session' THEN 'Claude (Session)' \
          WHEN '_codex_session' THEN 'Codex (Session)' \
          WHEN '_gemini_session' THEN 'Gemini (Session)' \
+         WHEN '_agy_session' THEN '{agy_session}' \
          WHEN '_opencode_session' THEN 'OpenCode (Session)' \
-         ELSE {log_alias}.provider_id END)"
+         ELSE {log_alias}.provider_id END)",
+        agy_session = crate::t!("Antigravity (Session)", "Antigravity（会话）")
     )
 }
 
@@ -3669,6 +3673,9 @@ pub(crate) async fn load_proxy_snapshot_from_state_async(
         codex_takeover,
         gemini_takeover,
         grokbuild_takeover,
+        agy_takeover: state
+            .proxy_service
+            .detect_takeover_in_live_config_for_app(&AppType::Agy),
         default_cost_multiplier,
         configured_listen_address: config.listen_address.clone(),
         configured_listen_port,

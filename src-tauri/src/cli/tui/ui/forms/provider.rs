@@ -224,7 +224,9 @@ fn managed_account_for_display(provider: &super::form::ProviderAddFormState) -> 
         .map(bounded_trimmed_text_for_display)
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| {
-            if provider.is_codex_official_provider() {
+            if provider.app_type == AppType::Agy {
+                crate::t!("Use current native sign-in", "使用当前原生登录").to_string()
+            } else if provider.is_codex_official_provider() {
                 texts::tui_codex_native_login().to_string()
             } else {
                 texts::tui_managed_accounts_follow_default().to_string()
@@ -238,7 +240,7 @@ fn common_json_preview_value(app_type: &AppType, common_snippet: &str) -> Option
     }
 
     match app_type {
-        AppType::Gemini => serde_json::from_str::<Value>(common_snippet)
+        AppType::Gemini | AppType::Agy => serde_json::from_str::<Value>(common_snippet)
             .ok()
             .map(|env| json!({ "env": env })),
         AppType::Claude
@@ -1996,6 +1998,13 @@ pub(crate) fn provider_field_label_and_value(
         }
         ProviderAddField::CodexApiKey => texts::tui_label_api_key().to_string(),
         ProviderAddField::LocalProxySettings => texts::tui_label_local_proxy_settings().to_string(),
+        ProviderAddField::AgyWireProtocol => {
+            if crate::cli::i18n::is_chinese() {
+                "网关协议".into()
+            } else {
+                "Gateway protocol".into()
+            }
+        }
         ProviderAddField::GeminiAuthType => {
             strip_trailing_colon(texts::auth_type_label()).to_string()
         }
@@ -2163,6 +2172,7 @@ pub(crate) fn provider_field_label_and_value(
                 "[ ]".to_string()
             }
         }
+        ProviderAddField::AgyWireProtocol => provider.agy_wire_protocol.clone(),
         ProviderAddField::GeminiAuthType => match provider.gemini_auth_type {
             GeminiAuthType::OAuth => "oauth".to_string(),
             GeminiAuthType::ApiKey => "api_key".to_string(),

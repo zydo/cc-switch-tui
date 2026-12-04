@@ -271,7 +271,7 @@ pub(crate) fn third_party_provider_presets_for_app(
     match app_type {
         AppType::Claude => &CLAUDE_THIRD_PARTY_PRESETS,
         AppType::Codex => &CODEX_THIRD_PARTY_PRESETS,
-        AppType::Gemini => &GEMINI_THIRD_PARTY_PRESETS,
+        AppType::Gemini | AppType::Agy => &GEMINI_THIRD_PARTY_PRESETS,
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw => &ADDITIVE_THIRD_PARTY_PRESETS,
         AppType::GrokBuild => &[PACKY_CODE],
         AppType::Pi => &[],

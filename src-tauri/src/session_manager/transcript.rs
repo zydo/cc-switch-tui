@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::providers::{claude, codex, gemini, hermes, openclaw, opencode};
+use super::providers::{agy, claude, codex, gemini, hermes, openclaw, opencode};
 use super::{truncate_string_utf8, SessionMessage};
 use crate::config::{
     create_managed_config_dir_all, get_app_config_dir, resolve_config_dir, write_json_file,
@@ -1449,6 +1449,25 @@ fn index_provider(
         "codex" | "claude" | "openclaw" | "hermes" => {
             index_jsonl(provider_id, path, is_cancelled, push)
         }
+        "agy" => {
+            for (step, offset, length, value) in agy::indexed_records(path, is_cancelled)? {
+                if agy::parse_transcript_value(&value).is_some() {
+                    push(Candidate {
+                        sort_primary: u64_to_i64(step)?,
+                        sort_tie: String::new(),
+                        kind: LOCATOR_JSONL,
+                        text: String::new(),
+                        offset: u64_to_i64(offset)?,
+                        length: u64_to_i64(length)?,
+                        message_key: message_identity(
+                            "agy",
+                            &serde_json::to_vec(&value).map_err(|e| e.to_string())?,
+                        ),
+                    })?;
+                }
+            }
+            Ok(())
+        }
         "gemini" => index_gemini(path, is_cancelled, push),
         "opencode" => index_opencode_files(path, is_cancelled, push),
         _ => Err(format!("Unsupported provider: {provider_id}")),
@@ -2143,6 +2162,9 @@ impl<R: Read> Read for CancellableReader<'_, R> {
 
 fn parse_jsonl_message(provider_id: &str, line: &str) -> Option<SessionMessage> {
     match provider_id {
+        "agy" => serde_json::from_str::<Value>(line)
+            .ok()
+            .and_then(|v| agy::parse_transcript_value(&v)),
         "codex" => codex::parse_transcript_line(line),
         "claude" => claude::parse_transcript_line(line),
         "openclaw" => openclaw::parse_transcript_line(line),
@@ -2152,9 +2174,12 @@ fn parse_jsonl_message(provider_id: &str, line: &str) -> Option<SessionMessage> 
 }
 
 fn validate_source(provider_id: &str, source_path: &str) -> Result<(), String> {
+    if provider_id == "agy" {
+        agy::validate_source(Path::new(source_path))?;
+    }
     if !matches!(
         provider_id,
-        "codex" | "claude" | "opencode" | "openclaw" | "gemini" | "hermes"
+        "codex" | "claude" | "opencode" | "openclaw" | "gemini" | "hermes" | "agy"
     ) {
         return Err(format!("Unsupported provider: {provider_id}"));
     }
@@ -4128,5 +4153,49 @@ mod tests {
         assert_eq!(first.messages[0].content, "hermes-0");
         assert_eq!(first.messages[99].content, "hermes-99");
         assert_eq!(last.messages[4].content, "hermes-204");
+    }
+}
+
+#[cfg(test)]
+mod agy_tests {
+    use super::*;
+
+    #[test]
+    fn agy_page_index_uses_latest_step_and_refreshes_rewrites() {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let source = temp.path().join(
+            ".gemini/antigravity-cli/brain/session-1/.system_generated/logs/transcript_full.jsonl",
+        );
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        let raw = concat!(
+            "{\"step_index\":1,\"type\":\"PLANNER_RESPONSE\",\"content\":\"draft\"}\n",
+            "{\"step_index\":0,\"type\":\"USER_INPUT\",\"content\":\"<USER_REQUEST>hello</USER_REQUEST>\"}\n",
+            "{\"step_index\":1,\"type\":\"PLANNER_RESPONSE\",\"content\":\"finished\"}\n"
+        );
+        fs::write(&source, raw).unwrap();
+        let store = TranscriptIndexStore::open_at(&temp.path().join("cache")).unwrap();
+        let reader = store
+            .open_or_build("agy", source.to_str().unwrap(), &|| false)
+            .unwrap();
+        assert_eq!(reader.total_rows(), 2);
+        let page = reader.load_page(0, &|| false).unwrap();
+        assert_eq!(page.messages[0].content, "hello");
+        assert_eq!(page.messages[1].content, "finished");
+        fs::write(
+            &source,
+            format!(
+                "{raw}{{\"step_index\":1,\"type\":\"PLANNER_RESPONSE\",\"content\":\"revised\"}}\n"
+            ),
+        )
+        .unwrap();
+        let reader = store
+            .open_or_build("agy", source.to_str().unwrap(), &|| false)
+            .unwrap();
+        assert_eq!(reader.total_rows(), 2);
+        assert_eq!(
+            reader.load_page(0, &|| false).unwrap().messages[1].content,
+            "revised"
+        );
     }
 }

@@ -331,6 +331,7 @@ impl ConfigService {
             // Grok Build 的快照就是完整 config.toml 文本，原样写回即是切换；
             // MCP 投影随后由各自的同步流程补写。
             AppType::GrokBuild => crate::grok_config::write_grok_provider_live(&provider)?,
+            AppType::Agy => crate::agy_config::write_provider(&provider, None)?,
             AppType::OpenCode => {}
             AppType::Hermes => {}
             AppType::OpenClaw => {}

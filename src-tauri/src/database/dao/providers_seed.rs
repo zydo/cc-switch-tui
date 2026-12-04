@@ -17,6 +17,15 @@ pub(crate) struct OfficialProviderSeed {
 
 pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
+        id: "agy-official",
+        app_type: AppType::Agy,
+        name: "Google Official",
+        website_url: "https://antigravity.google",
+        icon: "antigravity",
+        icon_color: "#4285F4",
+        settings_config_json: r#"{"env":{},"config":{}}"#,
+    },
+    OfficialProviderSeed {
         id: "claude-official",
         app_type: AppType::Claude,
         name: "Claude Official",

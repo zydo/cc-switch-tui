@@ -4154,6 +4154,7 @@ fn installed_skill(directory: &str, name: &str) -> InstalledSkill {
         repo_name: None,
         repo_branch: None,
         apps: SkillApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -4651,6 +4652,7 @@ fn header_only_renders_selected_visible_apps() {
     let temp_home = TempDir::new().expect("create temp home");
     let _home = SettingsEnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: false,
         codex: true,
         gemini: false,
@@ -4682,6 +4684,7 @@ fn header_keeps_all_app_tabs_visible_with_proxy_chip() {
     let temp_home = TempDir::new().expect("create temp home");
     let _home = SettingsEnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: true,
         codex: true,
         gemini: true,
@@ -4713,6 +4716,7 @@ fn settings_page_shows_visible_apps_row_value() {
     let temp_home = TempDir::new().expect("create temp home");
     let _home = SettingsEnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: true,
         codex: false,
         gemini: true,
@@ -5352,6 +5356,28 @@ fn managed_auth_cancel_confirm_renders_above_login_toast() {
 }
 
 #[test]
+fn agy_binding_picker_describes_the_native_default() {
+    let _lock = lock_env();
+    let _lang = use_test_language(Language::English);
+    let mut app = App::new(Some(AppType::Agy));
+    let mut status = managed_auth_status();
+    status.provider = "agy_oauth".into();
+    app.managed_auth_status = Some(status);
+    app.overlay = Overlay::ManagedAccountPicker {
+        auth_provider: "agy_oauth".into(),
+        selected: 0,
+        binding: true,
+        selected_account_id: None,
+    };
+    let all = all_text(&render(&app, &minimal_data(&app.app_type)));
+    assert!(all.contains("Use current native sign-in"), "{all}");
+    assert!(
+        !all.contains(texts::tui_managed_accounts_follow_default()),
+        "{all}"
+    );
+}
+
+#[test]
 fn managed_account_binding_picker_renders_follow_default_and_accounts() {
     let _lock = lock_env();
     let _lang = use_test_language(Language::English);
@@ -5388,6 +5414,7 @@ fn zero_selection_warning_toast_renders_after_picker_rejection() {
     app.overlay = Overlay::VisibleAppsPicker {
         selected: 0,
         apps: crate::settings::VisibleApps {
+            agy: false,
             claude: false,
             codex: false,
             gemini: false,
@@ -5429,6 +5456,7 @@ fn visible_apps_picker_uses_space_toggle_key() {
     app.overlay = Overlay::VisibleAppsPicker {
         selected: 0,
         apps: crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -5462,6 +5490,7 @@ fn visible_apps_picker_auto_mode_does_not_append_auto_suffix_to_apps() {
     app.overlay = Overlay::VisibleAppsPicker {
         selected: 2,
         apps: crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -5621,6 +5650,7 @@ fn header_centers_tabs_when_room_allows() {
     let temp_home = TempDir::new().expect("create temp home");
     let _home = SettingsEnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: true,
         codex: true,
         gemini: true,
@@ -5668,6 +5698,7 @@ fn header_keeps_title_and_right_badges_visible_without_large_gap_in_chinese() {
     let temp_home = TempDir::new().expect("create temp home");
     let _home = SettingsEnvGuard::set_home(temp_home.path());
     crate::settings::set_visible_apps(crate::settings::VisibleApps {
+        agy: false,
         claude: true,
         codex: true,
         gemini: true,
@@ -6189,6 +6220,7 @@ fn home_connection_card_labels_mcp_and_skills_with_active_counts() {
             repo_branch: None,
             readme_url: None,
             apps: crate::app_config::SkillApps {
+                agy: false,
                 claude: true,
                 codex: false,
                 gemini: false,
@@ -7237,6 +7269,7 @@ fn skills_page_shows_opencode_summary() {
     let mut data = minimal_data(&app.app_type);
     let mut skill = installed_skill("hello-skill", "Hello Skill");
     skill.apps = SkillApps {
+        agy: false,
         claude: false,
         codex: false,
         gemini: false,
@@ -7265,6 +7298,7 @@ fn skills_page_shows_hermes_column_and_summary() {
     let mut data = minimal_data(&app.app_type);
     let mut skill = installed_skill("hello-skill", "Hello Skill");
     skill.apps = SkillApps {
+        agy: false,
         claude: false,
         codex: false,
         gemini: false,
@@ -7296,6 +7330,7 @@ fn skill_detail_page_shows_opencode_enabled_state() {
     let mut data = minimal_data(&app.app_type);
     let mut skill = installed_skill("hello-skill", "Hello Skill");
     skill.apps = SkillApps {
+        agy: false,
         claude: false,
         codex: false,
         gemini: false,
@@ -7328,6 +7363,7 @@ fn skill_detail_page_shows_hermes_enabled_state() {
     let mut data = minimal_data(&app.app_type);
     let mut skill = installed_skill("hello-skill", "Hello Skill");
     skill.apps = SkillApps {
+        agy: false,
         claude: false,
         codex: false,
         gemini: false,
@@ -7393,6 +7429,7 @@ fn mcp_page_renders_opencode_column() {
             name: "Server".to_string(),
             server: json!({}),
             apps: crate::app_config::McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: false,
@@ -7431,6 +7468,7 @@ fn mcp_page_renders_hermes_column() {
             name: "Server".to_string(),
             server: json!({}),
             apps: crate::app_config::McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: false,
@@ -7488,6 +7526,7 @@ fn mcp_page_uses_space_toggle_key() {
             name: "Server".to_string(),
             server: json!({}),
             apps: crate::app_config::McpApps {
+                agy: false,
                 claude: true,
                 codex: false,
                 gemini: false,
@@ -7786,6 +7825,7 @@ fn mcp_page_shows_summary_bar() {
                 name: "Server 1".to_string(),
                 server: json!({}),
                 apps: crate::app_config::McpApps {
+                    agy: false,
                     claude: true,
                     codex: false,
                     gemini: false,
@@ -7807,6 +7847,7 @@ fn mcp_page_shows_summary_bar() {
                 name: "Server 2".to_string(),
                 server: json!({}),
                 apps: crate::app_config::McpApps {
+                    agy: false,
                     claude: false,
                     codex: true,
                     gemini: false,

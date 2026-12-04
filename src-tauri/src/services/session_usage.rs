@@ -385,6 +385,11 @@ pub(crate) fn sync_all_session_usage_unlocked(
     merge_sync_step(&mut result, "Claude", sync_claude_session_logs(db));
     merge_sync_step(
         &mut result,
+        "Antigravity",
+        crate::services::session_usage_agy::sync_agy_usage(db),
+    );
+    merge_sync_step(
+        &mut result,
         "Codex",
         crate::services::session_usage_codex::sync_codex_usage(db),
     );

@@ -81,10 +81,21 @@ fn parse_provider_deeplink(
     // Validate app type
     if !matches!(
         app.as_str(),
-        "claude" | "codex" | "gemini" | "grokbuild" | "grok" | "opencode" | "openclaw" | "hermes"
+        "agy"
+            | "claude"
+            | "codex"
+            | "gemini"
+            | "grokbuild"
+            | "grok"
+            | "opencode"
+            | "openclaw"
+            | "hermes"
     ) {
         return Err(AppError::InvalidInput(format!(
-            "Invalid app type: must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', or 'hermes', got '{app}'"
+            "{}", crate::t!(
+                format!("Invalid app type: must be 'claude', 'codex', 'gemini', 'agy', 'grokbuild', 'opencode', 'openclaw', or 'hermes', got '{app}'"),
+                format!("应用类型无效：支持 claude、codex、gemini、agy、grokbuild、opencode、openclaw 或 hermes，收到 '{app}'")
+            )
         )));
     }
 
@@ -194,6 +205,7 @@ fn parse_prompt_deeplink(
         "claude"
             | "codex"
             | "gemini"
+            | "agy"
             | "grokbuild"
             | "grok"
             | "opencode"
@@ -202,7 +214,10 @@ fn parse_prompt_deeplink(
             | "pi"
     ) {
         return Err(AppError::InvalidInput(format!(
-            "Invalid app type: must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', 'hermes', or 'pi', got '{app}'"
+            "{}", crate::t!(
+                format!("Invalid app type: must be 'claude', 'codex', 'gemini', 'agy', 'grokbuild', 'opencode', 'openclaw', 'hermes', or 'pi', got '{app}'"),
+                format!("应用类型无效：支持 claude、codex、gemini、agy、grokbuild、opencode、openclaw、hermes 或 pi，收到 '{app}'")
+            )
         )));
     }
 
@@ -275,6 +290,7 @@ fn parse_mcp_deeplink(
             "claude"
                 | "codex"
                 | "gemini"
+                | "agy"
                 | "grokbuild"
                 | "grok"
                 | "opencode"
@@ -282,7 +298,10 @@ fn parse_mcp_deeplink(
                 | "hermes"
         ) {
             return Err(AppError::InvalidInput(format!(
-                "Invalid app in 'apps': must be 'claude', 'codex', 'gemini', 'grokbuild', 'opencode', 'openclaw', or 'hermes', got '{trimmed}'"
+                "{}", crate::t!(
+                    format!("Invalid app in 'apps': must be 'claude', 'codex', 'gemini', 'agy', 'grokbuild', 'opencode', 'openclaw', or 'hermes', got '{trimmed}'"),
+                    format!("apps 中的应用无效：支持 claude、codex、gemini、agy、grokbuild、opencode、openclaw 或 hermes，收到 '{trimmed}'")
+                )
             )));
         }
     }

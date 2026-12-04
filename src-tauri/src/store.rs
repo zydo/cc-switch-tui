@@ -31,6 +31,7 @@ impl AppState {
 
         if db_path.exists() {
             let db = Arc::new(Database::init()?);
+            crate::agy_config::recover_on_startup(&db)?;
             // Initialize default repos once per database.
             let _ = db.init_default_skill_repos();
             #[cfg(unix)]
@@ -38,7 +39,7 @@ impl AppState {
                 ProxyService::new(db.clone()).recover_failover_activations(),
             )
             .map_err(AppError::Message)?;
-            crate::mode::operation::recover_on_startup(&db);
+            crate::mode::operation::recover_on_startup_except(&db, &["agy"]);
             let mut config = export_db_to_multi_app_config(&db)?;
             migrate_legacy_codex_configs(&db, &mut config);
             crate::services::provider::ProviderService::migrate_common_config_upstream_semantics_if_needed(
@@ -533,6 +534,7 @@ fn export_db_to_multi_app_config(db: &Database) -> Result<MultiAppConfig, AppErr
         AppType::Codex,
         AppType::Gemini,
         AppType::GrokBuild,
+        AppType::Agy,
         AppType::OpenCode,
         AppType::Hermes,
         AppType::OpenClaw,
@@ -551,6 +553,7 @@ fn export_db_to_multi_app_config(db: &Database) -> Result<MultiAppConfig, AppErr
             AppType::Codex => config.prompts.codex.prompts = prompts.into_iter().collect(),
             AppType::Gemini => config.prompts.gemini.prompts = prompts.into_iter().collect(),
             AppType::GrokBuild => config.prompts.grokbuild.prompts = prompts.into_iter().collect(),
+            AppType::Agy => config.prompts.agy.prompts = prompts.into_iter().collect(),
             AppType::OpenCode => config.prompts.opencode.prompts = prompts.into_iter().collect(),
             AppType::Hermes => config.prompts.hermes.prompts = prompts.into_iter().collect(),
             AppType::OpenClaw => config.prompts.openclaw.prompts = prompts.into_iter().collect(),
@@ -590,6 +593,7 @@ fn persist_multi_app_config_to_db_preserving_current_providers(
         AppType::Codex,
         AppType::Gemini,
         AppType::GrokBuild,
+        AppType::Agy,
         AppType::OpenCode,
         AppType::Hermes,
         AppType::OpenClaw,

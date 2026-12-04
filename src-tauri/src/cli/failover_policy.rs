@@ -3,6 +3,53 @@ use crate::error::AppError;
 use crate::proxy::types::ProxyTakeoverStatus;
 use crate::store::AppState;
 
+/// Validate an AGY queue entry before changing user-visible membership.
+pub(crate) fn validate_candidate(
+    db: &crate::Database,
+    app: &AppType,
+    id: &str,
+) -> Result<(), AppError> {
+    if *app != AppType::Agy {
+        return Ok(());
+    }
+    let provider = db.get_provider_by_id(id, "agy")?.ok_or_else(|| {
+        AppError::InvalidInput(crate::t!(
+            format!("Provider not found: {id}"),
+            format!("供应商不存在：{id}")
+        ))
+    })?;
+    if !crate::agy_config::can_route(&provider) {
+        return Err(AppError::InvalidInput(
+            crate::t!(
+                "Antigravity failover requires an API-key gateway without a custom CA",
+                "Antigravity 故障转移仅支持不使用自定义 CA 的 API Key 网关"
+            )
+            .into(),
+        ));
+    }
+    if let Some(current) =
+        crate::settings::get_effective_current_provider(db, app)?.filter(|current| current != id)
+    {
+        if let Some(route) = db
+            .get_provider_by_id(&current, "agy")?
+            .filter(crate::agy_config::can_route)
+        {
+            if crate::live::project::agy::row_wire_protocol(&route.settings_config)
+                != crate::live::project::agy::row_wire_protocol(&provider.settings_config)
+            {
+                return Err(AppError::InvalidInput(
+                    crate::t!(
+                        "Antigravity failover candidates must use the active gateway's API format",
+                        "Antigravity 故障转移候选必须与当前网关使用相同的 API 格式"
+                    )
+                    .into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AutoFailoverGate {
     pub(crate) queue_empty: bool,
@@ -86,6 +133,49 @@ fn takeover_enabled_for(takeover: &ProxyTakeoverStatus, app_type: &AppType) -> b
         AppType::Codex => takeover.codex,
         AppType::Gemini => takeover.gemini,
         AppType::GrokBuild => takeover.grokbuild,
+        AppType::Agy => takeover.agy,
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => false,
+    }
+}
+
+#[cfg(test)]
+mod agy_candidate_tests {
+    use super::*;
+    use crate::{Database, Provider};
+    use serde_json::json;
+    #[test]
+    fn agy_queue_admission_requires_routable_and_matching_protocol() {
+        let dir = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(dir.path());
+        let db = Database::memory().unwrap();
+        for (id, protocol, key, ca) in [
+            ("active", "openai", "key", None),
+            ("compatible", "openai", "key", None),
+            ("different", "genai", "key", None),
+            ("keyless", "openai", "", None),
+            ("ca", "openai", "key", Some("cert.pem")),
+        ] {
+            let provider = Provider::with_id(
+                id.into(),
+                id.into(),
+                json!({"env":{"GEMINI_API_KEY":key,"GOOGLE_GEMINI_BASE_URL":"https://example.test"},"gateway":{"wireProtocol":protocol,"caCertPath":ca}}),
+                None,
+            );
+            db.save_provider("agy", &provider).unwrap();
+        }
+        let mut official = Provider::with_id(
+            "official".into(),
+            "Official".into(),
+            json!({"env":{}}),
+            None,
+        );
+        official.category = Some("official".into());
+        db.save_provider("agy", &official).unwrap();
+        db.set_current_provider("agy", "active").unwrap();
+        assert!(validate_candidate(&db, &AppType::Agy, "compatible").is_ok());
+        for id in ["different", "keyless", "ca", "official"] {
+            assert!(validate_candidate(&db, &AppType::Agy, id).is_err(), "{id}");
+            assert!(!db.is_in_failover_queue("agy", id).unwrap());
+        }
     }
 }

@@ -809,7 +809,7 @@ pub(super) fn render_managed_account_picker_overlay(
                 "{marker}  {}",
                 if matches!(app.form.as_ref(), Some(crate::cli::tui::form::FormState::ProviderAdd(provider)) if provider.is_codex_official_provider()) {
                     texts::tui_codex_native_login()
-                } else { texts::tui_managed_accounts_follow_default() }
+                } else if auth_provider == "agy_oauth" { crate::t!("Use current native sign-in", "使用当前原生登录") } else { texts::tui_managed_accounts_follow_default() }
             ))));
         }
 
@@ -860,10 +860,19 @@ pub(super) fn render_managed_account_action_picker_overlay(
         })
         .unwrap_or(account_id);
 
+    let agy = matches!(&app.overlay, crate::cli::tui::app::Overlay::ManagedAccountActionPicker {auth_provider,..} if auth_provider=="agy_oauth");
     let actions = [
-        texts::tui_key_set_default().to_string(),
+        if agy {
+            crate::t!("Switch native account", "切换原生账号").to_string()
+        } else {
+            texts::tui_key_set_default().to_string()
+        },
         texts::tui_key_delete().to_string(),
-        texts::tui_managed_auth_reauthenticate().to_string(),
+        if agy {
+            crate::t!("Sign in again", "重新登录").to_string()
+        } else {
+            texts::tui_managed_auth_reauthenticate().to_string()
+        },
     ];
 
     let body = overlay_frame(
@@ -2348,6 +2357,7 @@ pub(super) fn render_mcp_apps_picker_overlay(
             crate::app_config::AppType::GrokBuild,
             crate::app_config::AppType::OpenCode,
             crate::app_config::AppType::Hermes,
+            crate::app_config::AppType::Agy,
         ],
     );
 }
@@ -2418,6 +2428,7 @@ pub(super) fn render_visible_apps_picker_overlay(
             crate::app_config::AppType::Hermes,
             crate::app_config::AppType::OpenClaw,
             crate::app_config::AppType::Pi,
+            crate::app_config::AppType::Agy,
         ],
     );
 }
@@ -2446,6 +2457,7 @@ pub(super) fn render_skills_apps_picker_overlay(
             crate::app_config::AppType::OpenCode,
             crate::app_config::AppType::Hermes,
             crate::app_config::AppType::Pi,
+            crate::app_config::AppType::Agy,
         ],
     );
 }

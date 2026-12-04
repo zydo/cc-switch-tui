@@ -434,6 +434,14 @@ impl ProxyServer {
                 "/grokbuild/v1/responses/compact",
                 post(handlers::handle_grokbuild_responses_compact),
             )
+            .route(
+                "/agy/v1/*path",
+                get(handlers::handle_agy_models).post(handlers::handle_agy),
+            )
+            .route(
+                "/agy/v1beta/*path",
+                get(handlers::handle_agy_models).post(handlers::handle_agy),
+            )
             .route("/v1beta/*path", post(handlers::handle_gemini))
             .route("/gemini/v1beta/*path", post(handlers::handle_gemini))
             .layer(DefaultBodyLimit::max(200 * 1024 * 1024))

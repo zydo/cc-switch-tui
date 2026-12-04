@@ -26,6 +26,7 @@ pub enum LocalTool {
     Codex,
     Gemini,
     GrokBuild,
+    Agy,
     OpenCode,
     Hermes,
     OpenClaw,
@@ -33,11 +34,12 @@ pub enum LocalTool {
 }
 
 impl LocalTool {
-    pub const ALL: [LocalTool; 8] = [
+    pub const ALL: [LocalTool; 9] = [
         LocalTool::Claude,
         LocalTool::Codex,
         LocalTool::Gemini,
         LocalTool::GrokBuild,
+        LocalTool::Agy,
         LocalTool::OpenCode,
         LocalTool::Hermes,
         LocalTool::OpenClaw,
@@ -54,6 +56,7 @@ impl LocalTool {
             LocalTool::Codex => "Codex",
             LocalTool::Gemini => "Gemini",
             LocalTool::GrokBuild => "Grok Build",
+            LocalTool::Agy => "Antigravity",
             LocalTool::OpenCode => "OpenCode",
             LocalTool::Hermes => "Hermes",
             LocalTool::OpenClaw => "OpenClaw",
@@ -67,6 +70,7 @@ impl LocalTool {
             LocalTool::Codex => "codex",
             LocalTool::Gemini => "gemini",
             LocalTool::GrokBuild => "grok",
+            LocalTool::Agy => "agy",
             LocalTool::OpenCode => "opencode",
             LocalTool::Hermes => "hermes",
             LocalTool::OpenClaw => "openclaw",
@@ -80,6 +84,7 @@ impl LocalTool {
             LocalTool::Codex => &["--version"],
             LocalTool::Gemini => &["--version", "-v"],
             LocalTool::GrokBuild => &["--version"],
+            LocalTool::Agy => &["--version"],
             LocalTool::OpenCode => &["--version", "version"],
             LocalTool::Hermes => &["--version", "version"],
             LocalTool::OpenClaw => &["--version", "version"],
@@ -113,6 +118,7 @@ impl LocalTool {
                     .join("bin")
                     .join("grok"),
             ),
+            LocalTool::Agy => crate::agy_config::real_agy_bin(),
             _ => None,
         }
     }
@@ -129,6 +135,7 @@ impl LocalTool {
             AppType::Codex => LocalTool::Codex,
             AppType::Gemini => LocalTool::Gemini,
             AppType::GrokBuild => LocalTool::GrokBuild,
+            AppType::Agy => LocalTool::Agy,
             AppType::OpenCode => LocalTool::OpenCode,
             AppType::Hermes => LocalTool::Hermes,
             AppType::OpenClaw => LocalTool::OpenClaw,
@@ -891,6 +898,7 @@ mod tests {
                 "Codex",
                 "Gemini",
                 "Grok Build",
+                "Antigravity",
                 "OpenCode",
                 "Hermes",
                 "OpenClaw",
@@ -898,6 +906,7 @@ mod tests {
             ]
         );
         assert_eq!(LocalTool::GrokBuild.binary_name(), "grok");
+        assert_eq!(LocalTool::Agy.binary_name(), "agy");
         assert_eq!(LocalTool::Hermes.binary_name(), "hermes");
         assert_eq!(LocalTool::OpenClaw.binary_name(), "openclaw");
         assert_eq!(LocalTool::Pi.binary_name(), "pi");

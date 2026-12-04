@@ -220,6 +220,7 @@ fn canonical_common_snippet(app_type: AppType, raw: &str) -> Result<Option<Strin
         | AppType::Hermes
         | AppType::OpenClaw
         | AppType::GrokBuild
+        | AppType::Agy
         | AppType::Pi => {
             let value: serde_json::Value = serde_json::from_str(raw).map_err(|e| {
                 AppError::InvalidInput(texts::tui_toast_invalid_json(&e.to_string()))

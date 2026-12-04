@@ -11,6 +11,13 @@ const AUTH_PROVIDER_XAI_OAUTH: &str = "xai_oauth";
 
 #[derive(Subcommand, Debug, Clone)]
 pub enum AuthCommand {
+    /// Manage Antigravity native Google subscription accounts
+    #[command(about = crate::t!("Manage Antigravity native Google subscription accounts", "管理 Antigravity 原生 Google 订阅账号"), long_about = crate::t!("Manage Antigravity native Google subscription accounts", "管理 Antigravity 原生 Google 订阅账号"))]
+    #[command(alias = "antigravity")]
+    Agy {
+        #[command(subcommand)]
+        cmd: AgyAuthCommand,
+    },
     /// Show ChatGPT Codex OAuth authentication status
     #[command(about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"), long_about = crate::t!("Show ChatGPT Codex OAuth authentication status", "显示 ChatGPT Codex OAuth 认证状态"))]
     Status {
@@ -97,6 +104,38 @@ pub enum AuthCommand {
     Xai {
         #[command(subcommand)]
         cmd: XaiAuthCommand,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum AgyAuthCommand {
+    /// Show native Antigravity sign-in status without importing it
+    #[command(about = crate::t!("Show native Antigravity sign-in status without importing it", "查看 Antigravity 原生登录状态，不自动导入"), long_about = crate::t!("Show native Antigravity sign-in status without importing it", "查看 Antigravity 原生登录状态，不自动导入"))]
+    Status {
+        #[arg(long)]
+        json: bool,
+    },
+    /// List explicitly collected Google accounts
+    #[command(about = crate::t!("List explicitly collected Google accounts", "列出已显式收录的 Google 账号"), long_about = crate::t!("List explicitly collected Google accounts", "列出已显式收录的 Google 账号"))]
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Sign in through the installed agy CLI's own Google OAuth flow
+    #[command(about = crate::t!("Sign in through the installed agy CLI's own Google OAuth flow", "通过已安装的 agy CLI 原生 Google OAuth 流程登录"), long_about = crate::t!("Sign in through the installed agy CLI's own Google OAuth flow", "通过已安装的 agy CLI 原生 Google OAuth 流程登录"))]
+    Login,
+    /// Collect the account already signed in through Antigravity CLI or Desktop
+    #[command(about = crate::t!("Collect the account already signed in through Antigravity CLI or Desktop", "收录 Antigravity CLI 或桌面端当前已登录的账号"), long_about = crate::t!("Collect the account already signed in through Antigravity CLI or Desktop", "收录 Antigravity CLI 或桌面端当前已登录的账号"))]
+    ImportCurrent,
+    /// Switch Antigravity's native sign-in; restart existing Desktop sessions afterwards
+    #[command(about = crate::t!("Switch Antigravity's native sign-in; restart existing Desktop sessions afterwards", "切换 Antigravity 原生登录；切换后请重启已有桌面会话"), long_about = crate::t!("Switch Antigravity's native sign-in; restart existing Desktop sessions afterwards", "切换 Antigravity 原生登录；切换后请重启已有桌面会话"))]
+    Switch { account_id: String },
+    /// Remove only this manager's copy, leaving Antigravity signed in
+    #[command(about = crate::t!("Remove only this manager's copy, leaving Antigravity signed in", "仅删除本管理器的账号副本，保留 Antigravity 原生登录"), long_about = crate::t!("Remove only this manager's copy, leaving Antigravity signed in", "仅删除本管理器的账号副本，保留 Antigravity 原生登录"))]
+    Remove {
+        account_id: String,
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -252,6 +291,98 @@ pub fn execute(cmd: AuthCommand) -> Result<(), AppError> {
         } => reset_quota(&runtime, account_id, credit_id, confirm, json),
         AuthCommand::Codex { cmd } => execute_codex(&runtime, cmd),
         AuthCommand::Xai { cmd } => execute_xai(&runtime, cmd),
+        AuthCommand::Agy { cmd } => execute_agy(&runtime, cmd),
+    }
+}
+
+fn execute_agy(runtime: &tokio::runtime::Runtime, command: AgyAuthCommand) -> Result<(), AppError> {
+    const PROVIDER: &str = "agy_oauth";
+    let manager = crate::services::agy_account::AgyAccountManager::shared();
+    match command {
+        AgyAuthCommand::Status { json } => {
+            let status = runtime.block_on(manager.status())?;
+            if json {
+                println!(
+                    "{}",
+                    to_json(&status).map_err(|source| AppError::JsonSerialize { source })?
+                );
+            } else {
+                println!(
+                    "{}: {}",
+                    crate::t!("Current Antigravity account", "当前 Antigravity 账号"),
+                    status
+                        .current_account_id
+                        .as_deref()
+                        .unwrap_or(crate::t!("not collected / not signed in", "未收录或未登录"))
+                );
+                if let Some(login) = status.uncollected_login {
+                    println!(
+                        "{}", crate::t!(format!("Native sign-in: {login}. Use `auth agy import-current` to collect it."), format!("原生登录：{login}。使用 `auth agy import-current` 收录此账号。"))
+                    );
+                }
+                list_for(runtime, PROVIDER, false)?;
+            }
+            Ok(())
+        }
+        AgyAuthCommand::List { json } => list_for(runtime, PROVIDER, json),
+        AgyAuthCommand::ImportCurrent => {
+            let account = runtime.block_on(manager.import_current())?;
+            println!(
+                "{}",
+                success(&crate::t!(
+                    format!("Collected {} ({})", account.label(), account.id),
+                    format!("已收录 {} ({})", account.label(), account.id)
+                ))
+            );
+            Ok(())
+        }
+        AgyAuthCommand::Switch { account_id } => {
+            runtime.block_on(manager.switch_to(normalize_account_id(&account_id)?))?;
+            println!("{}",success(crate::t!("Antigravity account switched. Restart Antigravity Desktop and existing CLI sessions.", "Antigravity 账号已切换。请重启 Antigravity 桌面应用和已有 CLI 会话。")));
+            Ok(())
+        }
+        AgyAuthCommand::Remove { account_id, yes } => {
+            remove_for(runtime, PROVIDER, &account_id, yes)
+        }
+        AgyAuthCommand::Login => {
+            let device = runtime
+                .block_on(AuthService::start_login(PROVIDER))
+                .map_err(AppError::Message)?;
+            println!(
+                "{}:\n{}",
+                crate::t!(
+                    "Open this Google authorization URL",
+                    "打开以下 Google 授权链接"
+                ),
+                device.verification_uri
+            );
+            let response = inquire::Password::new(crate::t!(
+                "Paste the authorization code or callback URL",
+                "粘贴授权码或回调 URL"
+            ))
+            .without_confirmation()
+            .prompt();
+            let result = match response {
+                Ok(response) => runtime
+                    .block_on(AuthService::submit_agy_login(
+                        &device.device_code,
+                        &response,
+                    ))
+                    .map_err(AppError::Message)
+                    .and_then(|_| poll_until_authorized(runtime, &device)),
+                Err(error) => Err(AppError::Message(error.to_string())),
+            };
+            runtime.block_on(AuthService::cancel_agy_login(&device.device_code));
+            let account = result?;
+            println!(
+                "{}",
+                success(&crate::t!(
+                    format!("Signed in as {} ({})", account.login, account.id),
+                    format!("已登录 {} ({})", account.login, account.id)
+                ))
+            );
+            Ok(())
+        }
     }
 }
 

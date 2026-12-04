@@ -34,9 +34,10 @@ pub struct VisibleAppsStartupOutcome {
     pub should_prompt: bool,
 }
 
-const CONTROLLED_APPS: [AppType; 6] = [
+const CONTROLLED_APPS: [AppType; 7] = [
     AppType::Gemini,
     AppType::GrokBuild,
+    AppType::Agy,
     AppType::OpenCode,
     AppType::Hermes,
     AppType::OpenClaw,
@@ -189,6 +190,7 @@ pub fn app_display_name(app: &AppType) -> &'static str {
         AppType::Codex => "Codex",
         AppType::Gemini => "Gemini",
         AppType::GrokBuild => "Grok Build",
+        AppType::Agy => "Antigravity",
         AppType::OpenCode => "OpenCode",
         AppType::Hermes => "Hermes",
         AppType::OpenClaw => "OpenClaw",
@@ -317,6 +319,7 @@ mod tests {
         let _env = EnvGuard::set_home(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = VisibleApps {
+            agy: false,
             claude: false,
             codex: true,
             gemini: false,
@@ -361,6 +364,7 @@ mod tests {
         let _env = EnvGuard::set_home(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -430,6 +434,7 @@ mod tests {
         let _env = EnvGuard::set_home(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = VisibleApps {
+            agy: false,
             claude: false,
             codex: false,
             gemini: true,

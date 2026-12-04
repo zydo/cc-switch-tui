@@ -212,6 +212,7 @@ impl ProviderAddFormState {
             local_proxy_header_overrides: Default::default(),
             local_proxy_body_override: None,
             gemini_auth_type: GeminiAuthType::ApiKey,
+            agy_wire_protocol: "genai".into(),
             gemini_api_key: TextInput::new(""),
             gemini_base_url: TextInput::new("https://generativelanguage.googleapis.com"),
             gemini_model: TextInput::new(if is_gemini { GEMINI_DEFAULT_MODEL } else { "" }),
@@ -370,7 +371,7 @@ impl ProviderAddFormState {
                 .parse::<toml_edit::DocumentMut>()
                 .ok()
                 .is_some_and(|doc| doc.as_table().iter().next().is_some()),
-            AppType::Gemini => normalize_gemini_common_config_for_form(snippet)
+            AppType::Gemini | AppType::Agy => normalize_gemini_common_config_for_form(snippet)
                 .ok()
                 .and_then(|value| value.as_object().cloned())
                 .is_some_and(|env| !env.is_empty()),
@@ -418,7 +419,7 @@ impl ProviderAddFormState {
             AppType::Codex => {
                 codex_settings_contain_common_config_for_form(settings, common_snippet)
             }
-            AppType::Gemini => {
+            AppType::Gemini | AppType::Agy => {
                 let Ok(normalized) = normalize_gemini_common_config_for_form(common_snippet) else {
                     return false;
                 };
@@ -567,12 +568,17 @@ impl ProviderAddFormState {
                     fields.push(ProviderAddField::LocalProxySettings);
                 }
             }
-            AppType::Gemini => {
+            AppType::Gemini | AppType::Agy => {
                 fields.push(ProviderAddField::GeminiAuthType);
                 if self.gemini_auth_type == GeminiAuthType::ApiKey {
                     fields.push(ProviderAddField::GeminiApiKey);
                     fields.push(ProviderAddField::GeminiBaseUrl);
                     fields.push(ProviderAddField::GeminiModel);
+                    if self.app_type == AppType::Agy {
+                        fields.push(ProviderAddField::AgyWireProtocol);
+                    }
+                } else if self.app_type == AppType::Agy {
+                    fields.push(ProviderAddField::ManagedAccount);
                 }
             }
             AppType::GrokBuild if self.is_grok_official_provider() => {}
@@ -811,6 +817,7 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeEffortMax
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
+            | ProviderAddField::AgyWireProtocol
             | ProviderAddField::OpenClawApiProtocol
             | ProviderAddField::OpenClawUserAgent
             | ProviderAddField::OpenClawModels
@@ -887,6 +894,7 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeEffortMax
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
+            | ProviderAddField::AgyWireProtocol
             | ProviderAddField::OpenClawApiProtocol
             | ProviderAddField::OpenClawUserAgent
             | ProviderAddField::OpenClawModels
@@ -1244,6 +1252,7 @@ impl ProviderAddFormState {
             }
             AppType::GrokBuild => {}
             AppType::Gemini
+            | AppType::Agy
             | AppType::OpenCode
             | AppType::Hermes
             | AppType::OpenClaw
@@ -1476,6 +1485,7 @@ impl ProviderAddFormState {
             }
             AppType::Codex => !self.is_codex_official_provider(),
             AppType::Gemini
+            | AppType::Agy
             | AppType::GrokBuild
             | AppType::OpenCode
             | AppType::Hermes
@@ -2288,7 +2298,7 @@ impl ProviderAddFormState {
         match self.app_type {
             AppType::Claude => self.claude_base_url.value.clone(),
             AppType::Codex => self.codex_base_url.value.clone(),
-            AppType::Gemini => self.gemini_base_url.value.clone(),
+            AppType::Gemini | AppType::Agy => self.gemini_base_url.value.clone(),
             AppType::GrokBuild => self.grok_base_url.value.clone(),
             AppType::Hermes => self.hermes_base_url.value.clone(),
             AppType::OpenCode | AppType::OpenClaw => self.opencode_base_url.value.clone(),
@@ -2318,7 +2328,9 @@ impl ProviderAddFormState {
         let (api_key, base_url) = match self.app_type {
             AppType::Claude => (&self.claude_api_key.value, &self.claude_base_url.value),
             AppType::Codex => (&self.codex_api_key.value, &self.codex_base_url.value),
-            AppType::Gemini => (&self.gemini_api_key.value, &self.gemini_base_url.value),
+            AppType::Gemini | AppType::Agy => {
+                (&self.gemini_api_key.value, &self.gemini_base_url.value)
+            }
             AppType::GrokBuild => (&self.grok_api_key.value, &self.grok_base_url.value),
             AppType::Hermes => (&self.hermes_api_key.value, &self.hermes_base_url.value),
             AppType::OpenCode | AppType::OpenClaw => {
@@ -2608,6 +2620,7 @@ impl ProviderAddFormState {
             }
             AppType::Codex => !self.is_codex_official_provider() && !self.is_xai_oauth_provider(),
             AppType::Gemini
+            | AppType::Agy
             | AppType::GrokBuild
             | AppType::OpenCode
             | AppType::Hermes
@@ -2671,7 +2684,9 @@ impl ProviderAddFormState {
 
     /// Managed-account auth provider bound by this form, if any.
     pub fn managed_auth_provider(&self) -> Option<&'static str> {
-        if self.is_claude_codex_oauth_provider() {
+        if self.app_type == AppType::Agy && self.gemini_auth_type == GeminiAuthType::OAuth {
+            Some("agy_oauth")
+        } else if self.is_claude_codex_oauth_provider() {
             Some("codex_oauth")
         } else if self.is_xai_oauth_provider() {
             Some("xai_oauth")

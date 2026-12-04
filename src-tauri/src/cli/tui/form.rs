@@ -281,6 +281,7 @@ pub enum ProviderAddField {
     CodexApiKey,
     LocalProxySettings,
     GeminiAuthType,
+    AgyWireProtocol,
     GeminiApiKey,
     GeminiBaseUrl,
     GeminiModel,
@@ -617,6 +618,7 @@ pub struct ProviderAddFormState {
     pub local_proxy_body_override: Option<Value>,
 
     pub gemini_auth_type: GeminiAuthType,
+    pub agy_wire_protocol: String,
     pub gemini_api_key: TextInput,
     pub gemini_base_url: TextInput,
     pub gemini_model: TextInput,

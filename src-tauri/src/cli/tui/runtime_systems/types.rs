@@ -580,6 +580,16 @@ pub(crate) enum WebDavMsg {
 }
 
 pub(crate) enum ManagedAuthReq {
+    Shutdown,
+    ImportAgy,
+    SubmitAgy {
+        flow_id: String,
+        response: crate::services::auth::LoginResponse,
+    },
+    Cancel {
+        auth_provider: String,
+        device_code: String,
+    },
     Refresh {
         auth_provider: String,
     },
@@ -778,7 +788,15 @@ pub(crate) struct WebDavSystem {
 pub(crate) struct ManagedAuthSystem {
     pub(crate) req_tx: mpsc::Sender<ManagedAuthReq>,
     pub(crate) result_rx: mpsc::Receiver<ManagedAuthMsg>,
-    pub(crate) _handle: std::thread::JoinHandle<()>,
+    pub(crate) _handle: Option<std::thread::JoinHandle<()>>,
+}
+impl Drop for ManagedAuthSystem {
+    fn drop(&mut self) {
+        let _ = self.req_tx.send(ManagedAuthReq::Shutdown);
+        if let Some(handle) = self._handle.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
 pub(crate) enum UpdateReq {
@@ -807,6 +825,7 @@ pub(crate) struct UpdateSystem {
 pub(crate) enum ModelFetchReq {
     Fetch {
         request_id: u64,
+        agy_provider: Option<crate::cli::commands::agy_models::ModelRequest>,
         base_url: String,
         is_full_url: bool,
         api_key: Option<String>,

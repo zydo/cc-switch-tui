@@ -967,6 +967,7 @@ mod tests {
         app.overlay = Overlay::VisibleAppsPicker {
             selected: app_type_picker_index(&AppType::Pi),
             apps: crate::settings::VisibleApps {
+                agy: false,
                 claude: true,
                 codex: false,
                 gemini: false,
@@ -1163,6 +1164,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -1190,6 +1192,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -1225,6 +1228,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -1268,6 +1272,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -1293,6 +1298,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: false,
             codex: true,
             gemini: false,
@@ -1322,6 +1328,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -1347,6 +1354,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -10816,7 +10824,7 @@ mod tests {
         assert!(matches!(action, Action::None));
         let action = app.on_key(key(KeyCode::Enter), &UiData::default());
         assert!(
-            matches!(action, Action::ManagedAuthCancelLogin { device_code } if device_code == managed_auth_device().device_code)
+            matches!(action, Action::ManagedAuthCancelLogin { device_code, .. } if device_code == managed_auth_device().device_code)
         );
         assert!(app.managed_auth_login.is_none());
         assert!(matches!(app.overlay, Overlay::None));
@@ -11276,6 +11284,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -11328,6 +11337,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         crate::settings::set_visible_apps(crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: false,
             gemini: false,
@@ -11367,6 +11377,7 @@ mod tests {
         let _env = TestEnvGuard::isolated(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: true,
@@ -11407,6 +11418,7 @@ mod tests {
         let _env = TestEnvGuard::isolated(temp_home.path());
         let mut settings = crate::settings::get_settings();
         settings.visible_apps = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -11446,6 +11458,7 @@ mod tests {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
         let initial = crate::settings::VisibleApps {
+            agy: false,
             claude: true,
             codex: true,
             gemini: false,
@@ -16437,6 +16450,84 @@ mod tests {
             Some(form::ProviderTextField::Main(ProviderAddField::Name))
         );
         assert_eq!(form.id.value, "original-id");
+    }
+
+    #[test]
+    fn agy_native_account_m_opens_read_only_model_catalogue() {
+        let mut app = open_provider_fields_form(AppType::Agy);
+        if let Some(FormState::ProviderAdd(form)) = app.form.as_mut() {
+            form.gemini_auth_type = GeminiAuthType::OAuth;
+            form.managed_account_id = Some("inactive-binding".into());
+        }
+        select_provider_field(&mut app, ProviderAddField::ManagedAccount);
+        let before = match app.form.as_ref().unwrap() {
+            FormState::ProviderAdd(form) => form.to_provider_json_value(),
+            _ => unreachable!(),
+        };
+        let action = app.on_key(key(KeyCode::Char('m')), &data());
+        assert!(matches!(
+            action,
+            Action::ProviderModelFetch {
+                field: ProviderAddField::ManagedAccount,
+                api_key: None,
+                codex_oauth: false,
+                ..
+            }
+        ));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut terminal = TuiTerminal::new_for_test().unwrap();
+        let mut proxy_loading = RequestTracker::default();
+        let mut webdav_loading = RequestTracker::default();
+        let mut update_check = RequestTracker::default();
+        handle_action(
+            &mut terminal,
+            &mut app,
+            &mut data(),
+            None,
+            None,
+            None,
+            None,
+            &mut proxy_loading,
+            None,
+            None,
+            None,
+            &mut webdav_loading,
+            None,
+            &mut update_check,
+            Some(&tx),
+            None,
+            action,
+        )
+        .unwrap();
+        let crate::cli::tui::runtime_systems::ModelFetchReq::Fetch {
+            request_id,
+            agy_provider,
+            field,
+            claude_idx,
+            ..
+        } = rx.try_recv().expect("native model request dispatched");
+        assert_eq!(field, ProviderAddField::ManagedAccount);
+        let snapshot = agy_provider.expect("AGY native snapshot");
+        assert!(crate::agy_config::projection(&snapshot.0)
+            .unwrap()
+            .is_login());
+        assert!(format!("{snapshot:?}").contains("redacted"));
+        crate::cli::tui::runtime_systems::handle_model_fetch_msg(
+            &mut app,
+            crate::cli::tui::runtime_systems::ModelFetchMsg::Finished {
+                request_id,
+                field,
+                claude_idx,
+                result: Ok(vec!["Native Model Display Name".into()]),
+            },
+        );
+        assert!(matches!(&app.overlay, Overlay::TextView(view)
+            if view.lines == ["Native Model Display Name"] && view.action.is_none()));
+        app.on_key(key(KeyCode::Enter), &data());
+        let FormState::ProviderAdd(form) = app.form.as_ref().unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(form.to_provider_json_value(), before);
     }
 
     #[test]

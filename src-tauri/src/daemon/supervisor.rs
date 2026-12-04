@@ -523,8 +523,11 @@ impl Supervisor {
 
         if clear_takeover {
             let takeovers = self.read_takeover_flags().await;
-            let has_active_takeover =
-                takeovers.claude || takeovers.codex || takeovers.gemini || takeovers.grokbuild;
+            let has_active_takeover = takeovers.claude
+                || takeovers.codex
+                || takeovers.gemini
+                || takeovers.grokbuild
+                || takeovers.agy;
             if !has_active_takeover {
                 if let Err(err) = self.proxy.set_global_enabled(false).await {
                     log::warn!("{}", crate::t!(format!("[daemon] clearing global proxy switch after {} enable failure failed: {err}",
@@ -657,6 +660,7 @@ impl Supervisor {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
         ]);
 
         let workers = inner
@@ -756,8 +760,11 @@ impl Supervisor {
             return Response::Error { message: err };
         }
         let takeovers = self.read_takeover_flags().await;
-        let has_active_takeover =
-            takeovers.claude || takeovers.codex || takeovers.gemini || takeovers.grokbuild;
+        let has_active_takeover = takeovers.claude
+            || takeovers.codex
+            || takeovers.gemini
+            || takeovers.grokbuild
+            || takeovers.agy;
         let mut global_disable_error = None;
         if !has_active_takeover {
             if let Err(err) = self.proxy.set_global_enabled(false).await {
@@ -891,6 +898,7 @@ impl Supervisor {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
         ] {
             match self.db.get_proxy_config_for_app(app.as_str()).await {
                 Ok(config) if config.enabled => active.push(app),
@@ -1109,6 +1117,7 @@ impl Supervisor {
             codex: status.codex,
             gemini: status.gemini,
             grokbuild: status.grokbuild,
+            agy: status.agy,
         }
     }
 
@@ -1471,6 +1480,7 @@ fn parse_app_type(s: &str) -> Option<AppType> {
         "codex" => Some(AppType::Codex),
         "gemini" => Some(AppType::Gemini),
         "grokbuild" => Some(AppType::GrokBuild),
+        "agy" | "antigravity" => Some(AppType::Agy),
         _ => None,
     }
 }

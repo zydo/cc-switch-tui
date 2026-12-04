@@ -693,11 +693,12 @@ fn sync_usage_for_provider(
         AppType::Claude => crate::services::session_usage::sync_claude_session_logs(db),
         AppType::Codex => crate::services::session_usage_codex::sync_codex_usage(db),
         AppType::Gemini => crate::services::session_usage_gemini::sync_gemini_usage(db),
+        AppType::Agy => crate::services::session_usage_agy::sync_agy_usage(db),
         AppType::OpenCode => crate::services::session_usage_opencode::sync_opencode_usage(db),
         AppType::Pi => crate::services::session_usage_pi::sync_pi_usage(db),
-        other => Err(AppError::InvalidInput(crate::t!(format!("session usage sync is only supported for claude, codex, gemini, opencode, and pi; got {}",
+        other => Err(AppError::InvalidInput(crate::t!(format!("session usage sync is only supported for claude, codex, gemini, agy, opencode, and pi; got {}",
             other.as_str()
-        ), format!("会话用量同步仅支持 claude、codex、gemini、opencode 和 pi；当前为 {}",
+        ), format!("会话用量同步仅支持 claude、codex、gemini、agy、opencode 和 pi；当前为 {}",
             other.as_str()
         )))),
     }
@@ -892,7 +893,7 @@ fn parse_scoped_selector(selector: &str) -> Option<(String, String)> {
 
 fn parse_session_provider(value: &str) -> Result<AppType, String> {
     app_type_from_provider_id(value).ok_or_else(|| {
-        crate::t!(format!("unsupported provider '{value}'. Allowed: claude, codex, gemini, opencode, openclaw, hermes, pi"), format!("不支持供应商“{value}”。可用值：claude、codex、gemini、opencode、openclaw、hermes、pi"))
+        crate::t!(format!("Unsupported provider '{value}'. Allowed: claude, codex, gemini, grokbuild, opencode, openclaw, hermes, pi, agy"),format!("不支持的供应商 '{value}'。可选值：claude、codex、gemini、grokbuild、opencode、openclaw、hermes、pi、agy"))
     })
 }
 

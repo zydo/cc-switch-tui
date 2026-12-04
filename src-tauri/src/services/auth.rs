@@ -3,6 +3,7 @@ use crate::services::CodexOAuthService;
 
 const AUTH_PROVIDER_CODEX_OAUTH: &str = "codex_oauth";
 const AUTH_PROVIDER_XAI_OAUTH: &str = "xai_oauth";
+const AUTH_PROVIDER_AGY_OAUTH: &str = "agy_oauth";
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct ManagedAuthAccount {
@@ -39,6 +40,7 @@ fn ensure_auth_provider(auth_provider: &str) -> Result<&'static str, String> {
     match auth_provider {
         AUTH_PROVIDER_CODEX_OAUTH => Ok(AUTH_PROVIDER_CODEX_OAUTH),
         AUTH_PROVIDER_XAI_OAUTH => Ok(AUTH_PROVIDER_XAI_OAUTH),
+        AUTH_PROVIDER_AGY_OAUTH => Ok(AUTH_PROVIDER_AGY_OAUTH),
         _ => Err(format!("Unsupported auth provider: {auth_provider}")),
     }
 }
@@ -103,9 +105,50 @@ fn map_device_code_response(
     }
 }
 
+fn map_agy_account(
+    account: crate::services::agy_account::AgyAccount,
+    current: Option<&str>,
+) -> ManagedAuthAccount {
+    ManagedAuthAccount {
+        provider: AUTH_PROVIDER_AGY_OAUTH.into(),
+        login: account.label(),
+        is_default: current == Some(account.id.as_str()),
+        id: account.id,
+        avatar_url: None,
+        authenticated_at: account.authenticated_at,
+        reauth_required: account.requires_reauth,
+    }
+}
+
+#[derive(Clone)]
+pub struct LoginResponse(pub String);
+impl std::fmt::Debug for LoginResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LoginResponse([REDACTED])")
+    }
+}
+
 pub struct AuthService;
 
 impl AuthService {
+    pub async fn submit_agy_login(flow_id: &str, response: &str) -> Result<(), String> {
+        crate::services::agy_account::AgyAccountManager::shared()
+            .submit_paste(flow_id, response)
+            .await
+            .map_err(|e| e.to_string())
+    }
+    pub async fn import_agy_current() -> Result<ManagedAuthAccount, String> {
+        let manager = crate::services::agy_account::AgyAccountManager::shared();
+        let account = manager.import_current().await.map_err(|e| e.to_string())?;
+        let id = account.id.clone();
+        Ok(map_agy_account(account, Some(&id)))
+    }
+    pub async fn cancel_agy_login(flow_id: &str) {
+        crate::services::agy_account::AgyAccountManager::shared()
+            .cancel_login(flow_id)
+            .await;
+    }
+
     pub async fn start_login(auth_provider: &str) -> Result<ManagedAuthDeviceCodeResponse, String> {
         Self::start_login_for_account(auth_provider, None).await
     }
@@ -116,6 +159,22 @@ impl AuthService {
     ) -> Result<ManagedAuthDeviceCodeResponse, String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let bin=crate::agy_config::real_agy_bin().ok_or(crate::t!("Install Antigravity CLI (agy) to sign in; use import-current for an existing Desktop login", "请安装 Antigravity CLI (agy) 以登录；已有桌面端登录可使用 import-current 收录"))?;
+                let flow = crate::services::agy_account::AgyAccountManager::shared()
+                    .start_login_acp(&bin)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Ok(ManagedAuthDeviceCodeResponse {
+                    provider: auth_provider.into(),
+                    device_code: flow.flow_id,
+                    user_code: String::new(),
+                    verification_uri: flow.auth_url.unwrap_or_default(),
+                    expires_in: flow.expires_in,
+                    interval: 2,
+                })
+            }
+
             AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::start_device_flow(account_id)
                 .await
                 .map(|response| map_device_code_response(auth_provider, response))
@@ -137,6 +196,13 @@ impl AuthService {
     ) -> Result<Option<ManagedAuthAccount>, String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let manager=crate::services::agy_account::AgyAccountManager::shared();
+                let account=manager.poll_login(device_code).await.map_err(|e|e.to_string())?;
+                let current=manager.current_account_id().await;
+                Ok(account.map(|a|map_agy_account(a,current.as_deref())))
+            },
+
             AUTH_PROVIDER_CODEX_OAUTH => match CodexOAuthService::poll_for_token(device_code).await
             {
                 Ok(account) => {
@@ -179,6 +245,18 @@ impl AuthService {
     pub async fn list_accounts(auth_provider: &str) -> Result<Vec<ManagedAuthAccount>, String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let status = crate::services::agy_account::AgyAccountManager::shared()
+                    .status()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Ok(status
+                    .accounts
+                    .into_iter()
+                    .map(|a| map_agy_account(a, status.current_account_id.as_deref()))
+                    .collect())
+            }
+
             AUTH_PROVIDER_CODEX_OAUTH => {
                 let status = CodexOAuthService::get_status().await;
                 let default_account_id = status.default_account_id.clone();
@@ -209,6 +287,24 @@ impl AuthService {
     pub async fn get_status(auth_provider: &str) -> Result<ManagedAuthStatus, String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let status = crate::services::agy_account::AgyAccountManager::shared()
+                    .status()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Ok(ManagedAuthStatus {
+                    provider: auth_provider.into(),
+                    authenticated: status.current_account_id.is_some(),
+                    default_account_id: status.current_account_id.clone(),
+                    migration_error: None,
+                    accounts: status
+                        .accounts
+                        .into_iter()
+                        .map(|a| map_agy_account(a, status.current_account_id.as_deref()))
+                        .collect(),
+                })
+            }
+
             AUTH_PROVIDER_CODEX_OAUTH => {
                 let status = CodexOAuthService::get_status().await;
                 let default_account_id = status.default_account_id.clone();
@@ -251,6 +347,11 @@ impl AuthService {
     pub async fn remove_account(auth_provider: &str, account_id: &str) -> Result<(), String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => crate::services::agy_account::AgyAccountManager::shared()
+                .remove(account_id)
+                .await
+                .map_err(|e| e.to_string()),
+
             AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::remove_account(account_id)
                 .await
                 .map_err(|error| error.to_string()),
@@ -267,6 +368,11 @@ impl AuthService {
     pub async fn set_default_account(auth_provider: &str, account_id: &str) -> Result<(), String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => crate::services::agy_account::AgyAccountManager::shared()
+                .switch_to(account_id)
+                .await
+                .map_err(|e| e.to_string()),
+
             AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::set_default_account(account_id)
                 .await
                 .map_err(|error| error.to_string()),
@@ -286,6 +392,35 @@ impl AuthService {
     ) -> Result<crate::services::subscription::SubscriptionQuota, String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let manager = crate::services::agy_account::AgyAccountManager::shared();
+                let current = manager.current_account_id().await;
+                let target = account_id.map(str::to_owned).or(current.clone());
+                if target != current {
+                    return Ok(match target {
+                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(|| {
+                            crate::services::subscription::SubscriptionQuota::not_found("agy")
+                        }),
+                        None => crate::services::subscription::SubscriptionQuota::not_found("agy"),
+                    });
+                }
+                let quota = crate::services::subscription_agy::get_agy_subscription_quota().await?;
+                if manager.current_account_id().await != current {
+                    return Ok(match target {
+                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(|| {
+                            crate::services::subscription::SubscriptionQuota::not_found("agy")
+                        }),
+                        None => crate::services::subscription::SubscriptionQuota::not_found("agy"),
+                    });
+                }
+                if quota.success {
+                    if let Some(id) = target {
+                        manager.record_quota(&id, &quota).await;
+                    }
+                }
+                Ok(quota)
+            }
+
             AUTH_PROVIDER_CODEX_OAUTH => Ok(CodexOAuthService::get_quota(account_id).await),
             AUTH_PROVIDER_XAI_OAUTH => {
                 let manager = crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared();
@@ -322,6 +457,12 @@ impl AuthService {
     pub async fn logout(auth_provider: &str) -> Result<(), String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
+            AUTH_PROVIDER_AGY_OAUTH => crate::services::agy_account::AgyAccountManager::shared()
+                .remove_all()
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
+
             AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::clear_auth()
                 .await
                 .map_err(|error| error.to_string()),

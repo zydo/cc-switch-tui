@@ -129,6 +129,7 @@ fn run_app_doctor(app_type: &AppType) -> Result<(), AppError> {
         AppType::OpenCode
         | AppType::Hermes
         | AppType::OpenClaw
+        | AppType::Agy
         | AppType::GrokBuild
         | AppType::Pi => {
             println!(

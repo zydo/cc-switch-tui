@@ -2235,6 +2235,8 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         | Action::UsageRefresh
         | Action::UsageRebuildCodex
         | Action::UsageLogDetailRefresh { .. }
+        | Action::ManagedAuthImportAgy
+        | Action::ManagedAuthSubmitAgy { .. }
         | Action::ManagedAuthRefresh { .. }
         | Action::ManagedAuthStartLogin { .. }
         | Action::ManagedAuthCancelLogin { .. }

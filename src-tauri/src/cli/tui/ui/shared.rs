@@ -625,6 +625,9 @@ pub(super) fn format_estimated_token_compact(total: u64) -> String {
 }
 
 fn quota_tier_label(name: &str) -> String {
+    if let Some(label) = crate::cli::provider_quota::agy_quota_tier_label(name) {
+        return label;
+    }
     match name {
         "five_hour" => texts::tui_quota_tier_five_hour().to_string(),
         "seven_day" => texts::tui_quota_tier_seven_day().to_string(),
@@ -687,6 +690,72 @@ fn quota_relative_time_compact(timestamp_ms: i64) -> String {
     } else {
         format!("{value}{unit} ago")
     }
+}
+
+/// Antigravity has multiple independent model groups; never truncate them to two tiers.
+pub(super) fn agy_quota_short_label(name: &str) -> String {
+    quota_tier_label(name)
+        .replace(" · 5 hours", " 5h")
+        .replace(" · weekly", " 7d")
+        .replace(" · 5 小时", " 5小时")
+        .replace(" · 每周", " 每周")
+}
+
+pub(super) fn agy_quota_lines(
+    state: Option<&data::ProviderQuotaState>,
+    theme: &super::theme::Theme,
+) -> Option<Vec<Line<'static>>> {
+    let state = state?;
+    let data::ProviderUsageQuota::Subscription(quota) = state.quota.as_ref()? else {
+        return None;
+    };
+    if quota.tool != "agy" || !quota.success || quota.tiers.is_empty() {
+        return None;
+    }
+    let now = chrono::Utc::now();
+    let mut lines: Vec<Line<'static>> = quota
+        .tiers
+        .iter()
+        .map(|tier| {
+            let mut spans = vec![
+                Span::styled(
+                    format!("{} ", agy_quota_short_label(&tier.name)),
+                    Style::default().fg(theme.comment),
+                ),
+                Span::styled(
+                    quota_percent_text(tier.utilization),
+                    quota_utilization_style(theme, tier.utilization),
+                ),
+            ];
+            if let Some(reset) =
+                crate::cli::provider_quota::quota_reset_display(tier.resets_at.as_deref(), now)
+                    .and_then(|reset| reset.remaining)
+            {
+                spans.push(Span::styled(
+                    format!(" ({reset})"),
+                    Style::default().fg(theme.comment),
+                ));
+            }
+            Line::from(spans)
+        })
+        .collect();
+    let mut status = Vec::new();
+    if let Some(checked) = quota.queried_at.map(quota_relative_time_compact) {
+        status.push(checked);
+    }
+    if state.loading {
+        status.push(texts::tui_quota_loading().to_string());
+    }
+    if state.last_error.is_some() {
+        status.push(texts::tui_quota_query_failed().to_string());
+    }
+    if !status.is_empty() {
+        lines.push(Line::styled(
+            status.join(" | "),
+            Style::default().fg(theme.surface),
+        ));
+    }
+    Some(lines)
 }
 
 pub(super) fn quota_compact_line(

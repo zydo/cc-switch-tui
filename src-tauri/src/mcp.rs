@@ -5,7 +5,7 @@ use crate::app_config::{AppType, McpApps, McpConfig, McpServer, MultiAppConfig};
 use crate::error::AppError;
 
 /// 基础校验：允许 stdio/http/sse；或省略 type（视为 stdio）。对应必填字段存在
-fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
+pub(crate) fn validate_server_spec(spec: &Value) -> Result<(), AppError> {
     if !spec.is_object() {
         return Err(AppError::McpValidation(
             crate::t!(
@@ -496,6 +496,7 @@ pub fn import_from_claude(config: &mut MultiAppConfig) -> Result<usize, AppError
                         codex: false,
                         gemini: false,
                         grokbuild: false,
+                        agy: false,
                         opencode: false,
                         hermes: false,
                     },
@@ -729,6 +730,7 @@ pub fn import_from_codex(config: &mut MultiAppConfig) -> Result<usize, AppError>
                             codex: true,
                             gemini: false,
                             grokbuild: false,
+                            agy: false,
                             opencode: false,
                             hermes: false,
                         },
@@ -902,6 +904,7 @@ pub fn import_from_gemini(config: &mut MultiAppConfig) -> Result<usize, AppError
                         codex: false,
                         gemini: true,
                         grokbuild: false,
+                        agy: false,
                         opencode: false,
                         hermes: false,
                     },
@@ -1082,6 +1085,7 @@ pub fn import_from_opencode(config: &mut MultiAppConfig) -> Result<usize, AppErr
                         codex: false,
                         gemini: false,
                         grokbuild: false,
+                        agy: false,
                         opencode: true,
                         hermes: false,
                     },
@@ -2019,6 +2023,7 @@ pub fn import_from_hermes(config: &mut MultiAppConfig) -> Result<usize, AppError
                         codex: false,
                         gemini: false,
                         grokbuild: false,
+                        agy: false,
                         opencode: false,
                         hermes: true,
                     },

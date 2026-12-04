@@ -628,6 +628,7 @@ fn model_fetch_worker_loop(rx: mpsc::Receiver<ModelFetchReq>, tx: mpsc::Sender<M
     while let Ok(req) = rx.recv() {
         let ModelFetchReq::Fetch {
             request_id,
+            agy_provider,
             base_url,
             is_full_url,
             api_key,
@@ -639,7 +640,10 @@ fn model_fetch_worker_loop(rx: mpsc::Receiver<ModelFetchReq>, tx: mpsc::Sender<M
             field,
             claude_idx,
         } = req;
-        let result = if codex_oauth {
+        let result = if let Some(provider) = agy_provider {
+            rt.block_on(crate::cli::commands::agy_models::fetch(&provider.0))
+                .map_err(|error| error.to_string())
+        } else if codex_oauth {
             rt.block_on(async {
                 crate::services::CodexOAuthService::get_models(codex_oauth_account_id.as_deref())
                     .await
@@ -689,12 +693,13 @@ pub(crate) fn start_managed_auth_system() -> Result<ManagedAuthSystem, AppError>
     Ok(ManagedAuthSystem {
         req_tx,
         result_rx,
-        _handle: handle,
+        _handle: Some(handle),
     })
 }
 
 fn managed_auth_worker_loop(rx: mpsc::Receiver<ManagedAuthReq>, tx: mpsc::Sender<ManagedAuthMsg>) {
-    let rt = match tokio::runtime::Builder::new_current_thread()
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
         .enable_all()
         .build()
     {
@@ -703,6 +708,18 @@ fn managed_auth_worker_loop(rx: mpsc::Receiver<ManagedAuthReq>, tx: mpsc::Sender
             let err = e.to_string();
             while let Ok(req) = rx.recv() {
                 let msg = match req {
+                    ManagedAuthReq::Shutdown => break,
+                    ManagedAuthReq::ImportAgy | ManagedAuthReq::SubmitAgy { .. } => {
+                        ManagedAuthMsg::Status {
+                            auth_provider: "agy_oauth".into(),
+                            result: Err(err.clone()),
+                        }
+                    }
+                    ManagedAuthReq::Cancel { auth_provider, .. } => ManagedAuthMsg::Status {
+                        auth_provider,
+                        result: Err(err.clone()),
+                    },
+
                     ManagedAuthReq::Refresh { auth_provider } => ManagedAuthMsg::Status {
                         auth_provider,
                         result: Err(err.clone()),
@@ -746,6 +763,42 @@ fn managed_auth_worker_loop(rx: mpsc::Receiver<ManagedAuthReq>, tx: mpsc::Sender
 
     while let Ok(req) = rx.recv() {
         match req {
+            ManagedAuthReq::Shutdown => break,
+            ManagedAuthReq::Cancel {
+                auth_provider,
+                device_code,
+            } => {
+                rt.block_on(async {
+                    if auth_provider == "agy_oauth" {
+                        crate::services::AuthService::cancel_agy_login(&device_code).await;
+                    } else {
+                        crate::services::CodexOAuthService::manager()
+                            .cancel_device_flow(&device_code)
+                            .await;
+                    }
+                });
+            }
+            ManagedAuthReq::ImportAgy => {
+                let result = rt.block_on(async {
+                    crate::services::AuthService::import_agy_current().await?;
+                    crate::services::AuthService::get_status("agy_oauth").await
+                });
+                let _ = tx.send(ManagedAuthMsg::Status {
+                    auth_provider: "agy_oauth".into(),
+                    result,
+                });
+            }
+            ManagedAuthReq::SubmitAgy { flow_id, response } => {
+                let result = rt.block_on(async {
+                    crate::services::AuthService::submit_agy_login(&flow_id, &response.0).await?;
+                    crate::services::AuthService::get_status("agy_oauth").await
+                });
+                let _ = tx.send(ManagedAuthMsg::Status {
+                    auth_provider: "agy_oauth".into(),
+                    result,
+                });
+            }
+
             ManagedAuthReq::Refresh { auth_provider } => {
                 let result = rt.block_on(crate::services::AuthService::get_status(&auth_provider));
                 let _ = tx.send(ManagedAuthMsg::Status {
@@ -812,6 +865,7 @@ fn managed_auth_worker_loop(rx: mpsc::Receiver<ManagedAuthReq>, tx: mpsc::Sender
             }
         }
     }
+    rt.block_on(crate::services::agy_account::AgyAccountManager::shared().abandon_pending_logins());
 }
 
 pub(crate) fn start_local_env_system() -> Result<LocalEnvSystem, AppError> {

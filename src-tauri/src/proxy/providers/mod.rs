@@ -1,4 +1,5 @@
 mod adapter;
+pub mod agy;
 mod auth;
 mod claude;
 mod codex;
@@ -168,6 +169,15 @@ impl ProviderType {
             }
             // grokbuild 走 OpenAI Responses/Chat 协议，复用 Codex 适配路径。
             AppType::GrokBuild => ProviderType::Codex,
+            AppType::Agy => {
+                if crate::live::project::agy::row_wire_protocol(&provider.settings_config)
+                    == "openai"
+                {
+                    ProviderType::Codex
+                } else {
+                    ProviderType::Gemini
+                }
+            }
             AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
                 ProviderType::Codex
             }
@@ -221,6 +231,7 @@ pub fn get_adapter(app_type: &AppType) -> Option<Box<dyn ProviderAdapter>> {
         AppType::Claude => Box::new(ClaudeAdapter::new()),
         AppType::Codex => Box::new(CodexAdapter::new()),
         AppType::GrokBuild => Box::new(grokbuild::GrokBuildAdapter),
+        AppType::Agy => Box::new(agy::AgyAdapter),
         AppType::Gemini => Box::new(GeminiAdapter::new()),
         AppType::OpenCode => Box::new(CodexAdapter::new()),
         AppType::Hermes => Box::new(CodexAdapter::new()),

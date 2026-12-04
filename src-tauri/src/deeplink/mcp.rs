@@ -109,6 +109,9 @@ pub fn import_mcp_from_deeplink(
             if target_apps.codex {
                 merged_apps.codex = true;
             }
+            if target_apps.agy {
+                merged_apps.agy = true;
+            }
             if target_apps.gemini {
                 merged_apps.gemini = true;
             }
@@ -173,6 +176,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
         codex: false,
         gemini: false,
         grokbuild: false,
+        agy: false,
         opencode: false,
         hermes: false,
     };
@@ -182,6 +186,7 @@ pub(crate) fn parse_mcp_apps(apps_str: &str) -> Result<McpApps, AppError> {
             "claude" => apps.claude = true,
             "codex" => apps.codex = true,
             "gemini" => apps.gemini = true,
+            "agy" => apps.agy = true,
             "grokbuild" | "grok" => apps.grokbuild = true,
             "opencode" => apps.opencode = true,
             "openclaw" => {

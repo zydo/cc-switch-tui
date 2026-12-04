@@ -8405,3 +8405,22 @@ fn independent_branding_template_picker_and_new_providers_are_neutral() {
         }
     }
 }
+
+#[test]
+fn agy_oauth_template_switches_to_api_key_without_an_official_marker() {
+    let mut form = ProviderAddFormState::new(AppType::Agy);
+    form.apply_template(template_index_by_label(AppType::Agy, "Google OAuth"), &[]);
+    assert_eq!(
+        form.to_provider_json_value()["meta"]["partnerPromotionKey"],
+        "google-official"
+    );
+    form.gemini_auth_type = GeminiAuthType::ApiKey;
+    form.gemini_api_key.set("fixture-key");
+    form.gemini_base_url.set("https://example.test/v1");
+    form.gemini_model.set("fixture-model");
+    let value = form.to_provider_json_value();
+    assert_eq!(value["category"], "third_party");
+    assert!(value["meta"]["partnerPromotionKey"].is_null());
+    let provider: Provider = serde_json::from_value(value).unwrap();
+    assert!(!crate::agy_config::projection(&provider).unwrap().is_login());
+}

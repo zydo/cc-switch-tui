@@ -317,3 +317,8 @@ mod tests {
         );
     }
 }
+
+/// Antigravity Enterprise Gateway fields owned by the selected provider.
+pub fn agy_floor_top(key: &str) -> bool {
+    matches!(key, "gateway" | "models")
+}

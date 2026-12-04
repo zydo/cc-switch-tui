@@ -85,6 +85,8 @@ pub struct TakeoverFlags {
     pub gemini: bool,
     #[serde(default)]
     pub grokbuild: bool,
+    #[serde(default)]
+    pub agy: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -245,6 +247,7 @@ mod tests {
             port: 15821,
             worker_pid: Some(9999),
             takeovers: TakeoverFlags {
+                agy: false,
                 claude: true,
                 codex: false,
                 gemini: true,

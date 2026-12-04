@@ -422,6 +422,7 @@ fn setup_switched_codex_state_with_managed_mcp() -> (TempDir, EnvGuard, AppState
                 "command": "npx"
             }),
             apps: crate::app_config::McpApps {
+                agy: false,
                 claude: false,
                 codex: true,
                 gemini: false,

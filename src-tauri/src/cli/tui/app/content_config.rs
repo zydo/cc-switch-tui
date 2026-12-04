@@ -969,9 +969,13 @@ impl App {
                 }
                 Some(SettingsItem::ManagedAccounts) => {
                     let action = self.push_route_and_switch(Route::SettingsManagedAccounts);
-                    if self.managed_auth_status.is_none() {
+                    if self
+                        .managed_auth_status
+                        .as_ref()
+                        .is_none_or(|s| s.provider != self.managed_auth_provider_id())
+                    {
                         return Action::ManagedAuthRefresh {
-                            auth_provider: "codex_oauth".to_string(),
+                            auth_provider: self.managed_auth_provider_id().to_string(),
                         };
                     }
                     action
@@ -1249,6 +1253,9 @@ impl App {
     ) -> Action {
         let account_count = self.managed_auth_account_count();
         match key.code {
+            KeyCode::Char('i') if self.app_type == AppType::Agy => Action::ManagedAuthImportAgy,
+            KeyCode::Char('p') if self.app_type == AppType::Agy => self.paste_agy_login(),
+
             KeyCode::Up => {
                 self.settings_managed_accounts_idx =
                     self.settings_managed_accounts_idx.saturating_sub(1);
@@ -1261,12 +1268,42 @@ impl App {
             }
             KeyCode::Char('a') => self.start_managed_account_login(),
             KeyCode::Char('r') => Action::ManagedAuthRefresh {
-                auth_provider: "codex_oauth".to_string(),
+                auth_provider: self.managed_auth_provider_id().to_string(),
             },
             KeyCode::Char(' ') => self.switch_selected_managed_account(),
             KeyCode::Enter => self.activate_managed_account_row(),
             _ => Action::None,
         }
+    }
+
+    pub(crate) fn managed_auth_provider_id(&self) -> &'static str {
+        if self.app_type == AppType::Agy {
+            "agy_oauth"
+        } else {
+            "codex_oauth"
+        }
+    }
+    fn paste_agy_login(&mut self) -> Action {
+        let Some(login) = self
+            .managed_auth_login
+            .as_ref()
+            .filter(|l| l.auth_provider == "agy_oauth")
+        else {
+            return Action::None;
+        };
+        self.overlay = Overlay::TextInput(TextInputState {
+            title: crate::t!("Antigravity Google sign-in", "Antigravity Google 登录").into(),
+            prompt: if crate::cli::i18n::is_chinese() {
+                "粘贴授权码或回调 URL".into()
+            } else {
+                "Paste the authorization code or callback URL".into()
+            },
+            input: TextInput::new(""),
+            submit: TextSubmit::AgyLoginResponse {
+                flow_id: login.device_code.clone(),
+            },
+        });
+        Action::None
     }
 
     fn managed_auth_account_count(&self) -> usize {
@@ -1291,7 +1328,7 @@ impl App {
 
         Action::ManagedAuthStartLogin {
             account_id: None,
-            auth_provider: "codex_oauth".to_string(),
+            auth_provider: self.managed_auth_provider_id().to_string(),
         }
     }
 
@@ -1305,7 +1342,7 @@ impl App {
         };
 
         Action::ManagedAuthSetDefault {
-            auth_provider: "codex_oauth".to_string(),
+            auth_provider: self.managed_auth_provider_id().to_string(),
             account_id: account.id.clone(),
         }
     }
@@ -1315,15 +1352,19 @@ impl App {
             return Action::None;
         }
 
-        if self.managed_auth_status.is_none() {
+        if self
+            .managed_auth_status
+            .as_ref()
+            .is_none_or(|s| s.provider != self.managed_auth_provider_id())
+        {
             return Action::ManagedAuthRefresh {
-                auth_provider: "codex_oauth".to_string(),
+                auth_provider: self.managed_auth_provider_id().to_string(),
             };
         }
 
         if let Some(account) = self.selected_managed_account() {
             self.overlay = Overlay::ManagedAccountActionPicker {
-                auth_provider: "codex_oauth".to_string(),
+                auth_provider: self.managed_auth_provider_id().to_string(),
                 account_id: account.id.clone(),
                 selected: 0,
             };
@@ -1332,7 +1373,7 @@ impl App {
 
         Action::ManagedAuthStartLogin {
             account_id: None,
-            auth_provider: "codex_oauth".to_string(),
+            auth_provider: self.managed_auth_provider_id().to_string(),
         }
     }
 

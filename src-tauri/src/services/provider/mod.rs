@@ -314,11 +314,15 @@ impl PreparedPostCommitAction {
                 live,
                 PreparedLiveWrite::Codex { .. }
                     | PreparedLiveWrite::GrokBuild { .. }
+                    | PreparedLiveWrite::Agy { .. }
                     | PreparedLiveWrite::Claude { .. }
                     | PreparedLiveWrite::Gemini { .. }
             ),
             PreparedPostCommitEffect::ProxyLiveBackup { .. } => {
-                matches!(self.action.app_type, AppType::Claude | AppType::Gemini)
+                matches!(
+                    self.action.app_type,
+                    AppType::Claude | AppType::Gemini | AppType::Agy
+                )
             }
         }
     }
@@ -344,6 +348,9 @@ enum PreparedPostCommitEffect {
 
 #[derive(Clone)]
 enum PreparedLiveWrite {
+    Agy {
+        provider: Provider,
+    },
     Noop,
     Claude {
         patch: crate::live::patch::json::JsonPatch,
@@ -907,6 +914,7 @@ impl ProviderService {
                     PreparedPostCommitEffect::Live(
                         PreparedLiveWrite::Codex { .. }
                             | PreparedLiveWrite::GrokBuild { .. }
+                            | PreparedLiveWrite::Agy { .. }
                             | PreparedLiveWrite::Claude { .. }
                             | PreparedLiveWrite::Gemini { .. }
                     )
@@ -920,6 +928,7 @@ impl ProviderService {
                         AppType::Codex,
                         AppType::Gemini,
                         AppType::GrokBuild,
+                        AppType::Agy,
                     ],
                 )
             }
@@ -949,7 +958,10 @@ impl ProviderService {
                     // Upstream owns live-file recovery. Before publication it
                     // leaves external edits intact; after publication pending
                     // recovers forward. Never restore our older file snapshot.
-                    if prepared.has_pending_live_write()? {
+                    if prepared.has_pending_live_write()?
+                        || (prepared.action.app_type == AppType::Agy
+                            && crate::services::agy_account::activation::committed_change(&err))
+                    {
                         state.reload_config_snapshot_from_db()?;
                     } else {
                         match preserved_current_apps {
@@ -1158,6 +1170,7 @@ impl ProviderService {
             PreparedPostCommitEffect::Live(
                 PreparedLiveWrite::Codex { .. }
                     | PreparedLiveWrite::GrokBuild { .. }
+                    | PreparedLiveWrite::Agy { .. }
                     | PreparedLiveWrite::Claude { .. }
                     | PreparedLiveWrite::Gemini { .. }
             )
@@ -1236,6 +1249,12 @@ impl ProviderService {
                         config.model_catalog.as_ref(),
                         Some((&state.db, Some(prepared.action.provider.id.as_str()))),
                     )?;
+                } else if let PreparedLiveWrite::Agy { provider } = live {
+                    if prepared.action.activate_provider {
+                        crate::agy_config::activate_provider(provider, &state.db)?;
+                    } else {
+                        crate::agy_config::write_provider(provider, Some((&state.db, None)))?;
+                    }
                 } else if matches!(live, PreparedLiveWrite::GrokBuild { .. }) {
                     grok::apply_grok_live_write(
                         live,
@@ -1294,6 +1313,13 @@ impl ProviderService {
                                     state
                                         .proxy_service
                                         .sync_gemini_live_from_provider_while_proxy_active(
+                                            &prepared.action.provider,
+                                        ),
+                                ),
+                                AppType::Agy => futures::executor::block_on(
+                                    state
+                                        .proxy_service
+                                        .sync_agy_live_from_provider_while_proxy_active(
                                             &prepared.action.provider,
                                         ),
                                 ),
@@ -1412,6 +1438,8 @@ impl ProviderService {
         provider_id: &str,
     ) -> Result<(), AppError> {
         match app_type {
+            AppType::Agy => {}
+
             AppType::GrokBuild => {}
             AppType::Claude => {
                 let settings_path = get_claude_settings_path();
@@ -1766,6 +1794,8 @@ impl ProviderService {
         }
 
         let result = match app_type {
+            AppType::Agy => Ok(()),
+
             AppType::Claude => Self::migrate_claude_common_config_snippet(config, old_snippet),
             AppType::Codex => Self::migrate_codex_common_config_snippet(
                 config,
@@ -1921,6 +1951,11 @@ impl ProviderService {
         provider_settings: &Value,
     ) -> bool {
         match app_type {
+            AppType::Agy => {
+                live_settings.get("env") != provider_settings.get("env")
+                    || live_settings.get("gateway") != provider_settings.get("gateway")
+            }
+
             AppType::Codex => {
                 live_settings.get("config").and_then(Value::as_str)
                     != provider_settings.get("config").and_then(Value::as_str)
@@ -2083,6 +2118,8 @@ impl ProviderService {
         settings_config: &Value,
     ) -> Result<String, AppError> {
         match app_type {
+            AppType::Agy => Ok(String::new()),
+
             AppType::Claude => Self::extract_claude_common_config(settings_config),
             AppType::Codex => Self::extract_codex_common_config(settings_config),
             AppType::Gemini => Self::extract_gemini_common_config(settings_config),
@@ -2652,6 +2689,14 @@ impl ProviderService {
             live_projection_ownership(state, &app_type)?
         };
 
+        if app_type == AppType::Agy
+            && effective_current_provider.as_deref() == Some(provider_id.as_str())
+            && ownership.takeover_active
+        {
+            crate::services::proxy::ProxyService::validate_agy_takeover_provider(&provider)
+                .map_err(AppError::Message)?;
+        }
+
         let preserved = (!sync_live).then(|| std::slice::from_ref(&app_type));
         Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
@@ -2771,7 +2816,10 @@ impl ProviderService {
                     takeover_active: ownership.takeover_active,
                     refresh_stale_backup: ownership.refresh_stale_backup,
                     sync_proxy_live: (ownership.takeover_active
-                        && matches!(&app_type_clone, AppType::Claude | AppType::Gemini))
+                        && matches!(
+                            &app_type_clone,
+                            AppType::Claude | AppType::Gemini | AppType::Agy
+                        ))
                         || (ownership.live_taken_over && matches!(&app_type_clone, AppType::Codex)),
                     activate_provider: false,
                 })
@@ -2796,6 +2844,8 @@ impl ProviderService {
         }
 
         let settings_config = match app_type {
+            AppType::Agy => crate::agy_config::read_live_settings()?,
+
             AppType::Codex => crate::codex_config::read_codex_live_settings_with_model_catalog()?,
             AppType::Claude => {
                 let settings_path = get_claude_settings_path();
@@ -2924,6 +2974,8 @@ impl ProviderService {
     /// 读取当前 live 配置
     pub fn read_live_settings(app_type: AppType) -> Result<Value, AppError> {
         match app_type {
+            AppType::Agy => crate::agy_config::read_live_settings(),
+
             AppType::Codex => crate::codex_config::read_codex_live_settings_with_model_catalog(),
             AppType::GrokBuild => crate::grok_config::read_grok_live_settings(),
             AppType::Claude => {
@@ -3408,6 +3460,17 @@ impl ProviderService {
                 .cloned()
         });
         let provider = match app_type {
+            AppType::Agy => {
+                let manager = config
+                    .get_manager_mut(app_type)
+                    .ok_or_else(|| Self::app_not_found(app_type))?;
+                let provider = manager.providers.get(provider_id).cloned().ok_or_else(|| {
+                    AppError::InvalidInput(format!("Provider not found: {provider_id}"))
+                })?;
+                manager.current = provider_id.to_string();
+                provider
+            }
+
             AppType::Codex => {
                 Self::prepare_switch_codex(config, provider_id, effective_current_provider)?
             }
@@ -3439,7 +3502,7 @@ impl ProviderService {
             takeover_active: false,
             refresh_stale_backup: false,
             sync_proxy_live: false,
-            activate_provider: false,
+            activate_provider: matches!(app_type, AppType::Agy),
         })
     }
 
@@ -3554,6 +3617,17 @@ impl ProviderService {
         );
 
         match app_type {
+            AppType::Agy => {
+                crate::agy_config::projection(provider)?;
+                if crate::sync_policy::should_sync_live(app_type) {
+                    Ok(PreparedLiveWrite::Agy {
+                        provider: provider.clone(),
+                    })
+                } else {
+                    Ok(PreparedLiveWrite::Noop)
+                }
+            }
+
             AppType::Codex => Self::prepare_codex_live_write(
                 provider,
                 common_config_snippet,
@@ -3656,6 +3730,9 @@ impl ProviderService {
     fn apply_prepared_live_snapshot(prepared: &PreparedLiveWrite) -> Result<(), AppError> {
         match prepared {
             PreparedLiveWrite::Noop => Ok(()),
+            PreparedLiveWrite::Agy { provider } => {
+                crate::agy_config::write_provider(provider, None)
+            }
             PreparedLiveWrite::Claude { .. } => Self::apply_claude_live_write(prepared),
             PreparedLiveWrite::Codex { .. } => Self::apply_codex_live_write(prepared),
             PreparedLiveWrite::Gemini { .. } => Self::apply_gemini_live_write(prepared),
@@ -3776,6 +3853,14 @@ impl ProviderService {
         );
 
         match app_type {
+            AppType::Agy => {
+                let projected = crate::agy_config::projection(provider)?;
+                let mut document = serde_json::Map::new();
+                document.extend(projected.top);
+                document.extend(projected.exclusive);
+                Ok(Value::Object(document))
+            }
+
             AppType::Claude => {
                 let mut effective = common_config::build_effective_settings_with_common_config(
                     app_type,
@@ -3915,6 +4000,10 @@ impl ProviderService {
 
     fn validate_provider_settings(app_type: &AppType, provider: &Provider) -> Result<(), AppError> {
         match app_type {
+            AppType::Agy => {
+                crate::agy_config::projection(provider)?;
+            }
+
             AppType::Claude => {
                 if !provider.settings_config.is_object() {
                     return Err(AppError::localized(
@@ -4263,6 +4352,7 @@ impl ProviderService {
             AppType::OpenClaw => {
                 let _ = provider_snapshot;
             }
+            AppType::Agy => {}
             AppType::Pi => unreachable!("Pi deletion is handled by the native provider service"),
         }
 

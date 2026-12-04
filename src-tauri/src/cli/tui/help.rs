@@ -834,6 +834,13 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
                 "Disables Claude Code's auto-upgrade by writing env.DISABLE_AUTOUPDATER=1; turning it off removes the variable.",
             ),
         ),
+        ProviderAddField::ManagedAccount if app_type == AppType::Agy => HelpContent::new(
+            tr("Google 账号", "Google Account"),
+            help_lines(
+                "按 m 只读查看当前原生登录账号的模型目录（不会切换到此卡绑定的账号）；模型选择仍由原生 CLI 管理。若当前启用了网关，请先切回原生配置。\n绑定已收录的 Google 订阅账号。显式选择并激活供应商时才切换原生账号；普通保存或改名不会换号。未绑定时保留当前原生登录。可用 auth agy login 登录、auth agy import-current 收录现有登录。官方订阅无需代理。切换后请重启已有 Antigravity 会话。",
+                "Press m to view the current native account’s model catalogue without switching to this card’s bound account. Native model selection remains managed by the CLI. Switch back to a native profile first if a gateway is active.\nBind a collected Google subscription account. Native accounts switch only when you explicitly activate the provider; saving or renaming a card does not switch accounts. Without a binding, the current native sign-in is kept. Use auth agy login to sign in or auth agy import-current to collect an existing login. Official subscriptions do not need a proxy. Restart existing Antigravity sessions after switching.",
+            ),
+        ),
         ProviderAddField::ManagedAccount => HelpContent::new(
             tr("登录账号", "Signed-in Account"),
             help_lines(
@@ -870,6 +877,8 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
                 "Opens the Usage Query secondary page. When enabled, templates can query balance, quota, or remaining usage.\nThe first entry shows a one-time notice.",
             ),
         ),
+        ProviderAddField::AgyWireProtocol => HelpContent::new(
+            "Antigravity", help_lines("genai 使用 Gemini 原生 API；openai 使用 Chat Completions。故障转移仅使用相同协议的候选。", "genai uses the Gemini API; openai uses Chat Completions. Failover only selects candidates using the same protocol.")),
         ProviderAddField::GeminiAuthType => HelpContent::new(
             texts::auth_type_label(),
             help_lines(

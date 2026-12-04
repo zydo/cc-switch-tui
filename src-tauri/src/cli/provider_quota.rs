@@ -12,6 +12,7 @@ pub(crate) enum QuotaTargetKind {
     SubscriptionTool { tool: String },
     CodexOAuth { account_id: Option<String> },
     XaiOAuth { account_id: Option<String> },
+    AgyOAuth { account_id: Option<String> },
     UsageScript,
 }
 
@@ -37,6 +38,9 @@ impl QuotaTarget {
             }
             QuotaTargetKind::XaiOAuth { account_id } => {
                 format!("xai_oauth:{}", account_id.as_deref().unwrap_or("default"))
+            }
+            QuotaTargetKind::AgyOAuth { account_id } => {
+                format!("agy_oauth:{}", account_id.as_deref().unwrap_or("native"))
             }
             QuotaTargetKind::UsageScript => "usage_script".to_string(),
         };
@@ -101,6 +105,23 @@ pub(crate) fn quota_target_for_provider(
         .meta
         .as_ref()
         .and_then(|meta| meta.usage_script.as_ref());
+
+    if *app_type == AppType::Agy
+        && crate::agy_config::projection(provider).is_ok_and(|projection| projection.is_login())
+    {
+        return Some(QuotaTarget {
+            app_type: app_type.clone(),
+            provider_id: id.to_string(),
+            provider_name,
+            kind: QuotaTargetKind::AgyOAuth {
+                account_id: provider
+                    .meta
+                    .as_ref()
+                    .and_then(|meta| meta.managed_account_id_for("agy_oauth")),
+            },
+            auto_query_interval_minutes: 5,
+        });
+    }
 
     if provider.is_xai_oauth() {
         return Some(QuotaTarget {
@@ -211,6 +232,11 @@ pub(crate) async fn query_quota(target: &QuotaTarget) -> Result<ProviderUsageQuo
                 .await
                 .map(ProviderUsageQuota::Subscription)
         }
+        QuotaTargetKind::AgyOAuth { account_id } => {
+            crate::services::AuthService::get_quota("agy_oauth", account_id.as_deref())
+                .await
+                .map(ProviderUsageQuota::Subscription)
+        }
         QuotaTargetKind::UsageScript => {
             let state = AppState::try_open_snapshot().map_err(|error| error.to_string())?;
             ProviderService::query_provider_usage(
@@ -285,12 +311,76 @@ pub(crate) fn usage_number(value: f64) -> String {
     }
 }
 
+/// Shared labels keep CLI and TUI quota groups identical.
+pub(crate) fn agy_quota_tier_label(name: &str) -> Option<String> {
+    use crate::services::subscription_agy::*;
+    Some(
+        match name {
+            TIER_AGY_GEMINI_FIVE_HOUR => crate::t!("Gemini · 5 hours", "Gemini · 5 小时"),
+            TIER_AGY_GEMINI_WEEKLY => crate::t!("Gemini · weekly", "Gemini · 每周"),
+            TIER_AGY_GEMINI_ARGON_WEEKLY => {
+                crate::t!("Gemini Argon · weekly", "Gemini Argon · 每周")
+            }
+            TIER_AGY_THIRD_PARTY_FIVE_HOUR => {
+                crate::t!("Claude/GPT · 5 hours", "Claude/GPT · 5 小时")
+            }
+            TIER_AGY_THIRD_PARTY_WEEKLY => crate::t!("Claude/GPT · weekly", "Claude/GPT · 每周"),
+            _ => return None,
+        }
+        .to_string(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
 
     use super::*;
     use crate::provider::{AuthBinding, AuthBindingSource, ProviderMeta, UsageScript};
+
+    #[test]
+    fn agy_native_quota_is_available_and_preserves_account_binding() {
+        let mut provider = test_provider("agy", "Google", json!({"env": {}}));
+        let target = quota_target_for_provider(&AppType::Agy, "agy", &provider).unwrap();
+        assert!(matches!(
+            target.kind,
+            QuotaTargetKind::AgyOAuth { account_id: None }
+        ));
+        assert!(target.cache_key().contains("agy_oauth:native"));
+        provider.meta = Some(ProviderMeta {
+            auth_binding: Some(AuthBinding {
+                source: AuthBindingSource::ManagedAccount,
+                auth_provider: Some("agy_oauth".into()),
+                account_id: Some("google-account".into()),
+            }),
+            ..Default::default()
+        });
+        let target = quota_target_for_provider(&AppType::Agy, "agy", &provider).unwrap();
+        assert!(
+            matches!(&target.kind, QuotaTargetKind::AgyOAuth { account_id: Some(id) } if id == "google-account")
+        );
+        assert!(target.cache_key().contains("agy_oauth:google-account"));
+        provider.settings_config = json!({"env":{"GEMINI_API_KEY":"key", "GOOGLE_GEMINI_BASE_URL":"https://example.test"}});
+        assert!(quota_target_for_provider(&AppType::Agy, "agy", &provider).is_none());
+    }
+
+    #[test]
+    fn agy_quota_labels_distinguish_groups_and_windows_in_both_languages() {
+        use crate::i18n::{use_test_language, Language};
+        for (language, window) in [(Language::English, "weekly"), (Language::Chinese, "每周")] {
+            let _language = use_test_language(language);
+            let gemini = agy_quota_tier_label("agy_gemini_weekly").unwrap();
+            let partner = agy_quota_tier_label("agy_third_party_weekly").unwrap();
+            assert!(gemini.contains("Gemini") && gemini.contains(window));
+            assert!(partner.contains("Claude/GPT") && partner.contains(window));
+            assert_ne!(gemini, partner);
+            assert_ne!(
+                gemini,
+                agy_quota_tier_label("agy_gemini_five_hour").unwrap()
+            );
+            assert!(agy_quota_tier_label("unrecognized").is_none());
+        }
+    }
 
     #[test]
     fn quota_reset_countdown_matches_upstream_windows() {

@@ -740,6 +740,10 @@ async fn build_request(
         }
     }
 
+    if adapter.name() == "Antigravity" {
+        request = crate::proxy::providers::agy::apply_upstream_headers(request, provider);
+    }
+
     if send_anthropic_headers {
         let version = headers
             .get("anthropic-version")

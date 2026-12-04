@@ -166,6 +166,27 @@ fn apply_settings_prompt_result_metadata(
     provider: &mut Provider,
     prompt_result: Option<&SettingsConfigPromptResult>,
 ) {
+    if matches!(app_type, AppType::Agy) {
+        let gateway = provider
+            .settings_config
+            .pointer("/env/GEMINI_API_KEY")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|key| !key.trim().is_empty());
+        provider.category = Some(if gateway { "third_party" } else { "official" }.into());
+        if gateway {
+            if let Some(meta) = provider.meta.as_mut() {
+                meta.auth_binding = None;
+                if meta.provider_type.as_deref() == Some("agy_oauth") {
+                    meta.provider_type = None;
+                }
+                if meta.partner_promotion_key.as_deref() == Some("google-official") {
+                    meta.partner_promotion_key = None;
+                }
+            }
+            prune_empty_provider_meta(provider);
+        }
+        return;
+    }
     if !matches!(app_type, AppType::Claude) {
         return;
     }
@@ -498,9 +519,12 @@ fn prompt_and_apply_provider_api_format(
     match app_type {
         AppType::Claude => prompt_and_apply_claude_api_format(app_type, provider),
         AppType::Codex => prompt_and_apply_codex_api_format(app_type, provider),
-        AppType::Gemini | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
-            Ok(())
-        }
+        AppType::Agy
+        | AppType::Gemini
+        | AppType::OpenCode
+        | AppType::Hermes
+        | AppType::OpenClaw
+        | AppType::Pi => Ok(()),
         // Grok Build 的 api_backend 写在 config.toml 里，不走独立的 API 格式提示。
         AppType::GrokBuild => Ok(()),
     }
@@ -744,7 +768,7 @@ pub enum ProviderCommand {
         /// Claude API-key field, or Codex Anthropic upstream auth field
         #[arg(long, value_enum)]
         api_key_field: Option<ClaudeApiKeyFieldArg>,
-        /// Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic)
+        /// Provider API format (Claude: anthropic|openai_chat|openai_responses|gemini_native; Codex: responses|chat|anthropic; Antigravity: genai|openai)
         #[arg(long)]
         api_format: Option<String>,
         /// Emulate the Claude Code client for a Codex Anthropic upstream
@@ -1517,6 +1541,13 @@ fn build_add_settings_config(
                 &api_backend,
             ))
         }
+        AppType::Agy => crate::agy_config::settings_from_fields(
+            current,
+            args.api_key.as_deref(),
+            args.base_url.as_deref(),
+            args.model.as_deref(),
+            args.api_format.as_deref(),
+        ),
         AppType::Gemini => match non_empty(args.api_key.clone()) {
             Some(api_key) => {
                 let base_url = non_empty(args.base_url.clone())
@@ -1652,6 +1683,12 @@ fn apply_add_provider_api_format(
                 None => effective_codex_api_format(provider),
             };
             apply_codex_api_format(provider, format);
+        }
+        AppType::Agy => {
+            if let Some(protocol) = api_format {
+                provider.settings_config["gateway"]["wireProtocol"] =
+                    serde_json::json!(crate::agy_config::normalize_wire_protocol(protocol)?);
+            }
         }
         AppType::Gemini | AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
         }
@@ -1792,6 +1829,39 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
         args.account_id.as_deref(),
         args.fast_mode,
     )?;
+
+    if app_type == AppType::Agy {
+        let has_key = provider
+            .settings_config
+            .pointer("/env/GEMINI_API_KEY")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|v| !v.trim().is_empty());
+        if !has_key {
+            provider.category = Some("official".into());
+        }
+        if let Some(account_id) = args
+            .account_id
+            .as_deref()
+            .filter(|id| !id.trim().is_empty())
+        {
+            if has_key {
+                return Err(AppError::InvalidInput(
+                    crate::t!(
+                        "Antigravity account binding only applies to Google sign-in providers",
+                        "Antigravity 账号绑定仅适用于 Google 原生登录供应商"
+                    )
+                    .into(),
+                ));
+            }
+            let meta = provider.meta.get_or_insert_with(Default::default);
+            meta.provider_type = Some("agy_oauth".into());
+            meta.auth_binding = Some(crate::provider::AuthBinding {
+                source: crate::provider::AuthBindingSource::ManagedAccount,
+                auth_provider: Some("agy_oauth".into()),
+                account_id: Some(account_id.trim().into()),
+            });
+        }
+    }
 
     if supports_common_config(&app_type)
         && common_snippet_has_effective_config(&app_type, common_snippet.as_deref())
@@ -3128,5 +3198,62 @@ wire_api = "chat"
             draft.settings_config["env"]["ANTHROPIC_AUTH_TOKEN"],
             "sk-demo"
         );
+    }
+}
+
+#[cfg(test)]
+mod agy_edit_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn agy_edits_publish_models_and_both_authentication_transitions() {
+        let mut provider = Provider::with_id(
+            "official".into(),
+            "Official".into(),
+            json!({"env":{}}),
+            None,
+        );
+        provider.category = Some("official".into());
+        provider.meta = Some(ProviderMeta {
+            partner_promotion_key: Some("google-official".into()),
+            ..Default::default()
+        });
+        provider.settings_config = crate::agy_config::settings_from_fields(
+            Some(&provider.settings_config),
+            Some("fixture"),
+            Some("https://example.test/v1"),
+            Some("old-model"),
+            Some("openai"),
+        )
+        .unwrap();
+        apply_settings_prompt_result_metadata(&AppType::Agy, &mut provider, None);
+        assert_eq!(provider.category.as_deref(), Some("third_party"));
+        provider.settings_config = crate::agy_config::settings_from_fields(
+            Some(&provider.settings_config),
+            Some("fixture"),
+            Some("https://example.test/v1"),
+            Some("new-model"),
+            Some("openai"),
+        )
+        .unwrap();
+        let projection = crate::agy_config::projection(&provider).unwrap();
+        assert!(serde_json::to_string(&projection.route_models)
+            .unwrap()
+            .contains("new-model"));
+        assert!(!serde_json::to_string(&projection.route_models)
+            .unwrap()
+            .contains("old-model"));
+        provider.settings_config = super::super::provider_input::build_agy_oauth_settings_config(
+            Some(&provider.settings_config),
+        );
+        apply_settings_prompt_result_metadata(&AppType::Agy, &mut provider, None);
+        assert_eq!(provider.category.as_deref(), Some("official"));
+        assert!(provider.settings_config.get("gateway").is_none());
+        assert!(provider
+            .settings_config
+            .pointer("/env/GEMINI_API_KEY")
+            .is_none());
+        crate::agy_config::projection(&provider).unwrap();
     }
 }

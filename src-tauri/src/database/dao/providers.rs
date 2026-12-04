@@ -328,7 +328,8 @@ impl Database {
         let grok_seeded = self
             .get_bool_flag("grokbuild_official_seeded")
             .unwrap_or(false);
-        if seeded && grok_seeded {
+        let agy_seeded = self.get_bool_flag("agy_official_seeded").unwrap_or(false);
+        if seeded && grok_seeded && agy_seeded {
             return Ok(0);
         }
         // Existing users need the new app's seed, but deliberately deleted
@@ -337,7 +338,12 @@ impl Database {
         let now_ms = chrono::Utc::now().timestamp_millis();
 
         for seed in OFFICIAL_SEEDS {
-            if seeded && (seed.app_type != crate::app_config::AppType::GrokBuild || grok_seeded) {
+            let already_seeded = match seed.app_type {
+                crate::app_config::AppType::Agy => agy_seeded,
+                crate::app_config::AppType::GrokBuild => seeded && grok_seeded,
+                _ => seeded,
+            };
+            if already_seeded {
                 continue;
             }
             let app_type = seed.app_type.as_str();
@@ -372,6 +378,7 @@ impl Database {
 
         self.set_setting("official_providers_seeded", "true")?;
         self.set_setting("grokbuild_official_seeded", "true")?;
+        self.set_setting("agy_official_seeded", "true")?;
         Ok(inserted)
     }
 

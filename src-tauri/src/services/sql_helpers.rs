@@ -16,7 +16,7 @@
 /// style provider not added here) shows up loudly as a too-low cache hit
 /// rate, which is easier to catch than the silent over-deduction that
 /// would happen with the opposite default.
-const CACHE_INCLUSIVE_APP_TYPES: &[&str] = &["codex", "gemini", "grokbuild"];
+const CACHE_INCLUSIVE_APP_TYPES: &[&str] = &["codex", "gemini", "grokbuild", "agy"];
 
 pub(crate) const INPUT_TOKEN_SEMANTICS_LEGACY: i64 = 0;
 pub(crate) const INPUT_TOKEN_SEMANTICS_TOTAL: i64 = 1;
@@ -235,5 +235,22 @@ mod tests {
         assert_eq!(fresh_input_tokens("codex", 50, 30, 20, 2), 50);
         assert_eq!(fresh_input_tokens("claude", 50, 30, 20, 1), 50);
         assert_eq!(fresh_input_tokens("codex", 10, 9, 9, 1), 10);
+    }
+    #[test]
+    fn agy_totals_normalize_consistently_in_sql_and_memory() {
+        let conn = setup_conn();
+        for (semantics, expected) in [
+            (INPUT_TOKEN_SEMANTICS_TOTAL, 65),
+            (INPUT_TOKEN_SEMANTICS_LEGACY, 70),
+            (INPUT_TOKEN_SEMANTICS_FRESH, 100),
+        ] {
+            conn.execute("INSERT OR REPLACE INTO proxy_request_logs (request_id,app_type,input_tokens,cache_read_tokens,cache_creation_tokens,input_token_semantics) VALUES ('agy','agy',100,30,5,?1)",[semantics]).unwrap();
+            let sql = format!("SELECT {} FROM proxy_request_logs", fresh_input_sql(""));
+            assert_eq!(
+                conn.query_row(&sql, [], |r| r.get::<_, u64>(0)).unwrap(),
+                expected
+            );
+            assert_eq!(fresh_input_tokens("agy", 100, 30, 5, semantics), expected);
+        }
     }
 }

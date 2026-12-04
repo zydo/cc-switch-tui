@@ -150,7 +150,7 @@ pub fn common_snippet_has_effective_config(
             .parse::<toml_edit::DocumentMut>()
             .ok()
             .is_some_and(|doc| doc.as_table().iter().next().is_some()),
-        AppType::Claude | AppType::Gemini => serde_json::from_str::<Value>(snippet)
+        AppType::Claude | AppType::Gemini | AppType::Agy => serde_json::from_str::<Value>(snippet)
             .ok()
             .and_then(|value| value.as_object().cloned())
             .is_some_and(|obj| !obj.is_empty()),
@@ -221,7 +221,7 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
                 label: "xAI (Grok) OAuth",
             },
         ],
-        AppType::Gemini => vec![
+        AppType::Gemini | AppType::Agy => vec![
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
                 label: crate::t!("Custom", "自定义"),
@@ -674,7 +674,7 @@ fn build_third_party_template_settings_config(
                 provider_name,
             ))
         }
-        AppType::Gemini => Ok(json!({
+        AppType::Gemini | AppType::Agy => Ok(json!({
             "env": {
                 "GOOGLE_GEMINI_BASE_URL": preset.gemini_base_url,
                 "GEMINI_MODEL": GEMINI_DEFAULT_MODEL,
@@ -853,7 +853,7 @@ pub fn apply_additive_template_field_overrides(
             }
             Ok(updated)
         }
-        AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild => {
+        AppType::Claude | AppType::Codex | AppType::Gemini | AppType::GrokBuild | AppType::Agy => {
             Err(AppError::InvalidInput(crate::t!(
                 format!(
                     "{} does not use additive provider settings",
@@ -4143,6 +4143,7 @@ pub fn prompt_settings_config(
             }
         }
         AppType::Gemini => prompt_gemini_config(current).map(SettingsConfigPromptResult::new),
+        AppType::Agy => prompt_agy_config(current).map(SettingsConfigPromptResult::new),
         AppType::GrokBuild => {
             prompt_grokbuild_config(current, provider_name).map(SettingsConfigPromptResult::new)
         }
@@ -4661,6 +4662,72 @@ fn prompt_grokbuild_config(
 }
 
 /// Gemini 配置输入（含认证类型选择）
+pub(crate) fn build_agy_oauth_settings_config(current: Option<&Value>) -> Value {
+    let mut config = build_gemini_oauth_settings_config(current);
+    config.as_object_mut().unwrap().remove("gateway");
+    config
+}
+
+fn prompt_agy_config(current: Option<&Value>) -> Result<Value, AppError> {
+    println!("\nAntigravity");
+    let oauth = texts::google_oauth_official();
+    let auth = Select::new(
+        texts::auth_type_label(),
+        vec![oauth, texts::generic_api_key()],
+    )
+    .with_starting_cursor(usize::from(
+        current
+            .and_then(|v| v.pointer("/env/GEMINI_API_KEY"))
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty()),
+    ))
+    .prompt()
+    .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+    if auth == oauth {
+        return Ok(build_agy_oauth_settings_config(current));
+    }
+    let input = |label: &str, initial: &str| {
+        Text::new(label)
+            .with_initial_value(initial)
+            .prompt()
+            .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))
+    };
+    let key = input(
+        texts::gemini_api_key_label(),
+        current
+            .and_then(|v| v.pointer("/env/GEMINI_API_KEY"))
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )?;
+    let url = input(
+        texts::gemini_base_url_label(),
+        current
+            .and_then(|v| v.pointer("/env/GOOGLE_GEMINI_BASE_URL"))
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )?;
+    let model = input(
+        texts::model_label(),
+        current
+            .and_then(|v| v.pointer("/gateway/defaultModel"))
+            .and_then(Value::as_str)
+            .unwrap_or(""),
+    )?;
+    let protocol = Select::new(crate::t!("API format", "API 格式"), vec!["genai", "openai"])
+        .with_starting_cursor(usize::from(
+            current.is_some_and(|v| crate::live::project::agy::row_wire_protocol(v) == "openai"),
+        ))
+        .prompt()
+        .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+    crate::agy_config::settings_from_fields(
+        current,
+        Some(&key),
+        Some(&url),
+        Some(&model),
+        Some(protocol),
+    )
+}
+
 fn prompt_gemini_config(current: Option<&Value>) -> Result<Value, AppError> {
     println!("\n{}", texts::config_gemini_header().bright_cyan().bold());
 
@@ -4942,7 +5009,7 @@ pub fn display_provider_summary(provider: &Provider, app_type: &AppType) {
                 println!("  {}", texts::config_toml_lines(config.lines().count()));
             }
         }
-        AppType::Gemini => {
+        AppType::Gemini | AppType::Agy => {
             if let Some(env) = provider.settings_config.get("env") {
                 if let Some(api_key) = provider.configured_api_key(app_type) {
                     println!("  {}: {}", texts::api_key_display_label(), api_key);

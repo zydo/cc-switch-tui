@@ -15,6 +15,7 @@ impl McpService {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
             AppType::OpenCode,
             AppType::Hermes,
         ]
@@ -211,6 +212,7 @@ impl McpService {
             AppType::Gemini => {
                 mcp::sync_single_server_to_gemini(cfg, &server.id, &server.server)?;
             }
+            AppType::Agy => crate::agy_config::sync_mcp(&server.id, Some(&server.server))?,
             AppType::GrokBuild => {
                 mcp::sync_single_server_to_grokbuild(cfg, &server.id, &server.server)?;
             }
@@ -245,6 +247,7 @@ impl McpService {
             AppType::Codex => mcp::remove_server_from_codex(id)?,
             AppType::Gemini => mcp::remove_server_from_gemini(id)?,
             AppType::GrokBuild => mcp::remove_server_from_grokbuild(id)?,
+            AppType::Agy => crate::agy_config::sync_mcp(id, None)?,
             AppType::OpenCode => mcp::remove_server_from_opencode(id)?,
             AppType::Hermes => mcp::remove_server_from_hermes(id)?,
             AppType::OpenClaw => {}
@@ -403,6 +406,7 @@ impl McpService {
         {
             let mut config = state.config.write()?;
             total += mcp::import_from_grokbuild(&mut config)?;
+            total += crate::agy_config::import_mcp(&mut config)?;
         }
         state.save()?;
         total += Self::import_from_opencode(state)?;

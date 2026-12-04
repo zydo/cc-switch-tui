@@ -985,6 +985,7 @@ impl ProxyService {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
         ] {
             if !self.detect_takeover_in_live_config_for_app(&app_type) {
                 // Keep the private backup available, but do not replay it over
@@ -1947,7 +1948,7 @@ impl ProxyService {
                 }
                 AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {}
                 // grokbuild 快照就是完整 config.toml 文本，无 provider 专属字段需要调和。
-                AppType::GrokBuild => {}
+                AppType::GrokBuild | AppType::Agy => {}
             }
             if cached != original {
                 self.save_failover_live_snapshot(app_type, &provider.id, &cached)
@@ -2327,6 +2328,7 @@ impl ProxyService {
                 crate::gemini_config::get_gemini_settings_path(),
             ],
             AppType::GrokBuild => vec![crate::grok_config::get_grok_config_path()],
+            AppType::Agy => vec![crate::agy_config::gateway_config_path()],
             _ => {
                 return Err(crate::t!(
                     format!("proxy takeover not supported for {app_key}"),
@@ -2486,6 +2488,7 @@ impl ProxyService {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
         ] {
             let key = format!("failover_activation_{}", app.as_str());
             if let Some(raw) = self
@@ -2572,6 +2575,12 @@ impl ProxyService {
                         format!("加载 Gemini 代理配置失败: {error}")
                     )
                 })?
+                .enabled,
+            agy: self
+                .db
+                .get_proxy_config_for_app("agy")
+                .await
+                .map_err(|e| e.to_string())?
                 .enabled,
             grokbuild: self
                 .db
@@ -2699,6 +2708,7 @@ impl ProxyService {
                 crate::gemini_config::get_gemini_settings_path(),
             ],
             AppType::GrokBuild => vec![crate::grok_config::get_grok_config_path()],
+            AppType::Agy => vec![crate::agy_config::gateway_config_path()],
             _ => return false,
         };
         // Explicit restore may create entirely missing files, never replace an
@@ -2745,6 +2755,10 @@ impl ProxyService {
                     == Some(PROXY_TOKEN_PLACEHOLDER)
             }
             AppType::GrokBuild => Self::is_grok_live_taken_over(live),
+            AppType::Agy => {
+                live.pointer("/gateway/apiKey").and_then(Value::as_str)
+                    == Some(PROXY_TOKEN_PLACEHOLDER)
+            }
             _ => false,
         }
     }
@@ -2850,6 +2864,10 @@ impl ProxyService {
 
     fn live_has_proxy_placeholder_for_app(app_type: &AppType, config: &Value) -> bool {
         match app_type {
+            AppType::Agy => config
+                .pointer("/gateway/apiKey")
+                .and_then(Value::as_str)
+                .is_some_and(crate::proxy::types::is_proxy_placeholder),
             AppType::Claude => Self::is_claude_live_taken_over(config),
             AppType::Codex => Self::is_codex_live_taken_over(config),
             AppType::Gemini => Self::is_gemini_live_taken_over(config),
@@ -3166,6 +3184,29 @@ impl ProxyService {
         backup_snapshot: Value,
     ) -> Result<Value, String> {
         match app_type {
+            AppType::Agy => {
+                let mut merged = existing_backup.cloned().unwrap_or_else(|| json!({}));
+                let map = merged.as_object_mut().ok_or(crate::t!(
+                    "Invalid Antigravity backup",
+                    "Antigravity 备份无效"
+                ))?;
+                for key in ["gateway", "models"] {
+                    map.remove(key);
+                    if let Some(value) = backup_snapshot.get(key) {
+                        map.insert(key.into(), value.clone());
+                    }
+                }
+                if let Some(value) = backup_snapshot.get("caCertPath") {
+                    map.insert("caCertPath".into(), value.clone());
+                } else if previous_backup_snapshot
+                    .and_then(|p| p.get("caCertPath"))
+                    .is_some_and(|old| map.get("caCertPath") == Some(old))
+                {
+                    map.remove("caCertPath");
+                }
+                Ok(merged)
+            }
+
             AppType::Claude => {
                 let Some(existing) = existing_backup else {
                     return Ok(backup_snapshot);
@@ -3289,6 +3330,10 @@ impl ProxyService {
                 },
             )?;
         let logical_target_changed = current_provider_id.as_deref() != Some(provider_id);
+        if app_type_enum == AppType::Agy {
+            Self::validate_agy_takeover_provider(&provider)?;
+        }
+
         let previous_provider = current_provider_id
             .as_deref()
             .filter(|current_id| *current_id != provider_id)
@@ -3417,6 +3462,49 @@ impl ProxyService {
         self.write_gemini_live(&live)
     }
 
+    pub(crate) fn validate_agy_takeover_provider(provider: &Provider) -> Result<(), String> {
+        if !crate::agy_config::can_route(provider) {
+            return Err(crate::t!(
+                "Disable Antigravity routing before selecting native sign-in or a custom CA",
+                "请先关闭 Antigravity 路由，再选择原生登录或自定义 CA"
+            )
+            .into());
+        }
+        let live = crate::agy_config::read_raw_config().map_err(|e| e.to_string())?;
+        if Self::live_takeover_is_owned(&AppType::Agy, &live) {
+            let actual = live
+                .pointer("/gateway/wireProtocol")
+                .and_then(Value::as_str)
+                .unwrap_or("genai");
+            if actual != crate::live::project::agy::row_wire_protocol(&provider.settings_config) {
+                return Err(crate::t!(
+                    "Disable Antigravity routing before changing gateway protocol",
+                    "请先关闭 Antigravity 路由，再更改网关协议"
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn sync_agy_live_from_provider_while_proxy_active(
+        &self,
+        provider: &Provider,
+    ) -> Result<(), String> {
+        Self::validate_agy_takeover_provider(provider)?;
+        let mut live = crate::agy_config::read_raw_config().map_err(|e| e.to_string())?;
+        if !Self::live_takeover_is_owned(&AppType::Agy, &live) {
+            return Err(crate::t!(
+                "Antigravity configuration is no longer owned by this proxy",
+                "Antigravity 配置已不再由此代理接管"
+            )
+            .into());
+        }
+        let (origin, base) = self.build_proxy_urls_for_app(&AppType::Agy).await?;
+        self.rewrite_live_for_proxy(&AppType::Agy, &mut live, &origin, &base, Some(provider))?;
+        crate::agy_config::write_raw_config(&live, &self.db).map_err(|e| e.to_string())
+    }
+
     pub async fn sync_grok_live_from_provider_while_proxy_active(
         &self,
         provider: &Provider,
@@ -3506,6 +3594,22 @@ impl ProxyService {
         app_type: &AppType,
         fallback_provider_id: Option<&str>,
     ) -> Result<(), String> {
+        if *app_type == AppType::Agy {
+            let (_, provider) = self
+                .read_takeover_source_live(app_type, fallback_provider_id)
+                .await?;
+            if provider
+                .as_ref()
+                .and_then(|p| p.settings_config.pointer("/gateway/caCertPath"))
+                .and_then(Value::as_str)
+                .is_some_and(|p| !p.trim().is_empty())
+            {
+                return Err(crate::t!("Antigravity gateways with a custom CA certificate currently support direct mode only", "使用自定义 CA 证书的 Antigravity 网关目前仅支持直连模式").into());
+            }
+            if !provider.as_ref().is_some_and(crate::agy_config::can_route) {
+                return Err(crate::t!("Antigravity routing requires a Gemini or OpenAI gateway API key; Google subscription sign-in stays native", "Antigravity 路由需要 Gemini 或 OpenAI 网关 API 密钥；Google 订阅登录保持原生方式").into());
+            }
+        }
         if *app_type == AppType::GrokBuild {
             let (live, provider) = self
                 .read_takeover_source_live(app_type, fallback_provider_id)
@@ -3665,6 +3769,7 @@ impl ProxyService {
             AppType::Codex,
             AppType::Gemini,
             AppType::GrokBuild,
+            AppType::Agy,
         ] {
             self.disable_takeover_for_app_with_restore_policy(&app_type, false, false)
                 .await?;
@@ -4151,7 +4256,7 @@ impl ProxyService {
             }
             let provider = if matches!(
                 app_type,
-                AppType::Claude | AppType::Codex | AppType::GrokBuild
+                AppType::Claude | AppType::Codex | AppType::GrokBuild | AppType::Agy
             ) {
                 self.current_provider_for_app(app_type).ok().flatten()
             } else {
@@ -4345,6 +4450,25 @@ impl ProxyService {
                     .map_err(|err| err.to_string())?;
                 *live = json!({"env": env, "config": config});
             }
+            AppType::Agy => {
+                let provider = provider_for_write.ok_or(crate::t!(
+                    "Antigravity routing requires a selected API-key provider",
+                    "Antigravity 路由需要先选择使用 API 密钥的供应商"
+                ))?;
+                let route = crate::agy_config::projection(provider).map_err(|e| e.to_string())?;
+                if route.is_login() {
+                    return Err(crate::t!("Google subscription sign-in is native; select an API-key gateway for routing", "Google 订阅使用原生登录；如需路由，请选择使用 API 密钥的网关").into());
+                }
+                let contract = crate::live::project::agy::AgyProjection::proxy_contract(
+                    &route,
+                    proxy_url,
+                    PROXY_TOKEN_PLACEHOLDER,
+                );
+                let patch = crate::live::project::agy::direct_patch(None, &contract);
+                patch
+                    .apply_to(&crate::agy_config::gateway_config_path(), live)
+                    .map_err(|e| e.to_string())?;
+            }
             AppType::GrokBuild => {
                 // 接管地址带应用前缀：/grokbuild/v1 与 claude/codex/gemini 的 /v1 区分开。
                 let proxy_grok_base_url =
@@ -4400,6 +4524,7 @@ impl ProxyService {
             AppType::Codex => self.read_codex_live(),
             AppType::Gemini => self.read_gemini_live(),
             AppType::GrokBuild => self.read_grok_live(),
+            AppType::Agy => crate::agy_config::read_raw_config().map_err(|e| e.to_string()),
             _ => Err(crate::t!(
                 format!("proxy takeover not supported for {}", app_type.as_str()),
                 format!("{} 不支持代理接管", app_type.as_str())
@@ -4413,6 +4538,9 @@ impl ProxyService {
             AppType::Codex => self.write_codex_live(config),
             AppType::Gemini => self.write_gemini_live(config),
             AppType::GrokBuild => self.write_grok_live(config),
+            AppType::Agy => {
+                crate::agy_config::write_raw_config(config, &self.db).map_err(|e| e.to_string())
+            }
             _ => Err(crate::t!(
                 format!("proxy takeover not supported for {}", app_type.as_str()),
                 format!("{} 不支持代理接管", app_type.as_str())
@@ -4436,6 +4564,13 @@ impl ProxyService {
         };
 
         match app_type {
+            AppType::Agy => {
+                if let Some(map) = live.as_object_mut() {
+                    map.remove("gateway");
+                    map.remove("models");
+                }
+            }
+
             AppType::Codex => {
                 if let Some(auth) = live.get_mut("auth").and_then(Value::as_object_mut) {
                     if auth
@@ -5526,6 +5661,7 @@ impl ProxyService {
             "codex" => Ok(AppType::Codex),
             "gemini" => Ok(AppType::Gemini),
             "grokbuild" | "grok" => Ok(AppType::GrokBuild),
+            "agy" | "antigravity" | "antigravity-cli" => Ok(AppType::Agy),
             _ => Err(crate::t!(
                 format!("proxy takeover not supported for app: {app_type}"),
                 format!("应用 {app_type} 不支持代理接管")

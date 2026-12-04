@@ -1762,22 +1762,38 @@ pub(crate) fn app_type_picker_index(app_type: &AppType) -> usize {
         AppType::Hermes => 5,
         AppType::OpenClaw => 6,
         AppType::Pi => 7,
+        AppType::Agy => 8,
+    }
+}
+
+pub(crate) fn mcp_app_type_for_picker_index(index: usize) -> AppType {
+    if index == 6 {
+        AppType::Agy
+    } else {
+        app_type_for_picker_index(index)
     }
 }
 
 pub(crate) fn four_app_picker_index(app_type: &AppType) -> usize {
-    app_type_picker_index(app_type).min(5)
+    if *app_type == AppType::Agy {
+        6
+    } else {
+        app_type_picker_index(app_type).min(5)
+    }
 }
 
 pub(crate) fn skills_app_picker_index(app_type: &AppType) -> usize {
     match app_type {
         AppType::Pi | AppType::OpenClaw => 6,
+        AppType::Agy => 7,
         _ => app_type_picker_index(app_type),
     }
 }
 
 pub(crate) fn skill_app_type_for_picker_index(index: usize) -> AppType {
-    if index == 6 {
+    if index == 7 {
+        AppType::Agy
+    } else if index == 6 {
         AppType::Pi
     } else {
         app_type_for_picker_index(index)
@@ -1793,6 +1809,7 @@ pub(crate) fn app_type_for_picker_index(index: usize) -> AppType {
         5 => AppType::Hermes,
         6 => AppType::OpenClaw,
         7 => AppType::Pi,
+        8 => AppType::Agy,
         _ => AppType::Claude,
     }
 }

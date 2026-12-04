@@ -174,21 +174,41 @@ pub(super) fn render_providers(
         };
         let api = row.api_url.as_deref().unwrap_or(texts::tui_na());
         let show_quota = row.is_current || idx == app.provider_idx;
+        let agy_lines = show_quota
+            .then(|| agy_quota_lines(data.quota.state_for(&row.id), theme))
+            .flatten();
+        let mut name_lines = vec![provider_name_with_quota_line(
+            app,
+            data,
+            row,
+            show_quota && agy_lines.is_none(),
+            theme,
+        )];
+        if let Some(lines) = agy_lines {
+            name_lines.extend(lines);
+        }
+        let height = name_lines.len() as u16;
         let cells = vec![
             Cell::from(marker),
-            Cell::from(provider_name_with_quota_line(
-                app, data, row, show_quota, theme,
-            )),
+            Cell::from(ratatui::text::Text::from(name_lines)),
             Cell::from(api),
         ];
-        Row::new(cells)
+        Row::new(cells).height(height)
     });
 
-    let constraints = vec![
-        Constraint::Length(3),
-        Constraint::Percentage(44),
-        Constraint::Percentage(46),
-    ];
+    let constraints = if app.app_type == AppType::Agy {
+        vec![
+            Constraint::Length(3),
+            Constraint::Percentage(75),
+            Constraint::Percentage(15),
+        ]
+    } else {
+        vec![
+            Constraint::Length(3),
+            Constraint::Percentage(44),
+            Constraint::Percentage(46),
+        ]
+    };
 
     let table = Table::new(rows, constraints)
         .header(header)
@@ -430,6 +450,80 @@ mod tests {
             ..Default::default()
         });
         data
+    }
+
+    #[test]
+    fn agy_quota_renders_all_model_groups_and_windows() {
+        let _lock = super::super::tests::lock_env();
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let mut app = App::new(Some(AppType::Agy));
+            app.focus = Focus::Content;
+            let mut data = current_official_claude_data();
+            data.providers.rows[0].provider.meta = None;
+            let target =
+                data::quota_target_for_provider(&AppType::Agy, &data.providers.rows[0]).unwrap();
+            let tiers = [
+                ("agy_gemini_five_hour", 11.0),
+                ("agy_gemini_weekly", 22.0),
+                ("agy_gemini_argon_weekly", 33.0),
+                ("agy_third_party_five_hour", 100.0),
+                ("agy_third_party_weekly", 99.0),
+            ];
+            data.quota.finish(
+                target,
+                ProviderUsageQuota::Subscription(SubscriptionQuota {
+                    tool: "agy".into(),
+                    credential_status: CredentialStatus::Valid,
+                    credential_message: None,
+                    success: true,
+                    tiers: tiers
+                        .iter()
+                        .map(|(name, utilization)| QuotaTier {
+                            name: (*name).into(),
+                            utilization: *utilization,
+                            resets_at: None,
+                        })
+                        .collect(),
+                    extra_usage: None,
+                    reset_credits: None,
+                    error: None,
+                    queried_at: Some(chrono::Utc::now().timestamp_millis()),
+                }),
+            );
+            let target =
+                data::quota_target_for_provider(&AppType::Agy, &data.providers.rows[0]).unwrap();
+            data.quota.mark_loading(target, true);
+            for (route, width, height) in [
+                (Route::Main, 80, 24),
+                (Route::Providers, 80, 24),
+                (Route::Main, 120, 40),
+                (Route::Providers, 120, 40),
+            ] {
+                app.route = route;
+                let all = all_text(&super::super::tests::render_with_size(
+                    &app, &data, width, height,
+                ));
+                let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+                let loading: String = texts::tui_quota_loading()
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect();
+                assert!(compact.contains(&loading), "{all}");
+                for (name, utilization) in tiers {
+                    let label = agy_quota_short_label(name);
+                    let compact: String = all.chars().filter(|c| !c.is_whitespace()).collect();
+                    let expected: String = format!("{label} {utilization:.0}%")
+                        .chars()
+                        .filter(|c| !c.is_whitespace())
+                        .collect();
+                    assert!(compact.contains(&expected), "{all}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -26,9 +26,10 @@ pub(crate) enum ProviderModelFetchStrategy {
     GoogleApiKey,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 enum ModelFetchSource {
     Http(ModelFetchTarget),
+    Agy(super::agy_models::ModelRequest),
     CodexOAuth { account_id: Option<String> },
 }
 
@@ -533,6 +534,13 @@ pub(crate) fn fetch_models_once(
 
 fn print_model_fetch_source(source: &ModelFetchSource) {
     match &source {
+        ModelFetchSource::Agy(_) => println!(
+            "{}",
+            info(crate::t!(
+                "Endpoint: Antigravity model discovery",
+                "端点：Antigravity 模型发现"
+            ))
+        ),
         ModelFetchSource::Http(target) => {
             println!(
                 "{}",
@@ -576,6 +584,7 @@ fn fetch_models_from_source(source: &ModelFetchSource) -> Result<Vec<String>, Ap
     })?;
 
     match &source {
+        ModelFetchSource::Agy(provider) => runtime.block_on(super::agy_models::fetch(&provider.0)),
         ModelFetchSource::Http(target) => runtime.block_on(async {
             crate::cli::tui::fetch_provider_models_for_tui(
                 &target.base_url,
@@ -1263,6 +1272,9 @@ fn push_optional_error(lines: &mut Vec<String>, message: Option<&String>) {
 }
 
 fn quota_tier_label(name: &str) -> String {
+    if let Some(label) = crate::cli::provider_quota::agy_quota_tier_label(name) {
+        return label;
+    }
     match name {
         "five_hour" => texts::tui_quota_tier_five_hour().to_string(),
         "seven_day" => texts::tui_quota_tier_seven_day().to_string(),
@@ -1343,7 +1355,7 @@ fn model_fetch_target(
             request_headers: None,
             strategy: ProviderModelFetchStrategy::Bearer,
         }),
-        AppType::Gemini => {
+        AppType::Gemini | AppType::Agy => {
             let (auth_value, strategy) = extract_gemini_model_fetch_auth(provider)?;
             Ok(ModelFetchTarget {
                 base_url,
@@ -1531,7 +1543,7 @@ fn one_off_model_fetch_target(
 fn default_one_off_model_fetch_strategy(app_type: &AppType) -> ProviderModelFetchStrategy {
     match app_type {
         AppType::Claude => ProviderModelFetchStrategy::Anthropic,
-        AppType::Gemini => ProviderModelFetchStrategy::GoogleApiKey,
+        AppType::Gemini | AppType::Agy => ProviderModelFetchStrategy::GoogleApiKey,
         AppType::Codex
         | AppType::GrokBuild
         | AppType::OpenCode
@@ -1545,6 +1557,11 @@ fn model_fetch_source(
     provider: &Provider,
     app_type: &AppType,
 ) -> Result<ModelFetchSource, AppError> {
+    if matches!(app_type, AppType::Agy) {
+        return Ok(ModelFetchSource::Agy(super::agy_models::ModelRequest(
+            provider.clone(),
+        )));
+    }
     if matches!(app_type, AppType::Claude) && provider.is_codex_oauth() {
         return Ok(ModelFetchSource::CodexOAuth {
             account_id: codex_oauth_account_id(provider),
@@ -2122,6 +2139,16 @@ base_url = "https://current.example.com/v1"
     }
 
     #[test]
+    fn model_fetch_source_for_agy_uses_shared_native_and_gateway_handler() {
+        let provider =
+            Provider::with_id("native".into(), "Native".into(), json!({"env": {}}), None);
+        assert!(matches!(
+            model_fetch_source(&provider, &AppType::Agy).unwrap(),
+            ModelFetchSource::Agy(_)
+        ));
+    }
+
+    #[test]
     fn model_fetch_source_for_claude_codex_oauth_uses_managed_auth_without_config_key() {
         let mut provider = Provider::with_id(
             "codex".to_string(),
@@ -2137,7 +2164,10 @@ base_url = "https://current.example.com/v1"
         let source = model_fetch_source(&provider, &AppType::Claude)
             .expect("codex oauth provider should use managed auth");
 
-        assert_eq!(source, ModelFetchSource::CodexOAuth { account_id: None });
+        assert!(matches!(
+            source,
+            ModelFetchSource::CodexOAuth { account_id: None }
+        ));
     }
 
     #[test]
@@ -2161,11 +2191,8 @@ base_url = "https://current.example.com/v1"
         let source = model_fetch_source(&provider, &AppType::Claude)
             .expect("codex oauth provider should use managed auth");
 
-        assert_eq!(
-            source,
-            ModelFetchSource::CodexOAuth {
-                account_id: Some("acc-123".to_string())
-            }
+        assert!(
+            matches!(source, ModelFetchSource::CodexOAuth { account_id: Some(id) } if id == "acc-123")
         );
     }
 

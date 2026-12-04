@@ -117,13 +117,16 @@ impl ResumePlan {
         if takeovers.gemini {
             targets.insert("gemini".to_string(), None);
         }
+        if takeovers.agy {
+            targets.insert("agy".to_string(), None);
+        }
         if takeovers.grokbuild {
             targets.insert("grokbuild".to_string(), None);
         }
         for worker in workers {
             if !matches!(
                 worker.app_type.as_str(),
-                "claude" | "codex" | "gemini" | "grokbuild"
+                "claude" | "codex" | "gemini" | "grokbuild" | "agy"
             ) {
                 continue;
             }
@@ -1202,6 +1205,7 @@ mod tests {
     fn resume_plan_unions_takeovers_and_workers_with_provider_fallbacks() {
         let plan = ResumePlan::from_status(
             TakeoverFlags {
+                agy: false,
                 claude: true,
                 codex: false,
                 gemini: false,

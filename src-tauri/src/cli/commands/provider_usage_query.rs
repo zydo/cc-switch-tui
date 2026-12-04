@@ -859,7 +859,7 @@ fn provider_comment_credentials(
                     .map(|(_, api_key)| api_key),
             )
         }
-        AppType::Gemini => {
+        AppType::Gemini | AppType::Agy => {
             let env = settings.get("env");
             (
                 env.and_then(|value| value.get("GOOGLE_GEMINI_BASE_URL"))

@@ -248,7 +248,7 @@ fn accent_rgb(app: &AppType, light: bool) -> (u8, u8, u8) {
         return match app {
             AppType::Codex => LIGHT_GREEN,
             AppType::Claude => LIGHT_CYAN,
-            AppType::Gemini => LIGHT_PINK,
+            AppType::Gemini | AppType::Agy => LIGHT_PINK,
             AppType::GrokBuild => LIGHT_CYAN,
             AppType::OpenCode => LIGHT_ORANGE,
             AppType::Hermes => LIGHT_YELLOW,
@@ -260,7 +260,7 @@ fn accent_rgb(app: &AppType, light: bool) -> (u8, u8, u8) {
     match app {
         AppType::Codex => DRACULA_GREEN,
         AppType::Claude => DRACULA_CYAN,
-        AppType::Gemini => DRACULA_PINK,
+        AppType::Gemini | AppType::Agy => DRACULA_PINK,
         AppType::GrokBuild => DRACULA_CYAN,
         AppType::OpenCode => DRACULA_ORANGE,
         AppType::Hermes => DRACULA_YELLOW,

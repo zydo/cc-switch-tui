@@ -18,6 +18,8 @@ pub struct VisibleApps {
     pub gemini: bool,
     #[serde(default = "default_visible_app_grokbuild")]
     pub grokbuild: bool,
+    #[serde(default = "default_visible_app_grokbuild")]
+    pub agy: bool,
     #[serde(default = "default_visible_app_opencode")]
     pub opencode: bool,
     #[serde(default = "default_visible_app_hermes")]
@@ -66,6 +68,7 @@ pub fn default_visible_apps() -> VisibleApps {
         codex: true,
         gemini: false,
         grokbuild: true,
+        agy: true,
         opencode: true,
         hermes: true,
         openclaw: true,
@@ -134,6 +137,7 @@ impl VisibleApps {
             AppType::Codex => self.codex,
             AppType::Gemini => self.gemini,
             AppType::GrokBuild => self.grokbuild,
+            AppType::Agy => self.agy,
             AppType::OpenCode => self.opencode,
             AppType::Hermes => self.hermes,
             AppType::OpenClaw => self.openclaw,
@@ -147,6 +151,7 @@ impl VisibleApps {
             AppType::Codex => self.codex = enabled,
             AppType::Gemini => self.gemini = enabled,
             AppType::GrokBuild => self.grokbuild = enabled,
+            AppType::Agy => self.agy = enabled,
             AppType::OpenCode => self.opencode = enabled,
             AppType::Hermes => self.hermes = enabled,
             AppType::OpenClaw => self.openclaw = enabled,
@@ -171,7 +176,7 @@ impl VisibleApps {
     }
 }
 
-fn app_order() -> [AppType; 8] {
+fn app_order() -> [AppType; 9] {
     [
         AppType::Claude,
         AppType::Codex,
@@ -181,6 +186,7 @@ fn app_order() -> [AppType; 8] {
         AppType::Hermes,
         AppType::OpenClaw,
         AppType::Pi,
+        AppType::Agy,
     ]
 }
 
@@ -562,6 +568,8 @@ pub struct AppSettings {
     pub current_provider_gemini: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_provider_grokbuild: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current_provider_agy: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current_provider_opencode: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -664,6 +672,7 @@ impl Default for AppSettings {
             current_provider_codex: None,
             current_provider_gemini: None,
             current_provider_grokbuild: None,
+            current_provider_agy: None,
             current_provider_opencode: None,
             current_provider_hermes: None,
             current_provider_openclaw: None,
@@ -1176,6 +1185,7 @@ pub fn get_current_provider(app_type: &AppType) -> Option<String> {
         AppType::Codex => settings.current_provider_codex.clone(),
         AppType::Gemini => settings.current_provider_gemini.clone(),
         AppType::GrokBuild => settings.current_provider_grokbuild.clone(),
+        AppType::Agy => settings.current_provider_agy.clone(),
         AppType::OpenCode => settings.current_provider_opencode.clone(),
         AppType::Hermes => settings.current_provider_hermes.clone(),
         AppType::OpenClaw => settings.current_provider_openclaw.clone(),
@@ -1193,6 +1203,7 @@ pub fn set_current_provider(app_type: &AppType, id: Option<&str>) -> Result<(), 
         AppType::GrokBuild => {
             settings.current_provider_grokbuild = id.map(|value| value.to_string())
         }
+        AppType::Agy => settings.current_provider_agy = id.map(str::to_owned),
         AppType::OpenCode => settings.current_provider_opencode = id.map(|value| value.to_string()),
         AppType::Hermes => settings.current_provider_hermes = id.map(|value| value.to_string()),
         AppType::OpenClaw => settings.current_provider_openclaw = id.map(|value| value.to_string()),

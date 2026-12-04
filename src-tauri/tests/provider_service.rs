@@ -94,6 +94,7 @@ fn insert_codex_managed_mcp(config: &mut MultiAppConfig) {
                 "command": "echo"
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: true,
                 gemini: false,
@@ -317,6 +318,7 @@ command = "echo"
                 "command": "echo"
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: true,
                 gemini: false,
@@ -4720,6 +4722,7 @@ fn provider_service_switch_openclaw_ignores_unrelated_mcp_sync_failures() {
                 "type": "wat"
             }),
             apps: McpApps {
+                agy: false,
                 claude: false,
                 codex: false,
                 gemini: false,

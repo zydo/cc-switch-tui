@@ -388,11 +388,20 @@ pub fn recover_all(
     store: &DeviceStore,
     commit_target: &dyn Fn(&str, &PendingTarget) -> Result<(), AppError>,
 ) -> Vec<(String, Result<RecoveryOutcome, AppError>)> {
+    recover_all_except(store, commit_target, &[])
+}
+
+fn recover_all_except(
+    store: &DeviceStore,
+    commit_target: &dyn Fn(&str, &PendingTarget) -> Result<(), AppError>,
+    excluded: &[&str],
+) -> Vec<(String, Result<RecoveryOutcome, AppError>)> {
     let apps = match state::apps_with_pending(store) {
         Ok(apps) => apps,
         Err(err) => return vec![("*".to_string(), Err(err))],
     };
     apps.into_iter()
+        .filter(|app| !excluded.contains(&app.as_str()))
         .filter_map(|app| {
             let guard = crate::live::engine::lock_app(&app);
             let commit = |target: &PendingTarget| commit_target(&app, target);
@@ -458,10 +467,16 @@ pub fn mirror_proxy_flag(
 
 /// 启动时调用：补完上次崩溃留下的客户端文件写入。要在任何写客户端文件的启动步骤之前。
 pub fn recover_on_startup(db: &crate::database::Database) {
+    recover_on_startup_except(db, &[]);
+}
+
+pub(crate) fn recover_on_startup_except(db: &crate::database::Database, excluded: &[&str]) {
     let store = DeviceStore::for_device();
-    for (app, outcome) in recover_all(&store, &|app, target| {
-        commit_target(db, &store, app, target)
-    }) {
+    for (app, outcome) in recover_all_except(
+        &store,
+        &|app, target| commit_target(db, &store, app, target),
+        excluded,
+    ) {
         match outcome {
             Ok(RecoveryOutcome::Abandoned { paths }) => {
                 log::warn!("[{app}] 上次未完成的写入还没开始就有文件被外部修改，已丢弃: {paths:?}")

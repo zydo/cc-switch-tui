@@ -157,6 +157,11 @@ pub enum Action {
         model_id: String,
     },
 
+    ManagedAuthImportAgy,
+    ManagedAuthSubmitAgy {
+        flow_id: String,
+        response: crate::services::auth::LoginResponse,
+    },
     ManagedAuthRefresh {
         auth_provider: String,
     },
@@ -165,6 +170,7 @@ pub enum Action {
         account_id: Option<String>,
     },
     ManagedAuthCancelLogin {
+        auth_provider: String,
         device_code: String,
     },
     ManagedAuthSetDefault {

@@ -16,6 +16,7 @@ fn default_app_preferred_port(app_type: &str) -> u16 {
         "claude" => 15821,
         "codex" => 15822,
         "gemini" => 15823,
+        "agy" => 15825,
         _ => 15824,
     }
 }
@@ -622,6 +623,12 @@ impl Database {
                 circuit_failure_threshold, circuit_success_threshold, circuit_timeout_seconds,
                 circuit_error_rate_threshold, circuit_min_requests
             ) VALUES ('grokbuild', 3, 60, 120, 600, 4, 2, 60, 0.6, 10)",
+            [],
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+
+        conn.execute(
+            "INSERT OR IGNORE INTO proxy_config (app_type) VALUES ('agy')",
             [],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;

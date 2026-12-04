@@ -1056,6 +1056,31 @@ pub(crate) fn handle_model_fetch_msg(app: &mut App, msg: ModelFetchMsg) {
             claude_idx,
             result,
         } => {
+            if field == super::super::form::ProviderAddField::ManagedAccount {
+                // Native subscription models are a read-only catalogue. The CLI
+                // owns native model selection; do not send these to the picker.
+                if matches!(&app.overlay, Overlay::ModelFetchPicker {
+                    request_id: current_id, field: current_field, ..
+                } if *current_id == request_id && *current_field == field)
+                {
+                    let lines = match result {
+                        Ok(models) if !models.is_empty() => models,
+                        Ok(_) => vec![texts::tui_model_fetch_no_models().to_string()],
+                        Err(error) => vec![texts::tui_model_fetch_error_hint(&error)],
+                    };
+                    app.overlay = Overlay::TextView(super::super::app::TextViewState {
+                        title: crate::t!(
+                            "Current native Antigravity account — models",
+                            "当前 Antigravity 原生账号 — 模型目录"
+                        )
+                        .into(),
+                        lines,
+                        scroll: 0,
+                        action: None,
+                    });
+                }
+                return;
+            }
             if let Overlay::ModelFetchPicker {
                 request_id: current_request_id,
                 fetching: ref mut f,
@@ -1143,6 +1168,29 @@ pub(crate) fn handle_managed_auth_msg(app: &mut App, msg: ManagedAuthMsg) {
                         poll_interval_ticks: interval_ticks,
                         next_poll_tick: now,
                     });
+                    if device.provider == "agy_oauth" {
+                        #[cfg(not(test))]
+                        {
+                            let opener = if cfg!(target_os = "macos") {
+                                "/usr/bin/open"
+                            } else if cfg!(windows) {
+                                "rundll32.exe"
+                            } else {
+                                "xdg-open"
+                            };
+                            let mut command = std::process::Command::new(opener);
+                            if cfg!(windows) {
+                                command.arg("url.dll,FileProtocolHandler");
+                            }
+                            let _ = command
+                                .arg(&verification_uri)
+                                .stdout(std::process::Stdio::null())
+                                .stderr(std::process::Stdio::null())
+                                .spawn();
+                        }
+                        app.push_persistent_toast(if crate::cli::i18n::is_chinese(){format!("在浏览器登录 Google，按 p 粘贴授权码。{verification_uri}")}else{format!("Sign in with Google in your browser; press p to paste the authorization code. {verification_uri}")},ToastKind::Info);
+                        return;
+                    }
                     app.push_persistent_toast(
                         texts::tui_toast_managed_auth_login_in_progress(
                             &user_code,

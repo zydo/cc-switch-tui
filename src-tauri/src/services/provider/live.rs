@@ -12,6 +12,9 @@ use crate::store::AppState;
 
 #[derive(Clone)]
 pub(super) enum LiveSnapshot {
+    Agy {
+        config: Option<Vec<u8>>,
+    },
     Claude {
         settings: Option<Value>,
     },
@@ -43,6 +46,14 @@ pub(super) enum LiveSnapshot {
 impl LiveSnapshot {
     pub(super) fn restore(&self) -> Result<(), AppError> {
         match self {
+            LiveSnapshot::Agy { config } => {
+                let path = crate::agy_config::gateway_config_path();
+                match config {
+                    Some(bytes) => crate::config::atomic_write_private(&path, bytes)?,
+                    None if path.exists() => delete_file(&path)?,
+                    None => {}
+                }
+            }
             LiveSnapshot::Claude { settings } => {
                 let path = get_claude_settings_path();
                 if let Some(value) = settings {
@@ -144,6 +155,9 @@ impl LiveSnapshot {
 
 pub(super) fn capture_live_snapshot(app_type: &AppType) -> Result<LiveSnapshot, AppError> {
     match app_type {
+        AppType::Agy => Ok(LiveSnapshot::Agy {
+            config: crate::live::engine::read_current(&crate::agy_config::gateway_config_path())?,
+        }),
         AppType::Claude => {
             let path = get_claude_settings_path();
             let settings = if path.exists() {

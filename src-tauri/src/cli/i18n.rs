@@ -2529,7 +2529,13 @@ pub mod texts {
 
     /// Account label for a managed auth provider (`codex_oauth` / `xai_oauth`).
     pub fn tui_label_managed_account(auth_provider: &str) -> &'static str {
-        if auth_provider == "xai_oauth" {
+        if auth_provider == "agy_oauth" {
+            if is_chinese() {
+                "Google 账号"
+            } else {
+                "Google account"
+            }
+        } else if auth_provider == "xai_oauth" {
             tui_label_xai_account()
         } else {
             tui_label_chatgpt_account()

@@ -160,7 +160,26 @@ pub(super) fn render_main(
             vec![Span::styled(api_url, value_style)],
         ),
     ];
-    if let Some(quota) = current_quota_line {
+    let agy_lines = data
+        .providers
+        .rows
+        .iter()
+        .find(|row| row.is_current)
+        .and_then(|row| agy_quota_lines(data.quota.state_for(&row.id), theme));
+    if let Some(lines) = agy_lines {
+        for (index, line) in lines.into_iter().enumerate() {
+            connection_lines.push(kv_line(
+                theme,
+                if index == 0 {
+                    texts::tui_label_quota()
+                } else {
+                    ""
+                },
+                label_width,
+                line.spans,
+            ));
+        }
+    } else if let Some(quota) = current_quota_line {
         connection_lines.push(kv_line(
             theme,
             texts::tui_label_quota(),
@@ -288,7 +307,12 @@ pub(super) fn render_main(
         .constraints([Constraint::Min(0), Constraint::Length(bottom_hero_height)])
         .split(content);
 
-    let local_env_card_height = local_env_check_card_height();
+    let local_env_card_height = local_env_check_card_height().min(
+        chunks[0]
+            .height
+            .saturating_sub(connection_card_height)
+            .saturating_sub(4),
+    );
     let top_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([

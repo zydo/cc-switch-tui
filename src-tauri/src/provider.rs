@@ -163,7 +163,7 @@ impl Provider {
                     .map(|key| key.trim().to_string())
                     .filter(|key| !key.is_empty());
             }
-            AppType::Gemini => self.settings_config.pointer("/env/GEMINI_API_KEY"),
+            AppType::Gemini | AppType::Agy => self.settings_config.pointer("/env/GEMINI_API_KEY"),
             AppType::OpenCode => self.settings_config.pointer("/options/apiKey"),
             AppType::Hermes => self
                 .settings_config
@@ -282,6 +282,7 @@ impl Provider {
             AppType::Claude => "claude",
             AppType::Codex => "codex",
             AppType::Gemini => "gemini",
+            AppType::Agy => "agy",
             AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => return None,
             // Grok Build 官方订阅额度：grok.com gRPC-web（按 7 天窗口 tier 展示）。
             AppType::GrokBuild => "grokbuild",
@@ -317,7 +318,7 @@ impl Provider {
                     .is_none_or(|value| value.trim().is_empty());
                 !is_opencode_go && api_key_missing && bearer_token_missing
             }
-            AppType::Gemini => {
+            AppType::Gemini | AppType::Agy => {
                 let api_key_missing = self
                     .settings_config
                     .pointer("/env/GEMINI_API_KEY")
