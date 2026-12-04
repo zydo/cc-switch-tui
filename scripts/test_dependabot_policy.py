@@ -183,13 +183,52 @@ class CiEfficiencyTests(unittest.TestCase):
         self.assertIn('needs: [build, macos-install]', release)
         self.assertIn('lipo cc-switch-tui -verify_arch arm64 x86_64', release)
         ci = self.workflow('ci.yml')
-        self.assertIn('needs: [rust, benchmark, packages, tooling]', ci)
-        self.assertIn('needs: [required-ci, packages]', ci)
-        self.assertIn("required = {'rust', 'tooling'}", ci)
-        self.assertIn("required.update({'benchmark', 'packages'})", ci)
-        self.assertIn('needs: [metadata, sign]', ci)
-        self.assertIn("if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'", ci)
-        self.assertIn('cancel-in-progress: false', ci.split('  publish:', 1)[1])
+        validation = self.workflow('release-validation.yml')
+        publication = self.workflow('release.yml')
+        self.assertIn('needs: [metadata, rust, tooling]', ci)
+        self.assertIn('needs: [ci, benchmark, packages]', validation)
+        self.assertIn('uses: ./.github/workflows/ci.yml', validation)
+        self.assertIn('needs: [metadata, validation]', publication)
+        self.assertIn('needs: [metadata, sign]', publication)
+        self.assertIn("if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'", publication)
+        self.assertIn('cancel-in-progress: false', publication.split('  publish:', 1)[1])
+
+    def test_validation_workflows_cannot_sign_or_publish(self):
+        for name in ['ci.yml', 'release-validation.yml']:
+            workflow = self.workflow(name)
+            for forbidden in ['secrets.', 'contents: write', 'gh release ', 'homebrew_handoff.py "$TAG"', 'scripts/release.py sign', 'release_validation:']:
+                with self.subTest(workflow=name, forbidden=forbidden):
+                    self.assertNotIn(forbidden, workflow)
+        ci = self.workflow('ci.yml')
+        self.assertTrue(ci.startswith('name: CI\n'))
+        self.assertNotIn('tags:', ci)
+        self.assertIn('name: Required CI', ci)
+        self.assertIn('workflows: ["CI"]', WORKFLOW)
+        publication = self.workflow('release.yml')
+        self.assertTrue(publication.startswith('name: Release\n'))
+        self.assertIn("tags: ['v*']", publication)
+        self.assertNotIn('workflow_dispatch:', publication)
+        self.assertNotIn('workflow_call:', publication)
+        self.assertIn('test "$REF_NAME" = "v$version"', publication)
+        self.assertIn('git merge-base --is-ancestor HEAD origin/main', publication)
+        self.assertIn('test -f "docs/releases/v$version.md"', publication)
+
+    def test_aggregate_gates_fail_closed_for_failed_skipped_or_missing_dependencies(self):
+        for name, dependencies in [('ci.yml', ['metadata', 'rust', 'tooling']),
+                                   ('release-validation.yml', ['ci', 'benchmark', 'packages'])]:
+            workflow = self.workflow(name)
+            code = textwrap.dedent(workflow.split("python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0])
+            success = {dependency: {'result': 'success'} for dependency in dependencies}
+            with patch.dict(os.environ, {'RESULTS': json.dumps(success)}):
+                exec(compile(code, name, 'exec'), {})
+            for dependency in dependencies:
+                for result in ['failure', 'cancelled', 'skipped', None]:
+                    values = copy.deepcopy(success)
+                    if result is None: del values[dependency]
+                    else: values[dependency]['result'] = result
+                    with self.subTest(workflow=name, dependency=dependency, result=result), patch.dict(os.environ, {'RESULTS': json.dumps(values)}), self.assertRaises(SystemExit):
+                        exec(compile(code, name, 'exec'), {})
+
 
 
 if __name__ == '__main__': unittest.main()

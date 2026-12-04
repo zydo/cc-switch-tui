@@ -1,0 +1,33 @@
+name: Release validation
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: release-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  benchmark:
+    uses: ./.github/workflows/benchmark.yml
+  packages:
+    uses: ./.github/workflows/release-build.yml
+  required-release-validation:
+    name: Required release validation
+    if: always()
+    needs: [ci, benchmark, packages]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require CI, benchmarks and all installer checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          required = {'ci', 'benchmark', 'packages'}
+          if any(results.get(name, {}).get('result') != 'success' for name in required):
+              raise SystemExit(str(results))
+          PY

@@ -1,0 +1,114 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  metadata:
+    if: github.repository == 'zydo/cc-switch-tui'
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - id: version
+        name: Validate source version and release ref
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(python3 scripts/release.py version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$REF_TYPE" == tag ]]; then
+            test "$REF_NAME" = "v$version"
+            git merge-base --is-ancestor HEAD origin/main
+            test -f "docs/releases/v$version.md"
+          fi
+  validation:
+    needs: metadata
+    uses: ./.github/workflows/release-validation.yml
+  sign:
+    name: Sign and verify release assets
+    needs: [metadata, validation]
+    if: github.repository == 'zydo/cc-switch-tui'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: installer-accepted-assets, path: release-assets}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Sign packages and verify against the embedded updater public key
+        env:
+          CC_SWITCH_TUI_MINISIGN_SECRET_KEY: ${{ secrets.CC_SWITCH_TUI_MINISIGN_SECRET_KEY }}
+        run: python3 scripts/release.py sign release-assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: signed-release-assets, path: 'release-assets/*', if-no-files-found: error}
+  publish:
+    name: Publish only a validated version tag
+    concurrency:
+      group: publish-stable-order
+      cancel-in-progress: false
+    needs: [metadata, sign]
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: {name: signed-release-assets, path: release-assets}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - name: Publish verified assets without replacing an existing public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --json isDraft > existing-release.json 2>/dev/null; then
+            test "$(jq -r .isDraft existing-release.json)" = true
+          else
+            gh release create "$TAG" --verify-tag --draft --title "CC Switch TUI $TAG" --notes-file "docs/releases/$TAG.md"
+          fi
+          gh release upload "$TAG" release-assets/* --clobber
+          if [[ "$TAG" == *-* ]]; then
+            gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease --latest=false
+          else
+            promote="$(python3 scripts/release.py promote "$TAG")"
+            gh release edit "$TAG" --title "CC Switch TUI $TAG" --draft=false --prerelease=false --latest="$promote"
+          fi
+  homebrew:
+    name: Publish stable Homebrew formula
+    needs: publish
+    concurrency:
+      group: homebrew-stable-update
+      cancel-in-progress: false
+    if: github.repository == 'zydo/cc-switch-tui' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update && sudo apt-get install -y minisign
+      - name: Push the verified stable formula to the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          HOMEBREW_TAP_REQUEST_KEY: ${{ secrets.HOMEBREW_TAP_REQUEST_KEY }}
+        run: |
+          set -euo pipefail
+          release_id="$(gh release view "$TAG" --json databaseId --jq .databaseId)"
+          python3 scripts/homebrew_handoff.py "$TAG" "$GITHUB_SHA" "$release_id"
