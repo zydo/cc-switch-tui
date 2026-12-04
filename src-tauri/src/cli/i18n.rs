@@ -793,9 +793,9 @@ pub mod texts {
 
     pub fn tui_stream_check_title() -> &'static str {
         if is_chinese() {
-            "健康检查"
+            "连通性检查"
         } else {
-            "Stream Check"
+            "Connectivity Check"
         }
     }
 
@@ -1479,6 +1479,14 @@ pub mod texts {
         }
     }
 
+    pub fn tui_quota_no_data() -> &'static str {
+        if is_chinese() {
+            "未返回额度或用量数据"
+        } else {
+            "No quota or usage data returned"
+        }
+    }
+
     pub fn tui_quota_not_available() -> &'static str {
         if is_chinese() {
             "不可用"
@@ -1489,17 +1497,17 @@ pub mod texts {
 
     pub fn tui_quota_parse_error() -> &'static str {
         if is_chinese() {
-            "凭据解析失败"
+            "凭据读取或解析失败"
         } else {
-            "credential parse failed"
+            "credential read or parse failed"
         }
     }
 
     pub fn tui_quota_expired() -> &'static str {
         if is_chinese() {
-            "登录过期"
+            "请检查登录或访问权限"
         } else {
-            "login expired"
+            "check sign-in or account permissions"
         }
     }
 
@@ -4138,7 +4146,7 @@ pub mod texts {
 
     pub fn tui_key_stream_check() -> &'static str {
         if is_chinese() {
-            "健康检查"
+            "连通性检查"
         } else {
             "stream check"
         }
@@ -4154,17 +4162,17 @@ pub mod texts {
 
     pub fn tui_stream_check_status_operational() -> &'static str {
         if is_chinese() {
-            "正常"
+            "可连接"
         } else {
-            "operational"
+            "reachable"
         }
     }
 
     pub fn tui_stream_check_status_degraded() -> &'static str {
         if is_chinese() {
-            "降级"
+            "响应较慢"
         } else {
-            "degraded"
+            "slow response"
         }
     }
 
@@ -7560,17 +7568,17 @@ pub mod texts {
 
     pub fn tui_stream_check_title_with_provider(provider_name: &str) -> String {
         if is_chinese() {
-            format!("健康检查: {}", provider_name)
+            format!("连通性检查: {}", provider_name)
         } else {
-            format!("Stream Check: {}", provider_name)
+            format!("Connectivity Check: {}", provider_name)
         }
     }
 
     pub fn tui_toast_provider_already_in_use() -> &'static str {
         if is_chinese() {
-            "已在使用该供应商。"
+            "已选择该供应商。"
         } else {
-            "Already using this provider."
+            "This provider is already selected."
         }
     }
 
@@ -7817,9 +7825,9 @@ pub mod texts {
 
     pub fn tui_toast_provider_no_api_url() -> &'static str {
         if is_chinese() {
-            "该供应商未配置 API URL。"
+            "无法确定此供应商的测速地址，请检查供应商配置。"
         } else {
-            "No API URL configured for this provider."
+            "Could not determine an API URL for speed testing. Check the provider configuration."
         }
     }
 
@@ -8386,7 +8394,7 @@ pub mod texts {
         if is_chinese() {
             "本次会话测速不可用。"
         } else {
-            "Speedtest is disabled for this session."
+            "Speedtest is unavailable in this session."
         }
     }
 
@@ -8402,7 +8410,7 @@ pub mod texts {
         if is_chinese() {
             "本次会话本地环境检查不可用。"
         } else {
-            "Local environment check is disabled for this session."
+            "Local environment check is unavailable in this session."
         }
     }
 
@@ -8424,39 +8432,39 @@ pub mod texts {
 
     pub fn tui_toast_stream_check_finished() -> &'static str {
         if is_chinese() {
-            "健康检查完成。"
+            "连通性检查完成。"
         } else {
-            "Stream check finished."
+            "Connectivity check finished."
         }
     }
 
     pub fn tui_toast_stream_check_failed(err: &str) -> String {
         if is_chinese() {
-            format!("健康检查失败: {err}")
+            format!("连通性检查失败: {err}")
         } else {
-            format!("Stream check failed: {err}")
+            format!("Connectivity check failed: {err}")
         }
     }
 
     pub fn tui_toast_stream_check_unavailable(err: &str) -> String {
         if is_chinese() {
-            format!("健康检查不可用: {err}")
+            format!("连通性检查不可用: {err}")
         } else {
-            format!("Stream check unavailable: {err}")
+            format!("Connectivity check unavailable: {err}")
         }
     }
 
     pub fn tui_toast_stream_check_disabled() -> &'static str {
         if is_chinese() {
-            "本次会话健康检查不可用。"
+            "本次会话连通性检查不可用。"
         } else {
-            "Stream check is disabled for this session."
+            "Connectivity check is unavailable in this session."
         }
     }
 
     pub fn tui_toast_stream_check_request_failed(err: &str) -> String {
         if is_chinese() {
-            format!("健康检查请求失败: {err}")
+            format!("连通性检查请求失败: {err}")
         } else {
             format!("Failed to enqueue stream check: {err}")
         }
@@ -8538,7 +8546,7 @@ pub mod texts {
         if is_chinese() {
             "本次会话模型获取后台任务不可用。"
         } else {
-            "Model fetch worker is disabled for this session."
+            "Model fetch worker is unavailable in this session."
         }
     }
 
@@ -8658,7 +8666,7 @@ pub mod texts {
         if is_chinese() {
             "本次会话 WebDAV 后台任务不可用。"
         } else {
-            "WebDAV worker is disabled for this session."
+            "WebDAV worker is unavailable in this session."
         }
     }
 

@@ -28,7 +28,7 @@ use crate::app_config::AppType;
     name = "cc-switch-tui",
     version,
     about = "Manage coding assistant configurations",
-    long_about = "Unified management for Claude Code, Codex, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi provider configurations, MCP servers, skills, prompts, local proxy routes, and environment checks.\n\nRun without arguments to enter interactive mode."
+    long_about = "Unified management for Claude Code, Codex, Antigravity, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi provider configurations, MCP servers, skills, prompts, local proxy routes, and environment checks.\n\nRun without arguments to enter interactive mode."
 )]
 pub struct Cli {
     /// Specify the application type
@@ -45,7 +45,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// Manage ChatGPT/Codex and xAI OAuth accounts
+    /// Manage ChatGPT/Codex, xAI and Antigravity accounts
     #[command(subcommand)]
     Auth(commands::auth::AuthCommand),
 
@@ -155,6 +155,8 @@ mod tests {
         let mut cmd = Cli::command();
         let help = cmd.render_long_help().to_string();
 
+        let help = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(help.contains("Antigravity"));
         assert!(help.contains("prompts, local proxy routes, and environment checks"));
     }
 

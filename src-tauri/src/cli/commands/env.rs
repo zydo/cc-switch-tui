@@ -517,7 +517,7 @@ fn tool_status_summary(status: &ToolCheckStatus) -> String {
             crate::t!(format!("ok ({version})"), format!("正常（{version}）"))
         }
         ToolCheckStatus::NotInstalledOrNotExecutable => {
-            crate::t!("not installed", "未安装").to_string()
+            crate::t!("not installed or not executable", "未安装或不可执行").to_string()
         }
         ToolCheckStatus::VersionUnavailable { reason } => {
             crate::t!(
@@ -536,11 +536,16 @@ mod tests {
         for (language, missing, source, help_text) in [
             (
                 Language::English,
-                "not installed",
+                "not installed or not executable",
                 "file",
                 "Check for environment variable conflicts",
             ),
-            (Language::Chinese, "未安装", "文件", "检查环境变量冲突"),
+            (
+                Language::Chinese,
+                "未安装或不可执行",
+                "文件",
+                "检查环境变量冲突",
+            ),
         ] {
             let _language = use_test_language(language);
             assert_eq!(
@@ -571,7 +576,7 @@ mod tests {
     fn tool_status_summary_formats_missing_tool() {
         let summary = tool_status_summary(&ToolCheckStatus::NotInstalledOrNotExecutable);
 
-        assert_eq!(summary, "not installed");
+        assert_eq!(summary, "not installed or not executable");
     }
 
     #[test]
@@ -589,5 +594,17 @@ mod tests {
     #[test]
     fn truncate_value_handles_multibyte_text() {
         assert_eq!(super::truncate_value("中文中文中文", 5), "中文...");
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_cli_preserves_not_executable_state() {
+        let _lang = crate::i18n::use_test_language(crate::i18n::Language::English);
+        let value = super::tool_status_summary(
+            &crate::services::local_env_check::ToolCheckStatus::NotInstalledOrNotExecutable,
+        );
+        assert!(value.contains("not executable"), "{value}");
     }
 }

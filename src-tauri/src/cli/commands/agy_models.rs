@@ -42,8 +42,8 @@ pub(crate) async fn fetch(provider: &Provider) -> Result<Vec<String>, AppError> 
         let bin = agy_config::real_agy_bin().ok_or_else(|| {
             AppError::Message(
                 crate::t!(
-                    "Antigravity CLI not found; install agy first",
-                    "未找到 Antigravity CLI；请先安装 agy"
+                    "Antigravity CLI is unavailable; check its installation and executable permissions",
+                    "Antigravity CLI 不可用，请检查安装位置和执行权限"
                 )
                 .into(),
             )
@@ -105,8 +105,8 @@ async fn native_models(bin: &Path, timeout: Duration) -> Result<Vec<String>, App
 fn native_error() -> AppError {
     AppError::Message(
         crate::t!(
-            "Antigravity could not list models. Sign in with agy and try again.",
-            "Antigravity 无法列出模型。请使用 agy 登录后重试。"
+            "Antigravity could not list models. Check the agy installation, configuration and command output.",
+            "Antigravity 无法列出模型，请检查 agy 安装、配置和命令输出。"
         )
         .into(),
     )
@@ -439,5 +439,16 @@ mod tests {
             .await
             .is_err());
         assert!(start.elapsed() < Duration::from_secs(3));
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_model_discovery_does_not_invent_an_authentication_failure() {
+        let _lang = crate::i18n::use_test_language(crate::i18n::Language::English);
+        let message = super::native_error().to_string();
+        assert!(!message.contains("Sign in with agy"), "{message}");
+        assert!(message.contains("configuration"), "{message}");
     }
 }

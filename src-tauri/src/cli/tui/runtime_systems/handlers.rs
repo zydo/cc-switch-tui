@@ -95,10 +95,22 @@ pub(crate) fn handle_stream_check_msg(app: &mut App, msg: StreamCheckMsg) {
                         };
                     }
                     _ => {
-                        app.push_toast(
-                            texts::tui_toast_stream_check_finished(),
-                            ToastKind::Success,
-                        );
+                        if !result.success {
+                            app.push_toast(
+                                texts::tui_toast_stream_check_failed(&result.message),
+                                ToastKind::Warning,
+                            );
+                        } else if result.status == crate::services::HealthStatus::Degraded {
+                            app.push_toast(
+                                texts::tui_stream_check_status_degraded(),
+                                ToastKind::Warning,
+                            );
+                        } else {
+                            app.push_toast(
+                                texts::tui_toast_stream_check_finished(),
+                                ToastKind::Success,
+                            );
+                        }
                     }
                 }
             }
@@ -117,6 +129,8 @@ pub(crate) fn handle_speedtest_msg(app: &mut App, msg: SpeedtestMsg) {
     match msg {
         SpeedtestMsg::Finished { url, result } => match result {
             Ok(rows) => {
+                let failure = rows.iter().find_map(|row| row.error.as_ref()).cloned();
+                let no_results = rows.is_empty();
                 let mut lines = vec![texts::tui_speedtest_line_url(&url), String::new()];
                 for row in rows {
                     let latency = row
@@ -145,7 +159,22 @@ pub(crate) fn handle_speedtest_msg(app: &mut App, msg: SpeedtestMsg) {
                         };
                     }
                     _ => {
-                        app.push_toast(texts::tui_toast_speedtest_finished(), ToastKind::Success);
+                        if let Some(error) = failure {
+                            app.push_toast(
+                                texts::tui_toast_speedtest_failed(&error),
+                                ToastKind::Warning,
+                            );
+                        } else if no_results {
+                            app.push_toast(
+                                crate::t!("No latency measurements returned", "未返回延迟测量结果"),
+                                ToastKind::Info,
+                            );
+                        } else {
+                            app.push_toast(
+                                texts::tui_toast_speedtest_finished(),
+                                ToastKind::Success,
+                            );
+                        }
                     }
                 }
             }
@@ -1013,6 +1042,66 @@ fn request_session_cost_if_visible(app: &mut App) {
     }
 }
 
+fn quota_refresh_problem(
+    quota: &crate::cli::provider_quota::ProviderUsageQuota,
+) -> Option<(String, ToastKind)> {
+    use crate::cli::provider_quota::ProviderUsageQuota;
+    use crate::services::CredentialStatus;
+    match quota {
+        ProviderUsageQuota::Subscription(value) => {
+            let details = value
+                .error
+                .as_ref()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    value
+                        .credential_message
+                        .as_ref()
+                        .filter(|s| !s.trim().is_empty())
+                });
+            if value.credential_status == CredentialStatus::NotFound {
+                return Some((
+                    details
+                        .cloned()
+                        .unwrap_or_else(|| texts::tui_quota_no_data().into()),
+                    ToastKind::Info,
+                ));
+            }
+            if !value.success {
+                let fallback = match value.credential_status {
+                    CredentialStatus::ParseError => texts::tui_quota_parse_error(),
+                    CredentialStatus::Expired => texts::tui_quota_expired(),
+                    _ => texts::tui_quota_query_failed(),
+                };
+                return Some((
+                    details.cloned().unwrap_or_else(|| fallback.into()),
+                    ToastKind::Warning,
+                ));
+            }
+            if value.tiers.is_empty() && value.extra_usage.is_none() {
+                return Some((texts::tui_quota_no_data().into(), ToastKind::Info));
+            }
+        }
+        ProviderUsageQuota::Script(value) => {
+            if !value.success {
+                return Some((
+                    value
+                        .error
+                        .as_ref()
+                        .filter(|s| !s.trim().is_empty())
+                        .cloned()
+                        .unwrap_or_else(|| texts::tui_quota_query_failed().into()),
+                    ToastKind::Warning,
+                ));
+            }
+            if value.data.as_ref().is_none_or(|rows| rows.is_empty()) {
+                return Some((texts::tui_quota_no_data().into(), ToastKind::Info));
+            }
+        }
+    }
+    None
+}
+
 pub(crate) fn handle_quota_msg(app: &mut App, data: &mut UiData, msg: QuotaMsg) {
     match msg {
         QuotaMsg::Finished {
@@ -1028,12 +1117,17 @@ pub(crate) fn handle_quota_msg(app: &mut App, data: &mut UiData, msg: QuotaMsg) 
             match result {
                 Ok(quota) => {
                     let provider_name = target.provider_name.clone();
+                    let problem = quota_refresh_problem(&quota);
                     data.quota.finish(target, quota);
                     if was_manual {
-                        app.push_toast(
-                            texts::tui_toast_quota_refresh_finished(&provider_name),
-                            ToastKind::Success,
-                        );
+                        if let Some((message, kind)) = problem {
+                            app.push_toast(message, kind);
+                        } else {
+                            app.push_toast(
+                                texts::tui_toast_quota_refresh_finished(&provider_name),
+                                ToastKind::Success,
+                            );
+                        }
                     }
                 }
                 Err(error) => {
@@ -2538,7 +2632,11 @@ mod tests {
             credential_status: CredentialStatus::Valid,
             credential_message: None,
             success: true,
-            tiers: Vec::new(),
+            tiers: vec![crate::services::QuotaTier {
+                name: "five_hour".into(),
+                utilization: 10.0,
+                resets_at: None,
+            }],
             extra_usage: None,
             error: None,
             queried_at: Some(chrono::Utc::now().timestamp_millis()),
@@ -3918,5 +4016,122 @@ mod tests {
         assert!(app.sessions.messages.is_empty());
         assert_eq!(app.sessions.pane, SessionsPane::List);
         assert_eq!(app.sessions.pagination.selected_index(), Some(0));
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    use super::*;
+    use crate::cli::provider_quota::{ProviderUsageQuota, QuotaTarget, QuotaTargetKind};
+    fn manual_result(quota: ProviderUsageQuota) -> App {
+        let mut app = App::new(Some(crate::AppType::Claude));
+        let mut data = UiData::default();
+        let target = QuotaTarget {
+            app_type: crate::AppType::Claude,
+            provider_id: "fixture".into(),
+            provider_name: "Fixture".into(),
+            kind: QuotaTargetKind::SubscriptionTool {
+                tool: "claude".into(),
+            },
+            auto_query_interval_minutes: 0,
+        };
+        let generation = data.quota.generation();
+        data.quota.mark_loading(target.clone(), true);
+        handle_quota_msg(
+            &mut app,
+            &mut data,
+            QuotaMsg::Finished {
+                generation,
+                target,
+                result: Ok(quota),
+            },
+        );
+        app
+    }
+    #[test]
+    fn message_audit_failed_quota_payload_is_not_reported_as_success() {
+        let value = crate::services::SubscriptionQuota::error(
+            "claude",
+            crate::services::CredentialStatus::Valid,
+            "fixture request failed".into(),
+        );
+        let app = manual_result(ProviderUsageQuota::Subscription(value));
+        let toast = app.toast.unwrap();
+        assert_eq!(toast.kind, ToastKind::Warning);
+        assert!(toast.message.contains("fixture request failed"));
+        let app = manual_result(ProviderUsageQuota::Script(crate::provider::UsageResult {
+            success: false,
+            data: None,
+            error: Some("fixture balance failed".into()),
+        }));
+        let toast = app.toast.unwrap();
+        assert_eq!(toast.kind, ToastKind::Warning);
+        assert!(toast.message.contains("fixture balance failed"));
+    }
+    #[test]
+    fn message_audit_missing_quota_data_retains_its_reason() {
+        let mut value = crate::services::SubscriptionQuota::not_found("agy");
+        value.credential_message = Some("fixture inactive account".into());
+        let app = manual_result(ProviderUsageQuota::Subscription(value));
+        let toast = app.toast.unwrap();
+        assert_eq!(toast.kind, ToastKind::Info);
+        assert!(toast.message.contains("fixture inactive account"));
+        let app = manual_result(ProviderUsageQuota::Script(crate::provider::UsageResult {
+            success: true,
+            data: Some(vec![]),
+            error: None,
+        }));
+        assert_eq!(app.toast.unwrap().kind, ToastKind::Info);
+    }
+    #[test]
+    fn message_audit_failed_background_checks_do_not_use_success_toasts() {
+        let mut app = App::new(Some(crate::AppType::Claude));
+        app.overlay = Overlay::None;
+        handle_speedtest_msg(
+            &mut app,
+            SpeedtestMsg::Finished {
+                url: "https://example.test".into(),
+                result: Ok(vec![crate::services::speedtest::EndpointLatency {
+                    url: "https://example.test".into(),
+                    latency: None,
+                    status: None,
+                    error: Some("fixture unreachable".into()),
+                }]),
+            },
+        );
+        assert_eq!(app.toast.as_ref().unwrap().kind, ToastKind::Warning);
+    }
+    #[test]
+    fn message_audit_failed_health_check_does_not_use_success_toast() {
+        let mut app = App::new(Some(crate::AppType::Claude));
+        app.overlay = Overlay::None;
+        handle_stream_check_msg(
+            &mut app,
+            StreamCheckMsg::Finished {
+                req: super::super::types::StreamCheckReq {
+                    app_type: crate::AppType::Claude,
+                    provider_id: "p".into(),
+                    provider_name: "p".into(),
+                    provider: crate::Provider::with_id(
+                        "p".into(),
+                        "p".into(),
+                        serde_json::json!({}),
+                        None,
+                    ),
+                },
+                result: Ok(crate::services::StreamCheckResult {
+                    status: crate::services::HealthStatus::Failed,
+                    success: false,
+                    message: "fixture unreachable".into(),
+                    response_time_ms: Some(5),
+                    http_status: None,
+                    model_used: String::new(),
+                    tested_at: 0,
+                    retry_count: 0,
+                    error_category: None,
+                }),
+            },
+        );
+        assert_eq!(app.toast.as_ref().unwrap().kind, ToastKind::Warning);
     }
 }

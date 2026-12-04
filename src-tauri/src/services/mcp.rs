@@ -275,9 +275,12 @@ impl McpService {
         if failures.is_empty() {
             Ok(())
         } else {
-            Err(AppError::Message(format!(
-                "部分应用 MCP 同步失败: {}",
-                failures.join("; ")
+            Err(AppError::Message(crate::t!(
+                format!(
+                    "MCP synchronization failed for some apps: {}",
+                    failures.join("; ")
+                ),
+                format!("部分应用 MCP 同步失败: {}", failures.join("; "))
             )))
         }
     }

@@ -726,13 +726,13 @@ pub enum ProviderCommand {
         /// Explicit provider ID (default: generated from the name)
         #[arg(long)]
         id: Option<String>,
-        /// API endpoint base URL (Claude/Codex/Gemini field mode)
+        /// API endpoint base URL for provider field mode
         #[arg(long, conflicts_with_all = ["config", "config_file"])]
         base_url: Option<String>,
-        /// API key or token (Claude/Codex/Gemini field mode)
+        /// API key or token for provider field mode
         #[arg(long, conflicts_with_all = ["config", "config_file"])]
         api_key: Option<String>,
-        /// Default model (Claude/Codex/Gemini field mode, optional)
+        /// Default model for provider field mode (optional)
         #[arg(long, conflicts_with_all = ["config", "config_file"])]
         model: Option<String>,
         /// Claude Haiku role model ([1M] is ignored because Haiku does not support it)
@@ -777,7 +777,7 @@ pub enum ProviderCommand {
         /// Override max_tokens for a Codex Anthropic upstream
         #[arg(long)]
         max_output_tokens: Option<u64>,
-        /// Attach the app-level common config snippet (Claude/Codex/Gemini)
+        /// Attach the app-level common config snippet (Codex/Gemini)
         #[arg(long)]
         common_config: bool,
         /// Codex OAuth managed account ID (required for the codex-oauth template)
@@ -825,7 +825,7 @@ pub enum ProviderCommand {
         /// Provider ID to test
         id: String,
     },
-    /// Run stream health check for a provider
+    /// Check provider endpoint connectivity (not model inference)
     StreamCheck {
         /// Provider ID to check
         id: String,
@@ -1369,14 +1369,20 @@ fn codex_oauth_account_not_found_error(
 }
 
 fn common_config_unavailable_message(app_type: &AppType) -> String {
+    if !supports_common_config(app_type) {
+        return crate::t!(
+            format!("{} does not support attaching common snippets with --common-config; the flag was ignored", app_type.as_str()),
+            format!("{} 不支持通过 --common-config 附加公共片段，已忽略此参数", app_type.as_str())
+        );
+    }
     if crate::cli::i18n::is_chinese() {
         format!(
-            "应用 {} 未配置公共配置片段，已忽略 --common-config",
+            "应用 {} 未配置有效的公共配置片段，已忽略 --common-config",
             app_type.as_str()
         )
     } else {
         format!(
-            "no common config snippet configured for {}; --common-config ignored",
+            "no effective common config snippet configured for {}; --common-config ignored",
             app_type.as_str()
         )
     }
@@ -3255,5 +3261,29 @@ mod agy_edit_tests {
             .pointer("/env/GEMINI_API_KEY")
             .is_none());
         crate::agy_config::projection(&provider).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_common_config_reports_capability_separately_from_configuration() {
+        for (language, unsupported, missing) in [
+            (
+                crate::i18n::Language::English,
+                "does not support",
+                "snippet",
+            ),
+            (crate::i18n::Language::Chinese, "不支持", "片段"),
+        ] {
+            let _lang = crate::i18n::use_test_language(language);
+            let value = super::common_config_unavailable_message(&crate::AppType::Claude);
+            assert!(value.contains(unsupported), "{value}");
+            let value = super::common_config_unavailable_message(&crate::AppType::Codex);
+            assert!(
+                !value.contains(unsupported) && value.contains(missing),
+                "{value}"
+            );
+        }
     }
 }

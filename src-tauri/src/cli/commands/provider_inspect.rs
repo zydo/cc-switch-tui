@@ -453,7 +453,10 @@ pub(crate) fn stream_check_provider(app_type: AppType, id: &str) -> Result<(), A
         .db
         .save_stream_check_log(id, &provider.name, app_type.as_str(), &result);
 
-    println!("{}", highlight(crate::t!("Stream Check", "流式检查")));
+    println!(
+        "{}",
+        highlight(crate::t!("Connectivity Check", "连通性检查"))
+    );
     println!("{}", "═".repeat(60));
     for line in crate::cli::tui::build_stream_check_result_lines(&provider.name, &result) {
         println!("{}", line);
@@ -463,16 +466,16 @@ pub(crate) fn stream_check_provider(app_type: AppType, id: &str) -> Result<(), A
         println!(
             "{}",
             success(crate::t!(
-                "✓ Stream check completed successfully",
-                "✓ 流式检查完成"
+                "✓ Connectivity check completed successfully",
+                "✓ 连通性检查完成"
             ))
         );
     } else {
         println!(
             "{}",
             warning(crate::t!(
-                "Stream check finished with errors.",
-                "流式检查完成，但发现错误。"
+                "Connectivity check finished with errors.",
+                "连通性检查完成，但发现错误。"
             ))
         );
     }
@@ -900,7 +903,9 @@ pub(crate) fn quota_provider(
             available: false,
             queried_at,
             result: None,
-            error: None,
+            error: Some(
+                crate::cli::provider_quota::quota_unavailable_message(provider).to_string(),
+            ),
         }
     };
 
@@ -951,7 +956,16 @@ fn subscription_quota_summary(
     quota: &crate::services::SubscriptionQuota,
 ) -> (String, bool, Option<String>) {
     match quota.credential_status {
-        CredentialStatus::NotFound => return ("not_available".to_string(), false, None),
+        CredentialStatus::NotFound => {
+            return (
+                "not_available".to_string(),
+                false,
+                quota
+                    .credential_message
+                    .clone()
+                    .or_else(|| quota.error.clone()),
+            )
+        }
         CredentialStatus::ParseError => {
             return (
                 "credential_parse_failed".to_string(),
@@ -1043,6 +1057,12 @@ fn provider_quota_text_lines(output: &ProviderQuotaOutput) -> Vec<String> {
                 texts::tui_label_quota(),
                 texts::tui_quota_not_available()
             ));
+            if let Some(message) = output.error.as_ref().filter(|s| !s.trim().is_empty()) {
+                lines.push(crate::t!(
+                    format!("Details: {message}"),
+                    format!("说明：{message}")
+                ));
+            }
         }
     }
 
@@ -1060,6 +1080,17 @@ fn push_subscription_quota_lines(
                 texts::tui_label_quota(),
                 texts::tui_quota_not_available()
             ));
+            if let Some(message) = quota
+                .credential_message
+                .as_ref()
+                .or(quota.error.as_ref())
+                .filter(|s| !s.trim().is_empty())
+            {
+                lines.push(crate::t!(
+                    format!("Details: {message}"),
+                    format!("说明：{message}")
+                ));
+            }
             return;
         }
         CredentialStatus::ParseError => {
@@ -2291,5 +2322,20 @@ base_url = "https://current.example.com/v1"
             err.to_string().contains("options.baseURL"),
             "unexpected error: {err}"
         );
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_quota_missing_state_preserves_explanation() {
+        let mut quota = crate::services::SubscriptionQuota::not_found("agy");
+        quota.credential_message = Some("fixture gateway active".into());
+        let (_, available, error) = super::subscription_quota_summary(&quota);
+        assert!(!available);
+        assert_eq!(error.as_deref(), Some("fixture gateway active"));
+        let mut lines = vec![];
+        super::push_subscription_quota_lines(&mut lines, &quota);
+        assert!(lines.join("\n").contains("fixture gateway active"));
     }
 }

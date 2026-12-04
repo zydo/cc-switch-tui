@@ -60,9 +60,9 @@ pub enum McpCommand {
         /// Command to validate
         command: String,
     },
-    /// Sync MCP configuration to live files
+    /// Sync MCP configuration across all supported apps
     Sync,
-    /// Import MCP servers from live configuration
+    /// Import MCP servers from all supported apps
     Import,
 }
 
@@ -403,8 +403,8 @@ fn set_server_apps(id: &str, raw_apps: &[String]) -> Result<(), AppError> {
     println!(
         "{}",
         info(crate::t!(
-            "Note: Live configuration files have been updated.",
-            "说明：应用配置文件已更新。"
+            "Note: Synchronization follows each server's app enablement and skips apps that are not initialized.",
+            "说明：同步遵循各服务器的应用启用设置，跳过尚未初始化的应用。"
         ))
     );
 
@@ -427,15 +427,15 @@ fn sync_servers() -> Result<(), AppError> {
     println!(
         "{}",
         success(crate::t!(
-            "✓ All MCP servers synced successfully",
-            "✓ 所有 MCP 服务器已同步成功"
+            "✓ MCP synchronization completed for supported apps",
+            "✓ 已完成受支持应用的 MCP 同步"
         ))
     );
     println!(
         "{}",
         info(crate::t!(
-            "Note: Live configuration files have been updated.",
-            "说明：应用配置文件已更新。"
+            "Note: Synchronization follows each server's app enablement and skips apps that are not initialized.",
+            "说明：同步遵循各服务器的应用启用设置，跳过尚未初始化的应用。"
         ))
     );
 
@@ -647,8 +647,8 @@ fn validate_command(command: &str) -> Result<(), AppError> {
         println!(
             "{}",
             error(&crate::t!(
-                format!("✗ Command '{}' not found in PATH", command),
-                format!("✗ 在 PATH 中未找到命令 '{}'", command)
+                format!("✗ No executable command '{}' found in PATH", command),
+                format!("✗ 在 PATH 中未找到可执行命令 '{}'", command)
             ))
         );
         println!(

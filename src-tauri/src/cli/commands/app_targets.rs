@@ -4,12 +4,12 @@ use crate::app_config::AppType;
 use crate::error::AppError;
 
 pub(crate) fn supported_app_target_labels() -> &'static str {
-    "claude, codex, gemini, grokbuild, opencode, hermes, pi"
+    "claude, codex, gemini, grokbuild, agy, opencode, hermes, pi"
 }
 
 fn supported_app_target_labels_for(feature: &str) -> &'static str {
     if feature.eq_ignore_ascii_case("MCP") {
-        "claude, codex, gemini, grokbuild, opencode, hermes"
+        "claude, codex, gemini, grokbuild, agy, opencode, hermes"
     } else {
         supported_app_target_labels()
     }
@@ -178,5 +178,31 @@ mod tests {
         let error = parse_app_targets(&["pi".to_string()], "MCP")
             .expect_err("Pi must not be an MCP target");
         assert!(error.to_string().contains("does not support pi"));
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_supported_targets_include_every_accepted_app() {
+        for feature in ["MCP", "Skills"] {
+            let labels = super::supported_app_target_labels_for(feature)
+                .split(", ")
+                .collect::<Vec<_>>();
+            for app in [
+                "claude",
+                "codex",
+                "gemini",
+                "grokbuild",
+                "agy",
+                "opencode",
+                "hermes",
+                "pi",
+            ] {
+                if super::parse_app_targets(&[app.to_string()], feature).is_ok() {
+                    assert!(labels.contains(&app), "{feature}: missing {app}");
+                }
+            }
+        }
     }
 }

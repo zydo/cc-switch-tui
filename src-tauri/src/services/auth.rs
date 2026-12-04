@@ -393,24 +393,26 @@ impl AuthService {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
             AUTH_PROVIDER_AGY_OAUTH => {
+                let unavailable = || {
+                    crate::services::subscription::SubscriptionQuota::unavailable("agy",crate::t!(
+                    "No cached quota is available for this account. A live check requires this account to be active in Antigravity and its native credentials to be readable.",
+                    "此账号没有缓存的额度数据；实时查询要求该账号当前在 Antigravity 中使用，且原生凭据可读取。"
+                ).into())
+                };
                 let manager = crate::services::agy_account::AgyAccountManager::shared();
                 let current = manager.current_account_id().await;
                 let target = account_id.map(str::to_owned).or(current.clone());
                 if target != current {
                     return Ok(match target {
-                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(|| {
-                            crate::services::subscription::SubscriptionQuota::not_found("agy")
-                        }),
-                        None => crate::services::subscription::SubscriptionQuota::not_found("agy"),
+                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(unavailable),
+                        None => unavailable(),
                     });
                 }
                 let quota = crate::services::subscription_agy::get_agy_subscription_quota().await?;
                 if manager.current_account_id().await != current {
                     return Ok(match target {
-                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(|| {
-                            crate::services::subscription::SubscriptionQuota::not_found("agy")
-                        }),
-                        None => crate::services::subscription::SubscriptionQuota::not_found("agy"),
+                        Some(id) => manager.last_quota(&id).await.unwrap_or_else(unavailable),
+                        None => unavailable(),
                     });
                 }
                 if quota.success {

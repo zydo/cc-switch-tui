@@ -290,7 +290,10 @@ fn keychain_quota_failure(read: Result<Option<String>, AppError>) -> Option<Subs
 /// 都写成查询失败，错误里不带 agy 的原始输出。
 pub(crate) async fn get_agy_subscription_quota() -> Result<SubscriptionQuota, String> {
     if gateway_in_use().await {
-        return Ok(SubscriptionQuota::not_found(TOOL));
+        return Ok(SubscriptionQuota::unavailable(TOOL,crate::t!(
+            "Official subscription quota cannot be queried while an API gateway is active. Configure Usage Query for the API provider's balance.",
+            "API 网关启用时无法查询官方订阅额度，请为 API 供应商配置用量查询以查看余额。"
+        ).into()));
     }
     let Some(bin) = tokio::task::spawn_blocking(crate::agy_config::real_agy_bin)
         .await
@@ -303,7 +306,10 @@ pub(crate) async fn get_agy_subscription_quota() -> Result<SubscriptionQuota, St
                 format!("[AgyQuota] 未找到 agy 可执行文件，跳过额度查询")
             )
         );
-        return Ok(SubscriptionQuota::not_found(TOOL));
+        return Ok(SubscriptionQuota::unavailable(TOOL,crate::t!(
+            "Antigravity CLI is unavailable. Check the agy installation, PATH and executable permissions.",
+            "Antigravity CLI 不可用，请检查 agy 安装、PATH 和执行权限。"
+        ).into()));
     };
     // 查额度是后台操作，缺少可用的钥匙串凭据时别让 agy 回退到交互式登录。
     // ADC 和文件凭据模式不依赖这个钥匙串条目。
@@ -385,8 +391,8 @@ fn quota_from_command_result(
             TOOL,
             CredentialStatus::Valid,
             crate::t!(
-                "Antigravity did not return quota. Sign in with agy and try again.",
-                "Antigravity 未返回额度。请使用 agy 登录后重试。"
+                "Antigravity did not return readable quota data. Check agy /usage output and sign-in status.",
+                "Antigravity 未返回可读取的额度数据，请检查 agy /usage 输出及登录状态。"
             )
             .to_string(),
         ));
@@ -564,10 +570,12 @@ mod tests {
         .unwrap();
         let quota = get_agy_subscription_quota().await.unwrap();
         assert!(!quota.success);
-        assert_eq!(
-            serde_json::to_value(&quota).unwrap(),
-            serde_json::to_value(SubscriptionQuota::not_found(TOOL)).unwrap()
-        );
+        assert_eq!(quota.credential_status, CredentialStatus::NotFound);
+        assert!(quota
+            .credential_message
+            .as_deref()
+            .is_some_and(|message| message.contains("API")));
+        assert!(quota.queried_at.is_none());
     }
 
     #[test]

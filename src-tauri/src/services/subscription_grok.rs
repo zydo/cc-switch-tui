@@ -685,7 +685,14 @@ pub(crate) async fn get_grok_subscription_quota() -> Result<SubscriptionQuota, S
     let (token, status, message) = read_grok_credentials();
 
     match status {
-        CredentialStatus::NotFound => Ok(SubscriptionQuota::not_found("grokbuild")),
+        CredentialStatus::NotFound => Ok(SubscriptionQuota::unavailable(
+            "grokbuild",
+            crate::t!(
+                "Could not retrieve the native Grok sign-in. Check the Grok Build login and credential-file access.",
+                "无法取得 Grok 原生登录，请检查 Grok Build 登录及凭据文件访问权限。"
+            )
+            .into(),
+        )),
         CredentialStatus::ParseError => Ok(SubscriptionQuota::error(
             "grokbuild",
             CredentialStatus::ParseError,

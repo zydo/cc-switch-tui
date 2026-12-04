@@ -98,6 +98,13 @@ impl SubscriptionQuota {
         }
     }
 
+    /// Keep the existing unavailable status while explaining why no live quota is available.
+    pub(crate) fn unavailable(tool: &str, message: String) -> Self {
+        let mut quota = Self::not_found(tool);
+        quota.credential_message = Some(message);
+        quota
+    }
+
     pub(crate) fn error(tool: &str, status: CredentialStatus, message: String) -> Self {
         Self {
             tool: tool.to_string(),
@@ -319,7 +326,7 @@ async fn query_claude_quota(access_token: &str) -> SubscriptionQuota {
         return SubscriptionQuota::error(
             "claude",
             CredentialStatus::Expired,
-            format!("Authentication failed (HTTP {status}). Please re-login with Claude CLI."),
+            crate::t!(format!("Quota request denied (HTTP {status}). Check the Claude Code sign-in and account permissions."),format!("额度请求被拒绝（HTTP {status}），请检查 Claude Code 登录和账号权限。")),
         );
     }
 
@@ -1438,7 +1445,14 @@ pub async fn get_subscription_quota(tool: &str) -> Result<SubscriptionQuota, Str
         "claude" => {
             let (token, status, message) = read_claude_credentials();
             match status {
-                CredentialStatus::NotFound => Ok(SubscriptionQuota::not_found("claude")),
+                CredentialStatus::NotFound => Ok(SubscriptionQuota::unavailable(
+                    "claude",
+                    crate::t!(
+                        "Could not retrieve usable Claude OAuth credentials. Check the Claude Code sign-in and credential-store access.",
+                        "无法取得可用的 Claude OAuth 凭据，请检查 Claude Code 登录及凭据存储访问权限。"
+                    )
+                    .into(),
+                )),
                 CredentialStatus::ParseError => Ok(SubscriptionQuota::error(
                     "claude",
                     CredentialStatus::ParseError,
@@ -1472,7 +1486,14 @@ pub async fn get_subscription_quota(tool: &str) -> Result<SubscriptionQuota, Str
         "codex" => {
             let (token, account_id, status, message) = read_codex_credentials();
             match status {
-                CredentialStatus::NotFound => Ok(SubscriptionQuota::not_found("codex")),
+                CredentialStatus::NotFound => Ok(SubscriptionQuota::unavailable(
+                    "codex",
+                    crate::t!(
+                        "Could not retrieve usable Codex OAuth credentials. Check the Codex sign-in and credential-store access.",
+                        "无法取得可用的 Codex OAuth 凭据，请检查 Codex 登录及凭据存储访问权限。"
+                    )
+                    .into(),
+                )),
                 CredentialStatus::ParseError => Ok(SubscriptionQuota::error(
                     "codex",
                     CredentialStatus::ParseError,
@@ -1518,7 +1539,7 @@ pub async fn get_subscription_quota(tool: &str) -> Result<SubscriptionQuota, Str
         "gemini" => {
             let (token, refresh_token, oauth_client, status, message) = read_gemini_credentials();
             match status {
-                CredentialStatus::NotFound => Ok(SubscriptionQuota::not_found("gemini")),
+                CredentialStatus::NotFound => Ok(SubscriptionQuota::unavailable("gemini",crate::t!("Could not retrieve usable Gemini OAuth credentials. Check the configured authentication method and credential-store access.","无法取得可用的 Gemini OAuth 凭据，请检查认证方式及凭据存储访问权限。").into())),
                 CredentialStatus::ParseError => Ok(SubscriptionQuota::error(
                     "gemini",
                     CredentialStatus::ParseError,

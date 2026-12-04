@@ -43,7 +43,7 @@ impl SpeedtestService {
                         url: raw_url,
                         latency: None,
                         status: None,
-                        error: Some("URL 不能为空".to_string()),
+                        error: Some(crate::t!("URL cannot be empty", "URL 不能为空").to_string()),
                     };
                 }
 
@@ -54,7 +54,10 @@ impl SpeedtestService {
                             url: trimmed,
                             latency: None,
                             status: None,
-                            error: Some(format!("URL 无效: {err}")),
+                            error: Some(crate::t!(
+                                format!("Invalid URL: {err}"),
+                                format!("URL 无效: {err}")
+                            )),
                         };
                     }
                 };
@@ -85,9 +88,9 @@ impl SpeedtestService {
                     Err(err) => {
                         let status = err.status().map(|s| s.as_u16());
                         let error_message = if err.is_timeout() {
-                            "请求超时".to_string()
+                            crate::t!("Request timed out", "请求超时").to_string()
                         } else if err.is_connect() {
-                            "连接失败".to_string()
+                            crate::t!("Connection failed", "连接失败").to_string()
                         } else {
                             err.to_string()
                         };
@@ -154,6 +157,7 @@ mod tests {
 
     #[test]
     fn test_endpoints_reports_invalid_url() {
+        let _language = crate::i18n::use_test_language(crate::i18n::Language::Chinese);
         let result = run_async(SpeedtestService::test_endpoints(
             vec!["not a url".into(), "".into()],
             None,
@@ -174,5 +178,30 @@ mod tests {
             Some("URL 不能为空"),
             "empty url should report validation error"
         );
+    }
+}
+
+#[cfg(test)]
+mod message_audit_regressions {
+    #[test]
+    fn message_audit_invalid_speedtest_input_respects_language() {
+        let _lang = crate::i18n::use_test_language(crate::i18n::Language::English);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let rows = runtime
+            .block_on(super::SpeedtestService::test_endpoints(
+                vec![String::new(), "not-a-url".into()],
+                None,
+            ))
+            .unwrap();
+        for row in rows {
+            let error = row.error.unwrap();
+            assert!(
+                !error.chars().any(|c| ('一'..='鿿').contains(&c)),
+                "{error}"
+            );
+        }
     }
 }
