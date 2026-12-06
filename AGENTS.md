@@ -29,7 +29,11 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Documentation
 
-`README.md` and the user guides in `docs/` are the English source of truth. Keep `README.zh-CN.md`, `README.ja.md`, and the corresponding guides under `docs/zh-CN/` and `docs/ja/` aligned when changing user-facing documentation. Preserve equivalent sections, commands, platform caveats, and links across all three languages. Shared maintenance, changelog, and license records may remain in English and should be labeled accordingly in translated navigation.
+`README.md` and the user guides in `docs/` are the English source of truth, with translations in `README.zh-CN.md`, `README.ja.md`, `docs/zh-CN/` and `docs/ja/`.
+
+- When you change an English page, update both translations in the same change, keeping equivalent sections, commands, platform caveats and links. A translation-only fix does not require touching English.
+- Every guide starts with the same header under its title: a line linking the docs index and project home, a blank line, then the language line in the order English · 简体中文 · 日本語 with the current language unlinked. English (`docs/<page>.md`): `[Documentation](../README.md#documentation) · [Project home](../README.md)` and `English · [简体中文](zh-CN/<page>.md) · [日本語](ja/<page>.md)`. Translations use `[文档](../../README.zh-CN.md#文档) · [项目首页](../../README.zh-CN.md)` or `[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md)`, then for example `[English](../<page>.md) · 简体中文 · [日本語](../ja/<page>.md)`.
+- Maintenance notes, changelog and license records may remain English-only; label them as such in translated navigation.
 
 ## Project overview
 
