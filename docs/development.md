@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [中文](zh/development.md) · [日本語](ja/development.md)
+English · [简体中文](zh/development.md) · [日本語](ja/development.md)
 
 This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-switch-tui/releases/latest) for features available in the latest release.
 
@@ -60,3 +60,7 @@ Contributions to this independently maintained fork are welcome. Both interactiv
 - Pass linter: `cargo clippy`
 - Pass tests: `cargo test`
 - Open an issue for discussion first
+
+## GitHub workflows
+
+`CI` runs code and tooling checks on pushes to main, pull requests, or manual dispatch. `Release validation` is a separate manual workflow for benchmarks, unsigned packages and installer tests. `Release` runs only on version-tag pushes and handles signing, publication and Homebrew updates. Running either validation workflow cannot publish a release.

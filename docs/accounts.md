@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [中文](zh/accounts.md) · [日本語](ja/accounts.md)
+English · [简体中文](zh/accounts.md) · [日本語](ja/accounts.md)
 
 This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-switch-tui/releases/latest) for features available in the latest release.
 
@@ -33,6 +33,24 @@ cc-switch-tui auth xai logout            # Remove managed xAI auth data
 ```
 
 Members of the same ChatGPT workspace have separate local account IDs. Managed accounts saved by older versions require reauthentication: find the ID with `cc-switch-tui auth list`, then run `cc-switch-tui auth login --account-id <id>`, or choose **Reauthenticate** in the TUI account menu. Sign in as the original user in the same workspace to preserve provider bindings.
+
+<a id="cross-subscription-routing"></a>
+
+## Use another subscription in Grok Build or Antigravity
+
+In Grok Build, choose the **Codex** provider template. In Antigravity, choose **Codex** or **xAI (Grok)**. Bind a managed account, or use the default account. These providers show **Needs Proxy**; selecting one prompts you to enable routing. Adding the provider alone does not activate it.
+
+```bash
+cc-switch-tui auth codex login
+cc-switch-tui --app grokbuild provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Grok --template xai-oauth
+```
+
+Select the saved provider and enable that app's proxy before starting `grok` or `agy`. Credentials stay in the managed account store; native client configuration contains only a placeholder. A Codex route with no explicit account uses the default managed account, or an existing `codex login` when no managed account is stored. Provider quota uses that account. While the route is selected, Grok Build and Antigravity list that account's visible GPT models (such as Sol, Terra, Luna, and Astra) as separate choices and hide the app's own models. Grok Build also offers `/context-window` choices per peer that stay within that model's maximum: 256K and 500K for models whose maximum is at least 500K, plus 1M for models that reach 1M; smaller models keep their single window. The stored template still defaults to GPT-6.2 Sol with a 1M context window until the account catalog is available; once it is, each model's own maximum becomes the default. xAI uses Grok 4.7 with 500K. Editing and saving preserves model settings for the selected profile. Claude Code's Codex template maps Fable to Astra, Opus/Sonnet to Sol, and Haiku to Luna. The same activation rule applies to every provider marked as needing local routing: selecting it records the choice, and enabling that app's proxy publishes it. Changing the default managed account or removing an account does not rewrite an active route; re-enable the route or restart the proxy daemon afterwards so the published models and requests use the new account.
+
+Provider permission for routing a ChatGPT/Codex or xAI/Grok subscription through this tool has not been verified. See [subscription compatibility](subscription-compatibility.md).
+
 
 ## xAI / Grok OAuth routing
 
@@ -89,3 +107,42 @@ The **Proxy Dashboard** shows request activity. **Usage** records tokens reporte
 After updating the binary, restart old TUI sessions and disable/re-enable managed routes so workers load the update. HTTP 403 `personal-team-blocked:spending-limit` indicates an account spending-limit rejection, not successful model generation. Check account limits and subscription quota before retrying.
 
 See [proxy management](proxy.md) for daemon controls and platform support.
+
+## Antigravity official accounts
+
+Antigravity supports native Google subscription accounts and configurable API providers. See [Antigravity API providers](antigravity-providers.md) for shared vendor templates, direct/Proxy requirements and compatibility evidence. DeepSeek has real-service validation; other vendor presets follow their documented protocols and still need account-specific verification.
+
+Select Antigravity with `--app agy` (aliases: `antigravity`, `antigravity-cli`). Google subscription accounts use the installed `agy` CLI's native browser login. Install that CLI before starting a new login.
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+Existing native logins are collected only when explicitly imported. Removing a managed account does not sign out the native client. In the TUI managed-account screen, `i` imports the current native login and `p` accepts the browser callback URL during login.
+
+Antigravity MCP, prompts and skills use `~/.gemini/config/`; they are separate from Gemini CLI's `.env` and OAuth credentials. Managed account records stay under CC-Switch TUI's private configuration directory.
+
+Saving or renaming a provider does not switch Google's native account; explicitly activate the provider to apply its account binding. After a switch, restart existing Antigravity CLI/Desktop sessions.
+
+Interrupted activations keep a private recovery record. Recovery never overwrites native credentials automatically. If the account and committed configuration cannot be reconciled, the error gives `auth agy list`, `auth agy switch <account-id>` and `auth agy import-current` as explicit recovery choices. Account commands remain available independently of application database startup; then activate the intended provider again.
+
+Antigravity session history is available through the TUI Sessions page and the existing session commands:
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+Native subscription model discovery uses `agy models`. It reads the current native account’s catalog without changing the account or selecting a model.
+
+Usage is imported from native session logs. Native desktop/ACP sessions can be read; deletion and CLI resume are offered only for supported CLI session sources. Upstream manager-private profile directories are not scanned automatically.
+
+Official Antigravity cards expose Quota without configuring a usage script. Queries use native `agy --print /usage --output-format json`: Gemini and Claude/GPT shared groups each retain separate five-hour and weekly limits (plus the separate Gemini Argon window when returned). CLI and TUI show used percentages and reset times; a full bucket without a scheduled reset has no countdown. Explicit account bindings are preserved: inactive accounts use their last cached quota rather than switching the native login. Live official quota is unavailable while an API gateway is active. See the [official model quota documentation](https://antigravity.google/docs/cli/commands/usage).

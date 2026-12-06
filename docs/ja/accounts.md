@@ -1,6 +1,6 @@
 # アカウント管理と xAI ルーティング
 
-[ドキュメント](../../README_JA.md#ドキュメント) · [プロジェクトのトップ](../../README_JA.md) · [English](../accounts.md)
+[ドキュメント](../../README_JA.md#ドキュメント) · [プロジェクトのトップ](../../README_JA.md) · [English](../accounts.md) · [简体中文](../zh/accounts.md) · 日本語
 
 このガイドは `main` ブランチに対応しています。最新の公開版に含まれる機能は[リリースノート](https://github.com/zydo/cc-switch-tui/releases/latest)をご確認ください。
 
@@ -32,6 +32,24 @@ cc-switch-tui auth xai logout            # Remove managed xAI auth data
 ```
 
 同じ ChatGPT ワークスペースのメンバーにも、それぞれ独立したローカルアカウント ID が割り当てられます。旧バージョンで保存された管理対象アカウントは再認証が必要です。`cc-switch-tui auth list` で ID を確認し、`cc-switch-tui auth login --account-id <id>` を実行するか、TUI のアカウントメニューで **Reauthenticate（再認証）** を選択してください。既存のプロバイダーの紐付けを維持するには、元のユーザーとして同じワークスペースにサインインしてください。
+
+<a id="cross-subscription-routing"></a>
+
+## Grok Build や Antigravity で別のサブスクリプションを使う
+
+Grok Build では **Codex**、Antigravity では **Codex** または **xAI (Grok)** テンプレートを選びます。管理アカウントを指定するか、既定のアカウントを使えます。これらには **Needs Proxy** が表示され、選択時にプロキシの有効化を確認します。追加するだけでは有効になりません。
+
+```bash
+cc-switch-tui auth codex login
+cc-switch-tui --app grokbuild provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Grok --template xai-oauth
+```
+
+`grok` または `agy` の起動前に、保存したプロバイダーを選択し、そのアプリのプロキシを有効にしてください。トークンは管理アカウントに保存され、クライアント設定にはプレースホルダーだけを書き込みます。アカウントを明示していない Codex ルートは、管理アカウントのデフォルトを使い、管理アカウントがなければ既存の `codex login` を使います。使用枠の照会はそのアカウントに対応します。このルートを選択している間、Grok Build と Antigravity はそのアカウントで見える GPT モデル（Sol、Terra、Luna、Astra など）を個別の選択肢として表示し、アプリ自身のモデルは隠します。Grok Build はさらに、各モデルの最大ウィンドウを超えない範囲で `/context-window` の選択肢を提供します（最大ウィンドウが 500K 以上のモデルは 256K と 500K、最大ウィンドウが 1M に達するモデルは 1M も選択可。より小さいモデルは単一のウィンドウのままです）。アカウントのカタログがまだ無いときは、保存されたテンプレートは GPT-6.2 Sol と 1M コンテキストのままで、カタログが利用できると各モデル自身の最大ウィンドウが既定になります。xAI は Grok 4.7 と 500K です。編集して保存しても、選択中プロファイルのモデル設定は維持されます。Claude Code の Codex テンプレートでは Fable を Astra、Opus/Sonnet を Sol、Haiku を Luna に割り当てます。ローカルルーティングが必要と表示されるすべてのプロバイダーも同じ規則です。選択すると選択内容だけが記録され、そのアプリのプロキシを有効にすると反映されます。既定の管理アカウントの変更やアカウントの削除は、有効中のルートを書き換えません。公開されるモデルとリクエストを新しいアカウントに合わせるには、ルートを再度有効にするかプロキシデーモンを再起動してください。
+
+本ツール経由で ChatGPT/Codex または xAI/Grok のサブスクリプションをルーティングするためのプロバイダー許可は未確認です。[サブスクリプション互換性](subscription-compatibility.md)を参照してください。
+
 
 <a id="xai--grok-oauth-routing"></a>
 
@@ -90,3 +108,44 @@ Grok Official のプロキシプロファイルはバックエンド検索を有
 バイナリ更新後は古い TUI セッションを再起動し、管理ルートを無効化してから再度有効化し、ワーカーに更新を読み込ませてください。HTTP 403 `personal-team-blocked:spending-limit` はアカウントの支出制限による拒否で、モデル生成の成功を示しません。再試行前にアカウントの制限とサブスクリプションのクォータを確認してください。
 
 デーモンの制御と対応プラットフォームは[プロキシ管理](proxy.md)をご覧ください。
+
+<a id="antigravity-official-accounts"></a>
+
+## Antigravity の公式アカウント
+
+Antigravity は Google のネイティブサブスクリプションと、設定可能な API プロバイダーに対応します。共有プリセット、直接接続／Proxy の要件、検証状況は [Antigravity API プロバイダー](antigravity-providers.md)をご覧ください。DeepSeek は実サービスで検証済みです。他のベンダー設定は公式プロトコルに基づきますが、それぞれのアカウントでの検証が必要です。
+
+`--app agy` で Antigravity を選択します（別名: `antigravity`、`antigravity-cli`）。Google サブスクリプションのログインには、インストール済みの `agy` CLI のブラウザ認証を使用します。新規ログインの前に CLI をインストールしてください。
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+既存のネイティブログインは明示的にインポートした場合のみ保存されます。管理アカウントを削除してもネイティブクライアントからはログアウトしません。TUI のアカウント画面では `i` で現在のログインをインポートし、ログイン中は `p` でブラウザのコールバック URL を入力します。
+
+Antigravity のMCP、プロンプト、スキルは `~/.gemini/config/` を使用し、Gemini CLI の `.env` と OAuth 認証情報とは分離されています。管理アカウントは CC-Switch TUI の専用設定ディレクトリに保存されます。
+
+プロバイダーを保存・改名しても Google のネイティブアカウントは切り替わりません。アカウントの紐付けを適用するには、プロバイダーを明示的に有効化してください。切り替え後は既存の Antigravity CLI／デスクトップセッションを再起動します。
+
+中断された有効化は専用の復旧記録を保持します。自動復旧でネイティブ認証情報を上書きすることはありません。アカウントと確定済み設定が一致しない場合、エラーに `auth agy list`、`auth agy switch <account-id>`、`auth agy import-current` による明示的な復旧手順を表示します。アカウントコマンドはアプリのデータベース起動処理に依存しません。その後、目的のプロバイダーを再度有効化してください。
+
+Antigravity の履歴は TUI のセッション画面と既存のセッションコマンドから利用できます。
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+ネイティブのサブスクリプションモデル一覧は `agy models` で取得します。現在のネイティブアカウントの一覧を読み取るだけで、アカウントの切り替えやモデルの選択は行いません。
+
+使用量はネイティブセッションログから取り込みます。デスクトップ／ACP セッションは閲覧でき、削除と CLI 再開は対応する CLI セッションのみ利用できます。上流管理ツール専用の profile ディレクトリは自動スキャンしません。
+
+Antigravity の公式プロバイダーは、使用量スクリプトを設定せずにクォータを照会できます。ネイティブの `agy --print /usage --output-format json` を使い、Gemini と Claude/GPT の共有グループごとに 5 時間・週次の制限を分けて表示します（Gemini Argon の独立した枠が返された場合も別表示）。CLI と TUI は使用済み割合とリセット時刻を表示し、満額でリセット予定のない枠にはカウントダウンを表示しません。明示的なアカウントの紐付けを維持し、非アクティブなアカウントには最後のキャッシュを使い、ネイティブログインを切り替えません。API ゲートウェイの有効時は公式クォータをライブ照会しません。[公式モデルクォータの説明](https://antigravity.google/docs/cli/commands/usage)も参照してください。

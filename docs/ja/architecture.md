@@ -34,6 +34,7 @@
   - Codex の設定ディレクトリは、CC-Switch TUI で手動指定したパスを優先します。指定がなければ、Codex の `$CODEX_HOME` が既存のディレクトリを指している場合はその場所を使用し、それ以外は `$HOME/.codex` を使用します。
 - Gemini：`~/.gemini/.env`（プロバイダーの環境変数）、`~/.gemini/settings.json`（設定・MCP）、`~/.gemini/GEMINI.md`（プロンプト）
 - Grok Build：`~/.grok/config.toml`（モデルプロファイル、デフォルトモデル、MCP）
+- Antigravity：`~/.gemini/config/`（MCP、プロンプト、スキル）、`~/.gemini/antigravity-cli/`（ネイティブセッションと設定）。ネイティブ認証情報は Antigravity の OS キーチェーンまたは専用のファイル保存モードに残り、管理アカウントのコピーは CC-Switch TUI の専用ディレクトリに保存されます。
 - OpenCode：`~/.config/opencode/opencode.json`（プロバイダー・MCP・実行時設定）、`~/.config/opencode/AGENTS.md`（プロンプト）
 - Hermes：`<Hermes home>/config.yaml`（プロバイダー・MCP・メモリ設定）、`AGENTS.md`（プロンプト）、`skills/`、`memories/`。ディレクトリは、CC-Switch TUI 設定内の `hermesConfigDir`、空でない `HERMES_HOME`、プラットフォームのデフォルト（macOS/Linux では `~/.hermes`、Windows では `%LOCALAPPDATA%\hermes`）の順に優先します。Hermes と同じ `HERMES_HOME` をエクスポートした環境から CC-Switch TUI を起動してください。
 - OpenClaw：`~/.openclaw/openclaw.json`（プロバイダー・環境変数・ツール・エージェントのデフォルト設定）、`~/.openclaw/AGENTS.md`（プロンプト）

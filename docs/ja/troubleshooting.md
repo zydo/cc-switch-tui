@@ -93,10 +93,11 @@ cc-switch-tui
 
 <br>
 
-CC-Switch TUI は現在、8 つの AI コーディングアシスタントに対応しています。
+CC-Switch TUI は現在、9 つの AI コーディングアシスタントに対応しています。
 
 - **Claude Code**（`--app claude`、デフォルト）
 - **Codex**（`--app codex`）
+- **Antigravity** (`--app agy`)
 - **Gemini**（`--app gemini`）
 - **Grok Build**（`--app grokbuild`）
 - **OpenCode**（`--app opencode`）
@@ -125,3 +126,7 @@ cc-switch-tui --app codex provider list
 - 関連するログやエラーメッセージ
 
 </details>
+
+### Antigravity
+
+Antigravity ではネイティブ `agy` CLI をインストールし、`auth agy login` でログインするか、`auth agy import-current` で既存のログインを明示的に取り込みます。アカウントの切り替え後はネイティブクライアントを再起動してください。公式クォータにはネイティブログインが必要で、**使用済み**割合を表示します。agy `/usage` は残りの割合を表示します。プロバイダー行で `r` を押すと更新できます。バックグラウンド照会でアカウントは切り替わりません。[アカウントとクォータ](accounts.md#antigravity-official-accounts)を参照してください。

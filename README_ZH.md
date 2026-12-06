@@ -8,7 +8,7 @@
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e57324?logo=rust&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/zydo/cc-switch-tui?label=License&logo=opensourceinitiative&logoColor=white&color=16a34a&style=for-the-badge&labelColor=1f2328)](LICENSE)
 
-[English](README.md) | 中文 | [日本語](README_JA.md)
+[English](README.md) | 简体中文 | [日本語](README_JA.md)
 
 </div>
 
@@ -29,17 +29,16 @@
       <br><strong>Codex</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <br><strong>Gemini CLI</strong>
+      <img src="assets/agents/antigravity.svg" alt="Antigravity" width="48" height="48">
+      <br><strong>Antigravity</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <a href="assets/agents/grok-light.png#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
       <a href="assets/agents/grok-dark.png#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
       <br><strong>Grok Build</strong>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="160">
       <a href="assets/agents/opencode-light.svg#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
       <a href="assets/agents/opencode-dark.svg#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
@@ -50,6 +49,8 @@
       <a href="assets/agents/hermes-dark.svg#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
       <br><strong>Hermes</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48">
       <br><strong>OpenClaw</strong>
@@ -59,14 +60,25 @@
       <a href="assets/agents/pi-dark.svg#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
       <br><strong>Pi</strong>
     </td>
+    <td align="center" width="160">
+      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <br><strong>Gemini CLI</strong>
+    </td>
   </tr>
 </table>
+
+Antigravity 官方账号、模型与额度：[配置指南](docs/zh/accounts.md#antigravity-official-accounts)。
 
 
 CC-Switch TUI 将**供应商切换、托管账号、MCP 服务器、提示词、技能、会话历史和本地代理控制**整合到一个终端界面（CLI 和 TUI）。
 本项目是 [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) 的独立维护分支，
 后者源自 [CC-Switch](https://github.com/farion1231/cc-switch)。
 命名、隔离和发布背景见[项目背景](docs/zh/project-background.md)。
+
+<p align="center">
+<img src="assets/screenshots/home-en.png" alt="首页" width="100%"/>
+</p>
 
 ## 发布
 
@@ -106,22 +118,6 @@ cc-switch-tui
 选择编码助手，管理其供应商、账号、提示词、技能和设置。
 按 `?` 查看上下文帮助。脚本和单独的命令用法见[命令行指南](docs/zh/cli.md)。
 
-## TUI（文本用户界面）
-
-以下为使用演示配置的当前 TUI 截图。
-
-### 首页
-
-<img src="assets/screenshots/home-en.png" alt="首页" width="100%"/>
-
-### 供应商
-
-<img src="assets/screenshots/switch-en.png" alt="供应商" width="100%"/>
-
-### 配置
-
-<img src="assets/screenshots/settings-en.png" alt="配置" width="100%"/>
-
 ## 功能
 
 - **供应商与账号** — 切换 API 供应商并管理 OAuth 登录。
@@ -140,6 +136,8 @@ cc-switch-tui
 - [安装](docs/zh/installation.md)
 - [命令行指南](docs/zh/cli.md)
 - [托管账号与 xAI 路由](docs/zh/accounts.md)
+- [Antigravity API 供应商](docs/zh/antigravity-providers.md)
+- [AI 订阅还能用于哪些第三方编程助手？](docs/zh/subscription-compatibility.md)
 - [代理管理](docs/zh/proxy.md)
 - [配置、备份与同步](docs/zh/configuration.md)
 - [故障排查与常见问题](docs/zh/troubleshooting.md)

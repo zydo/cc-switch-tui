@@ -68,3 +68,7 @@ src-tauri/src/
 - 通过代码检查：`cargo clippy`
 - 通过测试：`cargo test`
 - 先开 issue 讨论
+
+## GitHub 工作流
+
+`CI` 在 main 推送、拉取请求或手动触发时运行代码及工具检查。`Release validation` 是独立的手动工作流，用于基准测试、未签名打包和安装验证。`Release` 仅由版本 tag 推送触发，负责签名、发布和 Homebrew 更新。运行前两个验证工作流都不会发布版本。

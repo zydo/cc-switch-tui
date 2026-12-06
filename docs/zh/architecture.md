@@ -32,6 +32,7 @@
   - Codex 配置目录优先使用 CC-Switch TUI 的手动覆盖设置；未配置覆盖时，如果 `$CODEX_HOME` 指向已存在的目录则跟随 Codex 使用它，否则使用 `$HOME/.codex`。
 - Gemini: `~/.gemini/.env`（供应商环境变量）, `~/.gemini/settings.json`（设置 + MCP）, `~/.gemini/GEMINI.md`（提示词）
 - Grok Build: `~/.grok/config.toml`（模型档案、默认模型和 MCP）
+- Antigravity：`~/.gemini/config/`（MCP、提示词、技能），`~/.gemini/antigravity-cli/`（原生会话和设置）。原生凭据保留在 Antigravity 的系统钥匙串或其文件存储模式中；托管账号副本保存在 CC-Switch TUI 私有目录。
 - OpenCode: `~/.config/opencode/opencode.json`（供应商 + MCP + 运行时配置）, `~/.config/opencode/AGENTS.md`（提示词）
 - Hermes: `<Hermes home>/config.yaml`（供应商、MCP 和内存设置）、`AGENTS.md`（提示词）、`skills/` 和 `memories/`。目录优先级依次为 CC-Switch TUI 设置中的 `hermesConfigDir`、非空的 `HERMES_HOME`、平台默认路径（macOS/Linux 为 `~/.hermes`，Windows 为 `%LOCALAPPDATA%\hermes`）。启动 CC-Switch TUI 时，请使用与 Hermes 相同的 `HERMES_HOME` 环境变量。
 - OpenClaw: `~/.openclaw/openclaw.json`（供应商 + Env/Tools/Agents Defaults）, `~/.openclaw/AGENTS.md`（提示词）

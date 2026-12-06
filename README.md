@@ -8,7 +8,7 @@
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e57324?logo=rust&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/zydo/cc-switch-tui?label=License&logo=opensourceinitiative&logoColor=white&color=16a34a&style=for-the-badge&labelColor=1f2328)](LICENSE)
 
-English | [中文](README_ZH.md) | [日本語](README_JA.md)
+English | [简体中文](README_ZH.md) | [日本語](README_JA.md)
 
 </div>
 
@@ -29,17 +29,16 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
       <br><strong>Codex</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <br><strong>Gemini CLI</strong>
+      <img src="assets/agents/antigravity.svg" alt="Antigravity" width="48" height="48">
+      <br><strong>Antigravity</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <a href="assets/agents/grok-light.png#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
       <a href="assets/agents/grok-dark.png#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
       <br><strong>Grok Build</strong>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="160">
       <a href="assets/agents/opencode-light.svg#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
       <a href="assets/agents/opencode-dark.svg#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
@@ -50,6 +49,8 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
       <a href="assets/agents/hermes-dark.svg#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
       <br><strong>Hermes</strong>
     </td>
+  </tr>
+  <tr>
     <td align="center" width="160">
       <img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48">
       <br><strong>OpenClaw</strong>
@@ -59,8 +60,15 @@ English | [中文](README_ZH.md) | [日本語](README_JA.md)
       <a href="assets/agents/pi-dark.svg#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
       <br><strong>Pi</strong>
     </td>
+    <td align="center" width="160">
+      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <br><strong>Gemini CLI</strong>
+    </td>
   </tr>
 </table>
+
+Antigravity official accounts, models and quota: [setup guide](docs/accounts.md#antigravity-official-accounts).
 
 
 CC-Switch TUI brings **provider switching, managed accounts, MCP servers, prompts,
@@ -68,6 +76,10 @@ skills, session history, and local proxy controls** into one terminal interface 
 It is an independently maintained fork of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli),
 which derives from [CC-Switch](https://github.com/farion1231/cc-switch).
 See [project background](docs/project-background.md) for naming, isolation, and release context.
+
+<p align="center">
+<img src="assets/screenshots/home-en.png" alt="Home" width="100%"/>
+</p>
 
 ## Release
 
@@ -109,22 +121,6 @@ Select an assistant to manage its providers, accounts, prompts, skills, and sett
 Press `?` for contextual help. For scripts and individual commands, see the
 [command-line guide](docs/cli.md).
 
-## TUI (Text-based User Interface)
-
-Screenshots of the current TUI using demo configurations.
-
-### Home
-
-<img src="assets/screenshots/home-en.png" alt="Home" width="100%"/>
-
-### Providers
-
-<img src="assets/screenshots/switch-en.png" alt="Providers" width="100%"/>
-
-### Configuration
-
-<img src="assets/screenshots/settings-en.png" alt="Configuration" width="100%"/>
-
 ## Features
 
 - **Providers and accounts** — switch API providers and manage OAuth logins.
@@ -143,6 +139,8 @@ Screenshots of the current TUI using demo configurations.
 - [Installation](docs/installation.md)
 - [Command-line guide](docs/cli.md)
 - [Managed accounts and xAI routing](docs/accounts.md)
+- [Antigravity API providers](docs/antigravity-providers.md)
+- [Which third-party coding agents can use your AI subscription?](docs/subscription-compatibility.md)
 - [Proxy management](docs/proxy.md)
 - [Configuration, backups, and sync](docs/configuration.md)
 - [Troubleshooting and FAQ](docs/troubleshooting.md)

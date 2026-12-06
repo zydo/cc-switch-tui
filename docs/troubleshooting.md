@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [中文](zh/troubleshooting.md) · [日本語](ja/troubleshooting.md)
+English · [简体中文](zh/troubleshooting.md) · [日本語](ja/troubleshooting.md)
 
 This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-switch-tui/releases/latest) for features available in the latest release.
 
@@ -91,9 +91,10 @@ cc-switch-tui
 
 <br>
 
-CC-Switch TUI currently supports eight AI coding assistants:
+CC-Switch TUI currently supports nine AI coding assistants:
 - **Claude Code** (`--app claude`, default)
 - **Codex** (`--app codex`)
+- **Antigravity** (`--app agy`)
 - **Gemini** (`--app gemini`)
 - **Grok Build** (`--app grokbuild`)
 - **OpenCode** (`--app opencode`)
@@ -120,3 +121,7 @@ Please open an issue on our [GitHub Issues](https://github.com/zydo/cc-switch-tu
 - Relevant logs or error messages
 
 </details>
+
+### Antigravity
+
+For Antigravity, install the native `agy` CLI and use `auth agy login` or explicitly import an existing login with `auth agy import-current`. Restart native clients after account switching. Official Quota requires native login and displays **used** percentages, while agy `/usage` displays remaining percentages. Refresh it with `r` on the provider row; the background query does not switch accounts. See [accounts and quota](accounts.md#antigravity-official-accounts).

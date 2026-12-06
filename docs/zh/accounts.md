@@ -33,6 +33,24 @@ cc-switch-tui auth xai logout            # Remove managed xAI auth data
 
 同一 ChatGPT workspace 的不同成员使用独立的本地账号 ID。旧版托管账号升级后需要重新认证：运行 `cc-switch-tui auth list` 获取 ID，再执行 `cc-switch-tui auth login --account-id <id>`；也可以在 TUI 的账号操作菜单选择「重新认证」。请登录原账号对应的 workspace 和用户，原有供应商绑定会保留。
 
+<a id="cross-subscription-routing"></a>
+
+## 在 Grok Build 或 Antigravity 中使用其它订阅
+
+在 Grok Build 中选择 **Codex** 模板；在 Antigravity 中选择 **Codex** 或 **xAI (Grok)**。可以绑定账号，也可以使用默认账号。这些供应商显示“需要路由”；选中时会提示开启代理，添加本身不会激活供应商。
+
+```bash
+cc-switch-tui auth codex login
+cc-switch-tui --app grokbuild provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Codex --template codex-oauth --account-id <account-id>
+cc-switch-tui --app agy provider add --name Grok --template xai-oauth
+```
+
+启动 `grok` 或 `agy` 前，选中保存的供应商并开启对应应用的代理。令牌保存在托管账号中，客户端配置只写占位凭据。未显式绑定账号时使用默认托管账号；如果还没有托管账号，则使用已经完成的 `codex login`。额度查询使用该账号。选中这条路由时，Grok Build 和 Antigravity 会把该账号可见的 GPT 模型（例如 Sol、Terra、Luna、Astra）作为各自独立的选项列出，并隐藏应用自己的模型。Grok Build 还会为每个模型提供不超过其最大窗口的 `/context-window` 选项：最大窗口至少为 500K 的模型可选 256K 和 500K，最大窗口达到 1M 的模型另可选 1M；更小的模型只保留单一窗口。账号目录尚未就绪时，保存的模板仍默认使用 GPT-6.2 Sol 和 1M 上下文；目录就绪后，默认值改用各模型自己的最大窗口。xAI 使用 Grok 4.7 和 500K。编辑保存会保留所选模型的设置。Claude Code 的 Codex 模板将 Fable 映射到 Astra，Opus/Sonnet 映射到 Sol，Haiku 映射到 Luna。所有标记为需要本地路由的供应商都遵循同样的激活规则：选中只记录选择，开启该应用的代理后才会写入。更改默认托管账号或移除账号不会重写已激活的路由；之后请重新开启路由或重启代理守护进程，使发布的模型和请求使用新账号。
+
+通过本工具路由 ChatGPT/Codex 或 xAI/Grok 订阅的供应商许可尚未得到核实。参见[订阅兼容性](subscription-compatibility.md)。
+
+
 <a id="xai--grok-oauth-routing"></a>
 
 ## xAI / Grok OAuth 路由
@@ -90,3 +108,44 @@ Grok Official 代理档案启用后端搜索，并保留 MCP 服务器及用户�
 更新二进制后，请重启旧 TUI 会话并关闭再开启托管路由，让 worker 加载更新。HTTP 403 `personal-team-blocked:spending-limit` 表示账号支出限制拒绝请求，不代表模型生成成功。重试前请检查账号限制和订阅额度。
 
 daemon 控制与平台支持见[代理管理](proxy.md)。
+
+<a id="antigravity-official-accounts"></a>
+
+## Antigravity 官方账号
+
+Antigravity 支持 Google 原生订阅账号和可配置的 API 供应商。共享厂商模板、直连／代理要求及兼容性验证见 [Antigravity API 供应商](antigravity-providers.md)。DeepSeek 已完成真实服务验证；其它厂商预设遵循其官方协议，仍需使用对应账号验证。
+
+使用 `--app agy` 选择 Antigravity，别名为 `antigravity`、`antigravity-cli`。Google 订阅账号通过已安装的 `agy` CLI 原生浏览器流程登录；新登录前请先安装该 CLI。
+
+```bash
+cc-switch-tui auth agy status
+cc-switch-tui auth agy login
+cc-switch-tui auth agy import-current
+cc-switch-tui auth agy list
+cc-switch-tui auth agy switch <account-id>
+cc-switch-tui auth agy remove <account-id>
+cc-switch-tui --app agy
+```
+
+仅在显式导入时收录已有原生登录。删除托管账号不会注销原生客户端。在 TUI 托管账号页面，`i` 导入当前原生登录，登录期间按 `p` 粘贴浏览器回调 URL。
+
+Antigravity 的MCP、提示词和技能使用 `~/.gemini/config/`，与 Gemini CLI 的 `.env` 和 OAuth 凭据分开。托管账号记录保存在 CC-Switch TUI 私有配置目录中。
+
+保存或重命名供应商不会切换 Google 原生账号；请显式激活供应商以应用账号绑定。切换后请重启已有 Antigravity CLI／桌面会话。
+
+中断的激活会保留私有恢复记录。自动恢复不会覆盖原生凭据；若账号与已提交配置无法核对，错误提示会给出 `auth agy list`、`auth agy switch <account-id>` 和 `auth agy import-current` 等显式恢复操作。账号命令不依赖应用数据库启动恢复，完成后请重新激活所需供应商。
+
+可在 TUI 的会话页面或现有会话命令中查看 Antigravity 历史：
+
+```bash
+cc-switch-tui --app agy sessions list
+cc-switch-tui --app agy sessions sync-usage
+cc-switch-tui --app agy provider fetch-models agy-official
+cc-switch-tui --app agy provider quota agy-official
+```
+
+原生订阅模型发现使用 `agy models`，只读取当前原生账号的模型目录，不切换账号，也不选择模型。
+
+用量从原生会话日志导入。原生桌面端／ACP 会话可读取；仅对支持的 CLI 会话来源提供删除和 CLI 恢复。不自动扫描上游管理器的私有 profile 目录。
+
+Antigravity 官方供应商无需配置用量脚本即可查询额度。查询使用原生 `agy --print /usage --output-format json`：Gemini 与 Claude/GPT 共享组分别保留五小时和周额度（若返回 Gemini Argon 的独立窗口，也单独显示）。CLI 和 TUI 显示已用百分比及重置时间；全满且没有计划重置时间的额度不显示倒计时。查询保留显式账号绑定：非当前账号使用最近缓存的额度，不会切换原生登录。API 网关启用期间不实时查询官方额度。参见[官方模型额度文档](https://antigravity.google/docs/cli/commands/usage)。

@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [中文](zh/architecture.md) · [日本語](ja/architecture.md)
+English · [简体中文](zh/architecture.md) · [日本語](ja/architecture.md)
 
 ## Core Design
 
@@ -30,6 +30,7 @@ When `CC_SWITCH_TUI_CONFIG_DIR` is set, CC-Switch TUI uses that directory as its
   - Codex config directory uses CC-Switch TUI's manual override first. If no override is configured, CC-Switch TUI follows Codex's `$CODEX_HOME` when it points to an existing directory, otherwise it uses `$HOME/.codex`.
 - Gemini: `~/.gemini/.env` (provider env), `~/.gemini/settings.json` (settings + MCP), `~/.gemini/GEMINI.md` (prompts)
 - Grok Build: `~/.grok/config.toml` (model profiles, default model, and MCP)
+- Antigravity: `~/.gemini/config/` (MCP, prompts and skills), `~/.gemini/antigravity-cli/` (native sessions and settings). Native credentials remain in Antigravity’s OS keychain or its own file-storage mode; managed account copies remain in CC-Switch TUI’s private directory.
 - OpenCode: `~/.config/opencode/opencode.json` (providers + MCP + runtime config), `~/.config/opencode/AGENTS.md` (prompts)
 - Hermes: `<Hermes home>/config.yaml` (providers + MCP + memory settings), `AGENTS.md` (prompts), `skills/`, and `memories/`. Directory priority: `hermesConfigDir` in CC-Switch TUI settings, then nonblank `HERMES_HOME`, then the platform default (`~/.hermes` on macOS/Linux; `%LOCALAPPDATA%\hermes` on Windows). Launch CC-Switch TUI from an environment that exports the same `HERMES_HOME` as Hermes.
 - OpenClaw: `~/.openclaw/openclaw.json` (providers + env/tools/agents defaults), `~/.openclaw/AGENTS.md` (prompts)

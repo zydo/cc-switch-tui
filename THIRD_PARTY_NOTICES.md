@@ -13,6 +13,8 @@ its publisher provides one suitable for both backgrounds.
 
 ### Official project assets
 
+- **Antigravity**: the standalone full-color SVG from the [official website](https://antigravity.google/) logo menu (“Copy Logo as SVG”). Its transparent background and multicolor gradient work on both GitHub themes; the same unchanged mark is used for light and dark mode. Google retains rights to the mark.
+
 - **Hermes**: [official source](https://github.com/NousResearch/hermes-agent/tree/fe1a9214e75b161928833c87f5582286c504837d/assets/), `nous-girl-black.svg` and `nous-girl-white.svg`. These transparent marks preserve the facial details for each theme without the desktop app’s background tile. [Bundled MIT license](assets/agents/LICENSE.hermes).
 - **Pi**: [official source](https://github.com/badlogic/pi-mono/tree/4fcd17e92adaf1595e206768dbbd2904b1147595/apps/p3-mac/App/AppIcon.icon/Assets/), `pi-logo-on-light.svg` and `pi-logo-on-dark.svg`. The official pair adjusts the mark’s colors for each background. [Bundled MIT license](assets/agents/LICENSE.pi).
 - **OpenCode**: [official source](https://github.com/anomalyco/opencode/tree/1a8580d778bd8ebadd12a66ee0c36790b87ebadb/services/site/public/brand/files/), `opencode-logo-transparent-light.svg` and `opencode-logo-transparent-dark.svg`. The official pair includes the interior shading and separate light/dark foreground colors. [Bundled MIT license](assets/agents/LICENSE.opencode).
