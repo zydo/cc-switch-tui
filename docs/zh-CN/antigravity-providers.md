@@ -1,6 +1,6 @@
 # Antigravity API 供应商
 
-[文档](../../README_ZH.md#文档) · [English](../antigravity-providers.md) · 简体中文 · [日本語](../ja/antigravity-providers.md)
+[文档](../../README.zh-CN.md#文档) · [English](../antigravity-providers.md) · 简体中文 · [日本語](../ja/antigravity-providers.md)
 
 本指南介绍 Antigravity CLI 的 API 供应商配置。Google 原生订阅账号及其 Gemini／Claude 模型额度见[托管账号](accounts.md#antigravity-official-accounts)。
 

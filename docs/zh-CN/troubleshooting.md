@@ -1,6 +1,6 @@
 # 故障排查与常见问题
 
-[文档](../../README_ZH.md#文档) · [项目首页](../../README_ZH.md) · [English](../troubleshooting.md)
+[文档](../../README.zh-CN.md#文档) · [项目首页](../../README.zh-CN.md) · [English](../troubleshooting.md)
 
 本指南对应 `main` 分支；最新发行版包含的功能请参阅[发布说明](https://github.com/zydo/cc-switch-tui/releases/latest)。
 

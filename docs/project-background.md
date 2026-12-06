@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [简体中文](zh/project-background.md) · [日本語](ja/project-background.md)
+English · [简体中文](zh-CN/project-background.md) · [日本語](ja/project-background.md)
 
 **CC-Switch TUI** is an independently maintained fork of [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli), starting from **v5.11.4** (`9a2bdf5a`). CC-Switch CLI is itself derived from the original [CC-Switch](https://github.com/farion1231/cc-switch) desktop project. This project is not an official release of either upstream.
 

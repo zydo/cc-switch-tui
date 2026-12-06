@@ -1,6 +1,6 @@
 # Which third-party coding agents can use your AI subscription?
 
-[README](../README.md) · English · [简体中文](zh/subscription-compatibility.md) · [日本語](ja/subscription-compatibility.md)
+[README](../README.md) · English · [简体中文](zh-CN/subscription-compatibility.md) · [日本語](ja/subscription-compatibility.md)
 
 Research date: December 3, 2026.
 

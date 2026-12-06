@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [简体中文](zh/architecture.md) · [日本語](ja/architecture.md)
+English · [简体中文](zh-CN/architecture.md) · [日本語](ja/architecture.md)
 
 ## Core Design
 

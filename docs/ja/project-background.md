@@ -1,6 +1,6 @@
 # プロジェクトの背景
 
-[ドキュメント](../../README_JA.md#ドキュメント) · [プロジェクトのトップ](../../README_JA.md) · [English](../project-background.md)
+[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md) · [English](../project-background.md)
 
 **CC-Switch TUI** は [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) の **v5.11.4**（`9a2bdf5a`）から分岐した独立管理のフォークです。CC-Switch CLI 自体は、元の [CC-Switch](https://github.com/farion1231/cc-switch) デスクトップ版から派生しています。本プロジェクトは、どちらの上流プロジェクトの公式リリースでもありません。
 

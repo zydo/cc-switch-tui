@@ -8,7 +8,7 @@
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e57324?logo=rust&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/github/license/zydo/cc-switch-tui?label=License&logo=opensourceinitiative&logoColor=white&color=16a34a&style=for-the-badge&labelColor=1f2328)](LICENSE)
 
-English | [简体中文](README_ZH.md) | [日本語](README_JA.md)
+English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 </div>
 

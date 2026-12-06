@@ -1,6 +1,6 @@
 # 架构与存储
 
-[文档](../../README_ZH.md#文档) · [项目首页](../../README_ZH.md) · [English](../architecture.md)
+[文档](../../README.zh-CN.md#文档) · [项目首页](../../README.zh-CN.md) · [English](../architecture.md)
 
 <a id="core-design"></a>
 

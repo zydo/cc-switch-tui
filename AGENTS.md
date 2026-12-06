@@ -29,7 +29,7 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Documentation
 
-`README.md` and the user guides in `docs/` are the English source of truth. Keep `README_ZH.md`, `README_JA.md`, and the corresponding guides under `docs/zh/` and `docs/ja/` aligned when changing user-facing documentation. Preserve equivalent sections, commands, platform caveats, and links across all three languages. Shared maintenance, changelog, and license records may remain in English and should be labeled accordingly in translated navigation.
+`README.md` and the user guides in `docs/` are the English source of truth. Keep `README.zh-CN.md`, `README.ja.md`, and the corresponding guides under `docs/zh-CN/` and `docs/ja/` aligned when changing user-facing documentation. Preserve equivalent sections, commands, platform caveats, and links across all three languages. Shared maintenance, changelog, and license records may remain in English and should be labeled accordingly in translated navigation.
 
 ## Project overview
 

@@ -1,6 +1,6 @@
 # 项目背景
 
-[文档](../../README_ZH.md#文档) · [项目首页](../../README_ZH.md) · [English](../project-background.md)
+[文档](../../README.zh-CN.md#文档) · [项目首页](../../README.zh-CN.md) · [English](../project-background.md)
 
 **CC-Switch TUI** 是 [CC-Switch CLI](https://github.com/SaladDay/cc-switch-cli) 的独立维护分支，分叉起点为 **v5.11.4**（`9a2bdf5a`）。CC-Switch CLI 本身又源自最初的 [CC-Switch](https://github.com/farion1231/cc-switch) 桌面项目。本项目不是这两个上游项目的官方发行版。
 

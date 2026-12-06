@@ -2,7 +2,7 @@
 
 [Documentation](../README.md#documentation) · [Project home](../README.md)
 
-English · [简体中文](zh/configuration.md) · [日本語](ja/configuration.md)
+English · [简体中文](zh-CN/configuration.md) · [日本語](ja/configuration.md)
 
 This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-switch-tui/releases/latest) for features available in the latest release.
 
