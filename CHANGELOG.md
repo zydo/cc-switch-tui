@@ -5,12 +5,17 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 ## Unreleased
 
-- Clarify disabled, unavailable, failed and unconfigured states across CLI/TUI prompts; preserve diagnostic causes and avoid success toasts for failed queries.
+## 0.1.2 — 2026-12-05
 
 - Add Antigravity official Google account login, explicit import, binding and switching, with native model discovery, MCP, prompts, skills, sessions and usage.
 - Query native Antigravity subscription quota with separate Gemini and Claude/GPT windows, localized TUI/CLI displays and terminal-independent background queries.
 - Add shared Antigravity vendor presets, custom OpenAI/Gemini gateways, Anthropic Messages routing, compatible failover, and consistent localized Needs Proxy prompts. Validate direct and routed conversations/tools against DeepSeek; other vendors still require real-account validation.
-- Add the official Antigravity icon and synchronize the English, Chinese and Japanese guides.
+- Add managed Codex and xAI subscription routes for Grok Build and Antigravity, including account binding, model publication, quota and native Codex login reuse.
+- Publish the account's visible GPT models as separate peers, hide the app's native models, and offer per-model context-window choices where the client supports them.
+- Publish managed routes on enable, hot switch, edit, import and failover; restore the enable-time live configuration on disable even after a client-side default change.
+- Unbind deleted or logged-out accounts across apps, preserve extra native Codex auth fields, and harden streaming error and malformed-request handling.
+- Clarify disabled, unavailable, failed and unconfigured states across CLI/TUI prompts; preserve diagnostic causes and avoid success toasts for failed queries.
+- Add the official Antigravity icon and synchronize the English, Chinese and Japanese guides, using 简体中文 consistently.
 
 ## 0.1.1 — 2026-12-03
 
