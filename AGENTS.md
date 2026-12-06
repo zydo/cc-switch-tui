@@ -2,6 +2,40 @@
 
 This file is the canonical repository guide for coding agents.
 
+## Quick routing
+
+- Any task that runs the app or tests: read **Host safety** first.
+- Adding or changing a command: see **CLI architecture**.
+- Changing live config writes, credentials, the database schema or user-data sync: independent review, see **Verification and review**.
+- Changing user-facing docs: see **Documentation**; no review gate.
+
+## Host safety
+
+The developer runs CC-Switch TUI, upstream CC-Switch and the managed apps on this machine with their real accounts. Their state lives under the host HOME: `~/.cc-switch-tui` (or `$CC_SWITCH_TUI_CONFIG_DIR`), upstream `~/.cc-switch` (or `$CC_SWITCH_CONFIG_DIR`, which this project never reads but must not disturb), and every app directory listed under **State and configuration model**, including `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME`. Changing, importing or overwriting any of it breaks the developer's working setup, often silently.
+
+Running the binary is not read-only: most commands call `AppState::try_new_with_startup_recovery()`, which imports live app configs, recovers proxy takeovers and writes the database. `cargo test` is not safe either, because tests that miss isolation fall back to the real HOME.
+
+- **Safe on the host:** `cargo fmt`, `cargo fmt --check`, `cargo clippy`, `cargo check`, `cargo build`.
+- **Sandbox only:** `cargo run`, the built binary, and `cargo test`. Use `scripts/sandbox.sh` (below).
+- Container and VM tests receive only Git-tracked or explicitly allowlisted source, never the whole checkout: it holds ignored credentials and signing keys, and read-only mounts or UID mappings do not stop a process from reading them. Verify secret directories and real user state are absent before running test code; `scripts/sandbox.sh` does this.
+
+### Sandbox runs
+
+`scripts/sandbox.sh` streams a tracked-files snapshot into a disposable `rust:1.91.1` container (no host directory mounts, no `.git`), runs as the unprivileged `tester` user with `--init`, points HOME and every app config override into the container, and serializes tests like CI. Cargo registry and build output persist in named Docker volumes.
+
+```bash
+scripts/sandbox.sh                                        # CI suite: lib, bin and integration tests
+scripts/sandbox.sh -- cargo test --test provider_commands # one integration target
+scripts/sandbox.sh -- cargo run -- provider list          # run a command against sandbox state
+scripts/sandbox.sh --shell                                # interactive shell (TUI via cargo run)
+scripts/sandbox.sh --ref main --target-volume cc-switch-tui-sandbox-base -- cargo test --lib
+```
+
+- New files reach the sandbox only when tracked; mark them with `git add -N`.
+- Some tests fail on unmodified code in some environments. When a failure looks unrelated, run the same command with `--ref <base>` and compare the sets of failing test names, not counts.
+- Runs sharing a `--target-volume` take turns; give a parallel run (for example a baseline) its own volume.
+- The default suite runs every stage even after a failure and ends with a per-stage summary.
+
 ## Commands
 
 The Rust crate lives in `src-tauri/`. Run Cargo commands from that directory unless a command explicitly targets repository-root assets or scripts.
@@ -9,20 +43,20 @@ The Rust crate lives in `src-tauri/`. Run Cargo commands from that directory unl
 ```bash
 cd src-tauri
 
-cargo run                                  # Run cc-switch-tui in interactive mode
-cargo run -- provider list                 # Run a specific CLI command
-cargo run -- --app codex provider list     # Run a command for a specific app
-cargo run -- proxy show                    # Inspect proxy state
-cargo run -- env tools                     # Check local CLI tools
-cargo build --release                      # Build release binary at target/release/cc-switch-tui
-
 cargo fmt                                  # Format Rust code
 cargo fmt --check                          # Check formatting, matching CI
 cargo clippy                               # Run lints
-cargo test                                 # Run all tests
-cargo test provider_switch                 # Run tests whose names contain provider_switch
-cargo test --test provider_commands        # Run a single integration test target
-cargo test --features test-hooks           # Run tests with the test-hooks feature enabled
+cargo build --release                      # Build release binary at target/release/cc-switch-tui
+
+# Sandbox only (prefix with scripts/sandbox.sh -- from the repository root):
+cargo run                                  # Interactive mode
+cargo run -- provider list                 # A specific CLI command
+cargo run -- --app codex provider list     # A command for a specific app
+cargo run -- proxy show                    # Inspect proxy state
+cargo run -- env tools                     # Check local CLI tools
+cargo test provider_switch                 # Tests whose names contain provider_switch
+cargo test --test provider_commands        # A single integration test target
+cargo test --features test-hooks           # Tests with the test-hooks feature enabled
 ```
 
 The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. Ordinary CI runs formatting, unit and integration tests, and Linux/Windows compilation checks. The separate `Release validation` workflow runs unsigned packaging and installer checks on manual dispatch. Only the tag-triggered `Release` workflow signs and publishes.
@@ -37,31 +71,24 @@ The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 
 
 ## Project overview
 
-CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Antigravity, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks.
+CC-Switch TUI is a Rust command-line management tool for Claude Code, Codex, Antigravity, Gemini, Grok Build, OpenCode, Hermes, OpenClaw, and Pi. It manages provider configurations, MCP servers, prompts, skills, WebDAV sync, local proxy routes, failover, daemon/start flows, deep-link imports, workspace memory files, and environment checks. The repository root holds docs, assets, install/update scripts, packaging metadata and Nix files; `docs/architecture.md` describes storage for users.
 
-The main crate is `src-tauri/`; the repository root contains docs, assets, install/update scripts, packaging metadata, and Nix files.
+Module boundaries that are not obvious from the tree (paths under `src-tauri/src/`):
 
-Key Rust entry points:
-
-- `src/main.rs` parses CLI arguments, initializes logging, creates startup state for most commands, and dispatches to command handlers.
-- `src/lib.rs` declares crate modules and re-exports public types used by integration tests and command code.
-- `src/cli/mod.rs` defines the top-level Clap CLI, global `--app` flag, and command enum.
-- `src/cli/commands/` contains direct command implementations for providers, MCP, prompts, skills, config/WebDAV, proxy, failover, Hermes, start, daemon, env, update, completions, and internal commands.
-- `src/commands/` contains library command helpers that are not top-level Clap subcommands, including OpenClaw workspace file and daily memory operations.
-- `src/cli/interactive/` and `src/cli/tui/` contain the interactive ratatui UI, runtime action handlers, forms, overlays, route state, and UI rendering.
-- `src/services/` contains durable business logic used by commands and the TUI: providers, auth, MCP, prompts, skills, proxy, WebDAV sync, stream checks, speed tests, environment checks, visible apps, subscription/coding-plan quota checks, and state coordination.
-- `src/database/` is the SQLite persistence layer. `Database` owns a mutex-wrapped rusqlite connection, schema creation/migration, backups, and DAO modules for providers, MCP, prompts, skills, settings, proxy state, stream checks, universal providers, and failover queues.
-- `src/app_config.rs`, `src/provider.rs`, and app-specific config modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `agy_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/mod.rs`) define the shared configuration model and live-file adapters for supported apps.
-- `src/deeplink/` implements the `ccswitch://v1/import?...` import protocol for provider resources and is exported through `lib.rs` for tests and callers.
-- `src/proxy/` implements the local multi-app proxy with Axum handlers, request forwarding, provider routing/failover, provider-specific transformations, response/stream handling, usage logging, model mapping, cache/thinking rectifiers, circuit breaking, and metrics.
-- `src/daemon/` implements the Unix supervisor daemon, IPC protocol, logging, pidfile, and restart support.
-- `src/store.rs` defines `AppState`, which ties together the database, an in-memory `MultiAppConfig` snapshot, startup live-config imports/recovery, and `ProxyService`.
+- `main.rs` creates startup state for most commands and dispatches; `cli/mod.rs` defines the Clap tree and the global `--app` flag.
+- `cli/commands/` holds command I/O and prompts; durable logic shared with the TUI or other commands belongs in `services/`.
+- `commands/` holds library helpers that are not Clap subcommands, such as the OpenClaw workspace operations.
+- `cli/interactive/` and `cli/tui/` contain the ratatui UI, forms, overlays and route state.
+- `database/` owns a mutex-wrapped rusqlite connection, schema creation and migration, backups and the DAO modules.
+- `app_config.rs`, `provider.rs` and the per-app modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `agy_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/`) define the shared model and the live-file adapters.
+- `store.rs` defines `AppState`: database, in-memory `MultiAppConfig` snapshot, startup imports/recovery and `ProxyService`.
+- `deeplink/` implements `ccswitch://v1/import?...`; `daemon/` the Unix supervisor; `proxy/` the local multi-app proxy.
 
 ## State and configuration model
 
-CC-Switch TUI stores core state in SQLite at `~/.cc-switch-tui/cc-switch-tui.db` by default, or under `$CC_SWITCH_TUI_CONFIG_DIR/cc-switch-tui.db` when `CC_SWITCH_TUI_CONFIG_DIR` is set. `~/.cc-switch-tui/settings.json` stores app settings, `~/.cc-switch-tui/skills/` stores installed skill source files, and `~/.cc-switch-tui/backups/` holds rotating backups.
+Core state lives in SQLite at `~/.cc-switch-tui/cc-switch-tui.db`, or `$CC_SWITCH_TUI_CONFIG_DIR/cc-switch-tui.db` when set, beside `settings.json`, `skills/` (installed skill sources) and `backups/` (rotating backups).
 
-Legacy `config.json` and `skills.json` are migration/import sources only. `AppState::try_new()` validates and migrates legacy files into SQLite when needed, exports database state into a `MultiAppConfig` snapshot, seeds defaults, migrates old common-config semantics, and constructs `ProxyService`. `AppState::try_new_with_startup_recovery()` also imports live provider configs and recovers proxy takeovers when needed. `AppState::save()` persists the in-memory snapshot back to SQLite.
+Legacy `config.json` and `skills.json` are migration/import sources only. `AppState::try_new()` validates and migrates legacy files into SQLite when needed, exports database state into a `MultiAppConfig` snapshot, seeds defaults, migrates old common-config semantics, and constructs `ProxyService`. `AppState::try_new_with_startup_recovery()` also imports live provider configs and recovers proxy takeovers. `AppState::save()` persists the snapshot back to SQLite.
 
 Live config files are separate from CC-Switch TUI storage and are only synced or imported for initialized apps:
 
@@ -75,7 +102,7 @@ Live config files are separate from CC-Switch TUI storage and are only synced or
 - OpenClaw: `~/.openclaw/openclaw.json`, `~/.openclaw/AGENTS.md`
 - Pi: `~/.pi/agent/models.json`, under the configured Pi agent directory
 
-Environment overrides matter when testing or running commands: `CC_SWITCH_TUI_CONFIG_DIR` controls CC-Switch TUI storage, `CLAUDE_CONFIG_DIR` controls Claude config directory, and `CODEX_HOME` controls Codex config. Tests also commonly set `HOME`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR`, and `XDG_STATE_HOME`.
+`CC_SWITCH_TUI_CONFIG_DIR`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` override those locations; tests also set `HOME`, `USERPROFILE`, `XDG_CONFIG_HOME`, `XDG_RUNTIME_DIR` and `XDG_STATE_HOME`.
 
 ## CLI architecture
 
@@ -87,9 +114,9 @@ Adding or changing a user-facing command usually requires updates in three layer
 
 The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `agy`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Antigravity, Gemini and Grok Build primarily switch a current provider.
 
-Commands that normally create startup state call `AppState::try_new_with_startup_recovery()` before dispatch. `update`, `completions`, `internal`, and Unix `daemon` commands intentionally bypass normal startup state so they can run even when the user database has a future schema version or daemon-specific logging needs apply. When commands run under the daemon socket environment, startup state is also skipped so the daemon-owned process can coordinate state.
+`update`, `completions`, `internal` and Unix `daemon` commands bypass startup state so they still run when the database has a future schema version or daemon-specific logging applies. Commands running under the daemon socket environment also skip it so the daemon-owned process coordinates state.
 
-OpenClaw workspace helpers live under `src/commands/workspace.rs`, not the Clap command tree. They restrict file access to the OpenClaw workspace allowlist (`AGENTS.md`, `SOUL.md`, `USER.md`, `IDENTITY.md`, `TOOLS.md`, `MEMORY.md`, `HEARTBEAT.md`, `BOOTSTRAP.md`, `BOOT.md`) and daily memory files, and deliberately reject symlinks/path traversal.
+OpenClaw workspace helpers (`src/commands/workspace.rs`) restrict file access to the workspace allowlist (`AGENTS.md`, `SOUL.md`, `USER.md`, `IDENTITY.md`, `TOOLS.md`, `MEMORY.md`, `HEARTBEAT.md`, `BOOTSTRAP.md`, `BOOT.md`) and daily memory files, and deliberately reject symlinks and path traversal.
 
 ## TUI interaction guidance
 
@@ -99,44 +126,23 @@ OpenClaw workspace helpers live under `src/commands/workspace.rs`, not the Clap 
 
 ## Proxy architecture
 
-The proxy command surface is in `src/cli/commands/proxy.rs`, orchestration lives in `src/services/proxy.rs`, and the HTTP server is in `src/proxy/server.rs` and `src/proxy/handlers.rs`.
+The proxy command surface is `src/cli/commands/proxy.rs`, orchestration is `src/services/proxy.rs`, and the HTTP server is `src/proxy/server.rs` and `src/proxy/handlers.rs`. Requests flow through `HandlerContext`, `ProviderRouter`, `RequestForwarder`, provider adapters in `src/proxy/providers/`, and response handlers in `src/proxy/response*.rs`. Claude `/v1/messages` traffic may be transformed between Anthropic and OpenAI-compatible formats; Codex/OpenAI, Gemini, Copilot and streaming-response routes use provider-specific adapters. Proxy tests are the focused integration targets `src-tauri/tests/proxy_*.rs`.
 
-Request handling flows through `HandlerContext`, `ProviderRouter`, `RequestForwarder`, provider adapters in `src/proxy/providers/`, and response builders/handlers in `src/proxy/response*.rs`. Claude `/v1/messages` traffic may be transformed between Anthropic and OpenAI-compatible formats; Codex/OpenAI, Gemini, Copilot, and streaming-response routes are handled by provider-specific adapters. Proxy tests are split across focused integration targets such as `proxy_claude_streaming`, `proxy_claude_openai_chat`, `proxy_claude_response_parity`, `proxy_claude_forwarder_alignment`, `proxy_multi_app_passthrough`, `proxy_takeover`, `proxy_service`, and `proxy_daemon`.
+## Antigravity and managed subscriptions
 
-## Independent blind review gate
+User-facing behavior and verification status are in `docs/antigravity-providers.md`. When changing it:
 
-Before development, define the requirements, acceptance criteria, and task boundaries. Keep changes minimal and avoid unrelated refactoring or behavior changes. When a confirmed issue also exists upstream and fixing it would expand the task, prefer upstream parity over an unrelated local fix.
-
-Apply this gate after any code change, before declaring the work complete. Documentation, comment, formatting and translated-text changes skip it. A test-only change that does not alter production behavior skips a new review round after its affected tests pass.
-
-1. First round: freeze a reproducible full range. Use `main...HEAD` for committed work, or for uncommitted work the working tree against its merge base with `main`, with new files marked by `git add -N`. Do not commit or edit while a reviewer runs.
-2. Choose reviewers by risk. Start one fresh, independent subagent with no inherited conversation context. Start two when the change touches database schema or migrations, writes to live app configuration files, proxy routing or failover, concurrency, credentials or other security-sensitive paths, or import, export and sync of user data.
-3. Brief each reviewer with neutral context: goal, intended behavior, acceptance criteria, task boundaries, constraints, repository path and layout, architectural boundaries, authoritative contracts or documentation, the exact review range, read-only validation commands, and dimensions to inspect (correctness, regressions, data integrity, concurrency, security, performance, compatibility, UI state, i18n, tests). Before the review starts, tell the user the requirements, criteria and boundaries given to the reviewer.
-4. Do not tell reviewers the implementation approach, what changed or was fixed, design rationale, self-assessment, known concerns, prior findings, or another reviewer's conclusions. Reviewers are read-only and infer how the code meets the requirements.
-5. Require prioritized findings: severity (blocker, high, medium or low), confidence, exact file and line, concrete failure scenario, reasoning, and recommended direction; an explicit "no findings" result when applicable. Data integrity is a category at any severity. Style-only comments are not findings unless they create a maintenance or correctness risk.
-6. Validate every finding independently against source and tests; do not apply reviewer suggestions mechanically. A problem the change causes or worsens is in scope wherever it appears. A validated pre-existing or unrelated problem outside the task boundaries is recorded and reported, not fixed, and does not block completion. Record deliberate decisions and reasons for any in-scope finding left unfixed. Later reviewers receive deliberate decisions as intended behavior and out-of-boundary problems as task boundaries. Leaving an in-scope finding unfixed never satisfies step 10: an unfixed validated blocker, high-severity or data-integrity finding still blocks completion.
-7. Fix confirmed in-scope issues, confirm each fixed failure scenario with a test or a reproduction, and run targeted regression tests. Batch all fixes from one round before the next review. Then freeze the reproducible fix range and start one new blind reviewer on it, briefed as in steps 3 to 5, with the deliberate decisions and accepted limitations that remain in force. Review the full working-tree range again only when a fix changes architecture, shared state or data flow, database schema, credentials, or live-config ownership, or when the fix range cannot be isolated.
-8. Track findings by underlying invariant or failure scenario, not wording. If fixes conflict or the same problem recurs, reassess ownership, component boundaries, state, data flow and tests, then continue a coherent correction within the user's scope. There is no fixed review-round or design-correction limit; keep validating and reviewing until the completion criteria are met.
-9. Scale validation to the round: run targeted tests for each fix; run the full formatting, lint and test suite on the final candidate or before merging. Rebuild or redeploy runtime artifacts only when the fix changes runtime behavior.
-10. Completion requires no validated in-scope blocker, high-severity or data-integrity finding, all relevant checks passing, and a final primary-agent audit of the complete diff.
-
-The reviewer count is a review-quality gate, not a requirement to split the implementation into multiple pull requests.
+- Reuse shared vendor presets rather than duplicating endpoints or models.
+- Keep native client wire protocol separate from upstream API format: OpenAI and Anthropic routes share agy's native Chat transport, Gemini routes stay separate.
+- Managed Codex/xAI subscriptions need native Chat transport plus the local Responses bridge; credentials and quota stay account-scoped. Grok Build reaches managed Codex subscriptions through its Responses route.
+- Keep the shared Needs Proxy classification and English/Chinese activation behavior consistent with other apps.
 
 ## Testing requirements
 
-All test cases should be executed under `src-tauri/`.
+Tests run under `src-tauri/`, through `scripts/sandbox.sh` when they execute code. Integration tests that touch HOME, app config directories or live config files isolate filesystem state with `ensure_test_home()`, `reset_test_fs()` and `lock_test_mutex()` from `src-tauri/tests/support.rs`; unit tests use `src/test_support.rs`. Prefer temporary directories and explicit environment overrides for tests of live config sync/import, so a missed override fails inside the sandbox rather than reaching a real directory.
 
-When adding integration tests that touch HOME, app config directories, or live config files, isolate filesystem state with helpers in `src-tauri/tests/support.rs`. Use `ensure_test_home()`, `reset_test_fs()`, and `lock_test_mutex()` patterns rather than writing to real user directories. Unit tests inside the crate can also use `src/test_support.rs` helpers for test home/settings isolation.
+## Verification and review
 
-### IMPORTANT
+Before declaring a code change complete, verify it yourself: tests for what changed, the full fmt, clippy and test suite on the final candidate, a real run of changed runtime behavior through `scripts/sandbox.sh`, and a final read of the complete diff. Documentation, comment, formatting and translation changes need none of this beyond checking links.
 
-- **NEVER** change the host configuration in `$CC_SWITCH_TUI_CONFIG_DIR/` or the upstream `$CC_SWITCH_CONFIG_DIR/`.
-- **NEVER** change the host configuration in `$CLAUDE_CONFIG_DIR/`.
-- **NEVER** change the host configuration in `$CODEX_HOME/`.
-- Create a sandbox before executing test cases or commands that write app configuration.
-- Container/VM tests must receive only Git-tracked or explicitly allowlisted source snapshots, never the entire checkout with ignored credentials or signing keys. Read-only mounts and host UID/mode mappings do not provide read isolation. Verify secret directories and real user state are absent before running test code.
-- Prefer temporary directories and explicit environment overrides for tests that exercise live config sync/import paths.
-
-## Antigravity support status
-
-Antigravity supports native Google account workflows plus Gemini, OpenAI Chat Completions, proxied Anthropic Messages, and managed Codex/xAI subscription providers. Managed subscriptions require native Chat transport and a local Responses bridge; credentials and quota remain account-scoped. Grok Build also supports managed Codex subscriptions through its Responses route. Reuse shared vendor presets rather than duplicating endpoints/models. Native client wire protocol and upstream API format are distinct: OpenAI and Anthropic routes share native Chat transport, while Gemini routes remain separate. Keep the shared Needs Proxy classification and EN/ZH activation behavior consistent with other apps. DeepSeek is verified with real agy conversations/tools; other vendor presets have documentation and mock coverage, not real-account validation. Details: docs/antigravity-providers.md.
+Changes that write live app config, handle credentials or secrets, change the database schema or migrations, or import, export or sync user data also get one independent reviewer: a fresh subagent told the requirements but not the implementation approach. The user can ask for one on any change. Procedure: [docs/maintenance/verification.md](docs/maintenance/verification.md).
