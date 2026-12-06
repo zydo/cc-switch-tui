@@ -1,6 +1,8 @@
 # AI サブスクリプションを使えるサードパーティー製コーディングエージェントは？
 
-[README](../../README.ja.md) · [English](../subscription-compatibility.md) · [简体中文](../zh-CN/subscription-compatibility.md) · 日本語
+[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md)
+
+[English](../subscription-compatibility.md) · [简体中文](../zh-CN/subscription-compatibility.md) · 日本語
 
 調査日：2026 年 12 月 3 日。
 

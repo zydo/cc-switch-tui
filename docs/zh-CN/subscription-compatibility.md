@@ -1,6 +1,8 @@
 # AI 订阅还能用于哪些第三方编程助手？
 
-[README](../../README.zh-CN.md) · [English](../subscription-compatibility.md) · 简体中文 · [日本語](../ja/subscription-compatibility.md)
+[文档](../../README.zh-CN.md#文档) · [项目首页](../../README.zh-CN.md)
+
+[English](../subscription-compatibility.md) · 简体中文 · [日本語](../ja/subscription-compatibility.md)
 
 调研日期：2026 年 12 月 3 日。
 

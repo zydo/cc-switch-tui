@@ -1,6 +1,8 @@
 # プロキシ管理
 
-[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md) · [English](../proxy.md)
+[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md)
+
+[English](../proxy.md) · [简体中文](../zh-CN/proxy.md) · 日本語
 
 このガイドは `main` ブランチに対応しています。最新の公開版に含まれる機能は[リリースノート](https://github.com/zydo/cc-switch-tui/releases/latest)をご確認ください。
 

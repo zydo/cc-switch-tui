@@ -1,6 +1,8 @@
 # Antigravity API providers
 
-[Documentation](../README.md#documentation) · English · [简体中文](zh-CN/antigravity-providers.md) · [日本語](ja/antigravity-providers.md)
+[Documentation](../README.md#documentation) · [Project home](../README.md)
+
+English · [简体中文](zh-CN/antigravity-providers.md) · [日本語](ja/antigravity-providers.md)
 
 This guide covers API providers in Antigravity CLI. For native Google subscription accounts and their Gemini/Claude model quotas, see [managed accounts](accounts.md#antigravity-official-accounts).
 

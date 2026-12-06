@@ -1,6 +1,8 @@
 # アーキテクチャと保存先
 
-[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md) · [English](../architecture.md)
+[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md)
+
+[English](../architecture.md) · [简体中文](../zh-CN/architecture.md) · 日本語
 
 <a id="core-design"></a>
 

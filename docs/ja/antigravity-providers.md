@@ -1,6 +1,8 @@
 # Antigravity API プロバイダー
 
-[ドキュメント](../../README.ja.md#ドキュメント) · [English](../antigravity-providers.md) · [简体中文](../zh-CN/antigravity-providers.md) · 日本語
+[ドキュメント](../../README.ja.md#ドキュメント) · [プロジェクトのトップ](../../README.ja.md)
+
+[English](../antigravity-providers.md) · [简体中文](../zh-CN/antigravity-providers.md) · 日本語
 
 このガイドでは Antigravity CLI の API プロバイダー設定を説明します。Google のネイティブサブスクリプションアカウントと Gemini／Claude モデルのクォータは[アカウント管理](accounts.md#antigravity-official-accounts)をご覧ください。
 
