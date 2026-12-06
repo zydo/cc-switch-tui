@@ -238,7 +238,7 @@ static PROVIDER_TEMPLATE_DEFS_GEMINI: [ProviderTemplateDef; 2] = [
     },
 ];
 
-static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 7] = [
+static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 9] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Custom,
         label: "Custom",
@@ -246,6 +246,14 @@ static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 7] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::GoogleOAuth,
         label: "Google OAuth",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::CodexOAuth,
+        label: "Codex",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::XaiOauth,
+        label: "xAI (Grok)",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
@@ -284,10 +292,16 @@ static PROVIDER_TEMPLATE_DEFS_OPENCLAW: [ProviderTemplateDef; 1] = [ProviderTemp
     label: "Custom",
 }];
 
-static PROVIDER_TEMPLATE_DEFS_CUSTOM_ONLY: [ProviderTemplateDef; 1] = [ProviderTemplateDef {
-    id: ProviderTemplateId::Custom,
-    label: "Custom",
-}];
+static PROVIDER_TEMPLATE_DEFS_GROK: [ProviderTemplateDef; 2] = [
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Custom,
+        label: "Custom",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::CodexOAuth,
+        label: "Codex",
+    },
+];
 
 pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [ProviderTemplateDef] {
     match app_type {
@@ -299,9 +313,7 @@ pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [Pr
         AppType::Hermes => &PROVIDER_TEMPLATE_DEFS_HERMES,
         AppType::OpenClaw => &PROVIDER_TEMPLATE_DEFS_OPENCLAW,
         AppType::Pi => &PROVIDER_TEMPLATE_DEFS_OPENCLAW,
-        // Grok Build 暂无独立内置模板目录（赞助商目录同样未收录），
-        // 与上方通用 CUSTOM-only 路径保持一致。
-        AppType::GrokBuild => &PROVIDER_TEMPLATE_DEFS_CUSTOM_ONLY,
+        AppType::GrokBuild => &PROVIDER_TEMPLATE_DEFS_GROK,
     }
 }
 
@@ -683,6 +695,27 @@ impl ProviderAddFormState {
                     self.website_url
                         .set("https://www.anthropic.com/claude-code");
                 }
+                ProviderTemplateId::CodexOAuth | ProviderTemplateId::XaiOauth
+                    if matches!(self.app_type, AppType::Agy | AppType::GrokBuild) =>
+                {
+                    let codex = template_id == ProviderTemplateId::CodexOAuth;
+                    let auth = if codex { "codex_oauth" } else { "xai_oauth" };
+                    let name = if codex { "Codex" } else { "xAI (Grok)" };
+                    let settings = crate::provider_preset_models::cross_subscription_settings(
+                        &self.app_type,
+                        codex,
+                    );
+                    self.extra = json!({"meta":{"providerType":auth,"authBinding":{"source":"managed_account","authProvider":auth}},"settingsConfig":settings});
+                    self.name.set(name);
+                    self.website_url.set(if codex {
+                        "https://openai.com/chatgpt/pricing"
+                    } else {
+                        "https://grok.com"
+                    });
+                    let provider: Provider = serde_json::from_value(json!({"id":"template", "name":name,"settingsConfig":settings,"meta":self.extra["meta"]})).expect("subscription template");
+                    let app = self.app_type.clone();
+                    populate_form_from_provider(self, &app, &provider);
+                }
                 ProviderTemplateId::CodexOAuth => {
                     self.reset_claude_template_state();
                     self.extra = json!({
@@ -706,6 +739,7 @@ impl ProviderAddFormState {
                     self.claude_haiku_model.set(CODEX_OAUTH_FAST_MODEL);
                     self.claude_sonnet_model.set(CODEX_DEFAULT_MODEL);
                     self.claude_opus_model.set(CODEX_DEFAULT_MODEL);
+                    self.claude_fable_model.set("gpt-6.2-astra");
                     self.claude_hide_attribution = true;
                     self.claude_hide_attribution_touched = true;
                 }
@@ -934,8 +968,16 @@ impl ProviderAddFormState {
                     self.opencode_base_url.set(preset.opencode_base_url);
                     self.opencode_model_id.set(family.primary_model());
                     self.opencode_model_name.set(family.primary_model_name());
-                    self.opencode_model_context_limit.set("");
-                    self.opencode_model_output_limit.set("");
+                    if matches!(
+                        family,
+                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra
+                    ) {
+                        self.opencode_model_context_limit.set("1000000");
+                        self.opencode_model_output_limit.set("128000");
+                    } else {
+                        self.opencode_model_context_limit.set("");
+                        self.opencode_model_output_limit.set("");
+                    }
                     self.opencode_model_original_id = Some(family.primary_model().to_string());
                 } else {
                     self.opencode_npm_package.set("@ai-sdk/openai-compatible");

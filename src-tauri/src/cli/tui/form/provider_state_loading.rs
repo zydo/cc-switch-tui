@@ -62,6 +62,19 @@ pub(super) fn populate_form_from_provider(
             .as_ref()
             .and_then(|meta| meta.managed_account_id_for("codex_oauth"));
     }
+    if matches!(app_type, AppType::GrokBuild | AppType::Agy) && provider.is_codex_oauth() {
+        form.managed_account_id = provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.managed_account_id_for("codex_oauth"));
+        form.codex_fast_mode = provider.codex_fast_mode_enabled();
+    }
+    if *app_type == AppType::Agy && provider.is_xai_oauth() {
+        form.managed_account_id = provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.managed_account_id_for("xai_oauth"));
+    }
     form.is_full_url = form.supports_full_url_mode()
         && provider
             .meta

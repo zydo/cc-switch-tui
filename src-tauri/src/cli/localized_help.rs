@@ -605,7 +605,7 @@ fn description_exact(text: &str) -> Option<&'static str> {
         "Emulate the Claude Code client for a Codex Anthropic upstream" => "为 Codex Anthropic 上游模拟 Claude Code 客户端",
         "Override max_tokens for a Codex Anthropic upstream" => "覆盖 Codex Anthropic 上游的 max_tokens",
         "Attach the app-level common config snippet (Codex/Gemini)" => "附加应用级公共配置片段（Codex/Gemini）",
-        "Codex OAuth managed account ID (required for the codex-oauth template)" => "Codex OAuth 托管账号 ID（codex-oauth 模板必填）",
+        "Managed account ID for the selected OAuth template (codex-oauth or xai-oauth). Required for Claude's codex-oauth template; optional for Grok Build/Antigravity, which use the default account or an existing login" => "所选 OAuth 模板（codex-oauth 或 xai-oauth）的托管账号 ID。Claude 的 codex-oauth 模板必填；Grok Build/Antigravity 可选，默认使用托管账号或已有的登录",
         "Enable Codex fast mode (codex-oauth template)" => "启用 Codex 快速模式（codex-oauth 模板）",
         "Edit a provider" => "编辑供应商",
         "Provider ID to edit" => "要编辑的供应商 ID",

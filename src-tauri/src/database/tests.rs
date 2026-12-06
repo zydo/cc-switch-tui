@@ -5,7 +5,7 @@
 use super::*;
 use crate::app_config::MultiAppConfig;
 use crate::prompt::Prompt;
-use crate::provider::{Provider, ProviderManager};
+use crate::provider::{AuthBinding, AuthBindingSource, Provider, ProviderManager, ProviderMeta};
 use indexmap::IndexMap;
 use rusqlite::{params, Connection};
 use serde_json::json;
@@ -3680,6 +3680,8 @@ fn model_pricing_seeds_synced_upstream_catalog() {
     let conn = db.conn.lock().expect("lock conn");
 
     let expected = [
+        ("gpt-6.2-sol", "2", "10", "0.10", "2.50"),
+        ("gpt-6.2-astra", "8", "40", "0.40", "10"),
         ("gpt-6-astra", "10", "50", "1", "12.5"),
         ("gpt-6.1-sol", "2", "10", "0.10", "2.50"),
         ("gpt-6.1-terra", "1", "5", "0.05", "1.25"),
@@ -3689,6 +3691,7 @@ fn model_pricing_seeds_synced_upstream_catalog() {
         ("claude-sonnet-5-5", "2", "10", "0.10", "2.50"),
         ("claude-haiku-5-5", "0.10", "0.50", "0.01", "0.125"),
         ("gemini-3.8-flash", "0.75", "3.75", "0.075", "0"),
+        ("claude-fable-5-2", "8", "40", "0.20", "10"),
         ("claude-fable-5-1", "10", "50", "0.25", "12.50"),
         ("deepseek-flash", "0.3", "1.2", "0.006", "0"),
         ("deepseek-v4.1-flash", "0.3", "1.2", "0.006", "0"),
@@ -3722,6 +3725,7 @@ fn model_pricing_seeds_synced_upstream_catalog() {
         ("qwen3.8-max", "2", "6", "0.25", "2.50"),
         ("qwen3.7-plus", "0.40", "1.60", "0.08", "0"),
         ("qwen3.6-flash", "0.1875", "1.125", "0.0375", "0"),
+        ("grok-4.7", "2", "6", "0.50", "0"),
         ("grok-4.6", "2", "6", "0.50", "0"),
         ("grok-4.5", "2", "6", "0.30", "0"),
         ("mistral-small-4", "0.10", "0.30", "0.01", "0"),
@@ -3756,6 +3760,9 @@ fn model_pricing_refreshed_presets_resolve_and_preserve_custom_prices() {
 
     let db = Database::memory().expect("create memory db");
     for model in [
+        "gpt-6.2-sol",
+        "grok-4.7",
+        "claude-fable-5-2",
         "claude-fable-5-1",
         "deepseek-flash",
         "deepseek-v4.1-flash",
@@ -4360,4 +4367,94 @@ fn agy_migration_preserves_proxy_settings_indexes_and_triggers() {
             .unwrap(),
         2
     );
+}
+
+#[test]
+fn unbinding_a_deleted_account_clears_subscriptions_in_every_app() {
+    let db = Database::memory().expect("create memory db");
+    let bound = |id: &str, app: &str, auth_provider: &str| {
+        let mut provider = Provider::with_id(
+            id.to_string(),
+            id.to_string(),
+            json!({"config": "[models]\ndefault = \"gpt-6.2-sol\"\n"}),
+            None,
+        );
+        provider.meta = Some(ProviderMeta {
+            provider_type: Some(auth_provider.to_string()),
+            auth_binding: Some(AuthBinding {
+                source: AuthBindingSource::ManagedAccount,
+                auth_provider: Some(auth_provider.to_string()),
+                account_id: Some("acc".to_string()),
+            }),
+            ..Default::default()
+        });
+        db.save_provider(app, &provider)
+            .expect("save subscription card");
+    };
+    bound("grok-card", "grokbuild", "codex_oauth");
+    bound("agy-codex-card", "agy", "codex_oauth");
+    bound("agy-xai-card", "agy", "xai_oauth");
+
+    let affected = db
+        .unbind_managed_accounts("codex_oauth", &["acc".to_string()])
+        .expect("unbind codex bindings");
+    assert_eq!(affected.len(), 2);
+
+    let grok = db
+        .get_provider_by_id("grok-card", "grokbuild")
+        .expect("load grok card")
+        .expect("grok card exists");
+    assert!(grok.meta.as_ref().unwrap().auth_binding.is_none());
+    // A Grok/Agy card keeps its provider type so it can still follow the
+    // remaining default account instead of becoming a plain provider.
+    assert_eq!(
+        grok.meta.as_ref().unwrap().provider_type.as_deref(),
+        Some("codex_oauth")
+    );
+
+    let agy_xai = db
+        .get_provider_by_id("agy-xai-card", "agy")
+        .expect("load agy xai card")
+        .expect("agy xai card exists");
+    assert!(agy_xai.meta.as_ref().unwrap().auth_binding.is_some());
+
+    db.unbind_managed_accounts("xai_oauth", &["acc".to_string()])
+        .expect("unbind xai bindings");
+    let agy_xai = db
+        .get_provider_by_id("agy-xai-card", "agy")
+        .expect("load agy xai card")
+        .expect("agy xai card exists");
+    assert!(agy_xai.meta.as_ref().unwrap().auth_binding.is_none());
+}
+
+#[test]
+fn unbinding_all_auth_provider_bindings_clears_an_absent_account() {
+    let db = Database::memory().expect("create memory db");
+    let mut provider = Provider::with_id(
+        "codex-card".to_string(),
+        "Codex".to_string(),
+        json!({}),
+        None,
+    );
+    provider.meta = Some(ProviderMeta {
+        auth_binding: Some(AuthBinding {
+            source: AuthBindingSource::ManagedAccount,
+            auth_provider: Some("codex_oauth".to_string()),
+            account_id: Some("missing".to_string()),
+        }),
+        ..Default::default()
+    });
+    db.save_provider("grokbuild", &provider)
+        .expect("save bound card");
+
+    let affected = db
+        .unbind_managed_providers("codex_oauth")
+        .expect("unbind every codex binding");
+
+    assert_eq!(affected, vec!["codex-card".to_string()]);
+    let stored = db
+        .get_provider_by_id("codex-card", "grokbuild")
+        .expect("load card")
+        .expect("card exists");
+    assert!(stored.meta.as_ref().unwrap().auth_binding.is_none());
 }

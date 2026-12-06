@@ -30,7 +30,7 @@ fn grok_model_config(provider: &Provider) -> Option<crate::grok_config::GrokMode
 pub fn codex_provider_catalog_tool_profile(
     provider: &Provider,
 ) -> crate::codex_config::CodexCatalogToolProfile {
-    if provider.is_xai_oauth() {
+    if provider.is_xai_oauth() || provider.is_codex_oauth() {
         // xAI OAuth pins the native Responses profile regardless of editable
         // api_format, mirroring the managed-provider invariant on Claude.
         crate::codex_config::CodexCatalogToolProfile::NativeResponses
@@ -47,7 +47,7 @@ pub fn codex_provider_catalog_tool_profile(
 /// OpenAI Chat Completions, even if the local Codex client is talking to CC
 /// Switch through the Responses API.
 pub fn codex_provider_uses_chat_completions(provider: &Provider) -> bool {
-    if provider.is_xai_oauth() {
+    if provider.is_xai_oauth() || provider.is_codex_oauth() {
         return false;
     }
     if let Some(model) = grok_model_config(provider) {
@@ -106,7 +106,7 @@ pub fn should_convert_codex_responses_to_chat(provider: &Provider, endpoint: &st
 /// Only explicit format configuration is accepted. Anthropic gateway URLs vary
 /// too widely for safe base-URL inference.
 pub fn codex_provider_uses_anthropic(provider: &Provider) -> bool {
-    if provider.is_xai_oauth() {
+    if provider.is_xai_oauth() || provider.is_codex_oauth() {
         return false;
     }
     if let Some(model) = grok_model_config(provider) {

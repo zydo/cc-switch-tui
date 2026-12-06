@@ -2200,6 +2200,9 @@ mod tests {
             (AppType::Claude, "Codex"),
             (AppType::Claude, "xAI (Grok)"),
             (AppType::Codex, "xAI (Grok) OAuth"),
+            (AppType::GrokBuild, "Codex"),
+            (AppType::Agy, "Codex"),
+            (AppType::Agy, "xAI (Grok)"),
         ] {
             let mut form = ProviderAddFormState::new(app.clone());
             let index = form
@@ -2247,6 +2250,9 @@ mod tests {
     fn routing_save_live_snapshot() -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
         let home = crate::config::get_home_dir();
         [
+            ".grok/config.toml",
+            ".gemini/config/config.json",
+            ".gemini/antigravity-cli/settings.json",
             ".claude/settings.json",
             ".claude.json",
             ".codex/config.toml",
@@ -2266,6 +2272,8 @@ mod tests {
     fn seed_routing_save_live_files() {
         let home = crate::config::get_home_dir();
         for (name, content) in [
+            (".grok/config.toml", "# native sentinel\n"),
+            (".gemini/config/config.json", r#"{"nativeSentinel":"keep"}"#),
             (
                 ".claude/settings.json",
                 r#"{"env":{"NATIVE_SENTINEL":"keep"}}"#,

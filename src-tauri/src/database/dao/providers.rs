@@ -16,7 +16,36 @@ impl Database {
         &self,
         account_ids: &[String],
     ) -> Result<Vec<String>, AppError> {
-        if account_ids.is_empty() {
+        self.unbind_managed_accounts("codex_oauth", account_ids)
+    }
+
+    /// Clear managed-account bindings for a deleted account across every app
+    /// that can carry a subscription card, so no route keeps listing models of
+    /// an account that no longer exists.
+    pub(crate) fn unbind_managed_accounts(
+        &self,
+        auth_provider: &str,
+        account_ids: &[String],
+    ) -> Result<Vec<String>, AppError> {
+        self.unbind_managed_bindings(auth_provider, Some(account_ids))
+    }
+
+    /// Clear every managed-account binding for an auth provider, regardless of
+    /// the account id. Logout uses this so a provider bound to an account that
+    /// is already missing from the store is still repaired.
+    pub(crate) fn unbind_managed_providers(
+        &self,
+        auth_provider: &str,
+    ) -> Result<Vec<String>, AppError> {
+        self.unbind_managed_bindings(auth_provider, None)
+    }
+
+    fn unbind_managed_bindings(
+        &self,
+        auth_provider: &str,
+        account_ids: Option<&[String]>,
+    ) -> Result<Vec<String>, AppError> {
+        if account_ids.is_some_and(|ids| ids.is_empty()) {
             return Ok(Vec::new());
         }
         let mut conn = lock_conn!(self.conn);
@@ -26,22 +55,22 @@ impl Database {
         let rows = {
             let mut stmt = tx
                 .prepare(
-                    "SELECT id, meta, settings_config, category,
+                    "SELECT app_type, id, meta, settings_config, category,
                         trim(json_extract(meta, '$.authBinding.accountId')) FROM providers
-                 WHERE app_type = 'codex'
-                   AND json_extract(meta, '$.authBinding.source') = 'managed_account'
-                   AND json_extract(meta, '$.authBinding.authProvider') = 'codex_oauth'
-                 ORDER BY id",
+                 WHERE json_extract(meta, '$.authBinding.source') = 'managed_account'
+                   AND json_extract(meta, '$.authBinding.authProvider') = ?1
+                 ORDER BY app_type, id",
                 )
                 .map_err(|e| AppError::Database(e.to_string()))?;
             let rows = stmt
-                .query_map([], |row| {
+                .query_map(params![auth_provider], |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
                         row.get::<_, String>(2)?,
-                        row.get::<_, Option<String>>(3)?,
+                        row.get::<_, String>(3)?,
                         row.get::<_, Option<String>>(4)?,
+                        row.get::<_, Option<String>>(5)?,
                     ))
                 })
                 .map_err(|e| AppError::Database(e.to_string()))?;
@@ -49,9 +78,11 @@ impl Database {
                 .map_err(|e| AppError::Database(e.to_string()))?
         };
         let mut affected = Vec::new();
-        for (id, meta_text, settings_text, category, bound) in rows {
-            if !bound.is_some_and(|bound| account_ids.iter().any(|id| id.trim() == bound)) {
-                continue;
+        for (app_type, id, meta_text, settings_text, category, bound) in rows {
+            if let Some(account_ids) = account_ids {
+                if !bound.is_some_and(|bound| account_ids.iter().any(|id| id.trim() == bound)) {
+                    continue;
+                }
             }
             let parse_error = |error: serde_json::Error| {
                 AppError::Database(crate::t!(
@@ -77,29 +108,35 @@ impl Database {
                     ))
                 })?
                 .remove("authBinding");
-            // The CLI uses providerType to opt into managed quota queries. An
-            // unbound official row must not start querying the default account.
-            if meta.get("providerType").and_then(serde_json::Value::as_str) == Some("codex_oauth") {
-                meta.as_object_mut()
-                    .expect("validated metadata")
-                    .remove("providerType");
+            if app_type == "codex" {
+                // The CLI uses providerType to opt into managed quota queries.
+                // An unbound official row must not start querying the default
+                // account.
+                if meta.get("providerType").and_then(serde_json::Value::as_str)
+                    == Some("codex_oauth")
+                {
+                    meta.as_object_mut()
+                        .expect("validated metadata")
+                        .remove("providerType");
+                }
+                settings
+                    .as_object_mut()
+                    .ok_or_else(|| {
+                        AppError::Config(crate::t!(
+                            format!("Provider {id} settings_config must be an object"),
+                            format!("供应商 {id} 的 settings_config 必须是对象")
+                        ))
+                    })?
+                    .insert("auth".to_string(), serde_json::json!({}));
             }
-            settings
-                .as_object_mut()
-                .ok_or_else(|| {
-                    AppError::Config(crate::t!(
-                        format!("Provider {id} settings_config must be an object"),
-                        format!("供应商 {id} 的 settings_config 必须是对象")
-                    ))
-                })?
-                .insert("auth".to_string(), serde_json::json!({}));
             tx.execute(
                 "UPDATE providers SET meta = ?1, settings_config = ?2, category = ?3
-                 WHERE app_type = 'codex' AND id = ?4",
+                 WHERE app_type = ?4 AND id = ?5",
                 params![
                     meta.to_string(),
                     settings.to_string(),
                     provider.category,
+                    app_type,
                     id
                 ],
             )

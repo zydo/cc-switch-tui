@@ -208,6 +208,45 @@ fn live_projection_ownership(
     })
 }
 
+/// Called while the provider mutation/switch guards are held. A save may update
+/// an owned live route, but it cannot create or revive a route.
+fn route_ready_for_provider_save(state: &AppState, app: &AppType) -> Result<bool, AppError> {
+    if !futures::executor::block_on(state.db.get_proxy_config_for_app_or_default(app.as_str()))?
+        .enabled
+    {
+        return Ok(false);
+    }
+    // Synchronous service callers may themselves be inside a Tokio runtime.
+    // Isolate the status probe so neither nested runtimes nor blocking the caller's
+    // current-thread reactor can prevent it from completing.
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|error| AppError::Message(error.to_string()))?;
+                let status = runtime.block_on(state.proxy_service.get_status_snapshot_for_app(app));
+                Ok(status.running
+                    && (status.active_workers.is_empty()
+                        || status
+                            .active_workers
+                            .iter()
+                            .any(|worker| worker.app_type.eq_ignore_ascii_case(app.as_str()))))
+            })
+            .join()
+            .map_err(|_| {
+                AppError::Message(
+                    crate::t!(
+                        "Could not check provider route readiness",
+                        "无法检查供应商路由是否就绪"
+                    )
+                    .into(),
+                )
+            })?
+    })
+}
+
 fn sync_provider_to_live_respecting_takeover(
     state: &AppState,
     app_type: AppType,
@@ -217,6 +256,12 @@ fn sync_provider_to_live_respecting_takeover(
     let _switch_guard =
         futures::executor::block_on(state.proxy_service.lock_switch_for_app(app_type.as_str()));
     let ownership = live_projection_ownership(state, &app_type)?;
+
+    if crate::provider_routing::provider_requires_routing(&app_type, provider)
+        && (!ownership.takeover_active || !route_ready_for_provider_save(state, &app_type)?)
+    {
+        return Ok(false);
+    }
 
     if ownership.foreign_takeover {
         return Ok(false);
@@ -231,6 +276,9 @@ fn sync_provider_to_live_respecting_takeover(
         .map_err(|err| AppError::Message(format!("更新 Live 备份失败: {err}")))?;
 
         if futures::executor::block_on(state.proxy_service.is_running()) {
+            // An edit can bind the route to another account. Publish that
+            // account's peers instead of falling back to the stored template.
+            crate::services::proxy::ensure_codex_peer_catalog_blocking(provider);
             let result = match app_type {
                 AppType::Claude => futures::executor::block_on(
                     state
@@ -249,6 +297,16 @@ fn sync_provider_to_live_respecting_takeover(
                     state
                         .proxy_service
                         .sync_codex_live_from_provider_while_proxy_active(provider),
+                ),
+                AppType::GrokBuild => futures::executor::block_on(
+                    state
+                        .proxy_service
+                        .sync_grok_live_from_provider_while_proxy_active(provider),
+                ),
+                AppType::Agy => futures::executor::block_on(
+                    state
+                        .proxy_service
+                        .sync_agy_live_from_provider_while_proxy_active(provider),
                 ),
                 _ => Ok(()),
             };
@@ -319,9 +377,12 @@ impl PreparedPostCommitAction {
                     | PreparedLiveWrite::Gemini { .. }
             ),
             PreparedPostCommitEffect::ProxyLiveBackup { .. } => {
+                // Grok's active-route sync writes through the same engine, so a
+                // failure must keep its pending journal instead of rolling the
+                // live file back to the pre-update snapshot.
                 matches!(
                     self.action.app_type,
-                    AppType::Claude | AppType::Gemini | AppType::Agy
+                    AppType::Claude | AppType::Gemini | AppType::Agy | AppType::GrokBuild
                 )
             }
         }
@@ -609,6 +670,14 @@ impl ProviderService {
             HashSet::new()
         };
 
+        let source = state.db.get_provider_by_id(&source_id, app_type.as_str())?;
+        let preserve_current = preserve_current
+            || provider_override
+                .as_ref()
+                .or(source.as_ref())
+                .is_some_and(|provider| {
+                    crate::provider_routing::provider_requires_routing(&app_type, provider)
+                });
         let preserved = preserve_current.then(|| std::slice::from_ref(&app_type));
         Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
@@ -1299,6 +1368,12 @@ impl ProviderService {
                 let sync_result = if prepared.action.sync_proxy_live {
                     match state.proxy_service.is_running_blocking() {
                         Ok(true) => {
+                            // The post-commit effect publishes the saved card,
+                            // which may now bind another account. Refresh that
+                            // account's catalog before rewriting live config.
+                            crate::services::proxy::ensure_codex_peer_catalog_blocking(
+                                &prepared.action.provider,
+                            );
                             let app_name = prepared.action.app_type.as_str();
                             let result = match prepared.action.app_type {
                                 AppType::Claude => futures::executor::block_on(
@@ -2517,11 +2592,14 @@ impl ProviderService {
         provider: Provider,
         add: bool,
     ) -> Result<bool, AppError> {
-        if !matches!(app_type, AppType::Claude | AppType::Codex) {
+        if !matches!(
+            app_type,
+            AppType::Claude | AppType::Codex | AppType::Agy | AppType::GrokBuild
+        ) {
             return Err(AppError::InvalidInput(
                 crate::t!(
-                    "Record-only saving is only supported for Claude and Codex.",
-                    "仅 Claude 和 Codex 支持只保存供应商记录。"
+                    "This app does not support record-only provider saving.",
+                    "此应用不支持只保存供应商记录。"
                 )
                 .into(),
             ));
@@ -2542,6 +2620,10 @@ impl ProviderService {
         if matches!(app_type, AppType::Pi) {
             return pi::add(state, provider, true);
         }
+        // Adding a routing-dependent provider never activates or publishes it,
+        // regardless of whether the caller is a UI, import, or direct service user.
+        let sync_live =
+            sync_live && !crate::provider_routing::provider_requires_routing(&app_type, &provider);
         let mut provider = provider;
         // 归一化 Claude 模型键
         Self::normalize_provider_if_claude(&app_type, &mut provider);
@@ -2689,15 +2771,10 @@ impl ProviderService {
             live_projection_ownership(state, &app_type)?
         };
 
-        if app_type == AppType::Agy
-            && effective_current_provider.as_deref() == Some(provider_id.as_str())
-            && ownership.takeover_active
-        {
-            crate::services::proxy::ProxyService::validate_agy_takeover_provider(&provider)
-                .map_err(AppError::Message)?;
-        }
-
-        let preserved = (!sync_live).then(|| std::slice::from_ref(&app_type));
+        // Editing a row never chooses a different current provider, even when
+        // metadata is inherited later or there is no active selection.
+        let preserved =
+            (!app_type.is_additive_mode() || !sync_live).then(|| std::slice::from_ref(&app_type));
         Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             let manager = config
@@ -2795,6 +2872,24 @@ impl ProviderService {
                 effective_current_provider.as_deref() == Some(provider_id.as_str())
             };
 
+            // Classify and validate the final row, including retained metadata.
+            Self::validate_provider_settings(&app_type_clone, &merged)?;
+            let sync_live = sync_live
+                && should_write_live
+                && (!crate::provider_routing::provider_requires_routing(&app_type_clone, &merged)
+                    || (ownership.takeover_active
+                        && route_ready_for_provider_save(state, &app_type_clone)?));
+            // The live client already speaks this route. An edit that changes its
+            // protocol must be refused even while the worker is down, because the
+            // stored route would then disagree with the live file until repaired.
+            if app_type_clone == AppType::Agy
+                && ownership.takeover_active
+                && effective_current_provider.as_deref() == Some(provider_id.as_str())
+            {
+                crate::services::proxy::ProxyService::validate_agy_takeover_provider(&merged)
+                    .map_err(AppError::Message)?;
+            }
+
             let previous_provider = manager.providers.get(&provider_id).cloned();
             manager
                 .providers
@@ -2818,7 +2913,7 @@ impl ProviderService {
                     sync_proxy_live: (ownership.takeover_active
                         && matches!(
                             &app_type_clone,
-                            AppType::Claude | AppType::Gemini | AppType::Agy
+                            AppType::Claude | AppType::Gemini | AppType::Agy | AppType::GrokBuild
                         ))
                         || (ownership.live_taken_over && matches!(&app_type_clone, AppType::Codex)),
                     activate_provider: false,
@@ -3518,7 +3613,7 @@ impl ProviderService {
         }
         if !app_type.is_additive_mode() {
             let providers = state.db.get_all_providers(app_type.as_str())?;
-            providers.get(provider_id).ok_or_else(|| {
+            let provider = providers.get(provider_id).ok_or_else(|| {
                 AppError::localized(
                     "provider.not_found",
                     format!("供应商不存在: {provider_id}"),
@@ -3547,6 +3642,25 @@ impl ProviderService {
                 if let Some(manager) = guard.get_manager_mut(&app_type) {
                     manager.current = provider_id.to_string();
                 }
+                return Ok(());
+            }
+
+            // A provider that needs the proxy cannot be published as a direct
+            // client configuration: its card carries only a placeholder key.
+            // A taken-over client was handled by the hot switch above, so an
+            // owned route cannot publish from here; record the selection and
+            // let route enable publish it.
+            if crate::provider_routing::provider_requires_routing(&app_type, provider) {
+                let app_type_clone = app_type.clone();
+                let provider_id_owned = provider_id.to_string();
+                Self::run_transaction(state, move |config| {
+                    config
+                        .get_manager_mut(&app_type_clone)
+                        .ok_or_else(|| Self::app_not_found(&app_type_clone))?
+                        .current = provider_id_owned;
+                    Ok(((), None))
+                })?;
+                crate::settings::set_current_provider(&app_type, Some(provider_id))?;
                 return Ok(());
             }
         }
@@ -3970,6 +4084,9 @@ impl ProviderService {
                     common_config_snippet,
                     apply_common_config,
                 )?;
+                // Keep the stored template. Catalog expansion belongs only in the
+                // live proxy patch; a backup that already contains allowed_models
+                // is restored as another catalog and hides the user's models.
                 let cfg_text = effective
                     .get("config")
                     .and_then(Value::as_str)

@@ -243,12 +243,12 @@ fn claude_opus(id: &str) -> Value {
 
 fn gpt_6_1_sol() -> Value {
     json!({
-        "name": "GPT-6.1 Sol",
+        "name": "GPT-6.2 Sol",
         "reasoning": true,
         "input": ["text", "image"],
-        "contextWindow": 272_000,
+        "contextWindow": 1_000_000,
         "maxTokens": 128_000,
-        "id": "gpt-6.1-sol",
+        "id": "gpt-6.2-sol",
         "thinkingLevelMap": {},
     })
 }
@@ -317,12 +317,12 @@ fn qiniu_settings() -> Value {
         "apiKey": "",
         "models": [
             {
-                "name": "GPT-6 Astra",
+                "name": "GPT-6.2 Astra",
                 "reasoning": true,
                 "input": ["text", "image"],
-                "contextWindow": 272_000,
+                "contextWindow": 1_000_000,
                 "maxTokens": 128_000,
-                "id": "gpt-6-astra",
+                "id": "gpt-6.2-astra",
                 "thinkingLevelMap": {},
             },
             {
@@ -634,7 +634,7 @@ fn openrouter_settings() -> Value {
             claude_opus("anthropic/claude-opus-5.5"),
             claude_sonnet("anthropic/claude-sonnet-5.5"),
             claude_model("Claude Haiku 5.5", "anthropic/claude-haiku-5.5"),
-            claude_adaptive("Claude Fable 5.1", "anthropic/claude-fable-5.1"),
+            claude_adaptive("Claude Fable 5.2", "anthropic/claude-fable-5.2"),
         ],
     })
 }

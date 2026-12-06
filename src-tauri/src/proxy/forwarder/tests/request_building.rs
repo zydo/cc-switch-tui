@@ -806,9 +806,52 @@ async fn codex_oauth_prepare_request_ignores_stale_full_url_and_injects_bound_ac
         Some("acc-bound")
     );
     assert_eq!(header_value(&request, "originator"), Some("codex_cli_rs"));
-    assert_eq!(header_value(&request, "version"), Some("0.159.0"));
+    assert_eq!(
+        header_value(&request, "version"),
+        Some(crate::proxy::providers::codex_oauth_auth::CODEX_OAUTH_CLIENT_VERSION)
+    );
     assert_eq!(header_value(&request, "anthropic-beta"), None);
     assert_eq!(header_value(&request, "anthropic-version"), None);
+}
+
+#[tokio::test]
+async fn codex_oauth_prepare_request_replaces_incoming_client_identity_headers() {
+    let _lock = lock_test_home_and_settings();
+    let _manager = CodexOAuthService::test_manager_with_account(
+        "acc-identity",
+        "rt-identity",
+        Some("identity@example.com"),
+        Some("at-identity"),
+        None,
+    )
+    .await
+    .expect("seed identity account");
+
+    let provider = codex_oauth_provider(Some("acc-identity"));
+    // Grok Build and Antigravity are Codex-family clients that send their own
+    // identity. Two values on the wire would let ChatGPT gate on the wrong one.
+    let mut headers = HeaderMap::new();
+    headers.insert("originator", HeaderValue::from_static("grok_cli"));
+    headers.insert("version", HeaderValue::from_static("0.99.0"));
+    let request = build_request(&AppType::Claude, &provider, headers).await;
+
+    let originator = request
+        .headers()
+        .get_all("originator")
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(originator, vec!["codex_cli_rs"]);
+    let version = request
+        .headers()
+        .get_all("version")
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        version,
+        vec![crate::proxy::providers::codex_oauth_auth::CODEX_OAUTH_CLIENT_VERSION]
+    );
 }
 
 #[tokio::test]
@@ -932,7 +975,10 @@ async fn codex_oauth_prepare_request_falls_back_to_default_account() {
 
 #[tokio::test]
 async fn codex_oauth_prepare_request_errors_without_available_account() {
-    let _lock = lock_test_home_and_settings();
+    // Isolate HOME: with no managed account the request falls back to importing
+    // a native `codex login`, which must not read or rewrite the real one.
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::test_support::TestEnvGuard::isolated(home.path());
     let _manager = CodexOAuthService::test_empty_manager()
         .await
         .expect("create empty oauth manager");
@@ -958,7 +1004,10 @@ async fn codex_oauth_prepare_request_errors_without_available_account() {
         .expect_err("prepare request should fail without codex oauth account");
 
     assert!(
-        error.to_string().contains("Codex OAuth 认证失败"),
+        (error.to_string().contains("Codex OAuth 认证失败")
+            || error
+                .to_string()
+                .contains("Codex OAuth authentication failed")),
         "unexpected error: {error}"
     );
 }
@@ -2402,5 +2451,209 @@ async fn codex_oauth_shared_workspace_uses_bound_members_token_and_workspace_hea
             header_value(&request, "chatgpt-account-id"),
             Some("shared-workspace")
         );
+    }
+}
+
+#[tokio::test]
+async fn grok_codex_route_keeps_a_catalog_model_and_replaces_a_native_model() {
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+    // The peers come from the bound account's own catalog; a machine-wide
+    // Codex CLI cache belongs to whoever last ran `codex login`.
+    crate::services::codex_oauth_models::store_catalog(
+        "cross-bound",
+        &[
+            crate::provider_preset_models::CodexCatalogModel {
+                id: "gpt-5.6-luna".into(),
+                display_name: "GPT-5.6 Luna".into(),
+                context_window: 272_000,
+            },
+            crate::provider_preset_models::CodexCatalogModel {
+                id: "gpt-5.6-sol".into(),
+                display_name: "GPT-5.6 Sol".into(),
+                context_window: 272_000,
+            },
+        ],
+    );
+    let _manager = CodexOAuthService::test_manager_with_account(
+        "cross-bound",
+        "rt-cross",
+        Some("cross@example.com"),
+        Some("at-cross"),
+        None,
+    )
+    .await
+    .unwrap();
+    let mut provider = codex_oauth_provider(Some("cross-bound"));
+    provider.settings_config =
+        crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true);
+    let (_db, router) = test_router().await;
+    let forwarder = RequestForwarder::new(router).unwrap();
+    let request_for = |model: &str| json!({"model": model, "input": [{"role": "user", "content": "hello"}], "stream": true});
+    let body_of = |request: reqwest::Request| -> Value {
+        serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap()
+    };
+    let kept = forwarder
+        .prepare_request(
+            &AppType::GrokBuild,
+            &provider,
+            "/v1/responses",
+            &request_for("gpt-5.6-luna"),
+            &HeaderMap::new(),
+            ForwardOptions {
+                max_retries: 0,
+                request_timeout: Some(Duration::from_secs(2)),
+                bypass_circuit_breaker: true,
+            },
+        )
+        .await
+        .unwrap()
+        .build()
+        .unwrap();
+    assert_eq!(body_of(kept)["model"], "gpt-5.6-luna");
+    let replaced = forwarder
+        .prepare_request(
+            &AppType::GrokBuild,
+            &provider,
+            "/v1/responses",
+            &request_for("grok-4.7"),
+            &HeaderMap::new(),
+            ForwardOptions {
+                max_retries: 0,
+                request_timeout: Some(Duration::from_secs(2)),
+                bypass_circuit_breaker: true,
+            },
+        )
+        .await
+        .unwrap()
+        .build()
+        .unwrap();
+    assert_eq!(body_of(replaced)["model"], "gpt-5.6-sol");
+}
+
+#[tokio::test]
+async fn cross_subscription_codex_routes_bind_account_and_pin_destination() {
+    // Keep the catalog fixture local: the assertion must not depend on the
+    // developer's own ~/.codex/models_cache.json. The guard holds the
+    // home/settings lock, so this test must not take it a second time.
+    let home = tempfile::tempdir().unwrap();
+    let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+    let codex = home.path().join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    std::fs::write(
+        codex.join("models_cache.json"),
+        r#"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","context_window":500000,"visibility":"list"}]}"#,
+    )
+    .unwrap();
+    let _manager = CodexOAuthService::test_manager_with_account(
+        "cross-bound",
+        "rt-cross",
+        Some("cross@example.com"),
+        Some("at-cross"),
+        None,
+    )
+    .await
+    .unwrap();
+    for app in [AppType::GrokBuild, AppType::Agy] {
+        let mut provider = codex_oauth_provider(Some("cross-bound"));
+        provider.settings_config =
+            crate::provider_preset_models::cross_subscription_settings(&app, true);
+        provider.meta.as_mut().unwrap().is_full_url = Some(true);
+        let (_db, router) = test_router().await;
+        let forwarder = RequestForwarder::new(router).unwrap();
+        let (endpoint, body) = if app == AppType::Agy {
+            (
+                "/v1/chat/completions",
+                json!({"model":"gpt-6.2-sol", "messages":[{"role":"user","content":"hello"}],"stream":true}),
+            )
+        } else {
+            (
+                "/v1/responses",
+                json!({"model":"stale-grok-model", "input":[{"role":"user","content":"hello"}],"stream":true}),
+            )
+        };
+        let request = forwarder
+            .prepare_request(
+                &app,
+                &provider,
+                endpoint,
+                &body,
+                &HeaderMap::new(),
+                ForwardOptions {
+                    max_retries: 0,
+                    request_timeout: Some(Duration::from_secs(2)),
+                    bypass_circuit_breaker: true,
+                },
+            )
+            .await
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            request.url().as_str(),
+            "https://chatgpt.com/backend-api/codex/responses"
+        );
+        assert_eq!(
+            header_value(&request, "authorization"),
+            Some("Bearer at-cross")
+        );
+        assert_eq!(
+            header_value(&request, "chatgpt-account-id"),
+            Some("cross-bound")
+        );
+        let body: Value =
+            serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        assert_eq!(body["model"], "gpt-6.2-sol");
+        assert_eq!(body["store"], false);
+        assert_eq!(body["stream"], true);
+        if app == AppType::GrokBuild {
+            let compact = json!({
+                "model": "gpt-6.2-sol",
+                "temperature": 0.2,
+                "input": [
+                    {"role": "system", "content": "Be brief"},
+                    {"role": "user", "content": "history"}
+                ]
+            });
+            let request = forwarder
+                .prepare_request(
+                    &app,
+                    &provider,
+                    "/v1/responses/compact",
+                    &compact,
+                    &HeaderMap::new(),
+                    ForwardOptions {
+                        max_retries: 0,
+                        request_timeout: Some(Duration::from_secs(2)),
+                        bypass_circuit_breaker: true,
+                    },
+                )
+                .await
+                .unwrap()
+                .build()
+                .unwrap();
+            assert_eq!(
+                request.url().as_str(),
+                "https://chatgpt.com/backend-api/codex/responses/compact"
+            );
+            let body: Value =
+                serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            assert_eq!(body["model"], "gpt-6.2-sol");
+            assert_eq!(body["store"], false);
+            assert!(body.get("stream").is_none());
+            assert!(body.get("temperature").is_none());
+            assert_eq!(body["instructions"], "Be brief");
+            let roles: Vec<_> = body["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|item| item.get("role").and_then(Value::as_str))
+                .collect();
+            assert_eq!(roles, ["user"]);
+            assert_eq!(
+                header_value(&request, "authorization"),
+                Some("Bearer at-cross")
+            );
+        }
     }
 }

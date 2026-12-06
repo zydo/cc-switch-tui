@@ -549,7 +549,7 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
             "OpenRouter",
             "openrouter",
             "https://openrouter.ai/api/v1",
-            "openai/gpt-6.1-sol",
+            "openai/gpt-6.2-sol",
             "openai_responses",
             0,
         ),
@@ -632,8 +632,8 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
 #[test]
 fn qiniu_and_fenno_templates_keep_distinct_models_in_cli_and_tui() {
     for (label, template, model) in [
-        ("Qiniu", ProviderAddTemplate::Qiniu, "gpt-6-astra"),
-        ("FennoAI", ProviderAddTemplate::Fenno, "gpt-6.1-sol"),
+        ("Qiniu", ProviderAddTemplate::Qiniu, "gpt-6.2-astra"),
+        ("FennoAI", ProviderAddTemplate::Fenno, "gpt-6.2-sol"),
     ] {
         for app in [
             AppType::Codex,
@@ -844,10 +844,10 @@ fn provider_add_form_codex_oauth_template_matches_upstream_contract() {
         form.claude_api_format,
         crate::cli::tui::form::ClaudeApiFormat::OpenAiResponses
     );
-    assert_eq!(form.claude_model.value, "gpt-6.1-sol");
+    assert_eq!(form.claude_model.value, "gpt-6.2-sol");
     assert_eq!(form.claude_haiku_model.value, "gpt-6-luna");
-    assert_eq!(form.claude_sonnet_model.value, "gpt-6.1-sol");
-    assert_eq!(form.claude_opus_model.value, "gpt-6.1-sol");
+    assert_eq!(form.claude_sonnet_model.value, "gpt-6.2-sol");
+    assert_eq!(form.claude_opus_model.value, "gpt-6.2-sol");
     assert!(!form.codex_fast_mode);
     assert!(form.claude_hide_attribution);
 
@@ -1113,7 +1113,7 @@ fn provider_add_form_dds_template_codex_sets_base_url_without_partner_meta() {
         .as_str()
         .expect("settingsConfig.config should be string");
     assert!(cfg.contains("base_url = \"https://www.ddshub.cc\""));
-    assert!(cfg.contains("model = \"gpt-6.1-sol\""));
+    assert!(cfg.contains("model = \"gpt-6.2-sol\""));
     assert!(cfg.contains("wire_api = \"responses\""));
     assert!(cfg.contains("requires_openai_auth = true"));
     let meta = provider["meta"]
@@ -1380,7 +1380,7 @@ fn provider_add_form_runapi_template_codex_sets_v1_base_url() {
     assert!(cfg.contains("[model_providers.custom]"));
     assert!(cfg.contains("name = \"RunAPI\""));
     assert!(cfg.contains("base_url = \"https://runapi.co/v1\""));
-    assert!(cfg.contains("model = \"gpt-6.1-sol\""));
+    assert!(cfg.contains("model = \"gpt-6.2-sol\""));
     assert!(cfg.contains("wire_api = \"responses\""));
     assert!(provider["meta"]["partnerPromotionKey"].is_null());
 }
@@ -2856,7 +2856,7 @@ fn provider_add_form_aicodemirror_template_codex_preserves_third_party_auth_beha
         .as_str()
         .expect("settingsConfig.config should be string");
     assert!(cfg.contains("base_url = \"https://api.aicodemirror.ai/api/codex/backend-api/codex\""));
-    assert!(cfg.contains("model = \"gpt-6.1-sol\""));
+    assert!(cfg.contains("model = \"gpt-6.2-sol\""));
     assert!(cfg.contains("wire_api = \"responses\""));
     assert!(cfg.contains("requires_openai_auth = true"));
     assert!(form.codex_api_key.value.is_empty());
@@ -2881,7 +2881,7 @@ fn provider_add_form_codex_custom_defaults_to_upstream_model() {
     let form = ProviderAddFormState::new(AppType::Codex);
 
     assert_eq!(form.codex_base_url.value, "");
-    assert_eq!(form.codex_model.value, "gpt-6.1-sol");
+    assert_eq!(form.codex_model.value, "gpt-6.2-sol");
 }
 
 #[test]
@@ -8196,6 +8196,28 @@ fn grok_official_form_never_creates_custom_model_tables() {
 }
 
 #[test]
+fn grok_managed_codex_form_keeps_its_profile_even_with_the_official_category() {
+    let mut provider = Provider::with_id(
+        "grok-codex".into(),
+        "Codex".into(),
+        crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true),
+        None,
+    );
+    provider.category = Some("official".into());
+    provider.meta = Some(crate::provider::ProviderMeta {
+        provider_type: Some("codex_oauth".into()),
+        ..Default::default()
+    });
+    let form = ProviderAddFormState::from_provider(AppType::GrokBuild, &provider);
+    assert!(!form.is_grok_official_provider());
+    let saved = form.to_provider_json_value();
+    let config = saved["settingsConfig"]["config"]
+        .as_str()
+        .expect("subscription card keeps its config");
+    assert!(config.contains("gpt-6.2-sol"), "{config}");
+}
+
+#[test]
 fn grok_official_form_uses_built_in_quota_without_usage_query() {
     let mut provider = Provider::with_id(
         "grokbuild-official".into(),
@@ -8456,4 +8478,84 @@ fn agy_vendor_templates_match_cli_and_keep_upstream_protocol_after_editing() {
             protocol == "anthropic"
         );
     }
+}
+
+#[test]
+fn cross_subscription_templates_bind_accounts_and_preserve_context_on_edit() {
+    for (app, label, template, auth, context) in [
+        (
+            AppType::GrokBuild,
+            "Codex",
+            ProviderAddTemplate::CodexOauth,
+            "codex_oauth",
+            1_000_000,
+        ),
+        (
+            AppType::Agy,
+            "Codex",
+            ProviderAddTemplate::CodexOauth,
+            "codex_oauth",
+            1_000_000,
+        ),
+        (
+            AppType::Agy,
+            "xAI (Grok)",
+            ProviderAddTemplate::XaiOauth,
+            "xai_oauth",
+            500_000,
+        ),
+    ] {
+        let cli = build_provider_template_seed(&app, template, &[]).unwrap();
+        let mut form = ProviderAddFormState::new(app.clone());
+        form.apply_template(template_index_by_label(app.clone(), label), &[]);
+        assert_eq!(form.managed_auth_provider(), Some(auth));
+        assert!(form.fields().contains(&ProviderAddField::ManagedAccount));
+        assert!(!form.fields().contains(&ProviderAddField::GrokApiKey));
+        assert!(!form.fields().contains(&ProviderAddField::GeminiApiKey));
+        form.set_managed_account_id(Some("account-fixture".into()));
+        let provider: Provider = serde_json::from_value(form.to_provider_json_value()).unwrap();
+        assert_eq!(provider.settings_config, cli.settings_config, "{app:?}");
+        assert!(crate::cli::provider_routing::provider_requires_routing(
+            &app, &provider
+        ));
+        let quota =
+            crate::cli::provider_quota::quota_target_for_provider(&app, &provider.id, &provider)
+                .unwrap();
+        assert!(quota.cache_key().contains("account-fixture"));
+        let edited = ProviderAddFormState::from_provider(app.clone(), &provider);
+        assert_eq!(edited.managed_auth_provider(), Some(auth));
+        assert_eq!(
+            edited.managed_account_id.as_deref(),
+            Some("account-fixture")
+        );
+        let saved = edited.to_provider_json_value();
+        assert_eq!(saved["settingsConfig"], provider.settings_config);
+        if app == AppType::GrokBuild {
+            assert_eq!(
+                crate::grok_config::extract_model_config(
+                    saved["settingsConfig"]["config"].as_str().unwrap()
+                )
+                .unwrap()
+                .context_window,
+                context
+            );
+        } else {
+            let projection = crate::agy_config::projection(&provider).unwrap();
+            assert_eq!(projection.top["models"]["list"][0]["maxTokens"], context);
+        }
+    }
+}
+
+#[test]
+fn refreshed_openrouter_codex_template_declares_long_context() {
+    let mut form = ProviderAddFormState::new(AppType::Codex);
+    form.apply_template(template_index_by_label(AppType::Codex, "OpenRouter"), &[]);
+    let value = form.to_provider_json_value();
+    let config: toml::Value = value["settingsConfig"]["config"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(config["model"].as_str(), Some("openai/gpt-6.2-sol"));
+    assert_eq!(config["model_context_window"].as_integer(), Some(1_000_000));
 }

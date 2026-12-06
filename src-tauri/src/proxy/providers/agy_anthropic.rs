@@ -189,6 +189,7 @@ struct ChatStream {
     tool_arguments_seen: BTreeSet<u64>,
     usage: Value,
     stopped: bool,
+    error_message: Option<String>,
 }
 impl ChatStream {
     fn chunk(&self, delta: Value, finish: Value) -> Value {
@@ -290,10 +291,32 @@ impl ChatStream {
                 out.push(json!({"id":self.id,"object":"chat.completion.chunk","created":0,"model":self.model,"choices":[],"usage":usage(&self.usage)}));
             }
             Some("error") => {
-                return Err(std::io::Error::other(crate::t!(
-                    "Anthropic upstream stream reported an error",
-                    "Anthropic 上游流返回错误"
-                )))
+                let error = &event["error"];
+                let message = error
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .filter(|message| !message.trim().is_empty())
+                    .unwrap_or_else(|| {
+                        crate::t!(
+                            "Anthropic upstream stream reported an error",
+                            "Anthropic 上游流返回错误"
+                        )
+                    });
+                let error_type = error
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .or_else(|| error.get("code").and_then(Value::as_str))
+                    .unwrap_or("upstream_error");
+                // The client speaks OpenAI chat SSE, so surface the upstream
+                // text as an error event instead of aborting without a body.
+                self.stopped = true;
+                self.error_message = Some(message.to_string());
+                out.push(json!({
+                    "error": {
+                        "message": message,
+                        "type": error_type
+                    }
+                }));
             }
             _ => {}
         }
@@ -301,8 +324,16 @@ impl ChatStream {
     }
 }
 
+#[cfg(test)]
 pub fn stream<E: std::error::Error + Send + 'static>(
     input: impl Stream<Item = Result<Bytes, E>> + Send + 'static,
+) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send {
+    stream_with_completion(input, None)
+}
+
+pub fn stream_with_completion<E: std::error::Error + Send + 'static>(
+    input: impl Stream<Item = Result<Bytes, E>> + Send + 'static,
+    completion: Option<crate::proxy::response::StreamCompletion>,
 ) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send {
     async_stream::try_stream! {
         let mut buffer=String::new();let mut remainder=vec![];let mut state=ChatStream::default();
@@ -316,7 +347,15 @@ pub fn stream<E: std::error::Error + Send + 'static>(
                 if data.is_empty(){continue;}
                 let event:Value=serde_json::from_str(&data).map_err(|_|std::io::Error::other(crate::t!("Invalid Anthropic SSE event", "Anthropic SSE 事件无效")))?;
                 for chunk in state.event(event)? {yield Bytes::from(format!("data: {chunk}\n\n"));}
-                if state.stopped {yield Bytes::from_static(b"data: [DONE]\n\n");return;}
+                if state.stopped {
+                    if let (Some(message), Some(completion)) =
+                        (state.error_message.take(), completion.as_ref())
+                    {
+                        completion.record_error(message);
+                    }
+                    yield Bytes::from_static(b"data: [DONE]\n\n");
+                    return;
+                }
             }
         }
         Err(std::io::Error::other(crate::t!("Anthropic stream ended before message_stop", "Anthropic 流在 message_stop 之前结束")))?;

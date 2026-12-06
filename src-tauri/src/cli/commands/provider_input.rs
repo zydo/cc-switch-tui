@@ -243,10 +243,16 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
                 label: "Google OAuth",
             },
         ],
-        AppType::GrokBuild => vec![ProviderAddTemplateChoice {
-            template: ProviderAddTemplate::Custom,
-            label: crate::t!("Custom", "自定义"),
-        }],
+        AppType::GrokBuild => vec![
+            ProviderAddTemplateChoice {
+                template: ProviderAddTemplate::Custom,
+                label: crate::t!("Custom", "自定义"),
+            },
+            ProviderAddTemplateChoice {
+                template: ProviderAddTemplate::CodexOauth,
+                label: "Codex",
+            },
+        ],
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
             vec![ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
@@ -255,6 +261,16 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         }
     };
 
+    if *app_type == AppType::Agy {
+        choices.push(ProviderAddTemplateChoice {
+            template: ProviderAddTemplate::CodexOauth,
+            label: "Codex",
+        });
+        choices.push(ProviderAddTemplateChoice {
+            template: ProviderAddTemplate::XaiOauth,
+            label: "xAI (Grok)",
+        });
+    }
     choices.extend(
         third_party_provider_presets_for_app(app_type)
             .iter()
@@ -650,6 +666,16 @@ fn build_provider_template_settings_config(
         | ProviderAddTemplate::Kimi
         | ProviderAddTemplate::Qwen => return Err(unsupported_template_error(template)),
         ProviderAddTemplate::ClaudeOfficial => Ok(json!({ "env": {} })),
+        ProviderAddTemplate::CodexOauth
+            if matches!(app_type, AppType::GrokBuild | AppType::Agy) =>
+        {
+            Ok(crate::provider_preset_models::cross_subscription_settings(
+                app_type, true,
+            ))
+        }
+        ProviderAddTemplate::XaiOauth if *app_type == AppType::Agy => Ok(
+            crate::provider_preset_models::cross_subscription_settings(app_type, false),
+        ),
         ProviderAddTemplate::CodexOauth => Ok(json!({
             "env": codex_oauth_claude_env(),
             "attribution": {
@@ -1166,7 +1192,7 @@ env_key = "OLD_API_KEY"
             .get("config")
             .and_then(Value::as_str)
             .expect("config should be present");
-        assert!(config.contains("model = \"gpt-6.1-sol\""));
+        assert!(config.contains("model = \"gpt-6.2-sol\""));
         assert!(config.contains("base_url = \"https://api.example.com/v1\""));
     }
 
@@ -1628,7 +1654,7 @@ requires_openai_auth = true
         );
         assert_eq!(
             provider.settings_config["env"]["ANTHROPIC_MODEL"],
-            "gpt-6.1-sol"
+            "gpt-6.2-sol"
         );
         assert_eq!(
             provider.settings_config["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"],
@@ -1723,7 +1749,7 @@ requires_openai_auth = true
         let config = codex.settings_config["config"]
             .as_str()
             .expect("PatewayAI Codex config should be TOML");
-        assert!(config.contains("model = \"gpt-6.1-sol\""));
+        assert!(config.contains("model = \"gpt-6.2-sol\""));
         assert!(config.contains("base_url = \"https://api.pateway.ai/v1\""));
         assert!(config.contains("name = \"patewayai\""));
         assert!(config.contains("wire_api = \"responses\""));
@@ -2166,7 +2192,7 @@ requires_openai_auth = true
             .expect("Codex third_party config should be TOML string");
         assert_eq!(codex.name, "PackyCode");
         assert!(codex_config.contains("base_url = \"https://www.packyapi.ai/v1\""));
-        assert!(codex_config.contains("model = \"gpt-6.1-sol\""));
+        assert!(codex_config.contains("model = \"gpt-6.2-sol\""));
         assert!(codex_config.contains("wire_api = \"responses\""));
         assert_eq!(
             codex
@@ -2315,7 +2341,7 @@ requires_openai_auth = true
         let codex_config = codex.settings_config["config"]
             .as_str()
             .expect("OpenModel Codex config should be TOML");
-        assert!(codex_config.contains("model = \"gpt-6.1-sol\""));
+        assert!(codex_config.contains("model = \"gpt-6.2-sol\""));
         assert!(codex_config.contains("base_url = \"https://api.openmodel.ai/v1\""));
         assert!(codex_config.contains("wire_api = \"responses\""));
         assert!(codex_config.contains("requires_openai_auth = true"));
@@ -4185,6 +4211,50 @@ pub fn prompt_settings_config(
     codex_official: bool,
     provider_name: &str,
 ) -> Result<SettingsConfigPromptResult, AppError> {
+    if matches!(app_type, AppType::Agy | AppType::GrokBuild)
+        && current_meta
+            .and_then(|m| m.provider_type.as_deref())
+            .is_some_and(|auth| matches!(auth, "codex_oauth" | "xai_oauth"))
+    {
+        let current = current.cloned().unwrap_or_else(|| json!({}));
+        let model = if *app_type == AppType::Agy {
+            current
+                .pointer("/gateway/defaultModel")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        } else {
+            current
+                .get("config")
+                .and_then(Value::as_str)
+                .and_then(crate::grok_config::extract_model_config)
+                .map(|m| m.model)
+                .unwrap_or_default()
+        };
+        let model = Text::new(texts::model_label())
+            .with_initial_value(&model)
+            .prompt()
+            .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?;
+        let settings = if *app_type == AppType::Agy {
+            crate::agy_config::settings_from_fields(
+                Some(&current),
+                None,
+                None,
+                Some(&model),
+                Some("openai"),
+            )?
+        } else {
+            crate::grok_config::update_provider_settings_config(
+                Some(&current),
+                provider_name,
+                "https://chatgpt.com/backend-api/codex",
+                "cc-switch-tui-managed",
+                &model,
+                "responses",
+            )
+        };
+        return Ok(SettingsConfigPromptResult::new(settings));
+    }
     match app_type {
         AppType::Claude => prompt_claude_config(current, current_meta),
         AppType::Codex => {
@@ -4600,8 +4670,8 @@ fn prompt_codex_config(current: Option<&Value>, provider_name: &str) -> Result<V
         Text::new(&format!("{}:", texts::model_label()))
             .with_initial_value(current)
             .with_help_message(crate::t!(
-                "Model name (e.g., gpt-6.1-sol, o3)",
-                "模型名称（例如 gpt-6.1-sol、o3）"
+                "Model name (e.g., gpt-6.2-sol, o3)",
+                "模型名称（例如 gpt-6.2-sol、o3）"
             ))
             .prompt()
             .map_err(|e| AppError::Message(texts::input_failed_error(&e.to_string())))?

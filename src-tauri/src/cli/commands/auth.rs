@@ -506,6 +506,15 @@ fn login_for(runtime: &tokio::runtime::Runtime, provider: &str) -> Result<(), Ap
             format!("已登录为 {}（{}）。", account.login, account.id)
         ))
     );
+    if provider == AUTH_PROVIDER_CODEX_OAUTH {
+        // Store the account's peer catalog now, so the first route enable does
+        // not depend on a separate Codex CLI login cache.
+        if let Err(error) = runtime.block_on(crate::services::CodexOAuthService::get_models(Some(
+            &account.id,
+        ))) {
+            log::debug!("refresh Codex model catalog after login failed: {error}");
+        }
+    }
     Ok(())
 }
 

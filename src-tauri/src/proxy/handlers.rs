@@ -132,6 +132,10 @@ pub async fn handle_messages(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     handle_claude_request(state, headers, body).await
 }
 
@@ -188,6 +192,10 @@ pub async fn handle_chat_completions(
         Ok(Json(body)) => body,
         Err(err) => return err.into_response(),
     };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     handle_passthrough_request(
         state,
         headers,
@@ -196,6 +204,22 @@ pub async fn handle_chat_completions(
         endpoint_with_query(&uri, "/chat/completions"),
     )
     .await
+}
+
+/// Reject bodies that cannot carry a JSON object request before any field is read.
+fn require_json_object(body: Value) -> Result<Value, Response> {
+    if body.is_object() {
+        Ok(body)
+    } else {
+        Err((
+            StatusCode::BAD_REQUEST,
+            crate::t!(
+                "request body must be a JSON object",
+                "请求体必须是 JSON 对象"
+            ),
+        )
+            .into_response())
+    }
 }
 
 pub async fn handle_responses(
@@ -211,6 +235,10 @@ pub async fn handle_responses(
     let body = match Json::<Value>::from_bytes(&body_bytes) {
         Ok(Json(body)) => body,
         Err(err) => return err.into_response(),
+    };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
     };
     handle_passthrough_request(
         state,
@@ -235,6 +263,10 @@ pub async fn handle_responses_compact(
     let body = match Json::<Value>::from_bytes(&body_bytes) {
         Ok(Json(body)) => body,
         Err(err) => return err.into_response(),
+    };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
     };
     handle_passthrough_request(
         state,
@@ -262,6 +294,10 @@ pub async fn handle_grokbuild_responses(
         Ok(Json(body)) => body,
         Err(err) => return err.into_response(),
     };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     handle_passthrough_request(
         state,
         headers,
@@ -286,6 +322,10 @@ pub async fn handle_grokbuild_responses_compact(
         Ok(Json(body)) => body,
         Err(err) => return err.into_response(),
     };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     handle_passthrough_request(
         state,
         headers,
@@ -309,6 +349,10 @@ pub async fn handle_gemini(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     let endpoint = uri
         .path_and_query()
         .map(|value| value.as_str().to_string())
@@ -325,8 +369,12 @@ pub async fn handle_agy(
     State(state): State<ProxyServerState>,
     uri: Uri,
     headers: HeaderMap,
-    Json(mut body): Json<Value>,
+    Json(body): Json<Value>,
 ) -> Response {
+    let mut body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
     let mut path = uri
         .path()
         .strip_prefix("/agy")
@@ -357,7 +405,8 @@ pub async fn handle_agy_models(State(state): State<ProxyServerState>, uri: Uri) 
             if let Some(models)=crate::live::project::agy::genai_model_list(&provider.settings_config) {return Ok(Json(models).into_response());}
         }
         if path=="/v1/models" {
-            let projection=crate::agy_config::projection(provider).map_err(|e|ProxyError::ConfigError(e.to_string()))?;
+            let provider = crate::agy_config::with_codex_model_catalog(provider);
+            let projection=crate::agy_config::projection(&provider).map_err(|e|ProxyError::ConfigError(e.to_string()))?;
             if let Some(list)=projection.route_models.as_ref().and_then(|m|m.get("list")).and_then(Value::as_array) {
                 return Ok(Json(json!({"object":"list","data":list.iter().filter_map(|entry|entry.get("modelId")).map(|id|json!({"id":id,"object":"model"})).collect::<Vec<_>>()})).into_response());
             }
@@ -646,8 +695,14 @@ where
     build_buffered_json_response(status, headers, body, transform)
 }
 
-fn responses_sse_to_response_value(body: &str) -> Result<Value, ProxyError> {
+pub(super) fn responses_sse_to_response_value(body: &str) -> Result<Value, ProxyError> {
+    // A buffered body may end without the blank-line terminator; appending one
+    // lets the final block be parsed instead of declaring a stream without a
+    // terminal event.
     let mut buffer = body.to_string();
+    if !buffer.trim_end().is_empty() {
+        buffer.push_str("\n\n");
+    }
     let mut completed_response: Option<Value> = None;
     let mut output_items = Vec::new();
 
@@ -676,6 +731,11 @@ fn responses_sse_to_response_value(body: &str) -> Result<Value, ProxyError> {
             ProxyError::TransformError(format!("Failed to parse upstream SSE event: {error}"))
         })?;
 
+        let event_name = if event_name.is_empty() {
+            data.get("type").and_then(Value::as_str).unwrap_or("")
+        } else {
+            event_name
+        };
         match event_name {
             "response.output_item.done" => {
                 if let Some(item) = data.get("item") {
@@ -685,10 +745,15 @@ fn responses_sse_to_response_value(body: &str) -> Result<Value, ProxyError> {
             "response.completed" | "response.incomplete" => {
                 completed_response = Some(data.get("response").cloned().unwrap_or(data));
             }
-            "response.failed" => {
+            "response.failed" | "response.cancelled" | "error" => {
+                // A direct `error` event carries its text at the top level;
+                // failed/cancelled responses nest it under response.error.
                 let message = data
                     .pointer("/response/error/message")
                     .and_then(|value| value.as_str())
+                    .or_else(|| data.get("message").and_then(Value::as_str))
+                    .or_else(|| data.pointer("/error/message").and_then(Value::as_str))
+                    .or_else(|| data.get("error").and_then(Value::as_str))
                     .unwrap_or("response.failed event received");
                 return Err(ProxyError::TransformError(message.to_string()));
             }
@@ -868,9 +933,30 @@ async fn handle_passthrough_request_with_model(
             provider: forward_result.provider.clone(),
             current_provider_id_at_start: context.current_provider_id_at_start.clone(),
         });
+        let converts_agy_subscription = context.app_type == AppType::Agy
+            && super::providers::agy::uses_subscription(&forward_result.provider);
         let converts_agy_anthropic = context.app_type == AppType::Agy
             && super::providers::agy::uses_anthropic(&forward_result.provider);
         let response_result = match response {
+            super::forwarder::StreamingResponse::Live(response) if converts_agy_subscription => {
+                super::response::build_agy_subscription_response(
+                    response,
+                    remaining_timeout(first_byte_timeout, request_started_at),
+                    context.streaming_idle_timeout(),
+                    true,
+                )
+                .await
+            }
+            super::forwarder::StreamingResponse::Buffered(response)
+                if converts_agy_subscription =>
+            {
+                super::response::build_buffered_agy_subscription_response(
+                    status,
+                    &response.headers,
+                    response.body,
+                    true,
+                )
+            }
             super::forwarder::StreamingResponse::Live(response) if converts_agy_anthropic => {
                 super::response::build_agy_anthropic_response(
                     response,
@@ -925,6 +1011,17 @@ async fn handle_passthrough_request_with_model(
                     response,
                     remaining_timeout(first_byte_timeout, request_started_at),
                     context.state.codex_chat_history.clone(),
+                )
+                .await
+            }
+            super::forwarder::StreamingResponse::Live(response)
+                if context.app_type == AppType::GrokBuild
+                    && forward_result.provider.is_codex_oauth() =>
+            {
+                super::response::build_grok_subscription_stream_response(
+                    response,
+                    remaining_timeout(first_byte_timeout, request_started_at),
+                    context.streaming_idle_timeout(),
                 )
                 .await
             }
@@ -1083,6 +1180,15 @@ async fn handle_passthrough_request_with_model(
         passthrough_usage_log_policy(&context.app_type, &forward_result.provider, &endpoint),
     ));
     let response_result = if context.app_type == AppType::Agy
+        && super::providers::agy::uses_subscription(&forward_result.provider)
+    {
+        super::response::build_buffered_agy_subscription_response(
+            response.status,
+            &response.headers,
+            response.body,
+            false,
+        )
+    } else if context.app_type == AppType::Agy
         && super::providers::agy::uses_anthropic(&forward_result.provider)
     {
         super::response::build_buffered_agy_anthropic_response(
@@ -1315,6 +1421,33 @@ async fn finish_codex_live_aware_response(
         provider: provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),
     });
+
+    if context.app_type == AppType::GrokBuild && provider.is_codex_oauth() {
+        let result = match response {
+            super::forwarder::StreamingResponse::Live(response) => {
+                super::response::build_codex_subscription_buffered_response(
+                    response,
+                    remaining_timeout(non_streaming_timeout, request_started_at),
+                )
+                .await
+            }
+            super::forwarder::StreamingResponse::Buffered(response) => {
+                super::response::build_buffered_codex_subscription_response(
+                    status,
+                    &response.headers,
+                    response.body,
+                )
+            }
+        };
+        let log = Some(RequestLogContext::from_handler(
+            context,
+            provider,
+            false,
+            UsageLogPolicy::Passthrough,
+        ));
+        return ResponseHandler::finish_buffered(&context.state, result, status, success_sync, log)
+            .await;
+    }
 
     if super::providers::should_convert_codex_responses_to_anthropic(&provider, endpoint) {
         let request_log = Some(RequestLogContext::from_handler(
@@ -1572,6 +1705,90 @@ fn remaining_timeout(timeout: Option<Duration>, started_at: Instant) -> Option<D
 #[cfg(test)]
 mod tests {
     #[test]
+    fn non_object_request_bodies_are_rejected_before_field_access() {
+        assert!(super::require_json_object(json!({"model": "gpt-6.2-sol"})).is_ok());
+        for body in [json!([]), json!("x"), json!(1), json!(true), json!(null)] {
+            assert!(
+                super::require_json_object(body).is_err(),
+                "non-object bodies must be rejected"
+            );
+        }
+    }
+
+    #[tokio::test]
+    #[serial_test::serial(home_settings)]
+    async fn chat_completions_rejects_non_object_bodies() {
+        let _home = TempHome::new();
+        let db = Arc::new(Database::memory().expect("create memory database"));
+        let state = codex_test_state(db);
+
+        let response = handle_chat_completions(
+            State(state),
+            Uri::from_static("/v1/chat/completions"),
+            HeaderMap::new(),
+            Bytes::from_static(b"[]"),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    #[serial_test::serial(home_settings)]
+    async fn agy_rejects_non_object_bodies() {
+        let _home = TempHome::new();
+        let db = Arc::new(Database::memory().expect("create memory database"));
+        let state = codex_test_state(db);
+
+        let response = handle_agy(
+            State(state),
+            Uri::from_static("/agy/v1/chat/completions"),
+            HeaderMap::new(),
+            Json(json!([])),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    #[serial_test::serial(home_settings)]
+    async fn messages_rejects_non_object_bodies() {
+        let _home = TempHome::new();
+        let db = Arc::new(Database::memory().expect("create memory database"));
+        let state = codex_test_state(db);
+
+        let response = handle_messages(State(state), HeaderMap::new(), Json(json!([]))).await;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    #[serial_test::serial(home_settings)]
+    async fn gemini_rejects_non_object_bodies() {
+        let _home = TempHome::new();
+        let db = Arc::new(Database::memory().expect("create memory database"));
+        let state = codex_test_state(db);
+
+        let response = handle_gemini(
+            State(state),
+            Uri::from_static("/gemini/v1beta/models"),
+            HeaderMap::new(),
+            Json(json!([])),
+        )
+        .await;
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[test]
+    fn buffered_sse_surfaces_a_direct_error_message() {
+        let body = "event: error\ndata: {\"type\":\"error\",\"message\":\"model not found\"}\n\n";
+        let error = super::responses_sse_to_response_value(body).expect_err("direct error event");
+        assert!(error.to_string().contains("model not found"), "{error}");
+    }
+
+    #[test]
     fn compressed_codex_body_removes_stale_entity_headers() {
         let payload = br#"{"model":"test"}"#;
         let compressed = zstd::stream::encode_all(&payload[..], 0).unwrap();
@@ -1592,7 +1809,8 @@ mod tests {
     }
 
     use super::{
-        build_buffered_claude_transform_response, endpoint_with_query, handle_responses,
+        build_buffered_claude_transform_response, endpoint_with_query, handle_agy,
+        handle_chat_completions, handle_gemini, handle_messages, handle_responses,
         handle_responses_compact, responses_sse_to_response_value,
         should_use_claude_transform_streaming,
     };
@@ -2239,6 +2457,16 @@ data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"upstr
 data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\"}}\n\n";
 
         assert!(responses_sse_to_response_value(sse).is_err());
+    }
+
+    #[test]
+    fn responses_sse_to_response_value_accepts_an_unterminated_final_block() {
+        let sse = "event: response.completed\n\
+data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_eof\",\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[],\"usage\":{\"input_tokens\":3,\"output_tokens\":1}}}";
+
+        let response = responses_sse_to_response_value(sse).unwrap();
+
+        assert_eq!(response["id"], "resp_eof");
     }
 
     #[test]

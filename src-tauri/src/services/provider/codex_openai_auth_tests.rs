@@ -37,7 +37,7 @@ fn switch_codex_provider_projects_route_with_provider_scoped_credentials() {
                 "OpenAI".to_string(),
                 json!({
                     "auth": { "OPENAI_API_KEY": "sk-test" },
-                    "config": "model_provider = \"openai\"\nmodel = \"gpt-4o\"\n\n[model_providers.openai]\nbase_url = \"https://api.openai.com/v1\"\nwire_api = \"chat\"\nrequires_openai_auth = true\n"
+                    "config": "model_provider = \"openai\"\nmodel = \"gpt-4o\"\n\n[model_providers.openai]\nbase_url = \"https://api.openai.com/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = true\n"
                 }),
                 None,
             ),

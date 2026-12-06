@@ -190,7 +190,7 @@ fn status_daemon() -> Result<(), AppError> {
                 "{}",
                 crate::t!(
                     format!(
-                        "  takeovers:     claude={}, codex={}, gemini={}, grokbuild={}",
+                        "  takeovers:     claude={}, codex={}, gemini={}, grokbuild={}, agy={}",
                         crate::t!(
                             if takeovers.claude { "yes" } else { "no" },
                             if takeovers.claude { "是" } else { "否" }
@@ -206,10 +206,14 @@ fn status_daemon() -> Result<(), AppError> {
                         crate::t!(
                             if takeovers.grokbuild { "yes" } else { "no" },
                             if takeovers.grokbuild { "是" } else { "否" }
+                        ),
+                        crate::t!(
+                            if takeovers.agy { "yes" } else { "no" },
+                            if takeovers.agy { "是" } else { "否" }
                         )
                     ),
                     format!(
-                        "  接管状态：    claude={}, codex={}, gemini={}, grokbuild={}",
+                        "  接管状态：    claude={}, codex={}, gemini={}, grokbuild={}, agy={}",
                         crate::t!(
                             if takeovers.claude { "yes" } else { "no" },
                             if takeovers.claude { "是" } else { "否" }
@@ -225,6 +229,10 @@ fn status_daemon() -> Result<(), AppError> {
                         crate::t!(
                             if takeovers.grokbuild { "yes" } else { "no" },
                             if takeovers.grokbuild { "是" } else { "否" }
+                        ),
+                        crate::t!(
+                            if takeovers.agy { "yes" } else { "no" },
+                            if takeovers.agy { "是" } else { "否" }
                         )
                     )
                 )

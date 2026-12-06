@@ -84,10 +84,12 @@ const POLLING_SAFETY_MARGIN_SECS: u64 = 3;
 const CODEX_USER_AGENT: &str = "cc-switch-tui-codex-oauth";
 
 // Shared by model discovery and generation: ChatGPT gates models by this
-// client identity. GPT-6.1 Sol enters the ChatGPT-account catalog at 0.159.0.
-// Bump together when a new model raises its minimal_client_version or catalog gate.
+// client identity. GPT-6.1 Sol entered the ChatGPT-account catalog at 0.159.0;
+// GPT-6.2 rejects older clients with model_not_in_accessible_catalog, and
+// Codex CLI 0.174.0 serves it. Bump together when a new model raises its
+// minimal_client_version or catalog gate.
 pub(crate) const CODEX_OAUTH_ORIGINATOR: &str = "codex_cli_rs";
-pub(crate) const CODEX_OAUTH_CLIENT_VERSION: &str = "0.159.0";
+pub(crate) const CODEX_OAUTH_CLIENT_VERSION: &str = "0.174.0";
 
 /// Codex OAuth 错误
 #[derive(Debug, thiserror::Error)]
@@ -393,6 +395,10 @@ pub struct CodexOAuthManager {
     /// 完成。此前由外层 `RwLock<CodexOAuthManager>` 的写锁隐式串行化；去掉外层锁后
     /// 需要它防止并发保存/清除交错，导致已删账号被旧快照复活。
     storage_lock: Arc<Mutex<()>>,
+    /// Serializes the first import of a native `codex login`. The refresh token
+    /// is single-use, and this lock is not the account lifecycle or storage lock:
+    /// `add_account_internal` takes both of those.
+    native_import_lock: Arc<Mutex<()>>,
 }
 
 impl CodexOAuthManager {
@@ -411,6 +417,7 @@ impl CodexOAuthManager {
             next_target_login_generation: AtomicU64::new(0),
             storage_path,
             storage_lock: Arc::new(Mutex::new(())),
+            native_import_lock: Arc::new(Mutex::new(())),
         };
 
         if let Err(e) = manager.load_from_disk_sync() {
@@ -960,6 +967,79 @@ impl CodexOAuthManager {
         }
     }
 
+    /// Read `~/.codex/auth.json` when it is a native ChatGPT login for this
+    /// account. A managed-auth marker is not required, and the file is not
+    /// rewritten into the managed shape.
+    async fn matching_native_login(
+        &self,
+        account_id: &str,
+    ) -> Result<Option<crate::codex_config::NativeChatGptLogin>, CodexOAuthError> {
+        let (workspace, subject) = {
+            let accounts = self.accounts.read().await;
+            let account = accounts
+                .get(account_id)
+                .ok_or_else(|| CodexOAuthError::AccountNotFound(account_id.to_string()))?;
+            let workspace = account
+                .chatgpt_account_id
+                .clone()
+                .map(|id| id.trim().to_string())
+                .filter(|id| !id.is_empty());
+            let subject = account
+                .id_token
+                .as_deref()
+                .and_then(crate::codex_config::extract_codex_id_token_subject);
+            (workspace, subject)
+        };
+        let (Some(workspace), Some(subject)) = (workspace, subject) else {
+            return Ok(None);
+        };
+        // Adoption is best effort: a corrupt or unreadable native file must not
+        // block a refresh of the managed account it no longer matches.
+        let login = match crate::codex_config::read_native_chatgpt_login() {
+            Ok(login) => login,
+            Err(error) => {
+                log::warn!("[CodexOAuth] native login unreadable during adoption: {error}");
+                None
+            }
+        };
+        Ok(login.filter(|login| {
+            login.chatgpt_account_id == workspace
+                && crate::codex_config::extract_codex_id_token_subject(&login.id_token).as_deref()
+                    == Some(subject.as_str())
+        }))
+    }
+
+    /// Returns the adopted refresh token when this account's stored copy was replaced.
+    async fn adopt_native_login_under_lock(
+        &self,
+        account_id: &str,
+        mode: RefreshTokenAdoptionMode,
+        rejected_refresh: Option<&str>,
+    ) -> Result<Option<String>, CodexOAuthError> {
+        let Some(login) = self.matching_native_login(account_id).await? else {
+            return Ok(None);
+        };
+        if rejected_refresh.is_some_and(|token| token == login.refresh_token) {
+            return Ok(None);
+        }
+        let outcome = self
+            .adopt_account_refresh_token_under_lock(
+                account_id,
+                login.refresh_token.clone(),
+                Some(login.id_token),
+                login.last_refresh_ms,
+                mode,
+            )
+            .await?;
+        Ok(match outcome {
+            RefreshTokenAdoptionOutcome::Adopted => Some(login.refresh_token),
+            RefreshTokenAdoptionOutcome::Synchronized
+            | RefreshTokenAdoptionOutcome::ProvablyOlder
+            | RefreshTokenAdoptionOutcome::Ambiguous
+            | RefreshTokenAdoptionOutcome::NotManaged => None,
+        })
+    }
+
     async fn adopt_account_refresh_token_under_lock(
         &self,
         account_id: &str,
@@ -1208,6 +1288,15 @@ impl CodexOAuthManager {
             )
             .await?;
         }
+        // A native `codex login` has no managed-auth marker. Adopt it only when
+        // the workspace, id-token subject, and refresh timestamp say it is a
+        // newer copy of this same account. Unknown auth.json keys stay put.
+        self.adopt_native_login_under_lock(
+            account_id,
+            RefreshTokenAdoptionMode::TimestampChecked,
+            None,
+        )
+        .await?;
 
         // double-check（同样在 accounts 读锁下）
         {
@@ -1235,27 +1324,39 @@ impl CodexOAuthManager {
             Err(CodexOAuthError::RefreshTokenInvalid) => {
                 // If Codex CLI refreshed between our pre-read and request, reload
                 // its newer generation and retry exactly once. Error-code handling
-                // includes OpenAI's `refresh_token_reused` response.
-                let Some((live_refresh, live_id_token, live_last_refresh_ms)) = self
-                    .read_managed_live_auth_refresh_for_account(account_id)
+                // includes OpenAI's `refresh_token_reused` response. A native login
+                // is not a managed-auth file, so the marker path misses it.
+                let recovered = if let Some((live_refresh, live_id_token, live_last_refresh_ms)) =
+                    self.read_managed_live_auth_refresh_for_account(account_id)
+                        .await?
+                        .filter(|(token, _, _)| token.trim() != refresh_token.as_str())
+                {
+                    let adoption = self
+                        .adopt_account_refresh_token_under_lock(
+                            account_id,
+                            live_refresh.clone(),
+                            live_id_token,
+                            live_last_refresh_ms,
+                            RefreshTokenAdoptionMode::RejectedManagerToken,
+                        )
+                        .await?;
+                    if !matches!(adoption, RefreshTokenAdoptionOutcome::Adopted) {
+                        return Err(CodexOAuthError::RefreshTokenInvalid);
+                    }
+                    live_refresh
+                } else if let Some(native_refresh) = self
+                    .adopt_native_login_under_lock(
+                        account_id,
+                        RefreshTokenAdoptionMode::RejectedManagerToken,
+                        Some(refresh_token.as_str()),
+                    )
                     .await?
-                    .filter(|(token, _, _)| token.trim() != refresh_token.as_str())
-                else {
+                {
+                    native_refresh
+                } else {
                     return Err(CodexOAuthError::RefreshTokenInvalid);
                 };
-                let adoption = self
-                    .adopt_account_refresh_token_under_lock(
-                        account_id,
-                        live_refresh.clone(),
-                        live_id_token,
-                        live_last_refresh_ms,
-                        RefreshTokenAdoptionMode::RejectedManagerToken,
-                    )
-                    .await?;
-                if !matches!(adoption, RefreshTokenAdoptionOutcome::Adopted) {
-                    return Err(CodexOAuthError::RefreshTokenInvalid);
-                }
-                refresh_token = live_refresh;
+                refresh_token = recovered;
                 self.refresh_with_token(&refresh_token).await?
             }
             result => result?,
@@ -1347,6 +1448,18 @@ impl CodexOAuthManager {
                 "[CodexOAuth] 同步刷新后的 Codex live auth 失败（account={account_id}）: {err}"
             );
         }
+        // A native `codex login` keeps extra fields the managed writer would drop.
+        // When that file still holds the refresh token we just used, update the
+        // token fields in place so the CLI login is not invalidated.
+        if let Err(err) = crate::codex_config::update_native_codex_login_tokens_if_refresh_matches(
+            &refresh_token,
+            &cached.token,
+            &stored_refresh_token,
+            stored_id_token.as_deref(),
+            &last_refresh,
+        ) {
+            log::warn!("[CodexOAuth] 同步原生 Codex CLI 登录失败（account={account_id}）: {err}");
+        }
 
         // 在 accounts 读锁下确认账号仍存在，再写缓存：与 remove/clear（持 accounts
         // 写锁并原子清缓存）互斥，杜绝把已删账号的 token 写回缓存。
@@ -1362,19 +1475,196 @@ impl CodexOAuthManager {
         Ok(cached)
     }
 
-    /// 获取默认账号的有效 token
+    /// 获取默认账号的有效 token。没有托管账号时接入本机 `codex login`。
     pub async fn get_valid_token(&self) -> Result<String, CodexOAuthError> {
-        match self.resolve_default_account_id().await {
-            Some(id) => self.get_valid_token_for_account(&id).await,
-            None => Err(CodexOAuthError::AccountNotFound(
-                crate::t!("No available ChatGPT account", "无可用的 ChatGPT 账号").to_string(),
-            )),
+        let id = self.ensure_default_account().await?;
+        self.get_valid_token_for_account(&id).await
+    }
+
+    /// Use the managed default account, or import the native Codex CLI login
+    /// when the provider follows the default account and none is stored yet.
+    /// An explicit account binding must not call this.
+    pub async fn ensure_default_account(&self) -> Result<String, CodexOAuthError> {
+        let _import = self.native_import_lock.lock().await;
+        if let Some(id) = self.resolve_default_account_id().await {
+            return Ok(id);
         }
+        let native = crate::codex_config::read_native_chatgpt_login()
+            .map_err(|error| CodexOAuthError::TokenFetchFailed(error.to_string()))?
+            .ok_or_else(|| {
+                CodexOAuthError::AccountNotFound(
+                    crate::t!("No available ChatGPT account", "无可用的 ChatGPT 账号").to_string(),
+                )
+            })?;
+        if let Some(claims) = parse_jwt_claims(&native.id_token) {
+            let workspace = claims
+                .chatgpt_account_id
+                .or_else(|| claims.openai_auth.and_then(|auth| auth.chatgpt_account_id));
+            if workspace.is_some_and(|workspace| workspace != native.chatgpt_account_id) {
+                return Err(CodexOAuthError::TokenFetchFailed(
+                    crate::t!(
+                        "Codex CLI login workspace does not match its token",
+                        "Codex CLI 登录的 workspace 与 token 不一致"
+                    )
+                    .into(),
+                ));
+            }
+        }
+        if let Some(id) = self.matching_native_account(&native).await {
+            return Ok(id);
+        }
+        let subject = crate::codex_config::extract_codex_id_token_subject(&native.id_token)
+            .ok_or_else(|| {
+                CodexOAuthError::ParseError(
+                    crate::t!(
+                        "Codex CLI login is missing a stable user identity",
+                        "Codex CLI 登录缺少稳定用户身份"
+                    )
+                    .into(),
+                )
+            })?;
+        let mut access = native.access_token.clone();
+        let mut refresh = native.refresh_token.clone();
+        let mut id_token = native.id_token.clone();
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut obtained = native.last_refresh_ms.unwrap_or(now);
+        let mut expires = native.access_expires_at_ms.unwrap_or(0);
+        let needs_refresh = native
+            .access_expires_at_ms
+            .is_none_or(|expiry| expiry - now < TOKEN_REFRESH_BUFFER_MS);
+        if needs_refresh {
+            let tokens = self.refresh_with_token(&refresh).await?;
+            if let Some(new_id) = tokens
+                .id_token
+                .as_deref()
+                .map(str::trim)
+                .filter(|token| !token.is_empty())
+            {
+                let new_subject = crate::codex_config::extract_codex_id_token_subject(new_id)
+                    .ok_or_else(|| {
+                        CodexOAuthError::TokenFetchFailed(
+                            crate::t!(
+                                "Refreshed Codex login is missing a stable user identity",
+                                "刷新后的 Codex 登录缺少稳定用户身份"
+                            )
+                            .into(),
+                        )
+                    })?;
+                if new_subject != subject {
+                    return Err(CodexOAuthError::TokenFetchFailed(
+                        crate::t!(
+                            "Refreshed Codex login identity does not match the local Codex CLI login",
+                            "刷新后的 Codex 登录身份与本机 Codex CLI 登录不一致"
+                        )
+                        .into(),
+                    ));
+                }
+                // The managed account keeps the native workspace. A refresh
+                // that returns another workspace would pair this workspace's
+                // header with that token, so require the import to be redone.
+                if !refreshed_id_token_keeps_workspace(new_id, &native.chatgpt_account_id) {
+                    return Err(CodexOAuthError::TokenFetchFailed(
+                        crate::t!(
+                            "Refreshed Codex login belongs to a different workspace; sign in again with the Codex CLI",
+                            "刷新后的 Codex 登录属于其他 workspace；请重新使用 Codex CLI 登录"
+                        )
+                        .into(),
+                    ));
+                }
+                id_token = new_id.to_string();
+            }
+            let new_refresh = tokens
+                .refresh_token
+                .clone()
+                .filter(|token| !token.trim().is_empty())
+                .unwrap_or_else(|| refresh.clone());
+            obtained = chrono::Utc::now().timestamp_millis();
+            let last_refresh = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(obtained)
+                .unwrap_or_else(chrono::Utc::now)
+                .to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+            let wrote = crate::codex_config::update_native_codex_login_tokens_if_refresh_matches(
+                &refresh,
+                &tokens.access_token,
+                &new_refresh,
+                Some(&id_token),
+                &last_refresh,
+            )
+            .map_err(|error| CodexOAuthError::TokenFetchFailed(error.to_string()))?;
+            if !wrote {
+                return Err(CodexOAuthError::TokenFetchFailed(
+                    crate::t!(
+                        "Codex CLI login changed while importing it; retry",
+                        "导入 Codex CLI 登录时文件已变化，请重试"
+                    )
+                    .into(),
+                ));
+            }
+            access = tokens.access_token;
+            refresh = new_refresh;
+            expires = compute_expires_at_ms(tokens.expires_in);
+        }
+        let email = parse_jwt_claims(&id_token).and_then(|claims| claims.email);
+        match self
+            .add_account_internal(
+                native.chatgpt_account_id.clone(),
+                refresh,
+                email,
+                Some(id_token),
+                Some(CachedAccessToken {
+                    token: access,
+                    expires_at_ms: expires,
+                    obtained_at_ms: obtained,
+                }),
+                AccountLoginContext::default(),
+            )
+            .await
+        {
+            Ok(account) => Ok(account.id),
+            Err(CodexOAuthError::DuplicateAccount) => self
+                .matching_native_account(&native)
+                .await
+                .ok_or(CodexOAuthError::DuplicateAccount),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn matching_native_account(
+        &self,
+        native: &crate::codex_config::NativeChatGptLogin,
+    ) -> Option<String> {
+        let subject = crate::codex_config::extract_codex_id_token_subject(&native.id_token)?;
+        let accounts = self.accounts.read().await;
+        accounts
+            .iter()
+            .find(|(_, account)| {
+                account.chatgpt_account_id.as_deref() == Some(native.chatgpt_account_id.as_str())
+                    && account
+                        .id_token
+                        .as_deref()
+                        .and_then(crate::codex_config::extract_codex_id_token_subject)
+                        .as_deref()
+                        == Some(subject.as_str())
+            })
+            .map(|(id, _)| id.clone())
     }
 
     /// 获取默认账号 ID（热路径使用，避免克隆整个账号 HashMap）
     pub async fn default_account_id(&self) -> Option<String> {
         self.resolve_default_account_id().await
+    }
+
+    /// The default this manager would authenticate as, readable without
+    /// awaiting. Returns `Err` while the state is locked so callers publish
+    /// only the template model instead of another account's peers.
+    pub(crate) fn default_account_id_cached(&self) -> Result<Option<String>, ()> {
+        let stored = self.default_account_id.try_read().map_err(|_| ())?.clone();
+        let accounts = self.accounts.try_read().map_err(|_| ())?;
+        if let Some(id) = stored {
+            if accounts.contains_key(&id) {
+                return Ok(Some(id));
+            }
+        }
+        Ok(Self::fallback_default_account_id(&accounts))
     }
 
     /// 将本地账号 ID 解析为上游 ChatGPT workspace ID。
@@ -2127,6 +2417,18 @@ fn parse_jwt_claims(token: &str) -> Option<IdTokenClaims> {
     serde_json::from_slice(&decoded).ok()
 }
 
+/// A refreshed id token must stay in the workspace the native login was
+/// imported for. A token without a workspace claim keeps the existing one.
+fn refreshed_id_token_keeps_workspace(id_token: &str, workspace: &str) -> bool {
+    parse_jwt_claims(id_token)
+        .and_then(|claims| {
+            claims
+                .chatgpt_account_id
+                .or_else(|| claims.openai_auth.and_then(|auth| auth.chatgpt_account_id))
+        })
+        .is_none_or(|refreshed| refreshed == workspace)
+}
+
 /// 从 token 响应中提取 (chatgpt_account_id, email)
 fn extract_account_metadata_from_tokens(
     tokens: &OAuthTokenResponse,
@@ -2191,6 +2493,176 @@ mod tests {
         assert_eq!(parse_interval(Some(&v)), 1 + POLLING_SAFETY_MARGIN_SECS);
     }
 
+    #[tokio::test]
+    async fn native_codex_login_becomes_the_default_account_without_rewriting_extra_fields() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"none"}"#);
+        let exp = chrono::Utc::now().timestamp() + 3600;
+        let payload = URL_SAFE_NO_PAD.encode(format!(r#"{{"exp":{exp}}}"#).as_bytes());
+        let access = format!("{header}.{payload}.sig");
+        let id_token = crate::codex_config::test_codex_id_token("user-1");
+        let original = serde_json::json!({
+            "auth_mode": "chatgpt",
+            "OPENAI_API_KEY": null,
+            "tokens": {
+                "access_token": access,
+                "refresh_token": "refresh-native",
+                "id_token": id_token,
+                "account_id": "workspace-1",
+                "login_owner_id": "owner-1",
+                "oauth_provenance": {"issuer": "https://auth.openai.com", "client_id": "codex"}
+            },
+            "last_refresh": "2026-12-04T00:00:00.000000000Z"
+        });
+        std::fs::write(
+            codex.join("auth.json"),
+            serde_json::to_vec_pretty(&original).unwrap(),
+        )
+        .unwrap();
+        let manager = CodexOAuthManager::new(home.path().join("managed"));
+        let account_id = manager.ensure_default_account().await.unwrap();
+        let token = manager
+            .get_valid_token_for_account(&account_id)
+            .await
+            .unwrap();
+        assert_eq!(token, access);
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(codex.join("auth.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["tokens"]["login_owner_id"], "owner-1");
+        assert_eq!(saved["tokens"]["refresh_token"], "refresh-native");
+        assert_eq!(saved["tokens"]["oauth_provenance"]["client_id"], "codex");
+    }
+
+    #[tokio::test]
+    async fn rotated_native_login_replaces_the_managed_copy_without_rewriting_extra_fields() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        let manager = CodexOAuthManager::new(home.path().join("managed"));
+        let account = manager
+            .add_account_internal(
+                "workspace-1".into(),
+                "refresh-old".into(),
+                Some("user@example.com".into()),
+                Some(crate::codex_config::test_codex_id_token("user-1")),
+                None,
+                AccountLoginContext::default(),
+            )
+            .await
+            .unwrap();
+        let newer = chrono::Utc::now() + chrono::Duration::hours(1);
+        let write_login = |refresh: &str, subject: &str, last_refresh: &str| {
+            let login = serde_json::json!({
+                "auth_mode": "chatgpt",
+                "OPENAI_API_KEY": null,
+                "tokens": {
+                    "access_token": "access-native",
+                    "refresh_token": refresh,
+                    "id_token": crate::codex_config::test_codex_id_token(subject),
+                    "account_id": "workspace-1",
+                    "login_owner_id": "owner-1",
+                    "oauth_provenance": {"client_id": "codex"}
+                },
+                "last_refresh": last_refresh
+            });
+            std::fs::write(
+                codex.join("auth.json"),
+                serde_json::to_vec_pretty(&login).unwrap(),
+            )
+            .unwrap();
+        };
+        write_login(
+            "refresh-new",
+            "user-1",
+            &newer.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+        );
+        let adopted = manager
+            .adopt_native_login_under_lock(
+                &account.id,
+                RefreshTokenAdoptionMode::TimestampChecked,
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(adopted.as_deref(), Some("refresh-new"));
+        assert_eq!(
+            manager
+                .accounts
+                .read()
+                .await
+                .get(&account.id)
+                .unwrap()
+                .refresh_token,
+            "refresh-new"
+        );
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(codex.join("auth.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["tokens"]["login_owner_id"], "owner-1");
+        assert_eq!(saved["tokens"]["oauth_provenance"]["client_id"], "codex");
+        assert_eq!(saved["tokens"]["refresh_token"], "refresh-new");
+
+        write_login(
+            "refresh-other-user",
+            "user-2",
+            &newer.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+        );
+        assert!(manager
+            .adopt_native_login_under_lock(
+                &account.id,
+                RefreshTokenAdoptionMode::RejectedManagerToken,
+                Some("refresh-new"),
+            )
+            .await
+            .unwrap()
+            .is_none());
+        assert_eq!(
+            manager
+                .accounts
+                .read()
+                .await
+                .get(&account.id)
+                .unwrap()
+                .refresh_token,
+            "refresh-new"
+        );
+
+        let older = chrono::Utc::now() - chrono::Duration::hours(2);
+        write_login(
+            "refresh-rotated",
+            "user-1",
+            &older.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true),
+        );
+        assert!(manager
+            .adopt_native_login_under_lock(
+                &account.id,
+                RefreshTokenAdoptionMode::TimestampChecked,
+                None,
+            )
+            .await
+            .unwrap()
+            .is_none());
+        let adopted = manager
+            .adopt_native_login_under_lock(
+                &account.id,
+                RefreshTokenAdoptionMode::RejectedManagerToken,
+                Some("refresh-new"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(adopted.as_deref(), Some("refresh-rotated"));
+        let saved: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(codex.join("auth.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["tokens"]["login_owner_id"], "owner-1");
+        assert_eq!(saved["tokens"]["refresh_token"], "refresh-rotated");
+    }
+
     #[test]
     fn test_compute_expires_at_ms() {
         let result = compute_expires_at_ms(Some(3600));
@@ -2245,6 +2717,25 @@ mod tests {
         let claims = parse_jwt_claims(&jwt).unwrap();
         assert_eq!(claims.chatgpt_account_id.as_deref(), Some("acc-123"));
         assert_eq!(claims.email.as_deref(), Some("test@example.com"));
+    }
+
+    #[test]
+    fn refreshed_id_token_must_keep_the_native_workspace() {
+        let header = URL_SAFE_NO_PAD.encode(b"{\"alg\":\"none\"}");
+        let token = |payload: &[u8]| format!("{header}.{}.", URL_SAFE_NO_PAD.encode(payload));
+        assert!(refreshed_id_token_keeps_workspace(
+            &token(br#"{"chatgpt_account_id":"acc-1"}"#),
+            "acc-1"
+        ));
+        assert!(!refreshed_id_token_keeps_workspace(
+            &token(br#"{"chatgpt_account_id":"acc-2"}"#),
+            "acc-1"
+        ));
+        // No workspace claim keeps the imported binding.
+        assert!(refreshed_id_token_keeps_workspace(
+            &token(br#"{"email":"a@b.c"}"#),
+            "acc-1"
+        ));
     }
 
     #[test]

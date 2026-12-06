@@ -29,6 +29,12 @@ pub struct GrokModelConfig {
     pub context_window: i64,
 }
 
+/// Native Grok Official sign-in. A managed Codex subscription card can carry
+/// the official category through imports, but it keeps its own profile.
+pub(crate) fn is_native_official(provider: &Provider) -> bool {
+    provider.category.as_deref() == Some("official") && !provider.is_codex_oauth()
+}
+
 /// Grok Build 配置目录（`~/.grok`）。
 pub fn get_grok_config_dir() -> PathBuf {
     crate::settings::get_grok_override_dir().unwrap_or_else(|| get_home_dir().join(".grok"))
@@ -459,7 +465,83 @@ pub fn apply_proxy_takeover(
 ) -> Result<String, AppError> {
     let updated = update_selected_model_string(config_toml, "base_url", proxy_base_url)?;
     let updated = update_selected_model_string(&updated, "api_key", token_placeholder)?;
-    update_selected_model_string(&updated, "api_backend", DEFAULT_API_BACKEND)
+    let updated = update_selected_model_string(&updated, "api_backend", DEFAULT_API_BACKEND)?;
+    rewrite_managed_model_profiles(&updated, proxy_base_url, token_placeholder)
+}
+
+fn is_managed_grok_api_key(key: &str) -> bool {
+    key == "cc-switch-tui-managed" || crate::proxy::types::is_proxy_placeholder(key)
+}
+
+fn profile_api_key(value: &toml_edit::Item) -> &str {
+    value
+        .as_table_like()
+        .and_then(|table| table.get("api_key"))
+        .and_then(toml_edit::Item::as_str)
+        .unwrap_or("")
+}
+
+fn live_allowed_model_ids(text: &str) -> Option<Vec<String>> {
+    let doc = text.parse::<toml::Value>().ok()?;
+    let ids = doc
+        .get("models")?
+        .get("allowed_models")?
+        .as_array()?
+        .iter()
+        .filter_map(|value| value.as_str().map(str::to_string))
+        .filter(|id| !id.is_empty())
+        .collect::<Vec<_>>();
+    if ids.is_empty() {
+        None
+    } else {
+        Some(ids)
+    }
+}
+
+/// Point profiles this tool published at the local proxy. A user profile is
+/// left alone even when its URL contains the Codex host or this proxy's prefix.
+fn rewrite_managed_model_profiles(
+    config_toml: &str,
+    proxy_base_url: &str,
+    token_placeholder: &str,
+) -> Result<String, AppError> {
+    let mut document = config_toml
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|error| {
+            AppError::localized(
+                "provider.grokbuild.config.invalid_toml",
+                format!("Grok Build config.toml 格式错误: {error}"),
+                format!("Invalid Grok Build config.toml: {error}"),
+            )
+        })?;
+    let Some(table) = document
+        .get_mut("model")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    else {
+        return Ok(document.to_string());
+    };
+    let names = table
+        .iter()
+        .map(|(name, _)| name.to_string())
+        .collect::<Vec<_>>();
+    for name in names {
+        let managed = table.get(&name).is_some_and(|entry| {
+            let api_key = profile_api_key(entry);
+            is_managed_grok_api_key(api_key) || api_key == token_placeholder
+        });
+        if !managed {
+            continue;
+        }
+        if let Some(entry) = table
+            .get_mut(&name)
+            .and_then(toml_edit::Item::as_table_like_mut)
+        {
+            entry.insert("base_url", toml_edit::value(proxy_base_url));
+            entry.insert("api_key", toml_edit::value(token_placeholder));
+            entry.insert("api_backend", toml_edit::value(DEFAULT_API_BACKEND));
+        }
+    }
+    Ok(document.to_string())
 }
 
 /// Profile discovery does not depend on optional/native model fields.
@@ -473,20 +555,21 @@ pub(crate) fn selected_model_profile(text: &str) -> Option<String> {
 }
 
 pub fn has_proxy_placeholder(config_toml: &str, token_placeholder: &str) -> bool {
-    let Some(profile) = selected_model_profile(config_toml) else {
+    // Ownership belongs to the document, not to `models.default`: Grok's own
+    // settings can rewrite the selected profile while the proxy tables remain.
+    let Ok(doc) = config_toml.parse::<toml::Value>() else {
         return false;
     };
-    config_toml
-        .parse::<toml::Value>()
-        .ok()
-        .and_then(|doc| {
-            doc.get("model")?
-                .get(&profile)?
-                .get("api_key")?
-                .as_str()
-                .map(str::to_owned)
+    doc.get("model")
+        .and_then(toml::Value::as_table)
+        .is_some_and(|models| {
+            models.values().any(|table| {
+                table
+                    .get("api_key")
+                    .and_then(toml::Value::as_str)
+                    .is_some_and(|key| key == token_placeholder)
+            })
         })
-        .is_some_and(|key| key == token_placeholder)
 }
 
 /// 读取 live `~/.grok/config.toml`，返回供应商 settings 快照。
@@ -520,9 +603,11 @@ pub fn read_grok_live_settings() -> Result<Value, AppError> {
 #[derive(Clone)]
 pub(crate) struct GrokPatchInputs {
     pub(crate) official: bool,
-    pub(crate) profile: String,
-    /// 选中模型的整张表（含 env_key、extra_headers 等全部选项）。
-    pub(crate) model_table: toml_edit::Item,
+    /// Profiles to publish. A Codex subscription publishes one table per GPT model.
+    pub(crate) profiles: Vec<(String, toml_edit::Item)>,
+    pub(crate) default_profile: String,
+    /// When set, Grok's picker is limited to these ids so built-in models stay hidden.
+    pub(crate) allowed_models: Option<Vec<String>>,
     /// 首次写入时是否把 live 当前选中的表纳入清理记录。只用于从 live 自身
     /// 派生的写入（代理接管/恢复：原始内容保存在接管备份里）；普通切换不得
     /// 采用，否则用户手写且未入库的表会被删除且无处恢复。
@@ -538,27 +623,80 @@ impl GrokPatchInputs {
             .ok_or_else(|| {
                 AppError::InvalidInput("Grok Build config must be a TOML string".into())
             })?;
-        let official = provider.category.as_deref() == Some("official");
+        let official = is_native_official(provider);
+        // Direct switches keep the stored template. The proxy rewrite expands
+        // the peer catalog into the text it passes here. Expanding again would
+        // make that expanded file the restore backup, and proxy disable would
+        // put the catalog back.
+        let text = text.to_string();
         if official {
-            validate_config_toml_syntax(text)?;
+            validate_config_toml_syntax(&text)?;
         } else {
-            validate_config_toml(text)?;
+            validate_config_toml(&text)?;
         }
-        let (profile, model_table) = if official {
-            (String::new(), toml_edit::Item::None)
-        } else {
-            let doc = text
-                .parse::<toml_edit::DocumentMut>()
-                .map_err(|e| AppError::Config(e.to_string()))?;
-            let model = extract_model_config(text)
-                .ok_or_else(|| AppError::InvalidInput("Missing Grok model profile".into()))?;
-            let model_table = doc["model"][&model.profile].clone();
-            (model.profile, model_table)
-        };
+        if official {
+            return Ok(Self {
+                official: true,
+                profiles: Vec::new(),
+                default_profile: String::new(),
+                allowed_models: None,
+                adopt_selected_on_first_write: false,
+            });
+        }
+        let doc = text
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|e| AppError::Config(e.to_string()))?;
+        let model = extract_model_config(&text)
+            .ok_or_else(|| AppError::InvalidInput("Missing Grok model profile".into()))?;
+        let allowed_models = doc
+            .get("models")
+            .and_then(|item| item.get("allowed_models"))
+            .and_then(toml_edit::Item::as_array)
+            .map(|array| {
+                array
+                    .iter()
+                    .filter_map(toml_edit::Value::as_str)
+                    .map(str::to_string)
+                    .filter(|id| !id.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|ids| !ids.is_empty());
+        let mut profiles = Vec::new();
+        if let Some(allowed) = &allowed_models {
+            let allow = allowed
+                .iter()
+                .map(String::as_str)
+                .collect::<std::collections::HashSet<_>>();
+            if let Some(table) = doc.get("model").and_then(toml_edit::Item::as_table) {
+                for (name, value) in table.iter() {
+                    // Publish every allowlisted table the provider carries, so
+                    // the picker never names an id without a backing table.
+                    if !allow.contains(name) {
+                        continue;
+                    }
+                    let is_profile = value.is_table()
+                        || value.as_inline_table().is_some()
+                        || value
+                            .as_value()
+                            .is_some_and(|item| item.as_inline_table().is_some());
+                    if is_profile {
+                        profiles.push((name.to_string(), value.clone()));
+                    }
+                }
+            }
+        }
+        if !profiles.iter().any(|(name, _)| name == &model.profile) {
+            // The selected profile is always published: without its table
+            // `models.default` would point at nothing.
+            profiles.push((model.profile.clone(), doc["model"][&model.profile].clone()));
+        }
+        // Keep the user's allowlist as written: ids without a table are Grok's
+        // built-in models and stay selectable.
         Ok(Self {
-            official,
-            profile,
-            model_table,
+            official: false,
+            profiles,
+            default_profile: model.profile,
+            allowed_models,
             adopt_selected_on_first_write: false,
         })
     }
@@ -590,6 +728,16 @@ pub(crate) fn build_patch_under_lock(
     let store = crate::live::engine::DeviceStore::for_device();
     let previous = crate::mode::state::written(&store, "grokbuild")?;
     let first_write = previous.is_none();
+    let previous_allowlist = previous
+        .as_ref()
+        .is_some_and(|written| written.catalog_allowlist);
+    let mut remembered_allowlist = previous
+        .as_ref()
+        .and_then(|written| written.previous_allowed_models.clone());
+    let previous_retained = previous
+        .as_ref()
+        .map(|written| written.retained_tables.clone())
+        .unwrap_or_default();
     let mut tables = previous.map(|w| w.tables).unwrap_or_default();
     let path = get_grok_config_path();
     let live = if path.exists() {
@@ -603,34 +751,69 @@ pub(crate) fn build_patch_under_lock(
     // Later switches use the durable record, not models.default, which Grok may edit.
     if first_write && inputs.adopt_selected_on_first_write {
         if let Some(profile) = live.as_deref().and_then(selected_model_profile) {
-            tables.push(profile);
+            // A same-named user table must hit the collision check below.
+            // Adopting it first would skip that check, overwrite the body,
+            // and delete it when leaving the route. Our own tables are
+            // recognized by the managed placeholder key or an identical body,
+            // including the direct-switch table of the Codex card.
+            let live_table = live.as_deref().and_then(|text| {
+                text.parse::<toml_edit::DocumentMut>()
+                    .ok()
+                    .and_then(|doc| doc.get("model")?.get(&profile).cloned())
+            });
+            let same_body = live_table.as_ref().is_some_and(|existing| {
+                inputs.profiles.iter().any(|(name, table)| {
+                    name == &profile && table_value(existing) == table_value(table)
+                })
+            });
+            let managed_key = live_table
+                .as_ref()
+                .is_some_and(|existing| is_managed_grok_api_key(profile_api_key(existing)));
+            if inputs.profiles.is_empty() || same_body || managed_key {
+                tables.push(profile);
+            }
         }
     }
     // 不覆盖用户自己写的同名模型表：它不在 Written 记录里，覆盖后下次切换
     // 还会被当作 CC-Switch 的表删除。内容完全相同则视为同一份配置。
-    if !inputs.official && !tables.contains(&inputs.profile) {
-        if let Some(existing) = live
+    if !inputs.official {
+        let live_doc = live
             .as_deref()
-            .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok())
-            .and_then(|doc| doc.get("model")?.get(&inputs.profile).cloned())
-        {
-            if table_value(&existing) != table_value(&inputs.model_table) {
-                return Err(AppError::localized(
-                    "provider.grokbuild.profile.collision",
-                    format!(
-                        "~/.grok/config.toml 中已有用户定义的模型表 \"{}\"，为避免覆盖已停止切换；请为该供应商换一个配置名",
-                        inputs.profile
-                    ),
-                    format!(
-                        "~/.grok/config.toml already has a user-defined model table \"{}\"; switching stopped to avoid overwriting it. Rename this provider's profile",
-                        inputs.profile
-                    ),
-                ));
+            .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok());
+        for (profile, model_table) in &inputs.profiles {
+            if tables.contains(profile) {
+                continue;
             }
+            if let Some(existing) = live_doc
+                .as_ref()
+                .and_then(|doc| doc.get("model")?.get(profile).cloned())
+            {
+                if table_value(&existing) != table_value(model_table) {
+                    return Err(AppError::localized(
+                        "provider.grokbuild.profile.collision",
+                        format!(
+                            "~/.grok/config.toml 中已有用户定义的模型表 \"{profile}\"，为避免覆盖已停止切换；请为该供应商换一个配置名，或重命名/删除该文件中的同名模型表"
+                        ),
+                        format!(
+                            "~/.grok/config.toml already has a user-defined model table \"{profile}\"; switching stopped to avoid overwriting it. Rename this provider's profile, or rename or remove that table in ~/.grok/config.toml"
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    if inputs.allowed_models.is_some() && !previous_allowlist {
+        if let Some(existing) = live.as_deref().and_then(live_allowed_model_ids) {
+            remembered_allowlist = Some(existing);
         }
     }
     let mut patch = TomlPatch::default();
     patch.remove.push(KeyPath::new(&["models", "default"]));
+    if previous_allowlist || inputs.allowed_models.is_some() {
+        patch
+            .remove
+            .push(KeyPath::new(&["models", "allowed_models"]));
+    }
     patch
         .remove
         .extend(tables.iter().map(|name| KeyPath::new(&["model", name])));
@@ -638,20 +821,250 @@ pub(crate) fn build_patch_under_lock(
     if !inputs.official {
         patch.set.push((
             KeyPath::new(&["models", "default"]),
-            toml_edit::value(&inputs.profile),
+            toml_edit::value(&inputs.default_profile),
         ));
-        // Preserve all options of the selected model, including headers/env_key.
-        patch.set.push((
-            KeyPath::new(&["model", &inputs.profile]),
-            inputs.model_table.clone(),
-        ));
-        written.tables.push(inputs.profile.clone());
+        for (profile, model_table) in &inputs.profiles {
+            patch
+                .set
+                .push((KeyPath::new(&["model", profile]), model_table.clone()));
+            written.tables.push(profile.clone());
+        }
+        if let Some(allowed) = &inputs.allowed_models {
+            let mut array = toml_edit::Array::new();
+            for id in allowed {
+                array.push(id.as_str());
+            }
+            patch.set.push((
+                KeyPath::new(&["models", "allowed_models"]),
+                toml_edit::value(array),
+            ));
+            written.catalog_allowlist = true;
+            written.previous_allowed_models = remembered_allowlist.clone();
+        }
+    }
+    // Keep pre-catalog ownership until disable. A later Official, ordinary, or
+    // repeated catalog write must not drop it, or the restored profile
+    // shadows a built-in model.
+    written.retained_tables = previous_retained;
+    if inputs.allowed_models.is_some() && !previous_allowlist {
+        for name in &tables {
+            if !written.retained_tables.contains(name) {
+                written.retained_tables.push(name.clone());
+            }
+        }
+    }
+    if inputs.allowed_models.is_none() && previous_allowlist {
+        // Leaving the catalog for another provider: the catalog allowlist is
+        // removed so that provider's own models stay selectable. The user's
+        // pre-catalog list stays with this route until disable puts it back,
+        // even when a hot switch replaced the restore point with a card that
+        // has no allowlist.
+        if let Some(allowed) = remembered_allowlist.filter(|ids| !ids.is_empty()) {
+            written.catalog_allowlist = true;
+            written.previous_allowed_models = Some(allowed);
+        }
     }
     // A remove followed by set on the same key would lose comments/position.
     patch
         .remove
         .retain(|key| !patch.set.iter().any(|(target, _)| target == key));
     Ok((patch, written))
+}
+
+/// Put the pre-proxy document back as a file, not as a new publish.
+/// The publisher would treat the user's selected table and allowlist as
+/// ones this tool owns, then delete or replace them on the next switch.
+///
+/// Only the model routing sections are merged into the live document. A hot
+/// switch replaces the enable-time restore point with the selected provider's
+/// card, which carries model tables alone; writing that card as the whole file
+/// would drop the user's globals and MCP servers.
+pub(crate) fn restore_grok_live_document(settings: &Value) -> Result<(), AppError> {
+    let _file_guard = lock_grok_config()?;
+    let restored_text = settings
+        .get("config")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            AppError::localized(
+                "provider.grokbuild.config.missing",
+                "Grok Build 配置缺少 config 字段",
+                "Grok Build configuration is missing the config field",
+            )
+        })?;
+    validate_config_toml_syntax(restored_text)?;
+    let path = get_grok_config_path();
+    let store = crate::live::engine::DeviceStore::for_device();
+    let written_state = crate::mode::state::written(&store, "grokbuild")?;
+    let owned = written_state
+        .as_ref()
+        .map(|written| written.tables.clone())
+        .unwrap_or_default();
+    let remembered_allowlist = written_state
+        .and_then(|written| written.previous_allowed_models)
+        .unwrap_or_default();
+    let merged = match fs::read_to_string(&path) {
+        Ok(live) => {
+            validate_config_toml_syntax(&live)?;
+            merge_restored_model_sections(
+                &path,
+                &live,
+                restored_text,
+                &owned,
+                &remembered_allowlist,
+            )?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => restored_text.to_string(),
+        Err(error) => return Err(AppError::io(&path, error)),
+    };
+    crate::config::atomic_write_private(&path, merged.as_bytes())?;
+    let restored_names = model_table_names(restored_text);
+    crate::mode::state::update(&store, |live| {
+        let Some(app) = live.apps.get_mut("grokbuild") else {
+            return;
+        };
+        let Some(written) = app.written.as_mut() else {
+            return;
+        };
+        // Drop catalog peers that are not in the pre-proxy file. Keep a table
+        // this tool already owned when that table is still in the restored
+        // document, so a later official switch can remove it.
+        written
+            .tables
+            .retain(|name| restored_names.iter().any(|kept| kept == name));
+        for name in written.retained_tables.drain(..) {
+            if restored_names.iter().any(|kept| kept == &name) && !written.tables.contains(&name) {
+                written.tables.push(name);
+            }
+        }
+        written.catalog_allowlist = false;
+        written.previous_allowed_models = None;
+        if written.tables.is_empty() && written.extra.is_empty() {
+            app.written = None;
+        }
+    })
+}
+
+fn model_table_names(config_toml: &str) -> Vec<String> {
+    let Ok(doc) = config_toml.parse::<toml_edit::DocumentMut>() else {
+        return Vec::new();
+    };
+    doc.get("model")
+        .and_then(toml_edit::Item::as_table)
+        .map(|table| table.iter().map(|(name, _)| name.to_string()).collect())
+        .unwrap_or_default()
+}
+
+/// Replace the routing sections of the live document with the restored ones.
+/// Every other table (`[ui]`, `[mcp_servers]`, unrelated model tables) stays as
+/// the client currently holds it.
+fn merge_restored_model_sections(
+    path: &std::path::Path,
+    live: &str,
+    restored: &str,
+    owned: &[String],
+    remembered_allowlist: &[String],
+) -> Result<String, AppError> {
+    use crate::live::patch::{toml::TomlPatch, KeyPath};
+    let mut doc = live
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|error| AppError::Config(error.to_string()))?;
+    let restored_doc = restored
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|error| AppError::Config(error.to_string()))?;
+    let mut patch = TomlPatch::default();
+    patch.remove.push(KeyPath::new(&["models", "default"]));
+    patch
+        .remove
+        .push(KeyPath::new(&["models", "allowed_models"]));
+    patch
+        .remove
+        .extend(owned.iter().map(|name| KeyPath::new(&["model", name])));
+    // A table carrying the managed placeholder is this tool's own write even
+    // when the durable record was lost.
+    let managed: Vec<String> = doc
+        .get("model")
+        .and_then(toml_edit::Item::as_table)
+        .map(|table| {
+            table
+                .iter()
+                .filter(|(_, item)| is_managed_grok_api_key(profile_api_key(item)))
+                .map(|(name, _)| name.to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    patch
+        .remove
+        .extend(managed.iter().map(|name| KeyPath::new(&["model", name])));
+    let restored_models = restored_doc
+        .get("models")
+        .and_then(toml_edit::Item::as_table);
+    if let Some(default) = restored_models.and_then(|table| table.get("default")) {
+        patch
+            .set
+            .push((KeyPath::new(&["models", "default"]), default.clone()));
+    }
+    if let Some(allowed) = restored_models.and_then(|table| table.get("allowed_models")) {
+        patch
+            .set
+            .push((KeyPath::new(&["models", "allowed_models"]), allowed.clone()));
+    } else if !remembered_allowlist.is_empty() {
+        // A hot switch replaced the restore point with a provider card that
+        // carries no picker list. Put the user's pre-catalog list back and add
+        // the restored card's peers, so none of them is hidden by that list.
+        let mut ids: Vec<&str> = remembered_allowlist.iter().map(String::as_str).collect();
+        if let Some(models) = restored_doc
+            .get("model")
+            .and_then(toml_edit::Item::as_table)
+        {
+            for name in models.iter().map(|(name, _)| name) {
+                if !ids.contains(&name) {
+                    ids.push(name);
+                }
+            }
+        }
+        let mut array = toml_edit::Array::new();
+        for id in ids {
+            array.push(id);
+        }
+        patch.set.push((
+            KeyPath::new(&["models", "allowed_models"]),
+            toml_edit::value(array),
+        ));
+    }
+    if let Some(models) = restored_doc
+        .get("model")
+        .and_then(toml_edit::Item::as_table)
+    {
+        for (name, table) in models.iter() {
+            patch
+                .set
+                .push((KeyPath::new(&["model", name]), table.clone()));
+        }
+    }
+    // A restore point captured before takeover is the whole document; restore a
+    // section only when the live file lost it (for example an interrupted
+    // publish). Existing sections hold the user's latest edits and stay.
+    for (section, item) in restored_doc.as_table().iter() {
+        if section == "models" || section == "model" || doc.get(section).is_some() {
+            continue;
+        }
+        patch.set.push((KeyPath::new(&[section]), item.clone()));
+    }
+    patch
+        .apply_to(path, &mut doc)
+        .map_err(|error| AppError::Config(error.to_string()))?;
+    // The routing sections become remarks of an unfinished publish when the
+    // restore point has no models at all; an empty header is not part of it.
+    for section in ["models", "model"] {
+        let empty = doc
+            .get(section)
+            .and_then(toml_edit::Item::as_table)
+            .is_some_and(|table| table.iter().next().is_none());
+        if empty {
+            doc.as_table_mut().remove(section);
+        }
+    }
+    Ok(doc.to_string())
 }
 
 /// 原样写 live 文件的底层入口，与 `read_grok_live_settings` 对应（仅语法校验）。
@@ -763,6 +1176,13 @@ mod tests {
     use super::*;
     use serial_test::serial;
     use tempfile::TempDir;
+
+    fn expand_stored_codex_catalog(provider: &mut Provider) {
+        let text = provider.settings_config["config"].as_str().unwrap();
+        if let Some(expanded) = crate::provider_preset_models::expand_grok_codex_config(text) {
+            provider.settings_config["config"] = json!(expanded);
+        }
+    }
 
     fn valid_config() -> &'static str {
         r#"[models]
@@ -986,6 +1406,45 @@ context_window = 500000
     }
 
     #[test]
+    fn proxy_placeholder_scan_ignores_the_selected_profile() {
+        let config = r#"[models]
+default = "grok-4.5"
+allowed_models = ["relay"]
+
+[model."relay"]
+model = "relay"
+base_url = "http://127.0.0.1:15824/grokbuild/v1"
+name = "Relay"
+api_key = "PROXY_MANAGED_CC_SWITCH_TUI"
+api_backend = "responses"
+context_window = 500000
+"#;
+        // The client can rewrite models.default while routed; ownership is the
+        // document's placeholder tables, not the selected profile.
+        assert!(has_proxy_placeholder(config, "PROXY_MANAGED_CC_SWITCH_TUI"));
+        assert!(!has_proxy_placeholder(config, "OTHER_PLACEHOLDER"));
+    }
+
+    #[test]
+    fn managed_codex_cards_are_not_native_grok_official() {
+        let mut provider = Provider::with_id("p".into(), "P".into(), json!({"config": ""}), None);
+        provider.category = Some("official".into());
+        assert!(is_native_official(&provider));
+
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        assert!(!is_native_official(&provider));
+        // Native xAI sign-in stays Grok Official.
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("xai_oauth".into()),
+            ..Default::default()
+        });
+        assert!(is_native_official(&provider));
+    }
+
+    #[test]
     fn rejects_missing_selected_model_table() {
         let error = validate_config_toml("[models]\ndefault = \"grok-4.5\"\n")
             .expect_err("missing model table should fail");
@@ -1017,6 +1476,984 @@ context_window = 500000
         assert_eq!(selected.base_url, "http://127.0.0.1:15821/grokbuild/v1");
         assert_eq!(selected.api_key.as_deref(), Some("PROXY_MANAGED"));
         assert!(has_proxy_placeholder(&updated, "PROXY_MANAGED"));
+    }
+
+    #[test]
+    #[serial]
+    fn direct_codex_switch_keeps_the_template_and_the_user_allowlist() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+                {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        fs::write(
+            get_grok_config_path(),
+            "[models]\ndefault = \"mine\"\nallowed_models = [\"mine\"]\n\n[model.\"mine\"]\nmodel = \"mine\"\nbase_url = \"https://example.com/v1\"\nname = \"Mine\"\napi_key = \"user-secret\"\napi_backend = \"responses\"\ncontext_window = 1000\n",
+        )
+        .unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        write_grok_provider_live(&provider).unwrap();
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(live["model"].get("gpt-5.6-luna").is_none());
+        assert_eq!(
+            live["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        let allowed = live["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["mine"]);
+    }
+
+    #[test]
+    #[serial]
+    fn provider_allowlist_publishes_every_named_table() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let config = r#"
+[models]
+default = "a"
+allowed_models = ["a", "b"]
+
+[model."a"]
+model = "a"
+base_url = "https://api.example.com/v1"
+name = "A"
+api_key = "user-a"
+api_backend = "responses"
+context_window = 1000
+
+[model."b"]
+model = "b"
+base_url = "https://api.example.com/v1"
+name = "B"
+api_key = "user-b"
+api_backend = "responses"
+context_window = 1000
+"#;
+        let provider = Provider::with_id(
+            "multi".into(),
+            "Multi".into(),
+            json!({"config": config}),
+            None,
+        );
+        write_grok_provider_live(&provider).unwrap();
+
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(live["model"]["a"]["name"].as_str(), Some("A"));
+        assert_eq!(live["model"]["b"]["name"].as_str(), Some("B"));
+        let allowed = live["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["a", "b"]);
+    }
+
+    #[test]
+    fn provider_allowlist_keeps_builtin_ids_without_tables() {
+        let config = r#"
+[models]
+default = "relay"
+allowed_models = ["grok-4.5", "relay"]
+
+[model."relay"]
+model = "relay"
+base_url = "https://api.example.com/v1"
+name = "Relay"
+api_key = "user-relay"
+api_backend = "responses"
+context_window = 500000
+"#;
+        let provider = Provider::with_id(
+            "relay".into(),
+            "Relay".into(),
+            json!({"config": config}),
+            None,
+        );
+        let inputs = GrokPatchInputs::of(&provider).expect("valid mixed allowlist");
+        assert_eq!(
+            inputs.allowed_models,
+            Some(vec!["grok-4.5".to_string(), "relay".to_string()])
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn catalog_publish_remembers_a_profile_the_backup_still_contains() {
+        let temp = TempDir::new().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let codex = temp.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[{"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"}]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let original = format!(
+            "{}\n[model.\"mine\"]\nmodel = \"mine\"\nbase_url = \"https://example.com/v1\"\nname = \"Mine\"\napi_key = \"user-secret\"\napi_backend = \"responses\"\ncontext_window = 1000\n",
+            valid_config()
+        );
+        fs::write(get_grok_config_path(), &original).unwrap();
+        let owned = Provider::with_id(
+            "third".into(),
+            "Third".into(),
+            json!({"config": valid_config()}),
+            None,
+        );
+        write_grok_provider_live(&owned).unwrap();
+        let mut catalog = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        catalog.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut catalog);
+        write_grok_provider_live(&catalog).unwrap();
+        let mut ordinary = Provider::with_id(
+            "plain".into(),
+            "Plain".into(),
+            json!({"config": "[models]\ndefault = \"plain\"\n\n[model.\"plain\"]\nmodel = \"plain\"\nbase_url = \"https://example.com/v1\"\nname = \"Plain\"\napi_key = \"plain-secret\"\napi_backend = \"responses\"\ncontext_window = 1000\n"}),
+            None,
+        );
+        ordinary.category = None;
+        write_grok_provider_live(&ordinary).unwrap();
+        write_grok_provider_live(&catalog).unwrap();
+        restore_grok_live_document(&json!({"config": original})).unwrap();
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Official".into(),
+            json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let live = fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(
+            !live.contains("[model.\"grok-4.5\"]") && !live.contains("model = \"grok-4.5\""),
+            "{live}"
+        );
+        assert!(live.contains("user-secret"), "{live}");
+    }
+
+    #[test]
+    #[serial]
+    fn proxy_takeover_replaces_the_direct_switch_table_with_a_catalog_peer() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","context_window":500000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        // Direct switch writes the card table; the proxy then publishes the
+        // same id with the local proxy URL and placeholder key.
+        write_grok_provider_live(&provider).unwrap();
+        let card = std::fs::read_to_string(get_grok_config_path()).unwrap();
+        let mut taken = provider.clone();
+        // Production order: expand the card into catalog peers first, then let
+        // the takeover point every managed peer at the local proxy.
+        taken.settings_config["config"] = json!(
+            crate::provider_preset_models::expand_grok_codex_config(&card)
+                .expect("expand the direct card")
+        );
+        let rewritten = apply_proxy_takeover(
+            taken.settings_config["config"].as_str().unwrap(),
+            "http://127.0.0.1:15824/grokbuild/v1",
+            "PROXY_MANAGED_CC_SWITCH_TUI",
+        )
+        .unwrap();
+        taken.settings_config["config"] = json!(rewritten);
+        write_grok_live_snapshot(&taken).expect("managed card table is ours");
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            live["model"]["gpt-6.2-sol"]["base_url"].as_str(),
+            Some("http://127.0.0.1:15824/grokbuild/v1")
+        );
+        assert_eq!(
+            live["model"]["gpt-6.2-sol"]["api_key"].as_str(),
+            Some("PROXY_MANAGED_CC_SWITCH_TUI")
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn restore_restores_missing_sections_and_keeps_live_edits() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let original = r#"[ui]
+compact_mode = true
+
+[mcp_servers.echo]
+command = "echo"
+
+[models]
+default = "mine"
+
+[model."mine"]
+model = "mine"
+base_url = "https://example.com/v1"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#;
+        fs::write(get_grok_config_path(), original).unwrap();
+
+        // Takeover publishes an account catalog table; the client keeps `[ui]`
+        // and `[mcp_servers]`, and the user flips a global while routed.
+        let catalog = Provider::with_id(
+            "catalog".into(),
+            "Catalog".into(),
+            json!({"config": "[models]\ndefault = \"gpt-6.2-sol\"\n\n[model.\"gpt-6.2-sol\"]\nmodel = \"gpt-6.2-sol\"\nbase_url = \"https://example.com/v1\"\nname = \"Sol\"\napi_key = \"cc-switch-tui-managed\"\napi_backend = \"responses\"\ncontext_window = 1000\n"}),
+            None,
+        );
+        write_grok_provider_live(&catalog).unwrap();
+        // The client drops a section and the user flips a global while routed.
+        let mut doc = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        doc.as_table_mut().remove("mcp_servers");
+        doc["ui"]["compact_mode"] = toml_edit::value(false);
+        fs::write(get_grok_config_path(), doc.to_string()).unwrap();
+
+        restore_grok_live_document(&json!({ "config": original })).unwrap();
+
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(live["models"]["default"].as_str(), Some("mine"));
+        assert_eq!(
+            live["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        assert!(live["models"].get("allowed_models").is_none(), "{live:?}");
+        assert_eq!(
+            live["ui"]["compact_mode"].as_bool(),
+            Some(false),
+            "an edit made while routed must survive"
+        );
+        assert_eq!(
+            live["mcp_servers"]["echo"]["command"].as_str(),
+            Some("echo"),
+            "a section lost during the route must be restored"
+        );
+        assert!(live["model"].get("gpt-6.2-sol").is_none(), "{live:?}");
+    }
+
+    #[test]
+    #[serial]
+    fn restore_of_a_hot_switch_card_keeps_live_globals() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let original = r#"[ui]
+compact_mode = true
+
+[models]
+default = "mine"
+
+[model."mine"]
+model = "mine"
+base_url = "https://example.com/v1"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#;
+        fs::write(get_grok_config_path(), original).unwrap();
+
+        // Takeover publishes an account catalog table; a hot switch then
+        // replaces the enable-time restore point with the new provider's card.
+        let catalog = Provider::with_id(
+            "catalog".into(),
+            "Catalog".into(),
+            json!({"config": "[models]\ndefault = \"gpt-6.2-sol\"\n\n[model.\"gpt-6.2-sol\"]\nmodel = \"gpt-6.2-sol\"\nbase_url = \"https://example.com/v1\"\nname = \"Sol\"\napi_key = \"cc-switch-tui-managed\"\napi_backend = \"responses\"\ncontext_window = 1000\n"}),
+            None,
+        );
+        write_grok_provider_live(&catalog).unwrap();
+        let card = r#"[models]
+default = "b"
+
+[model."b"]
+model = "grok-test"
+name = "Test"
+base_url = "https://example.test/v1"
+api_key = "test-key"
+api_backend = "responses"
+context_window = 500000
+"#;
+        restore_grok_live_document(&json!({ "config": card })).unwrap();
+
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(live["models"]["default"].as_str(), Some("b"));
+        assert_eq!(live["model"]["b"]["api_key"].as_str(), Some("test-key"));
+        assert_eq!(live["ui"]["compact_mode"].as_bool(), Some(true));
+        assert_eq!(
+            live["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        assert!(live["model"].get("gpt-6.2-sol").is_none(), "{live:?}");
+    }
+
+    #[test]
+    #[serial]
+    fn restore_keeps_ownership_of_a_profile_this_tool_wrote() {
+        let temp = TempDir::new().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        std::fs::create_dir_all(get_grok_config_dir()).unwrap();
+        let config = valid_config();
+        let provider = Provider::with_id(
+            "third".into(),
+            "Third".into(),
+            json!({"config": config}),
+            None,
+        );
+        write_grok_provider_live(&provider).unwrap();
+        restore_grok_live_document(&json!({"config": config})).unwrap();
+        let mut taken = provider.clone();
+        let rewritten = apply_proxy_takeover(
+            config,
+            "http://127.0.0.1:15824/grokbuild/v1",
+            "PROXY_MANAGED_CC_SWITCH_TUI",
+        )
+        .unwrap();
+        taken.settings_config["config"] = json!(rewritten);
+        write_grok_live_snapshot(&taken).expect("owned profile can be taken over again");
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Official".into(),
+            json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let live = fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(
+            !live.contains("grok-4.5"),
+            "the owned profile must not keep shadowing the built-in model: {live}"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn restoring_the_pre_proxy_file_does_not_adopt_the_user_table() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+                {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        let original = r#"[models]
+default = "mine"
+allowed_models = ["mine"]
+
+[model."mine"]
+model = "mine"
+base_url = "https://example.com/v1"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#;
+        fs::write(get_grok_config_path(), original).unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut provider);
+        write_grok_provider_live(&provider).unwrap();
+        restore_grok_live_document(&serde_json::json!({ "config": original })).unwrap();
+        let restored = fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(restored.contains("user-secret"), "{restored}");
+        assert!(!restored.contains("gpt-5.6-luna"), "{restored}");
+        let edited = restored.replace(
+            "allowed_models = [\"mine\"]",
+            "allowed_models = [\"mine\", \"extra\"]",
+        );
+        fs::write(get_grok_config_path(), edited).unwrap();
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Grok Official".into(),
+            serde_json::json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            live["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        let allowed = live["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["mine", "extra"]);
+    }
+
+    #[test]
+    #[serial]
+    fn codex_catalog_publishes_peer_models_and_hides_them_on_official_restore() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+                {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"},
+                {"slug":"codex-auto-review","display_name":"Review","visibility":"hide"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        std::fs::write(
+            get_grok_config_path(),
+            "[models]\ndefault_reasoning_effort = \"high\"\n",
+        )
+        .unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut provider);
+        write_grok_provider_live(&provider).unwrap();
+        let live = std::fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(live.contains("name = \"GPT-5.6 Sol\""), "{live}");
+        assert!(live.contains("name = \"GPT-5.6 Luna\""), "{live}");
+        assert!(live.contains("allowed_models"), "{live}");
+        assert!(!live.contains("codex-auto-review"), "{live}");
+        assert!(!live.contains("name = \"Codex\""), "{live}");
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Grok Official".into(),
+            serde_json::json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let restored = std::fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(!restored.contains("allowed_models"), "{restored}");
+        assert!(!restored.contains("gpt-5.6-sol"), "{restored}");
+        assert!(restored.contains("default_reasoning_effort"), "{restored}");
+    }
+
+    #[test]
+    fn proxy_takeover_rewrites_an_inline_managed_profile() {
+        let original = r#"[models]
+default = "selected"
+
+[model]
+selected = { model = "selected", base_url = "http://127.0.0.1:9/grokbuild/v1", name = "Selected", api_key = "PROXY_MANAGED_CC_SWITCH_TUI", api_backend = "responses", context_window = 500000 }
+peer = { model = "peer", base_url = "https://chatgpt.com/backend-api/codex", name = "Peer", api_key = "cc-switch-tui-managed", api_backend = "responses", context_window = 272000 }
+"#;
+        let taken = apply_proxy_takeover(
+            original,
+            "http://127.0.0.1:15824/grokbuild/v1",
+            "PROXY_MANAGED_CC_SWITCH_TUI",
+        )
+        .unwrap();
+        let doc: toml::Value = taken.parse().unwrap();
+        assert_eq!(
+            doc["model"]["peer"]["base_url"].as_str(),
+            Some("http://127.0.0.1:15824/grokbuild/v1")
+        );
+        assert_eq!(
+            doc["model"]["peer"]["api_key"].as_str(),
+            Some("PROXY_MANAGED_CC_SWITCH_TUI")
+        );
+        assert_eq!(
+            doc["model"]["peer"]["context_window"].as_integer(),
+            Some(272000),
+            "the rewrite keeps unrelated profile fields"
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn codex_catalog_keeps_user_profiles_and_restores_their_allowlist() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+                {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        let original = r#"[models]
+default = "mine"
+allowed_models = ["mine", "also"]
+
+[model."mine"]
+model = "mine"
+base_url = "https://chatgpt.com/backend-api/codex"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+
+[model."also"]
+model = "also"
+base_url = "http://127.0.0.1:9/grokbuild/v1"
+name = "Also"
+api_key = "also-secret"
+api_backend = "responses"
+context_window = 1000
+
+[mcp_servers.echo]
+command = "echo"
+"#;
+        fs::write(get_grok_config_path(), original).unwrap();
+        let taken = apply_proxy_takeover(
+            original,
+            "http://127.0.0.1:15824/grokbuild/v1",
+            "PROXY_MANAGED_CC_SWITCH_TUI",
+        )
+        .unwrap();
+        let taken_doc: toml::Value = taken.parse().unwrap();
+        assert_eq!(
+            taken_doc["model"]["mine"]["api_key"].as_str(),
+            Some("PROXY_MANAGED_CC_SWITCH_TUI")
+        );
+        assert_eq!(
+            taken_doc["model"]["also"]["api_key"].as_str(),
+            Some("also-secret"),
+            "a sibling profile is not rewritten just because its URL looks like Codex or this proxy"
+        );
+        assert_eq!(
+            taken_doc["model"]["also"]["base_url"].as_str(),
+            Some("http://127.0.0.1:9/grokbuild/v1")
+        );
+
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut provider);
+        write_grok_provider_live(&provider).unwrap();
+        write_grok_provider_live(&provider).unwrap();
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(
+            live["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        assert_eq!(
+            live["model"]["also"]["api_key"].as_str(),
+            Some("also-secret")
+        );
+        assert_eq!(
+            live["model"]["gpt-5.6-luna"]["name"].as_str(),
+            Some("GPT-5.6 Luna")
+        );
+        assert_eq!(
+            live["mcp_servers"]["echo"]["command"].as_str(),
+            Some("echo")
+        );
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Grok Official".into(),
+            serde_json::json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let restored: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(restored["model"].get("gpt-5.6-sol").is_none());
+        assert!(restored["model"].get("gpt-5.6-luna").is_none());
+        assert_eq!(
+            restored["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        assert_eq!(
+            restored["model"]["also"]["api_key"].as_str(),
+            Some("also-secret")
+        );
+        // Leaving the catalog drops its allowlist so the official picker is not
+        // limited to the user's own profiles.
+        assert!(restored["models"].get("allowed_models").is_none());
+        assert_eq!(
+            restored["mcp_servers"]["echo"]["command"].as_str(),
+            Some("echo")
+        );
+
+        // Disabling the route puts the user's pre-catalog picker list back,
+        // even though the hot switch replaced the restore point with a card
+        // that has no allowlist.
+        restore_grok_live_document(&official.settings_config).unwrap();
+        let disabled: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        let allowed = disabled["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["mine", "also"]);
+        assert_eq!(
+            disabled["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+    }
+
+    #[test]
+    #[serial]
+    fn restoring_after_a_hot_switch_keeps_the_new_provider_selectable() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","context_window":500000,"visibility":"list"}]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        fs::write(
+            get_grok_config_path(),
+            r#"[models]
+default = "mine"
+allowed_models = ["mine"]
+
+[model."mine"]
+model = "mine"
+base_url = "https://example.com/v1"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 500000
+"#,
+        )
+        .unwrap();
+        let mut catalog = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        catalog.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut catalog);
+        write_grok_provider_live(&catalog).unwrap();
+
+        let ordinary = Provider::with_id(
+            "plain".into(),
+            "Plain".into(),
+            json!({"config": "[models]\ndefault = \"plain\"\n\n[model.\"plain\"]\nmodel = \"plain\"\nbase_url = \"https://example.com/v1\"\nname = \"Plain\"\napi_key = \"plain-secret\"\napi_backend = \"responses\"\ncontext_window = 500000\n"}),
+            None,
+        );
+        write_grok_provider_live(&ordinary).unwrap();
+        restore_grok_live_document(&ordinary.settings_config).unwrap();
+
+        let live: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(live["models"]["default"].as_str(), Some("plain"));
+        let allowed = live["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect::<Vec<_>>();
+        // The user's list survives, and the restored provider stays selectable.
+        assert_eq!(allowed, ["mine", "plain"]);
+    }
+
+    #[test]
+    #[serial]
+    fn restoration_keeps_a_user_allowlist_only_when_no_backup_has_one() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let path = get_grok_config_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            "[models]\ndefault = \"mine\"\nallowed_models = [\"mine\"]\n\n[model.\"mine\"]\nmodel = \"mine\"\nbase_url = \"https://example.com/v1\"\nname = \"Mine\"\napi_key = \"user-secret\"\napi_backend = \"responses\"\ncontext_window = 500000\n",
+        )
+        .unwrap();
+        // The backup carries its own list: it wins over anything remembered.
+        restore_grok_live_document(&json!({"config": "[models]\ndefault = \"backup\"\nallowed_models = [\"backup\"]\n\n[model.\"backup\"]\nmodel = \"backup\"\nbase_url = \"https://example.com/v1\"\nname = \"Backup\"\napi_key = \"backup-secret\"\napi_backend = \"responses\"\ncontext_window = 500000\n"}))
+            .unwrap();
+        let live: toml::Value = fs::read_to_string(&path).unwrap().parse().unwrap();
+        assert_eq!(live["models"]["default"].as_str(), Some("backup"));
+        let allowed = live["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["backup"]);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    #[serial]
+    fn restoring_a_missing_grok_config_creates_it_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let path = get_grok_config_path();
+
+        restore_grok_live_document(&json!({"config": "[models]\ndefault = \"mine\"\n\n[model.\"mine\"]\nmodel = \"mine\"\nbase_url = \"https://example.com/v1\"\nname = \"Mine\"\napi_key = \"user-secret\"\napi_backend = \"responses\"\ncontext_window = 500000\n"}))
+            .unwrap();
+
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "a restored config with a key must be private");
+    }
+
+    #[test]
+    #[serial]
+    fn proxy_takeover_refuses_a_user_table_with_a_catalog_name() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        let original = r#"[models]
+default = "gpt-5.6-sol"
+
+[model."gpt-5.6-sol"]
+model = "gpt-5.6-sol"
+base_url = "https://chatgpt.com/backend-api/codex"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#;
+        fs::write(get_grok_config_path(), original).unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut provider);
+        let error = write_grok_live_snapshot(&provider).expect_err("same-named user table");
+        assert!(error.to_string().contains("gpt-5.6-sol"), "{error}");
+        let live = fs::read_to_string(get_grok_config_path()).unwrap();
+        assert!(live.contains("user-secret"), "{live}");
+        assert!(!live.contains("PROXY_MANAGED"), "{live}");
+    }
+
+    #[test]
+    #[serial]
+    fn codex_catalog_keeps_an_allowlist_that_matches_the_catalog_until_disable() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[
+                {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+                {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+            ]}"#,
+        )
+        .unwrap();
+        std::fs::create_dir_all(home.path().join(".grok")).unwrap();
+        fs::write(
+            get_grok_config_path(),
+            r#"[models]
+default = "mine"
+allowed_models = ["gpt-5.6-sol", "gpt-5.6-luna"]
+
+[model."mine"]
+model = "mine"
+base_url = "https://example.com/v1"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#,
+        )
+        .unwrap();
+        let mut provider = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(
+                &crate::app_config::AppType::GrokBuild,
+                true,
+            ),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        expand_stored_codex_catalog(&mut provider);
+        write_grok_provider_live(&provider).unwrap();
+        let mut official = Provider::with_id(
+            "grokbuild-official".into(),
+            "Grok Official".into(),
+            serde_json::json!({"config": ""}),
+            None,
+        );
+        official.category = Some("official".into());
+        write_grok_provider_live(&official).unwrap();
+        let restored: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        // The catalog allowlist is dropped for the official picker; the user's
+        // authored list is remembered and comes back when the route is disabled.
+        assert!(restored["models"].get("allowed_models").is_none());
+        assert_eq!(
+            restored["model"]["mine"]["api_key"].as_str(),
+            Some("user-secret")
+        );
+        assert!(restored["model"].get("gpt-5.6-sol").is_none());
+
+        restore_grok_live_document(&official.settings_config).unwrap();
+        let disabled: toml::Value = fs::read_to_string(get_grok_config_path())
+            .unwrap()
+            .parse()
+            .unwrap();
+        let allowed = disabled["models"]["allowed_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect::<Vec<_>>();
+        assert_eq!(allowed, ["gpt-5.6-sol", "gpt-5.6-luna"]);
     }
 
     #[test]

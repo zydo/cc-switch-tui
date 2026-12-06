@@ -28,6 +28,145 @@ pub(crate) fn get_codex_managed_oauth_live_auth_marker_path() -> PathBuf {
     crate::config::get_app_config_dir().join(CODEX_MANAGED_OAUTH_LIVE_AUTH_MARKER_FILENAME)
 }
 
+/// A ChatGPT login written by `codex login`. Extra fields such as
+/// `login_owner_id` and `oauth_provenance` are preserved; this is not the
+/// strict managed-auth shape.
+pub(crate) struct NativeChatGptLogin {
+    pub access_token: String,
+    pub refresh_token: String,
+    pub id_token: String,
+    pub chatgpt_account_id: String,
+    pub access_expires_at_ms: Option<i64>,
+    pub last_refresh_ms: Option<i64>,
+}
+
+pub(crate) fn read_native_chatgpt_login() -> Result<Option<NativeChatGptLogin>, AppError> {
+    let path = get_codex_auth_path();
+    if !path.exists() {
+        return Ok(None);
+    }
+    let auth: Value = read_json_file(&path)?;
+    if auth
+        .get("auth_mode")
+        .and_then(Value::as_str)
+        .is_some_and(|mode| mode != "chatgpt")
+    {
+        return Ok(None);
+    }
+    let Some(tokens) = auth.get("tokens").and_then(Value::as_object) else {
+        return Ok(None);
+    };
+    let text = |key: &str| {
+        tokens
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    };
+    let (Some(access_token), Some(refresh_token), Some(id_token), Some(chatgpt_account_id)) = (
+        text("access_token"),
+        text("refresh_token"),
+        text("id_token"),
+        text("account_id"),
+    ) else {
+        return Ok(None);
+    };
+    if extract_codex_id_token_subject(&id_token).is_none() {
+        return Ok(None);
+    }
+    let access_expires_at_ms = jwt_expiry_millis(&access_token);
+    let last_refresh_ms = auth
+        .get("last_refresh")
+        .and_then(Value::as_str)
+        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+        .map(|value| value.timestamp_millis());
+    Ok(Some(NativeChatGptLogin {
+        access_token,
+        refresh_token,
+        id_token,
+        chatgpt_account_id,
+        access_expires_at_ms,
+        last_refresh_ms,
+    }))
+}
+
+fn jwt_expiry_millis(token: &str) -> Option<i64> {
+    let mut parts = token.split('.');
+    let _header = parts.next()?;
+    let payload = parts.next()?;
+    let _signature = parts.next()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let decoded = URL_SAFE_NO_PAD.decode(payload).ok()?;
+    let claims: Value = serde_json::from_slice(&decoded).ok()?;
+    claims
+        .get("exp")
+        .and_then(Value::as_i64)
+        .map(|seconds| seconds.saturating_mul(1000))
+}
+
+/// Update token fields inside the existing Codex CLI auth file. Unknown keys stay.
+pub(crate) fn update_native_codex_login_tokens_if_refresh_matches(
+    expected_refresh_token: &str,
+    access_token: &str,
+    refresh_token: &str,
+    id_token: Option<&str>,
+    last_refresh: &str,
+) -> Result<bool, AppError> {
+    let expected_refresh_token = expected_refresh_token.trim();
+    if expected_refresh_token.is_empty() {
+        return Ok(false);
+    }
+    let path = get_codex_auth_path();
+    if !path.exists() {
+        return Ok(false);
+    }
+    let current: Value = read_json_file(&path)?;
+    let current_token = current
+        .pointer("/tokens/refresh_token")
+        .and_then(Value::as_str)
+        .map(str::trim);
+    if current_token != Some(expected_refresh_token) {
+        return Ok(false);
+    }
+    // Merge into a fresh read: the CLI may have changed unrelated fields while
+    // the token was being refreshed, and a rotated token must win over ours.
+    let mut auth: Value = read_json_file(&path)?;
+    let current_token = auth
+        .pointer("/tokens/refresh_token")
+        .and_then(Value::as_str)
+        .map(str::trim);
+    if current_token != Some(expected_refresh_token) {
+        return Ok(false);
+    }
+    let Some(tokens) = auth.get_mut("tokens").and_then(Value::as_object_mut) else {
+        return Ok(false);
+    };
+    tokens.insert(
+        "access_token".into(),
+        Value::String(access_token.to_string()),
+    );
+    tokens.insert(
+        "refresh_token".into(),
+        Value::String(refresh_token.to_string()),
+    );
+    if let Some(id_token) = id_token.map(str::trim).filter(|value| !value.is_empty()) {
+        tokens.insert("id_token".into(), Value::String(id_token.to_string()));
+    }
+    if let Some(object) = auth.as_object_mut() {
+        object.insert(
+            "last_refresh".into(),
+            Value::String(last_refresh.to_string()),
+        );
+    }
+    let bytes =
+        serde_json::to_vec_pretty(&auth).map_err(|source| AppError::JsonSerialize { source })?;
+    crate::config::atomic_write_private(&path, &bytes)?;
+    Ok(true)
+}
+
 fn extract_codex_managed_oauth_account_id(auth: &Value) -> Option<String> {
     let auth_obj = auth.as_object()?;
 
@@ -123,8 +262,11 @@ pub(crate) fn codex_managed_oauth_marker_bytes(
     }
     let user_identity = extract_codex_auth_user_identity(auth).ok_or_else(|| {
         AppError::Message(
-            "Codex 托管 OAuth auth.json 的 id_token 缺少稳定用户身份，无法安全记录账号所有权"
-                .to_string(),
+            crate::t!(
+                "The Codex managed OAuth auth.json id_token is missing a stable user identity; account ownership cannot be recorded safely",
+                "Codex 托管 OAuth auth.json 的 id_token 缺少稳定用户身份，无法安全记录账号所有权"
+            )
+            .to_string(),
         )
     })?;
     let marker = CodexManagedOAuthLiveAuthMarker {
@@ -133,9 +275,12 @@ pub(crate) fn codex_managed_oauth_marker_bytes(
         chatgpt_account_id: Some(chatgpt_account_id),
         user_identity: Some(user_identity),
     };
-    serde_json::to_vec_pretty(&marker)
-        .map(Some)
-        .map_err(|e| AppError::Message(format!("序列化 Codex 托管账号标记失败: {e}")))
+    serde_json::to_vec_pretty(&marker).map(Some).map_err(|e| {
+        AppError::Message(crate::t!(
+            format!("Failed to serialize the Codex managed account marker: {e}"),
+            format!("序列化 Codex 托管账号标记失败: {e}")
+        ))
+    })
 }
 
 pub fn record_codex_managed_oauth_live_auth(
@@ -151,8 +296,11 @@ pub fn record_codex_managed_oauth_live_auth(
     }
     let user_identity = extract_codex_auth_user_identity(auth).ok_or_else(|| {
         AppError::Message(
-            "Codex 托管 OAuth auth.json 的 id_token 缺少稳定用户身份，无法安全记录账号所有权"
-                .to_string(),
+            crate::t!(
+                "The Codex managed OAuth auth.json id_token is missing a stable user identity; account ownership cannot be recorded safely",
+                "Codex 托管 OAuth auth.json 的 id_token 缺少稳定用户身份，无法安全记录账号所有权"
+            )
+            .to_string(),
         )
     })?;
 
@@ -186,8 +334,9 @@ fn migrate_legacy_codex_managed_oauth_live_auth_marker(
         || auth_user_identity.as_deref() != managed_user_identity.as_deref()
         || managed_user_identity.is_none()
     {
-        return Err(AppError::Message(format!(
-            "旧版 Codex OAuth 账号 {managed_account_id} 无法通过稳定用户身份确认磁盘凭据所有权；为避免覆盖或串用 auth.json，本次操作已取消，请在认证中心重新登录该账号"
+        return Err(AppError::Message(crate::t!(
+            format!("Legacy Codex OAuth account {managed_account_id} cannot confirm ownership of the on-disk credential through a stable user identity; the operation was cancelled to avoid overwriting or crossing auth.json. Sign in to this account again in Auth Center"),
+            format!("旧版 Codex OAuth 账号 {managed_account_id} 无法通过稳定用户身份确认磁盘凭据所有权；为避免覆盖或串用 auth.json，本次操作已取消，请在认证中心重新登录该账号")
         )));
     }
 
@@ -248,8 +397,9 @@ pub fn ensure_codex_live_auth_unchanged_for_managed_account(
 ) -> Result<(), AppError> {
     let auth_path = get_codex_auth_path();
     if !auth_path.exists() {
-        return Err(AppError::Message(format!(
-            "Codex CLI 账号 {account_id} 的 live auth 已在切换期间被移除，请重试"
+        return Err(AppError::Message(crate::t!(
+            format!("The live auth for Codex CLI account {account_id} was removed during the switch; retry"),
+            format!("Codex CLI 账号 {account_id} 的 live auth 已在切换期间被移除，请重试")
         )));
     }
     let auth: Value = read_json_file(&auth_path)?;
@@ -260,8 +410,9 @@ pub fn ensure_codex_live_auth_unchanged_for_managed_account(
     if !codex_live_auth_is_managed_chatgpt_login(&auth, account_id)
         || current_refresh_token != Some(expected_refresh_token.trim())
     {
-        return Err(AppError::Message(format!(
-            "Codex CLI 账号 {account_id} 的 live 凭据在切换期间已刷新；为避免覆盖新 refresh token，本次操作已取消，请重试"
+        return Err(AppError::Message(crate::t!(
+            format!("The live credential for Codex CLI account {account_id} was refreshed during the switch; the operation was cancelled to avoid overwriting the new refresh token. Retry"),
+            format!("Codex CLI 账号 {account_id} 的 live 凭据在切换期间已刷新；为避免覆盖新 refresh token，本次操作已取消，请重试")
         )));
     }
     Ok(())
@@ -327,8 +478,15 @@ pub(crate) fn read_codex_live_auth_refresh_for_managed_account(
     else {
         return Ok(None);
     };
-    let chatgpt_account_id = extract_codex_managed_oauth_account_id(&auth)
-        .ok_or_else(|| AppError::Message("Codex live auth 缺少 workspace ID".to_string()))?;
+    let chatgpt_account_id = extract_codex_managed_oauth_account_id(&auth).ok_or_else(|| {
+        AppError::Message(
+            crate::t!(
+                "Codex live auth is missing the workspace ID",
+                "Codex live auth 缺少 workspace ID"
+            )
+            .to_string(),
+        )
+    })?;
     Ok(Some(CodexManagedLiveRefresh {
         refresh_token,
         id_token,
@@ -441,8 +599,9 @@ pub fn clear_codex_live_auth_for_managed_account_if_unchanged(
                     .and_then(Value::as_str)
                     .map(str::trim);
                 if current_refresh_token != Some(expected_refresh_token.trim()) {
-                    return Err(AppError::Message(format!(
-                        "Codex CLI 账号 {account_id} 的 live 凭据在切换期间已刷新；为避免删除新 refresh token，本次操作已取消，请重试"
+                    return Err(AppError::Message(crate::t!(
+                        format!("The live credential for Codex CLI account {account_id} was refreshed during the switch; the operation was cancelled to avoid deleting the new refresh token. Retry"),
+                        format!("Codex CLI 账号 {account_id} 的 live 凭据在切换期间已刷新；为避免删除新 refresh token，本次操作已取消，请重试")
                     )));
                 }
             }

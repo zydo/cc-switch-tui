@@ -738,6 +738,11 @@ fn switch_codex_preserves_all_model_catalogs_and_reasoning_levels() {
                     "{wire_api}: {id} after switching to {target}"
                 );
             }
+            if wire_api == "chat" {
+                // A Chat-wire route is record-only until its proxy route runs.
+                assert!(!crate::codex_config::get_codex_model_catalog_path().exists());
+                continue;
+            }
             state
                 .refresh_config_from_db()
                 .expect("reload saved snapshots");
@@ -1416,6 +1421,17 @@ fn switch_claude_sanitizes_internal_only_fields_from_live_settings() {
                 None,
             ),
         );
+    }
+    // A direct switch publishes the live file, which is what exposes the
+    // sanitizer; meta is authoritative for the wire format.
+    if let Some(provider) = config
+        .get_manager_mut(&AppType::Claude)
+        .and_then(|manager| manager.providers.get_mut("p2"))
+    {
+        provider.meta = Some(crate::provider::ProviderMeta {
+            api_format: Some("anthropic".into()),
+            ..Default::default()
+        });
     }
     let state = state_from_config(config);
     ProviderService::switch(&state, AppType::Claude, "p2").expect("switch should succeed");
@@ -2656,7 +2672,7 @@ fn codex_oauth_effective_snapshot_injects_current_context_defaults_for_saved_pro
     for key in crate::claude_model_config::CLAUDE_CONTEXT_WINDOW_ENV_KEYS {
         assert_eq!(
             env.get(key).and_then(Value::as_str),
-            Some(crate::provider_preset_models::CODEX_OAUTH_CONTEXT_TOKENS),
+            Some("272000"),
             "{key} should use the current Codex OAuth catalog window"
         );
     }
@@ -7384,6 +7400,152 @@ fn claude_editor_first_add_commits_pointer_and_compatibility_marker() {
 
 #[test]
 #[serial]
+fn agy_takeover_edit_is_validated_while_the_worker_is_down() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let state = state_from_config(MultiAppConfig::default());
+    let path = crate::agy_config::gateway_config_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        json!({
+            "gateway": {
+                "enabled": true,
+                "url": "http://127.0.0.1:15825/agy",
+                "apiKey": "PROXY_MANAGED_CC_SWITCH_TUI",
+                "wireProtocol": "openai"
+            },
+            "models": {"defaultModelId": "gpt-6.2-sol", "list": [{"modelId": "gpt-6.2-sol"}]}
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let mut provider = Provider::with_id(
+        "codex".into(),
+        "Codex".into(),
+        json!({
+            "env": {
+                "GEMINI_API_KEY": "cc-switch-tui-managed",
+                "GOOGLE_GEMINI_BASE_URL": "https://chatgpt.com/backend-api/codex"
+            },
+            "gateway": {
+                "wireProtocol": "openai",
+                "models": ["gpt-6.2-sol"],
+                "defaultModel": "gpt-6.2-sol"
+            }
+        }),
+        None,
+    );
+    provider.meta = Some(crate::provider::ProviderMeta {
+        provider_type: Some("codex_oauth".into()),
+        ..Default::default()
+    });
+    state.db.save_provider("agy", &provider).unwrap();
+    state.db.set_current_provider("agy", "codex").unwrap();
+    crate::settings::set_current_provider(&AppType::Agy, Some("codex"))
+        .expect("set effective current provider");
+    state.reload_config_snapshot_from_db().unwrap();
+
+    // No worker is running, so the live file is not rewritten. The route is
+    // still owned by this tool, so the edit must not diverge from it.
+    let mut edited = provider.clone();
+    edited.settings_config["gateway"]["caCertPath"] = json!("/tmp/ca.pem");
+    let error = ProviderService::update(&state, AppType::Agy, edited).unwrap_err();
+    assert!(
+        error.to_string().contains("routing"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+#[serial]
+fn explicit_switch_to_a_routing_provider_records_only() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let mut config = MultiAppConfig::default();
+    config.ensure_app(&AppType::Claude);
+    let state = state_from_config(config);
+    let path = get_claude_settings_path();
+    let native = b"{\"env\":{\"ANTHROPIC_API_KEY\":\"native-fake\"}}";
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, native).unwrap();
+
+    let mut provider = Provider::with_id(
+        "compat".into(),
+        "Compatible".into(),
+        json!({
+            "env": {
+                "ANTHROPIC_API_KEY": "new-fake",
+                "ANTHROPIC_BASE_URL": "https://api.moonshot.ai/v1"
+            }
+        }),
+        None,
+    );
+    provider.meta = Some(crate::provider::ProviderMeta {
+        api_format: Some("openai_chat".into()),
+        ..Default::default()
+    });
+    state.db.save_provider("claude", &provider).unwrap();
+    state.reload_config_snapshot_from_db().unwrap();
+
+    // The route is off, so an explicit switch records the choice without
+    // publishing the card's upstream endpoint to the native client.
+    ProviderService::switch(&state, AppType::Claude, "compat").unwrap();
+
+    assert_eq!(
+        crate::settings::get_current_provider(&AppType::Claude).as_deref(),
+        Some("compat")
+    );
+    assert_eq!(
+        crate::settings::get_effective_current_provider(&state.db, &AppType::Claude)
+            .unwrap()
+            .as_deref(),
+        Some("compat")
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), native);
+}
+
+#[test]
+#[serial]
+fn routing_first_add_of_a_protocol_provider_keeps_native_live_and_selection() {
+    // The record-only rule is not subscription-specific: any provider that needs
+    // the proxy must not publish itself or take over the client on add.
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let state = state_from_config(MultiAppConfig::default());
+    let path = get_claude_settings_path();
+    let native = b"{\"env\":{\"ANTHROPIC_API_KEY\":\"native-fake\"}}";
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, native).unwrap();
+    let mut provider = Provider::with_id(
+        "compat".into(),
+        "Compatible".into(),
+        json!({
+            "env": {
+                "ANTHROPIC_API_KEY": "new-fake",
+                "ANTHROPIC_BASE_URL": "https://api.moonshot.ai/v1"
+            }
+        }),
+        None,
+    );
+    provider.meta = Some(crate::provider::ProviderMeta {
+        api_format: Some("openai_chat".into()),
+        ..Default::default()
+    });
+
+    ProviderService::add(&state, AppType::Claude, provider).unwrap();
+
+    assert_eq!(state.db.get_current_provider("claude").unwrap(), None);
+    assert_eq!(
+        crate::settings::get_current_provider(&AppType::Claude),
+        None
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), native);
+}
+
+#[test]
+#[serial]
 fn routing_record_only_first_add_and_current_edit_never_change_live_or_current() {
     let home = TempDir::new().unwrap();
     let _env = TestEnvGuard::isolated(home.path());
@@ -7456,4 +7618,371 @@ fn routing_record_only_codex_preserves_native_auth_and_config_on_add_and_edit() 
     );
     assert_eq!(std::fs::read(&auth).unwrap(), original_auth);
     assert_eq!(std::fs::read(&config).unwrap(), original_config);
+}
+
+#[test]
+#[serial]
+fn service_subscription_saves_preserve_native_files_and_selection_without_routing() {
+    for (app, codex) in [
+        (AppType::GrokBuild, true),
+        (AppType::Agy, true),
+        (AppType::Agy, false),
+    ] {
+        let home = TempDir::new().unwrap();
+        let _env = TestEnvGuard::isolated(home.path());
+        let mut config = MultiAppConfig::default();
+        config.ensure_app(&app);
+        let state = state_from_config(config);
+        let (path, native) = if app == AppType::GrokBuild {
+            (
+                home.path().join(".grok/config.toml"),
+                "# native login and MCP settings\n".to_string(),
+            )
+        } else {
+            (
+                home.path().join(".gemini/config/config.json"),
+                r#"{"nativeSentinel":"keep"}"#.to_string(),
+            )
+        };
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, &native).unwrap();
+        let mut provider = Provider::with_id(
+            "managed".into(),
+            "Subscription".into(),
+            crate::provider_preset_models::cross_subscription_settings(&app, codex),
+            None,
+        );
+        provider.meta = Some(ProviderMeta {
+            provider_type: Some(if codex { "codex_oauth" } else { "xai_oauth" }.into()),
+            ..Default::default()
+        });
+        ProviderService::add(&state, app.clone(), provider.clone()).unwrap();
+        assert!(state
+            .db
+            .get_current_provider(app.as_str())
+            .unwrap()
+            .is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), native);
+        let copy = ProviderService::duplicate(&state, app.clone(), &provider.id, None).unwrap();
+        assert_ne!(copy.id, provider.id);
+        assert!(state
+            .db
+            .get_current_provider(app.as_str())
+            .unwrap()
+            .is_none());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), native);
+
+        // State after an explicit selection and subsequent proxy disable/restore.
+        state
+            .db
+            .set_current_provider(app.as_str(), &provider.id)
+            .unwrap();
+        crate::settings::set_current_provider(&app, Some(&provider.id)).unwrap();
+        state.reload_config_snapshot_from_db().unwrap();
+        for (stale_enabled, omit_meta) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let mut route = futures::executor::block_on(
+                state.db.get_proxy_config_for_app_or_default(app.as_str()),
+            )
+            .unwrap();
+            route.enabled = stale_enabled;
+            futures::executor::block_on(state.db.update_proxy_config_for_app(route)).unwrap();
+            provider.name = format!("Edited {stale_enabled}");
+            let mut update = provider.clone();
+            if omit_meta {
+                update.meta = None;
+            }
+            ProviderService::update(&state, app.clone(), update).unwrap();
+            assert!(!sync_provider_to_live_respecting_takeover(
+                &state,
+                app.clone(),
+                &provider,
+                None
+            )
+            .unwrap());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), native);
+            assert_eq!(
+                state
+                    .db
+                    .get_current_provider(app.as_str())
+                    .unwrap()
+                    .as_deref(),
+                Some("managed")
+            );
+            assert_eq!(
+                state
+                    .db
+                    .get_provider_by_id("managed", app.as_str())
+                    .unwrap()
+                    .unwrap()
+                    .name,
+                provider.name
+            );
+        }
+    }
+}
+
+#[test]
+#[serial]
+fn active_grok_subscription_edit_syncs_model_and_context_without_losing_route() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let mut config = MultiAppConfig::default();
+    config.ensure_app(&AppType::GrokBuild);
+    let state = state_from_config(config);
+    let mut provider = Provider::with_id(
+        "managed".into(),
+        "Codex".into(),
+        crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true),
+        None,
+    );
+    provider.meta = Some(ProviderMeta {
+        provider_type: Some("codex_oauth".into()),
+        ..Default::default()
+    });
+    ProviderService::add(&state, AppType::GrokBuild, provider.clone()).unwrap();
+    state
+        .db
+        .set_current_provider("grokbuild", "managed")
+        .unwrap();
+    crate::settings::set_current_provider(&AppType::GrokBuild, Some("managed")).unwrap();
+    state.reload_config_snapshot_from_db().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let mut proxy = runtime.block_on(state.proxy_service.get_config()).unwrap();
+    proxy.listen_address = "127.0.0.1".into();
+    proxy.listen_port = 0;
+    let info = runtime
+        .block_on(state.proxy_service.start_with_runtime_config(proxy))
+        .unwrap();
+    state
+        .db
+        .set_app_proxy_preferred_port("grokbuild", info.port)
+        .unwrap();
+    runtime
+        .block_on(state.proxy_service.set_takeover_for_app("grokbuild", true))
+        .unwrap();
+    let read = || {
+        crate::grok_config::read_grok_live_settings().unwrap()["config"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let before = crate::grok_config::extract_model_config(&read()).unwrap();
+    let mut doc = provider.settings_config["config"]
+        .as_str()
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
+    doc["model"]["gpt-6.2-sol"]["model"] = toml_edit::value("gpt-6.2-astra");
+    doc["model"]["gpt-6.2-sol"]["context_window"] = toml_edit::value(900_000);
+    provider.settings_config["config"] = json!(doc.to_string());
+    ProviderService::update(&state, AppType::GrokBuild, provider).unwrap();
+    let after = crate::grok_config::extract_model_config(&read()).unwrap();
+    assert_eq!(after.model, "gpt-6.2-astra");
+    assert_eq!(after.context_window, 900_000);
+    assert_eq!(after.base_url, before.base_url);
+    assert_eq!(after.api_key, before.api_key);
+    assert!(state
+        .proxy_service
+        .detect_takeover_in_live_config_for_app(&AppType::GrokBuild));
+    assert_eq!(
+        state
+            .db
+            .get_current_provider("grokbuild")
+            .unwrap()
+            .as_deref(),
+        Some("managed")
+    );
+    std::fs::write(
+        crate::grok_config::get_grok_config_path(),
+        "# external owner\n",
+    )
+    .unwrap();
+    let stored = state
+        .db
+        .get_provider_by_id("managed", "grokbuild")
+        .unwrap()
+        .unwrap();
+    assert!(runtime
+        .block_on(
+            state
+                .proxy_service
+                .sync_grok_live_from_provider_while_proxy_active(&stored)
+        )
+        .is_err());
+    assert_eq!(read(), "# external owner\n");
+    runtime.block_on(state.proxy_service.stop()).unwrap();
+}
+
+#[test]
+#[serial]
+fn grok_codex_backup_snapshot_stays_the_stored_template() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let codex = home.path().join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    std::fs::write(
+        codex.join("models_cache.json"),
+        r#"{"models":[
+            {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+            {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+        ]}"#,
+    )
+    .unwrap();
+    let mut provider = Provider::with_id(
+        "managed".into(),
+        "Codex".into(),
+        crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true),
+        None,
+    );
+    provider.meta = Some(ProviderMeta {
+        provider_type: Some("codex_oauth".into()),
+        ..Default::default()
+    });
+    let snapshot =
+        ProviderService::build_live_backup_snapshot(&AppType::GrokBuild, &provider, None, false)
+            .unwrap();
+    let text = snapshot["config"].as_str().unwrap();
+    assert!(text.contains("gpt-6.2-sol"), "{text}");
+    assert!(!text.contains("allowed_models"), "{text}");
+    assert!(!text.contains("gpt-5.6-luna"), "{text}");
+}
+
+#[test]
+#[serial]
+fn codex_takeover_publishes_cached_peers_without_taking_user_profiles() {
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    let codex = home.path().join(".codex");
+    std::fs::create_dir_all(&codex).unwrap();
+    std::fs::write(
+        codex.join("models_cache.json"),
+        r#"{"models":[
+            {"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","context_window":272000,"visibility":"list"},
+            {"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","context_window":272000,"visibility":"list"}
+        ]}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(crate::grok_config::get_grok_config_dir()).unwrap();
+    std::fs::write(
+        crate::grok_config::get_grok_config_path(),
+        r#"[models]
+default = "mine"
+allowed_models = ["mine"]
+
+[model."mine"]
+model = "mine"
+base_url = "https://chatgpt.com/backend-api/codex"
+name = "Mine"
+api_key = "user-secret"
+api_backend = "responses"
+context_window = 1000
+"#,
+    )
+    .unwrap();
+    let mut config = MultiAppConfig::default();
+    config.ensure_app(&AppType::GrokBuild);
+    let state = state_from_config(config);
+    let mut provider = Provider::with_id(
+        "managed".into(),
+        "Codex".into(),
+        crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true),
+        None,
+    );
+    provider.meta = Some(ProviderMeta {
+        provider_type: Some("codex_oauth".into()),
+        ..Default::default()
+    });
+    ProviderService::add(&state, AppType::GrokBuild, provider.clone()).unwrap();
+    state
+        .db
+        .set_current_provider("grokbuild", "managed")
+        .unwrap();
+    crate::settings::set_current_provider(&AppType::GrokBuild, Some("managed")).unwrap();
+    state.reload_config_snapshot_from_db().unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let mut proxy = runtime.block_on(state.proxy_service.get_config()).unwrap();
+    proxy.listen_address = "127.0.0.1".into();
+    proxy.listen_port = 0;
+    let info = runtime
+        .block_on(state.proxy_service.start_with_runtime_config(proxy))
+        .unwrap();
+    state
+        .db
+        .set_app_proxy_preferred_port("grokbuild", info.port)
+        .unwrap();
+    runtime
+        .block_on(state.proxy_service.set_takeover_for_app("grokbuild", true))
+        .unwrap();
+    let live: toml::Value = std::fs::read_to_string(crate::grok_config::get_grok_config_path())
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        live["model"]["gpt-5.6-luna"]["name"].as_str(),
+        Some("GPT-5.6 Luna")
+    );
+    assert_eq!(
+        live["model"]["gpt-5.6-sol"]["api_key"].as_str(),
+        Some("PROXY_MANAGED_CC_SWITCH_TUI")
+    );
+    assert!(live["model"]["gpt-5.6-sol"]["base_url"]
+        .as_str()
+        .unwrap()
+        .contains("/grokbuild/v1"));
+    assert_eq!(
+        live["model"]["mine"]["api_key"].as_str(),
+        Some("user-secret")
+    );
+    assert_eq!(
+        live["model"]["mine"]["base_url"].as_str(),
+        Some("https://chatgpt.com/backend-api/codex")
+    );
+    let allowed = live["models"]["allowed_models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(allowed, ["gpt-5.6-sol", "gpt-5.6-luna"]);
+
+    let mut doc = provider.settings_config["config"]
+        .as_str()
+        .unwrap()
+        .parse::<toml_edit::DocumentMut>()
+        .unwrap();
+    doc["model"]["gpt-6.2-sol"]["context_window"] = toml_edit::value(900_000_i64);
+    provider.settings_config["config"] = json!(doc.to_string());
+    ProviderService::update(&state, AppType::GrokBuild, provider).unwrap();
+    let edited: toml::Value = std::fs::read_to_string(crate::grok_config::get_grok_config_path())
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(
+        edited["model"]["gpt-5.6-luna"]["name"].as_str(),
+        Some("GPT-5.6 Luna"),
+        "an active-route edit must not collapse the catalog back to one profile"
+    );
+    assert_eq!(
+        edited["model"]["gpt-5.6-sol"]["context_window"].as_integer(),
+        Some(900_000)
+    );
+    assert_eq!(
+        edited["model"]["gpt-5.6-sol"]["model"].as_str(),
+        Some("gpt-5.6-sol")
+    );
+    assert_eq!(
+        edited["model"]["mine"]["api_key"].as_str(),
+        Some("user-secret")
+    );
+    let backup = runtime
+        .block_on(state.db.get_live_backup("grokbuild"))
+        .unwrap()
+        .expect("pre-proxy backup");
+    assert!(
+        backup.original_config.contains("user-secret"),
+        "a provider save must not replace the pre-proxy backup"
+    );
+    runtime.block_on(state.proxy_service.stop()).unwrap();
 }

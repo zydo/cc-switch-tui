@@ -568,6 +568,15 @@ impl ProviderAddFormState {
                     fields.push(ProviderAddField::LocalProxySettings);
                 }
             }
+            AppType::Agy
+                if self.is_claude_codex_oauth_provider() || self.is_xai_oauth_provider() =>
+            {
+                fields.push(ProviderAddField::ManagedAccount);
+                fields.push(ProviderAddField::GeminiModel);
+                if self.is_claude_codex_oauth_provider() {
+                    fields.push(ProviderAddField::CodexFastMode);
+                }
+            }
             AppType::Gemini | AppType::Agy => {
                 fields.push(ProviderAddField::GeminiAuthType);
                 if self.gemini_auth_type == GeminiAuthType::ApiKey {
@@ -580,6 +589,11 @@ impl ProviderAddFormState {
                 } else if self.app_type == AppType::Agy {
                     fields.push(ProviderAddField::ManagedAccount);
                 }
+            }
+            AppType::GrokBuild if self.is_claude_codex_oauth_provider() => {
+                fields.push(ProviderAddField::ManagedAccount);
+                fields.push(ProviderAddField::GrokModel);
+                fields.push(ProviderAddField::CodexFastMode);
             }
             AppType::GrokBuild if self.is_grok_official_provider() => {}
             AppType::GrokBuild => {
@@ -2659,7 +2673,10 @@ impl ProviderAddFormState {
     }
 
     pub fn is_claude_codex_oauth_provider(&self) -> bool {
-        if !matches!(self.app_type, AppType::Claude) {
+        if !matches!(
+            self.app_type,
+            AppType::Claude | AppType::GrokBuild | AppType::Agy
+        ) {
             return false;
         }
 
@@ -2673,18 +2690,24 @@ impl ProviderAddFormState {
     /// xAI (Grok) subscription sign-in. Like Codex OAuth it binds a managed
     /// account instead of an API key, for both Claude and Codex.
     pub fn is_xai_oauth_provider(&self) -> bool {
-        matches!(self.app_type, AppType::Claude | AppType::Codex)
-            && self
-                .extra
-                .get("meta")
-                .and_then(|meta| meta.get("providerType"))
-                .and_then(|value| value.as_str())
-                .is_some_and(|value| value == "xai_oauth")
+        matches!(
+            self.app_type,
+            AppType::Claude | AppType::Codex | AppType::Agy
+        ) && self
+            .extra
+            .get("meta")
+            .and_then(|meta| meta.get("providerType"))
+            .and_then(|value| value.as_str())
+            .is_some_and(|value| value == "xai_oauth")
     }
 
     /// Managed-account auth provider bound by this form, if any.
     pub fn managed_auth_provider(&self) -> Option<&'static str> {
-        if self.app_type == AppType::Agy && self.gemini_auth_type == GeminiAuthType::OAuth {
+        if self.app_type == AppType::Agy
+            && self.gemini_auth_type == GeminiAuthType::OAuth
+            && !self.is_claude_codex_oauth_provider()
+            && !self.is_xai_oauth_provider()
+        {
             Some("agy_oauth")
         } else if self.is_claude_codex_oauth_provider() {
             Some("codex_oauth")
@@ -2699,6 +2722,7 @@ impl ProviderAddFormState {
     /// login itself, so a usage template has nothing to configure.
     pub fn is_grok_official_provider(&self) -> bool {
         self.app_type == AppType::GrokBuild
+            && self.managed_auth_provider() != Some("codex_oauth")
             && self.extra.get("category").and_then(Value::as_str) == Some("official")
     }
 

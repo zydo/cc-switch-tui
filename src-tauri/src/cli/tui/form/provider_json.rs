@@ -452,13 +452,30 @@ impl ProviderAddFormState {
                 }
             }
             AppType::GrokBuild => {
-                if provider_obj_category_is_official {
+                // A managed Codex subscription card may carry the official
+                // category through imports; it must keep its own profile.
+                if provider_obj_category_is_official && self.managed_auth_provider().is_none() {
                     settings_obj.insert("config".into(), Value::String(String::new()));
                 } else {
                     let settings = Value::Object(settings_obj.clone());
+                    // A subscription card names its model table after the catalog
+                    // model (GPT-6.2 Sol). Saving the row must not rename the
+                    // profile to the provider label, which would hide the peer
+                    // name in Grok's model list.
+                    let profile_name = if self.managed_auth_provider().is_some() {
+                        settings
+                            .get("config")
+                            .and_then(Value::as_str)
+                            .and_then(crate::grok_config::extract_model_config)
+                            .map(|stored| stored.name)
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or_else(|| self.name.value.trim().to_string())
+                    } else {
+                        self.name.value.trim().to_string()
+                    };
                     let updated = crate::grok_config::update_provider_settings_config(
                         Some(&settings),
-                        self.name.value.trim(),
+                        &profile_name,
                         self.grok_base_url.value.trim(),
                         self.grok_api_key.value.trim(),
                         self.grok_model.value.trim(),

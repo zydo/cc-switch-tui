@@ -180,6 +180,13 @@ impl Provider {
             .map(str::to_string)
     }
 
+    /// Managed ChatGPT account bound to this provider, when it names one.
+    pub(crate) fn codex_oauth_account_id(&self) -> Option<String> {
+        self.meta
+            .as_ref()
+            .and_then(|meta| meta.managed_account_id_for("codex_oauth"))
+    }
+
     fn configured_codex_api_key(&self) -> Option<String> {
         let non_empty = |value: Option<&Value>| {
             value
@@ -287,6 +294,12 @@ impl Provider {
             // Grok Build 官方订阅额度：grok.com gRPC-web（按 7 天窗口 tier 展示）。
             AppType::GrokBuild => "grokbuild",
         };
+
+        // Managed subscription cards can carry the official category through
+        // imports; their quota belongs to the bound account, not the native app.
+        if self.is_codex_oauth() || self.is_xai_oauth() {
+            return None;
+        }
 
         if self.category.as_deref() == Some("official") {
             return Some(tool);
@@ -1307,6 +1320,25 @@ mod issue_71_tests {
 
     #[test]
     fn official_subscription_tool_matches_desktop_provider_rules() {
+        let mut managed = Provider::with_id(
+            "managed".into(),
+            "Managed".into(),
+            json!({"config": ""}),
+            None,
+        );
+        managed.category = Some("official".into());
+        managed.meta = Some(ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        for app in [AppType::GrokBuild, AppType::Agy, AppType::Claude] {
+            assert_eq!(
+                managed.official_subscription_tool(&app),
+                None,
+                "a managed subscription never reports native quota"
+            );
+        }
+
         let claude_oauth =
             Provider::with_id("claude".into(), "Claude".into(), json!({"env": {}}), None);
         assert_eq!(

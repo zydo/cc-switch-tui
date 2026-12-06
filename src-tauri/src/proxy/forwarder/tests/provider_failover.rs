@@ -1782,3 +1782,80 @@ async fn claude_streaming_openai_chat_budget_rectifier_retries_same_provider() {
 
     server.abort();
 }
+
+#[test]
+fn agy_subscription_enables_responses_failure_validation_for_native_chat() {
+    for auth in ["codex_oauth", "xai_oauth"] {
+        let provider: crate::Provider = serde_json::from_value(
+            json!({"id":"sub","name":"sub","settingsConfig":{},"meta":{"providerType":auth}}),
+        )
+        .unwrap();
+        assert!(super::super::uses_responses_protocol(
+            &AppType::Agy,
+            &provider,
+            "/v1/chat/completions"
+        ));
+        for status in ["failed", "cancelled"] {
+            let value =
+                json!({"status":status,"error":{"message":"generation failed"},"output":[]});
+            assert!(super::super::validate_responses_success_body(
+                &serde_json::to_vec(&value).unwrap()
+            )
+            .is_err());
+            let sse = format!(
+                "data: {}\n\n",
+                json!({"type":format!("response.{status}"),"response":value})
+            );
+            assert!(super::super::validate_responses_success_body(sse.as_bytes()).is_err());
+        }
+    }
+}
+
+#[tokio::test]
+async fn agy_subscription_early_stream_failure_remains_eligible_for_next_candidate() {
+    use crate::proxy::forwarder::{prepare_success_streaming_response, uses_responses_protocol};
+    let (bad_url, _, bad_server) = spawn_mock_upstream(
+        StatusCode::OK,
+        json!({"status":"failed","error":{"message":"retry candidate"},"output":[]}),
+    )
+    .await;
+    let (good_url, _, good_server) =
+        spawn_mock_upstream(StatusCode::OK, json!({"status":"completed","output":[]})).await;
+    let provider: crate::Provider = serde_json::from_value(
+        json!({"id":"sub","name":"sub","settingsConfig":{},"meta":{"providerType":"xai_oauth"}}),
+    )
+    .unwrap();
+    let semantic = uses_responses_protocol(&AppType::Agy, &provider, "/v1/chat/completions");
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let first = client
+        .get(format!("{bad_url}/responses"))
+        .send()
+        .await
+        .unwrap();
+    let result = prepare_success_streaming_response(
+        first,
+        std::time::Instant::now(),
+        Some(Duration::from_secs(2)),
+        semantic,
+    )
+    .await;
+    assert!(
+        result.is_err(),
+        "failed candidate must be rejected before committing a stream"
+    );
+    let second = client
+        .get(format!("{good_url}/responses"))
+        .send()
+        .await
+        .unwrap();
+    assert!(prepare_success_streaming_response(
+        second,
+        std::time::Instant::now(),
+        Some(Duration::from_secs(2)),
+        semantic
+    )
+    .await
+    .is_ok());
+    bad_server.abort();
+    good_server.abort();
+}

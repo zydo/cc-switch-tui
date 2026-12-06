@@ -344,22 +344,78 @@ impl AuthService {
         }
     }
 
+    fn unbind_removed_accounts(auth_provider: &str, account_ids: &[String]) -> Result<(), String> {
+        if account_ids.is_empty() {
+            return Ok(());
+        }
+        crate::Database::init()
+            .and_then(|db| db.unbind_managed_accounts(auth_provider, account_ids))
+            .map(|_| ())
+            .map_err(|error| {
+                crate::t!(
+                    format!("Accounts were removed, but unbinding providers failed; edit the provider to choose an account again: {error}"),
+                    format!("账号已删除，但供应商解绑失败；请编辑供应商重新选择账号: {error}")
+                )
+            })
+    }
+
+    fn unbind_all_managed_providers(auth_provider: &str) -> Result<(), String> {
+        crate::Database::init()
+            .and_then(|db| db.unbind_managed_providers(auth_provider))
+            .map(|_| ())
+            .map_err(|error| {
+                crate::t!(
+                    format!("Logged out, but unbinding providers failed; edit the provider to choose an account again: {error}"),
+                    format!("已退出登录，但供应商解绑失败；请编辑供应商重新选择账号: {error}")
+                )
+            })
+    }
+
     pub async fn remove_account(auth_provider: &str, account_id: &str) -> Result<(), String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
-            AUTH_PROVIDER_AGY_OAUTH => crate::services::agy_account::AgyAccountManager::shared()
-                .remove(account_id)
-                .await
-                .map_err(|e| e.to_string()),
+            AUTH_PROVIDER_AGY_OAUTH => {
+                let manager = crate::services::agy_account::AgyAccountManager::shared();
+                if let Err(error) = manager.remove(account_id).await {
+                    // A provider can outlive its account after a store reset or
+                    // an import. Treat an already-missing account as removed so
+                    // the stale binding is still cleared.
+                    let still_present = manager
+                        .list()
+                        .await
+                        .map(|accounts| accounts.iter().any(|account| account.id == account_id))
+                        .unwrap_or(true);
+                    if still_present {
+                        return Err(error.to_string());
+                    }
+                }
+                Self::unbind_removed_accounts(auth_provider, &[account_id.to_string()])
+            }
 
-            AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::remove_account(account_id)
-                .await
-                .map_err(|error| error.to_string()),
+            AUTH_PROVIDER_CODEX_OAUTH => {
+                match CodexOAuthService::remove_account(account_id).await {
+                    Ok(()) => Ok(()),
+                    Err(
+                        crate::proxy::providers::codex_oauth_auth::CodexOAuthError::AccountNotFound(
+                            _,
+                        ),
+                    ) => {
+                        crate::services::codex_oauth_models::forget_catalog(account_id);
+                        Self::unbind_removed_accounts(auth_provider, &[account_id.to_string()])
+                    }
+                    Err(error) => Err(error.to_string()),
+                }
+            }
             AUTH_PROVIDER_XAI_OAUTH => {
-                crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared()
-                    .remove_account(account_id)
-                    .await
-                    .map_err(|error| error.to_string())
+                let manager = crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared();
+                match manager.remove_account(account_id).await {
+                    Ok(()) => {}
+                    Err(
+                        crate::proxy::providers::xai_oauth_auth::XaiOAuthError::AccountNotFound(_),
+                    ) => {}
+                    Err(error) => return Err(error.to_string()),
+                }
+                Self::unbind_removed_accounts(auth_provider, &[account_id.to_string()])
             }
             _ => unreachable!(),
         }
@@ -459,11 +515,13 @@ impl AuthService {
     pub async fn logout(auth_provider: &str) -> Result<(), String> {
         let auth_provider = ensure_auth_provider(auth_provider)?;
         match auth_provider {
-            AUTH_PROVIDER_AGY_OAUTH => crate::services::agy_account::AgyAccountManager::shared()
-                .remove_all()
-                .await
-                .map(|_| ())
-                .map_err(|e| e.to_string()),
+            AUTH_PROVIDER_AGY_OAUTH => {
+                crate::services::agy_account::AgyAccountManager::shared()
+                    .remove_all()
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Self::unbind_all_managed_providers(auth_provider)
+            }
 
             AUTH_PROVIDER_CODEX_OAUTH => CodexOAuthService::clear_auth()
                 .await
@@ -472,7 +530,8 @@ impl AuthService {
                 crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared()
                     .clear_auth()
                     .await
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| error.to_string())?;
+                Self::unbind_all_managed_providers(auth_provider)
             }
             _ => unreachable!(),
         }
@@ -524,5 +583,138 @@ mod tests {
         assert_eq!(status.accounts[0].id, "acc-456");
         assert!(status.accounts[0].is_default);
         assert!(!status.accounts[1].is_default);
+    }
+
+    fn seed_agy_account_store(account_id: &str) {
+        let dir = crate::config::get_app_config_dir().join("auth/agy");
+        std::fs::create_dir_all(&dir).expect("create agy auth dir");
+        let mut accounts = serde_json::Map::new();
+        accounts.insert(
+            account_id.to_string(),
+            serde_json::json!({
+                "sub": account_id,
+                "email": "agy@example.test",
+                "credential": {},
+                "authenticated_at": 0
+            }),
+        );
+        std::fs::write(
+            dir.join("agy_accounts.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "version": 1,
+                "accounts": accounts
+            }))
+            .expect("serialize agy store"),
+        )
+        .expect("write agy store");
+    }
+
+    fn seed_bound_provider(
+        db: &crate::Database,
+        app: &str,
+        provider_id: &str,
+        auth_provider: &str,
+        account_id: &str,
+    ) {
+        let mut provider = crate::provider::Provider::with_id(
+            provider_id.to_string(),
+            provider_id.to_string(),
+            serde_json::json!({}),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some(auth_provider.to_string()),
+            auth_binding: Some(crate::provider::AuthBinding {
+                source: crate::provider::AuthBindingSource::ManagedAccount,
+                auth_provider: Some(auth_provider.to_string()),
+                account_id: Some(account_id.to_string()),
+            }),
+            ..Default::default()
+        });
+        db.save_provider(app, &provider)
+            .expect("save bound provider");
+    }
+
+    fn assert_provider_unbound(app: &str, provider_id: &str) {
+        let stored = crate::Database::init()
+            .expect("reopen database")
+            .get_provider_by_id(provider_id, app)
+            .expect("load provider")
+            .expect("provider exists");
+        assert!(
+            stored.meta.expect("provider meta").auth_binding.is_none(),
+            "removing an account must unbind its providers"
+        );
+    }
+
+    #[tokio::test]
+    async fn removing_an_agy_account_unbinds_bound_providers() {
+        let temp = tempfile::tempdir().expect("create temp home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        seed_agy_account_store("agy-acc");
+        let db = crate::Database::init().expect("init database");
+        seed_bound_provider(&db, "agy", "agy-card", "agy_oauth", "agy-acc");
+
+        AuthService::remove_account("agy_oauth", "agy-acc")
+            .await
+            .expect("remove agy account");
+
+        assert_provider_unbound("agy", "agy-card");
+    }
+
+    #[tokio::test]
+    async fn logging_out_agy_unbinds_bound_providers() {
+        let temp = tempfile::tempdir().expect("create temp home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        seed_agy_account_store("agy-acc");
+        let db = crate::Database::init().expect("init database");
+        seed_bound_provider(&db, "agy", "agy-card", "agy_oauth", "agy-acc");
+
+        AuthService::logout("agy_oauth").await.expect("log out agy");
+
+        assert_provider_unbound("agy", "agy-card");
+    }
+
+    #[tokio::test]
+    async fn removing_an_absent_agy_account_still_unbinds_providers() {
+        let temp = tempfile::tempdir().expect("create temp home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let db = crate::Database::init().expect("init database");
+        seed_bound_provider(&db, "agy", "agy-card", "agy_oauth", "missing-acc");
+
+        AuthService::remove_account("agy_oauth", "missing-acc")
+            .await
+            .expect("an account that is already gone counts as removed");
+
+        assert_provider_unbound("agy", "agy-card");
+    }
+
+    #[tokio::test]
+    async fn logging_out_agy_unbinds_an_absent_provider() {
+        let temp = tempfile::tempdir().expect("create temp home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let db = crate::Database::init().expect("init database");
+        seed_bound_provider(&db, "agy", "agy-card", "agy_oauth", "missing-acc");
+
+        AuthService::logout("agy_oauth").await.expect("log out agy");
+
+        assert_provider_unbound("agy", "agy-card");
+    }
+
+    #[tokio::test]
+    async fn logging_out_codex_unbinds_an_absent_provider() {
+        let temp = tempfile::tempdir().expect("create temp home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let _manager = CodexOAuthService::test_empty_manager()
+            .await
+            .expect("empty codex manager");
+        let db = crate::Database::init().expect("init database");
+        seed_bound_provider(&db, "grokbuild", "codex-card", "codex_oauth", "missing-acc");
+
+        AuthService::logout("codex_oauth")
+            .await
+            .expect("log out codex");
+
+        assert_provider_unbound("grokbuild", "codex-card");
     }
 }

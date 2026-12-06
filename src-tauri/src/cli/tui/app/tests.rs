@@ -13445,10 +13445,13 @@ mod tests {
     #[test]
     fn routing_choice_cancel_and_direct_and_route_are_explicit() {
         for temporary in [false, true] {
+            // A global switch cannot publish a routing provider directly, so D
+            // only exists for a temporary launch that builds its own config.
+            let direct = temporary.then_some(false);
             for (key_code, route) in [
                 (KeyCode::Esc, None),
                 (KeyCode::Enter, None),
-                (KeyCode::Char('d'), Some(false)),
+                (KeyCode::Char('d'), direct),
                 (KeyCode::Char('r'), Some(true)),
             ] {
                 let mut app = App::new(Some(AppType::Claude));
@@ -13468,7 +13471,12 @@ mod tests {
                         matches!(action, Action::ProviderRoutingChoice { app_type: AppType::Claude, id, temporary: actual_temp, enable_routing } if id == "chosen" && actual_temp == temporary && enable_routing == expected)
                     ),
                 }
-                assert!(matches!(app.overlay, Overlay::None));
+                if key_code == KeyCode::Char('d') && !temporary {
+                    // An unsupported direct switch leaves the dialog open.
+                    assert!(matches!(app.overlay, Overlay::Confirm(_)));
+                } else {
+                    assert!(matches!(app.overlay, Overlay::None));
+                }
             }
         }
     }

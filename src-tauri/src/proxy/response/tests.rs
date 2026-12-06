@@ -1,5 +1,6 @@
 use axum::{body::to_bytes, http::StatusCode};
 use bytes::Bytes;
+use futures::StreamExt;
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
 use serde_json::json;
 use std::{io::Write, sync::Arc};
@@ -10,6 +11,99 @@ async fn buffered_body(response: Response) -> Bytes {
     to_bytes(response.into_body(), usize::MAX)
         .await
         .expect("read buffered response body")
+}
+
+#[tokio::test]
+async fn grok_subscription_stream_drops_events_the_client_cannot_deserialize() {
+    let sse = "\
+event: response.output_text.delta\n\
+data: {\"type\":\"response.output_text.delta\",\"delta\":\"pong-sol\"}\n\
+\n\
+event: response.metadata\n\
+data: {\"type\":\"response.metadata\",\"metadata\":{}}\n\
+\n\
+event: response.completed\n\
+data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\"}}\n\
+\n";
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(
+        futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(sse))]),
+        completion.clone(),
+    );
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(&String::from_utf8(chunk.expect("stream chunk").to_vec()).unwrap());
+    }
+    assert!(!output.contains("response.metadata"), "{output}");
+    assert!(output.contains("response.output_text.delta"), "{output}");
+    assert!(output.contains("pong-sol"), "{output}");
+    assert!(output.contains("response.completed"), "{output}");
+    assert!(completion.outcome().unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn grok_subscription_stream_surfaces_a_direct_error_message() {
+    let sse = "event: error\ndata: {\"type\":\"error\",\"message\":\"model not found\"}\n\n";
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(
+        futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(sse))]),
+        completion.clone(),
+    );
+    tokio::pin!(stream);
+    let mut failure = None;
+    while let Some(chunk) = stream.next().await {
+        if let Err(error) = chunk {
+            failure = Some(error.to_string());
+        }
+    }
+    assert_eq!(failure.as_deref(), Some("model not found"));
+    assert!(!completion.outcome().unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn grok_subscription_stream_surfaces_a_cancelled_event_message() {
+    let sse = "event: response.cancelled\ndata: {\"type\":\"response.cancelled\",\"response\":{\"status\":\"cancelled\",\"error\":{\"message\":\"cancelled by upstream\"}}}\n\n";
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(
+        futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(sse))]),
+        completion.clone(),
+    );
+    tokio::pin!(stream);
+    let mut failure = None;
+    while let Some(chunk) = stream.next().await {
+        if let Err(error) = chunk {
+            failure = Some(error.to_string());
+        }
+    }
+    assert_eq!(failure.as_deref(), Some("cancelled by upstream"));
+    assert!(!completion.outcome().unwrap().is_ok());
+}
+
+#[tokio::test]
+async fn grok_subscription_stream_falls_back_to_data_type_for_an_empty_event_field() {
+    let sse = "event:\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n";
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(
+        futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(sse))]),
+        completion.clone(),
+    );
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(&String::from_utf8(chunk.expect("stream chunk").to_vec()).unwrap());
+    }
+    assert!(output.contains("response.completed"), "{output}");
+    assert!(completion.outcome().unwrap().is_ok());
+}
+
+#[test]
+fn grok_response_event_allowlist_stays_sorted_for_binary_search() {
+    // `grok_accepts_response_event` uses binary search; an out-of-order entry
+    // would silently drop an event the client needs.
+    assert!(GROK_RESPONSE_EVENTS
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
 }
 
 #[test]
@@ -511,4 +605,156 @@ fn agy_buffered_stream_fallback_keeps_json_usage_separate_from_sse_body() {
         result.response.headers()["content-type"],
         "text/event-stream"
     );
+}
+
+#[test]
+fn subscription_buffered_sse_returns_json_with_tool_calls_and_usage() {
+    let value = serde_json::json!({"id":"r1","model":"gpt-6.2-sol","status":"completed","output":[{"type":"function_call","id":"f1","call_id":"c1","name":"read","arguments":"{}"}],"usage":{"input_tokens":12,"output_tokens":3}});
+    let wire = Bytes::from(format!(
+        "event: response.completed\ndata: {}\n\n",
+        serde_json::json!({"type":"response.completed","response":value})
+    ));
+    let headers = reqwest::header::HeaderMap::new();
+    let grok = super::build_buffered_codex_subscription_response(
+        reqwest::StatusCode::OK,
+        &headers,
+        wire.clone(),
+    )
+    .unwrap();
+    let decoded: Value = serde_json::from_slice(grok.body_bytes.as_ref().unwrap()).unwrap();
+    assert_eq!(decoded["output"][0]["call_id"], "c1");
+    let agy = super::build_buffered_agy_subscription_response(
+        reqwest::StatusCode::OK,
+        &headers,
+        wire,
+        false,
+    )
+    .unwrap();
+    let decoded: Value = serde_json::from_slice(agy.body_bytes.as_ref().unwrap()).unwrap();
+    assert_eq!(
+        decoded["choices"][0]["message"]["tool_calls"][0]["id"],
+        "c1"
+    );
+    assert_eq!(decoded["usage"]["prompt_tokens"], 12);
+}
+
+#[tokio::test]
+async fn subscription_chat_stream_preserves_fragmented_text_and_rejects_truncation() {
+    let wire = concat!(
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"model\":\"gpt-6.2-sol\"}}\n\n",
+        "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你好\"}\n\n",
+        "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":2}}}\n\n"
+    );
+    let input = futures::stream::iter(
+        wire.as_bytes()
+            .iter()
+            .map(|b| Ok::<_, std::io::Error>(Bytes::copy_from_slice(&[*b])))
+            .collect::<Vec<_>>(),
+    );
+    let intermediate =
+        create_anthropic_sse_stream_from_responses(input, StreamCompletion::default());
+    let stream = super::super::providers::agy_anthropic::stream(intermediate);
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(std::str::from_utf8(&chunk.unwrap()).unwrap());
+    }
+    assert!(output.contains("你好"));
+    assert!(output.contains("[DONE]"));
+    assert!(output.contains("prompt_tokens"));
+    let input = futures::stream::iter(vec![Ok::<_,std::io::Error>(Bytes::from_static(b"event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}\n\n"))]);
+    let completion = StreamCompletion::default();
+    let stream = super::super::providers::agy_anthropic::stream(
+        create_anthropic_sse_stream_from_responses(input, completion.clone()),
+    );
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(std::str::from_utf8(&chunk.expect("stream chunk")).unwrap());
+    }
+    assert!(output.contains("stream_truncated"), "{output}");
+    assert!(output.contains("[DONE]"), "{output}");
+    assert!(
+        completion.outcome().is_some_and(|outcome| outcome.is_err()),
+        "truncated subscription stream must complete as an error"
+    );
+}
+
+#[tokio::test]
+async fn subscription_chat_stream_surfaces_upstream_error_text() {
+    let wire = concat!(
+        "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"model\":\"gpt-6.2-sol\"}}\n\n",
+        "event: response.failed\ndata: {\"type\":\"response.failed\",\"response\":{\"status\":\"failed\",\"error\":{\"type\":\"server_error\",\"message\":\"quota exhausted\"}}}\n\n"
+    );
+    let input = futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(wire))]);
+    let completion = StreamCompletion::default();
+    let intermediate = create_anthropic_sse_stream_from_responses(input, completion.clone());
+    let stream = super::super::providers::agy_anthropic::stream(intermediate);
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(std::str::from_utf8(&chunk.expect("stream chunk")).unwrap());
+    }
+    assert!(output.contains("\"error\""), "{output}");
+    assert!(output.contains("quota exhausted"), "{output}");
+    assert!(output.contains("[DONE]"), "{output}");
+    assert_eq!(
+        completion.outcome(),
+        Some(Err("quota exhausted".to_string()))
+    );
+}
+
+#[tokio::test]
+async fn agy_anthropic_stream_error_event_records_failure() {
+    let sse = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"overloaded\"}}\n\n";
+    let completion = StreamCompletion::default();
+    let stream = super::super::providers::agy_anthropic::stream_with_completion(
+        futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(sse))]),
+        Some(completion.clone()),
+    );
+    tokio::pin!(stream);
+    let mut output = String::new();
+    while let Some(chunk) = stream.next().await {
+        output.push_str(std::str::from_utf8(&chunk.expect("stream chunk")).unwrap());
+    }
+    assert!(output.contains("overloaded"), "{output}");
+    assert_eq!(completion.outcome(), Some(Err("overloaded".to_string())));
+}
+
+#[tokio::test]
+async fn grok_subscription_stream_preserves_bytes_and_requires_successful_terminal() {
+    let delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n";
+    for (ending, success) in [("",false), ("data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"failed\"}}}\n\n",false), ("data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",true)] {
+        let expected = format!("{delta}{ending}");
+        let input = futures::stream::iter(vec![Ok::<_,std::io::Error>(Bytes::from(delta)),Ok(Bytes::from(ending))]);
+        let completion = StreamCompletion::default();
+        let stream = observe_subscription_responses_stream(input,completion.clone());
+        tokio::pin!(stream);
+        let mut bytes = Vec::new(); let mut failed = false;
+        while let Some(chunk) = stream.next().await { match chunk {Ok(chunk)=>bytes.extend_from_slice(&chunk), Err(_)=>failed=true} }
+        assert_eq!(bytes,expected.as_bytes());
+        assert_eq!(failed,!success);
+        assert_eq!(completion.outcome().unwrap().is_ok(),success);
+    }
+    // A final block that closes without its blank-line terminator is still a
+    // completed generation; the stream appends the terminator it emits.
+    let unterminated =
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}";
+    let input = futures::stream::iter(vec![Ok::<_, std::io::Error>(Bytes::from(format!(
+        "{delta}{unterminated}"
+    )))]);
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(input, completion.clone());
+    tokio::pin!(stream);
+    let mut bytes = Vec::new();
+    let mut failed = false;
+    while let Some(chunk) = stream.next().await {
+        match chunk {
+            Ok(chunk) => bytes.extend_from_slice(&chunk),
+            Err(_) => failed = true,
+        }
+    }
+    assert!(!failed);
+    assert_eq!(bytes, format!("{delta}{unterminated}\n\n").as_bytes());
+    assert!(completion.outcome().unwrap().is_ok());
 }

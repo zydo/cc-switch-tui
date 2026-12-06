@@ -358,38 +358,108 @@ pub fn anthropic_to_responses(
     }
 
     if is_codex_oauth {
-        result["store"] = json!(false);
-        if codex_fast_mode {
-            result["service_tier"] = json!("priority");
+        if let Some(include) = body.get("include") {
+            result["include"] = include.clone();
         }
-
-        const REASONING_MARKER: &str = "reasoning.encrypted_content";
-        let mut includes: Vec<Value> = body
-            .get("include")
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        if !includes
-            .iter()
-            .any(|v| v.as_str() == Some(REASONING_MARKER))
-        {
-            includes.push(json!(REASONING_MARKER));
-        }
-        result["include"] = json!(includes);
-
-        if let Some(obj) = result.as_object_mut() {
-            obj.remove("max_output_tokens");
-            obj.remove("temperature");
-            obj.remove("top_p");
-            obj.entry("instructions".to_string()).or_insert(json!(""));
-            obj.entry("tools".to_string()).or_insert(json!([]));
-            obj.entry("parallel_tool_calls".to_string())
-                .or_insert(json!(false));
-            obj.insert("stream".to_string(), json!(true));
-        }
+        normalize_codex_oauth_request(&mut result, codex_fast_mode);
     }
 
     Ok(result)
+}
+
+fn response_item_text(item: &Value) -> String {
+    match item.get("content") {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Array(parts)) => parts
+            .iter()
+            .filter_map(|part| part.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// Codex subscription rejects `system` and `developer` items inside `input`.
+/// Their text belongs in `instructions`.
+fn fold_codex_system_input(body: &mut Value) {
+    let Some(input) = body.get_mut("input").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let mut system_text = Vec::new();
+    input.retain(|item| match item.get("role").and_then(Value::as_str) {
+        Some("system" | "developer") => {
+            let text = response_item_text(item);
+            if !text.trim().is_empty() {
+                system_text.push(text);
+            }
+            false
+        }
+        _ => true,
+    });
+    if system_text.is_empty() {
+        return;
+    }
+    let extra = system_text.join("\n\n");
+    let existing = body
+        .get("instructions")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim();
+    let merged = if existing.is_empty() {
+        extra
+    } else {
+        format!("{existing}\n\n{extra}")
+    };
+    body["instructions"] = json!(merged);
+}
+
+/// Apply the Codex subscription backend contract to an existing Responses body.
+pub(crate) fn normalize_codex_oauth_request(body: &mut Value, fast_mode: bool) {
+    apply_codex_oauth_subscription_contract(body, fast_mode, true);
+}
+
+/// `/responses/compact` uses the same subscription contract, except Codex
+/// rejects `stream: true` on that endpoint.
+pub(crate) fn normalize_codex_oauth_compact_request(body: &mut Value, fast_mode: bool) {
+    apply_codex_oauth_subscription_contract(body, fast_mode, false);
+}
+
+fn apply_codex_oauth_subscription_contract(body: &mut Value, fast_mode: bool, stream: bool) {
+    // Handlers accept any JSON value; only an object carries the contract.
+    if !body.is_object() {
+        return;
+    }
+    fold_codex_system_input(body);
+    body["store"] = json!(false);
+    if fast_mode {
+        body["service_tier"] = json!("priority");
+    }
+    let mut includes = body
+        .get("include")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    if !includes
+        .iter()
+        .any(|v| v.as_str() == Some("reasoning.encrypted_content"))
+    {
+        includes.push(json!("reasoning.encrypted_content"));
+    }
+    body["include"] = json!(includes);
+    if let Some(obj) = body.as_object_mut() {
+        obj.remove("max_output_tokens");
+        obj.remove("temperature");
+        obj.remove("top_p");
+        obj.entry("instructions".to_string()).or_insert(json!(""));
+        obj.entry("tools".to_string()).or_insert(json!([]));
+        obj.entry("parallel_tool_calls".to_string())
+            .or_insert(json!(false));
+        if stream {
+            obj.insert("stream".to_string(), json!(true));
+        } else {
+            obj.remove("stream");
+        }
+    }
 }
 
 fn map_tool_choice_to_responses(tool_choice: &Value) -> Value {
@@ -755,6 +825,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn subscription_contract_leaves_non_object_bodies_alone() {
+        for mut body in [json!([]), json!("x"), json!(1), json!(true)] {
+            let original = body.clone();
+            normalize_codex_oauth_request(&mut body, true);
+            assert_eq!(body, original);
+        }
+    }
+
+    #[test]
     fn anthropic_to_responses_removes_billing_header_from_system_string() {
         let input = json!({
             "model": "gpt-5",
@@ -817,6 +896,75 @@ mod tests {
             result["instructions"],
             json!("Keep this literal:\nx-anthropic-billing-header: example")
         );
+    }
+
+    #[test]
+    fn codex_oauth_moves_system_input_into_instructions() {
+        let mut body = json!({
+            "model": "gpt-5.6-sol",
+            "instructions": "Keep me",
+            "input": [
+                {"type":"message","role":"system","content":[{"type":"input_text","text":"Be brief"}]},
+                {"type":"message","role":"user","content":[{"type":"input_text","text":"Hi"}]}
+            ]
+        });
+        normalize_codex_oauth_request(&mut body, false);
+        assert_eq!(body["instructions"], json!("Keep me\n\nBe brief"));
+        let roles: Vec<_> = body["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.get("role").and_then(Value::as_str))
+            .collect();
+        assert_eq!(roles, ["user"]);
+    }
+
+    #[test]
+    fn codex_oauth_moves_developer_string_content_into_empty_instructions() {
+        let mut body = json!({
+            "model": "gpt-5.6-luna",
+            "input": [
+                {"role": "developer", "content": "Stay terse"},
+                {"role": "user", "content": "Hi"}
+            ]
+        });
+        normalize_codex_oauth_request(&mut body, false);
+        assert_eq!(body["instructions"], json!("Stay terse"));
+        let roles: Vec<_> = body["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.get("role").and_then(Value::as_str))
+            .collect();
+        assert_eq!(roles, ["user"]);
+        assert!(body.get("temperature").is_none());
+    }
+
+    #[test]
+    fn codex_oauth_compact_folds_system_input_without_enabling_stream() {
+        let mut body = json!({
+            "model": "gpt-5.6-sol",
+            "stream": false,
+            "temperature": 0.2,
+            "input": [
+                {"role": "system", "content": "Be brief"},
+                {"role": "developer", "content": [{"type": "input_text", "text": "Use names"}]},
+                {"role": "user", "content": "Hi"}
+            ]
+        });
+        normalize_codex_oauth_compact_request(&mut body, false);
+        assert_eq!(body["instructions"], json!("Be brief\n\nUse names"));
+        assert_eq!(body["store"], json!(false));
+        assert!(body.get("stream").is_none());
+        assert!(body.get("temperature").is_none());
+        assert_eq!(body["include"], json!(["reasoning.encrypted_content"]));
+        let roles: Vec<_> = body["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.get("role").and_then(Value::as_str))
+            .collect();
+        assert_eq!(roles, ["user"]);
     }
 
     #[test]

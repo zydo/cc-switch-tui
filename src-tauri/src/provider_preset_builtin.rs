@@ -310,8 +310,16 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
 }
 
 fn codex_config(provider_name: &str, base_url: &str, model: &str) -> String {
+    let context = if matches!(
+        model.strip_prefix("openai/").unwrap_or(model),
+        "gpt-6.2-sol" | "gpt-6.2-astra"
+    ) {
+        "model_context_window = 1000000\n"
+    } else {
+        ""
+    };
     format!(
-        r#"model_provider = "custom"
+        r#"{context}model_provider = "custom"
 model = "{model}"
 model_reasoning_effort = "high"
 disable_response_storage = true
@@ -602,7 +610,7 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://openrouter.ai",
             "openrouter",
             "https://openrouter.ai/api/v1",
-            "openai/gpt-6.1-sol",
+            "openai/gpt-6.2-sol",
             "aggregator",
             "openrouter",
             "#6566F1",

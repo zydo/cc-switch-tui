@@ -12,13 +12,20 @@ use crate::live::project::agy::{
 use crate::provider::Provider;
 use crate::proxy::error::ProxyError;
 
+pub fn uses_subscription(provider: &Provider) -> bool {
+    provider.is_codex_oauth() || provider.is_xai_oauth()
+}
+
 pub fn uses_anthropic(provider: &Provider) -> bool {
+    if uses_subscription(provider) {
+        return false;
+    }
     crate::live::project::agy::row_upstream_protocol(&provider.settings_config) == "anthropic"
 }
 
 /// Preserve a selected model supported by this card; use its configured default
 /// when a client still names a model from another failover candidate.
-pub fn upstream_model<'a>(provider: &'a Provider, requested: &str) -> Option<&'a str> {
+pub fn upstream_model(provider: &Provider, requested: &str) -> Option<String> {
     let gateway = provider.settings_config.get("gateway")?;
     let models = gateway.get("models")?.as_array()?;
     let normalized = || {
@@ -28,6 +35,20 @@ pub fn upstream_model<'a>(provider: &'a Provider, requested: &str) -> Option<&'a
             .map(str::trim)
             .filter(|id| !id.is_empty())
     };
+    // The stored card still lists the template id. A Codex subscription must
+    // decide from the account cache before that list, or gpt-6.2-sol is sent
+    // to an account that does not have it.
+    if provider.is_codex_oauth() {
+        let account = provider.codex_oauth_account_id();
+        let catalog = crate::provider_preset_models::codex_account_catalog_for(account.as_deref());
+        if !catalog.is_empty() {
+            if catalog.iter().any(|model| model.id == requested) {
+                return None;
+            }
+            return crate::provider_preset_models::codex_catalog_default_id(&catalog)
+                .map(str::to_string);
+        }
+    }
     if normalized().any(|model| model == requested) {
         return None;
     }
@@ -37,6 +58,7 @@ pub fn upstream_model<'a>(provider: &'a Provider, requested: &str) -> Option<&'a
         .map(str::trim)
         .filter(|model| normalized().any(|entry| entry == *model))
         .or_else(|| normalized().next())
+        .map(str::to_string)
 }
 
 pub struct AgyAdapter;
@@ -198,12 +220,28 @@ impl ProviderAdapter for AgyAdapter {
     }
 
     fn extract_base_url(&self, provider: &Provider) -> Result<String, ProxyError> {
+        if provider.is_codex_oauth() {
+            return Ok(super::ProviderType::CodexOAuth.default_endpoint().into());
+        }
+        if provider.is_xai_oauth() {
+            return Ok(super::XAI_API_BASE_URL.into());
+        }
         Ok(crate::live::project::agy::upstream_base_url(
             &provider.settings_config,
         ))
     }
 
     fn extract_auth(&self, provider: &Provider) -> Option<AuthInfo> {
+        if uses_subscription(provider) {
+            return Some(AuthInfo::new(
+                "cc-switch-tui-managed".into(),
+                if provider.is_codex_oauth() {
+                    AuthStrategy::CodexOAuth
+                } else {
+                    AuthStrategy::XaiOAuth
+                },
+            ));
+        }
         let key = env_text(provider, "GEMINI_API_KEY")?.to_string();
         let strategy = if uses_anthropic(provider) {
             AuthStrategy::Anthropic
@@ -228,10 +266,68 @@ impl ProviderAdapter for AgyAdapter {
     }
 
     fn needs_transform(&self, provider: &Provider) -> bool {
-        uses_anthropic(provider)
+        uses_anthropic(provider) || uses_subscription(provider)
     }
     fn transform_request(&self, body: Value, provider: &Provider) -> Result<Value, ProxyError> {
-        if uses_anthropic(provider) {
+        if uses_subscription(provider) {
+            // The Codex subscription backend rejects max_output_tokens, so its
+            // normalizer always drops it; the client's limit only survives on
+            // the other subscription routes.
+            let explicit_output_limit = !provider.is_codex_oauth()
+                && body
+                    .get("max_completion_tokens")
+                    .or_else(|| body.get("max_tokens"))
+                    .is_some();
+            let original_tools = body.get("tools").cloned();
+            let format = body.get("response_format").cloned();
+            let reasoning = body.get("reasoning_effort").cloned();
+            let parallel = body.get("parallel_tool_calls").cloned();
+            let mut response = super::transform_responses::anthropic_to_responses(
+                super::agy_anthropic::request(body)?,
+                None,
+                provider.is_codex_oauth(),
+                provider.codex_fast_mode_enabled(),
+            )?;
+            if !explicit_output_limit {
+                response
+                    .as_object_mut()
+                    .expect("Responses body")
+                    .remove("max_output_tokens");
+            }
+            if let (Some(source), Some(target)) = (
+                original_tools.as_ref().and_then(Value::as_array),
+                response.get_mut("tools").and_then(Value::as_array_mut),
+            ) {
+                for (source, target) in source.iter().zip(target.iter_mut()) {
+                    if let Some(strict) = source.pointer("/function/strict") {
+                        target["strict"] = strict.clone();
+                    }
+                }
+            }
+            if let Some(format) = format.filter(|value| !value.is_null()) {
+                response["text"] = json!({"format":match format["type"].as_str() {
+                    Some("json_schema") => {
+                        let mut schema = format.get("json_schema").cloned().filter(Value::is_object).ok_or_else(|| ProxyError::InvalidRequest(crate::t!("JSON schema format requires a schema object", "JSON Schema 输出格式需要 Schema 对象").into()))?;
+                        schema["type"] = json!("json_schema");
+                        schema
+                    }
+                    Some("json_object" | "text") => format,
+                    _ => return Err(ProxyError::InvalidRequest(crate::t!("Unsupported response format", "不支持的响应格式").into())),
+                }});
+            }
+            if let Some(effort) = reasoning {
+                response["reasoning"] = json!({"effort":effort});
+            }
+            if let Some(parallel) = parallel {
+                response["parallel_tool_calls"] = parallel;
+            }
+            if provider.is_xai_oauth() {
+                super::transform_codex_responses_xai_sanitize::sanitize_xai_responses_request(
+                    &mut response,
+                );
+            }
+            Ok(response)
+        } else if uses_anthropic(provider) {
             super::agy_anthropic::request(body)
         } else {
             Ok(body)
@@ -243,6 +339,12 @@ impl ProviderAdapter for AgyAdapter {
         request: reqwest::RequestBuilder,
         auth: &AuthInfo,
     ) -> reqwest::RequestBuilder {
+        if matches!(
+            auth.strategy,
+            AuthStrategy::CodexOAuth | AuthStrategy::XaiOAuth
+        ) {
+            return super::ClaudeAdapter::new().add_auth_headers(request, auth);
+        }
         if auth.strategy == AuthStrategy::Anthropic {
             return request
                 .header("x-api-key", &auth.api_key)
@@ -264,18 +366,54 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn codex_catalog_model_is_kept_when_the_saved_card_lists_only_its_default() {
+        let home = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let codex = home.path().join(".codex");
+        std::fs::create_dir_all(&codex).unwrap();
+        std::fs::write(
+            codex.join("models_cache.json"),
+            r#"{"models":[{"slug":"gpt-5.6-luna","display_name":"GPT-5.6 Luna","visibility":"list"},{"slug":"gpt-5.6-sol","display_name":"GPT-5.6 Sol","visibility":"list"}]}"#,
+        )
+        .unwrap();
+        let mut provider = row(json!({
+            "env": {"GEMINI_API_KEY": "placeholder"},
+            "gateway": {"models": ["gpt-6.2-sol"], "defaultModel": "gpt-6.2-sol"}
+        }));
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        assert_eq!(upstream_model(&provider, "gpt-5.6-luna"), None);
+        assert_eq!(
+            upstream_model(&provider, "gpt-6.2-sol").as_deref(),
+            Some("gpt-5.6-sol")
+        );
+        assert_eq!(
+            upstream_model(&provider, "grok-4.7").as_deref(),
+            Some("gpt-5.6-sol")
+        );
+    }
+
+    #[test]
     fn model_fallback_matches_the_normalized_native_catalog() {
         let mut provider = row(
             json!({"env":{"GEMINI_API_KEY":"fixture"},"gateway":{"models":[" a ","b"],"defaultModel":" b "}}),
         );
         assert_eq!(upstream_model(&provider, "a"), None);
         assert_eq!(upstream_model(&provider, "b"), None);
-        assert_eq!(upstream_model(&provider, "other-provider-model"), Some("b"));
+        assert_eq!(
+            upstream_model(&provider, "other-provider-model").as_deref(),
+            Some("b")
+        );
         provider.settings_config["gateway"]
             .as_object_mut()
             .unwrap()
             .remove("defaultModel");
-        assert_eq!(upstream_model(&provider, "other-provider-model"), Some("a"));
+        assert_eq!(
+            upstream_model(&provider, "other-provider-model").as_deref(),
+            Some("a")
+        );
     }
 
     #[test]
@@ -585,4 +723,62 @@ fn is_protected_local_proxy_override_header(name: &reqwest::header::HeaderName) 
             | "traceparent"
             | "tracestate"
     )
+}
+
+#[cfg(test)]
+mod subscription_tests {
+    use super::*;
+    #[test]
+    fn cross_subscription_requests_keep_tools_results_and_reasoning() {
+        for auth in ["codex_oauth", "xai_oauth"] {
+            let provider: Provider = serde_json::from_value(json!({"id":"sub","name":"Subscription","settingsConfig":{"env":{"GOOGLE_GEMINI_BASE_URL":"https://untrusted.invalid"}},"meta":{"providerType":auth}})).unwrap();
+            let adapter = AgyAdapter;
+            let base = adapter.extract_base_url(&provider).unwrap();
+            assert!(!base.contains("untrusted"));
+            assert!(adapter.extract_auth(&provider).is_some());
+            let body = adapter.transform_request(json!({"model":"test-model","reasoning_effort":"high","parallel_tool_calls":false,"messages":[
+                {"role":"system","content":"Be concise"},
+                {"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"read","arguments":"{\"path\":\"test\"}"}}]},
+                {"role":"tool","tool_call_id":"c1","content":"hello"}],
+                "tools":[{"type":"function","function":{"name":"read","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}]}), &provider).unwrap();
+            assert_eq!(body["instructions"], "Be concise");
+            assert_eq!(body["reasoning"]["effort"], "high");
+            assert_eq!(body["parallel_tool_calls"], false);
+            assert_eq!(body["tools"][0]["name"], "read");
+            assert!(body["input"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["type"] == "function_call_output"
+                    && i["call_id"] == "c1"
+                    && (i["output"] == "hello" || i["output"][0]["text"] == "hello")));
+        }
+    }
+}
+
+#[cfg(test)]
+mod subscription_format_tests {
+    use super::*;
+    #[test]
+    fn subscriptions_preserve_json_formats_and_strict_tools_without_default_output_cap() {
+        for auth in ["codex_oauth", "xai_oauth"] {
+            let provider: Provider = serde_json::from_value(json!({"id":"sub","name":"Subscription","settingsConfig":{},"meta":{"providerType":auth}})).unwrap();
+            for format in [
+                json!({"type":"json_object"}),
+                json!({"type":"json_schema","json_schema":{"name":"answer","strict":true,"schema":{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}}}),
+            ] {
+                let body = AgyAdapter.transform_request(json!({"model":"gpt-6.2-sol","messages":[{"role":"user","content":"hello"}],"response_format":format,"tools":[{"type":"function","function":{"name":"read","strict":true,"parameters":{"type":"object"}}}]}), &provider).unwrap();
+                assert_eq!(body["text"]["format"]["type"], format["type"]);
+                if format["type"] == "json_schema" {
+                    assert_eq!(
+                        body["text"]["format"]["schema"],
+                        format["json_schema"]["schema"]
+                    );
+                    assert_eq!(body["text"]["format"]["strict"], true);
+                }
+                assert_eq!(body["tools"][0]["strict"], true);
+                assert!(body.get("max_output_tokens").is_none());
+            }
+        }
+    }
 }

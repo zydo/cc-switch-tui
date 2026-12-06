@@ -9,7 +9,8 @@ use crate::claude_model_config::{
 use crate::database::Database;
 use crate::error::AppError;
 use crate::provider::{Provider, ProviderMeta};
-use crate::provider_preset_models::CODEX_OAUTH_CONTEXT_TOKENS;
+// Historical GPT-5.6 live defaults must stay stable when new template defaults change.
+const LEGACY_CODEX_CONTEXT_TOKENS: &str = "272000";
 
 const MIGRATION_MARKER: &str = "common_config_upstream_semantics_migrated_v1";
 const GEMINI_CREDENTIAL_SCRUB_MARKER: &str = "gemini_common_config_credentials_scrubbed_v1";
@@ -183,7 +184,7 @@ fn apply_codex_oauth_claude_context_defaults(settings: &mut Value, provider: &Pr
             None if inject_defaults => {
                 env.insert(
                     key.to_string(),
-                    Value::String(CODEX_OAUTH_CONTEXT_TOKENS.to_string()),
+                    Value::String(LEGACY_CODEX_CONTEXT_TOKENS.to_string()),
                 );
             }
             None => {
@@ -215,7 +216,7 @@ fn strip_injected_codex_oauth_context_defaults(settings: &mut Value, provider: &
         if provider_env.is_some_and(|provider_env| provider_env.contains_key(key)) {
             continue;
         }
-        if env.get(key).and_then(Value::as_str) == Some(CODEX_OAUTH_CONTEXT_TOKENS) {
+        if env.get(key).and_then(Value::as_str) == Some(LEGACY_CODEX_CONTEXT_TOKENS) {
             env.remove(key);
         }
     }

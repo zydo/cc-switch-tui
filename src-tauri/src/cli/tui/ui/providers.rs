@@ -594,6 +594,38 @@ mod tests {
     }
 
     #[test]
+    fn routing_dialog_for_a_global_switch_omits_the_direct_action() {
+        let _lock = super::super::tests::lock_env();
+        for language in [
+            crate::i18n::Language::English,
+            crate::i18n::Language::Chinese,
+        ] {
+            let _lang = crate::cli::i18n::use_test_language(language);
+            let mut app = App::new(Some(AppType::Claude));
+            app.overlay = Overlay::Confirm(crate::cli::tui::app::ConfirmOverlay {
+                title: "Routing".into(),
+                message: "This action changes the global provider.".into(),
+                action: ConfirmAction::ProviderRoutingChoice {
+                    app_type: AppType::Claude,
+                    provider_id: "p1".into(),
+                    temporary: false,
+                },
+            });
+            let data = super::super::tests::minimal_data(&AppType::Claude);
+            let text = all_text(&super::super::tests::render_with_size(&app, &data, 180, 40));
+            let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if language == crate::i18n::Language::English {
+                assert!(compact.contains("Start routing and use this provider"));
+                assert!(!compact.contains("Switch directly anyway"), "{compact}");
+            } else {
+                let compact = compact.replace(' ', "");
+                assert!(compact.contains("开始路由并使用它"));
+                assert!(!compact.contains("仍然直连切换"), "{compact}");
+            }
+        }
+    }
+
+    #[test]
     fn routing_badge_matches_managed_requirements_and_stays_visible_when_routed() {
         let _lock = super::super::tests::lock_env();
         let _lang = crate::cli::i18n::use_test_language(crate::cli::i18n::Language::English);

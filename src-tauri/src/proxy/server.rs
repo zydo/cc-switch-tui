@@ -146,10 +146,16 @@ impl ProxyServerState {
         crate::settings::set_current_provider(app_type, Some(&provider.id)).ok();
 
         if takeover_enabled {
-            ProxyService::new(self.db.clone())
+            if let Err(error) = ProxyService::new(self.db.clone())
                 .refresh_failover_live_snapshot_for_provider(app_type.as_str(), provider)
                 .await
-                .ok();
+            {
+                log::warn!(
+                    "[Proxy] publish {} live config after promoting provider {} failed: {error}",
+                    app_type.as_str(),
+                    provider.id
+                );
+            }
         }
 
         let mut status = self.status.write().await;

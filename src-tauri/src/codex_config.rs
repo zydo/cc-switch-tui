@@ -1732,6 +1732,12 @@ pub fn build_codex_third_party_config_toml(
     model: &str,
     wire_api: &str,
 ) -> String {
+    let context = matches!(
+        model.trim().strip_prefix("openai/").unwrap_or(model.trim()),
+        "gpt-6.2-sol" | "gpt-6.2-astra"
+    )
+    .then_some("model_context_window = 1000000\n")
+    .unwrap_or("");
     let provider_name = non_empty(provider_name).unwrap_or(CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID);
     let provider_name = toml_edit::Value::from(provider_name).to_string();
     let model = toml_edit::Value::from(model).to_string();
@@ -1743,7 +1749,7 @@ pub fn build_codex_third_party_config_toml(
             "model_provider = \"{}\"",
             CC_SWITCH_TUI_CODEX_MODEL_PROVIDER_ID
         ),
-        format!("model = {model}"),
+        format!("{context}model = {model}"),
         "model_reasoning_effort = \"high\"".to_string(),
         "disable_response_storage = true".to_string(),
         String::new(),

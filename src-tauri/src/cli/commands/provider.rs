@@ -175,7 +175,14 @@ fn apply_settings_prompt_result_metadata(
         provider.category = Some(if gateway { "third_party" } else { "official" }.into());
         if gateway {
             if let Some(meta) = provider.meta.as_mut() {
-                meta.auth_binding = None;
+                if meta
+                    .auth_binding
+                    .as_ref()
+                    .and_then(|binding| binding.auth_provider.as_deref())
+                    == Some("agy_oauth")
+                {
+                    meta.auth_binding = None;
+                }
                 if meta.provider_type.as_deref() == Some("agy_oauth") {
                     meta.provider_type = None;
                 }
@@ -544,7 +551,11 @@ fn apply_codex_oauth_provider_options(
     if !provider.settings_config.is_object() {
         provider.settings_config = serde_json::json!({});
     }
-    if let Some(settings_obj) = provider.settings_config.as_object_mut() {
+    if let Some(settings_obj) = provider
+        .settings_config
+        .as_object_mut()
+        .filter(|settings| !settings.contains_key("config") && !settings.contains_key("gateway"))
+    {
         let env_value = settings_obj
             .entry("env".to_string())
             .or_insert_with(|| serde_json::json!({}));
@@ -647,7 +658,11 @@ fn prompt_and_apply_codex_oauth_provider_options(
     app_type: &AppType,
     provider: &mut Provider,
 ) -> Result<(), AppError> {
-    if !matches!(app_type, AppType::Claude) || !is_claude_codex_oauth_provider(provider) {
+    if !matches!(
+        app_type,
+        AppType::Claude | AppType::GrokBuild | AppType::Agy
+    ) || !is_claude_codex_oauth_provider(provider)
+    {
         return Ok(());
     }
 
@@ -780,7 +795,7 @@ pub enum ProviderCommand {
         /// Attach the app-level common config snippet (Codex/Gemini)
         #[arg(long)]
         common_config: bool,
-        /// Codex OAuth managed account ID (required for the codex-oauth template)
+        /// Managed account ID for the selected OAuth template (codex-oauth or xai-oauth). Required for Claude's codex-oauth template; optional for Grok Build/Antigravity, which use the default account or an existing login
         #[arg(long)]
         account_id: Option<String>,
         /// Enable Codex fast mode (codex-oauth template)
@@ -1691,6 +1706,21 @@ fn apply_add_provider_api_format(
             apply_codex_api_format(provider, format);
         }
         AppType::Agy => {
+            if provider.is_codex_oauth() || provider.is_xai_oauth() {
+                if api_format.is_some_and(|protocol| {
+                    crate::agy_config::normalize_wire_protocol(protocol).ok() != Some("openai")
+                }) {
+                    return Err(AppError::InvalidInput(
+                        crate::t!(
+                            "Antigravity subscription providers require OpenAI Chat transport",
+                            "Antigravity 订阅供应商必须使用 OpenAI Chat 协议"
+                        )
+                        .into(),
+                    ));
+                }
+                provider.settings_config["gateway"]["wireProtocol"] = serde_json::json!("openai");
+                return Ok(());
+            }
             if let Some(protocol) = api_format {
                 provider.settings_config["gateway"]["wireProtocol"] =
                     serde_json::json!(crate::agy_config::normalize_wire_protocol(protocol)?);
@@ -1712,14 +1742,20 @@ fn apply_add_codex_oauth_options(
     account_id: Option<&str>,
     fast_mode: bool,
 ) -> Result<(), AppError> {
-    if !matches!(app_type, AppType::Claude) || !is_claude_codex_oauth_provider(provider) {
+    if !matches!(
+        app_type,
+        AppType::Claude | AppType::GrokBuild | AppType::Agy
+    ) || !is_claude_codex_oauth_provider(provider)
+    {
         return Ok(());
     }
 
-    let account_id = account_id
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(codex_oauth_requires_account_error)?;
+    let account_id = account_id.map(str::trim).filter(|s| !s.is_empty());
+    if account_id.is_none() && matches!(app_type, AppType::GrokBuild | AppType::Agy) {
+        apply_codex_oauth_provider_options(provider, None, fast_mode);
+        return Ok(());
+    }
+    let account_id = account_id.ok_or_else(codex_oauth_requires_account_error)?;
     let accounts = load_codex_oauth_accounts()?;
     if !accounts.iter().any(|account| account.id == account_id) {
         return Err(codex_oauth_account_not_found_error(account_id, &accounts));
@@ -1836,7 +1872,38 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
         args.fast_mode,
     )?;
 
-    if app_type == AppType::Agy {
+    if provider.is_xai_oauth() {
+        if let Some(account_id) = args
+            .account_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| AppError::Message(e.to_string()))?;
+            let accounts = runtime
+                .block_on(AuthService::list_accounts("xai_oauth"))
+                .map_err(AppError::Message)?;
+            if !accounts.iter().any(|account| account.id == account_id) {
+                return Err(AppError::InvalidInput(crate::t!(
+                    format!("xAI account not found: {account_id}"),
+                    format!("未找到 xAI 账号：{account_id}")
+                )));
+            }
+            provider
+                .meta
+                .get_or_insert_with(Default::default)
+                .auth_binding = Some(AuthBinding {
+                source: AuthBindingSource::ManagedAccount,
+                auth_provider: Some("xai_oauth".into()),
+                account_id: Some(account_id.into()),
+            });
+        }
+    }
+
+    if app_type == AppType::Agy && !provider.is_codex_oauth() && !provider.is_xai_oauth() {
         let has_key = provider
             .settings_config
             .pointer("/env/GEMINI_API_KEY")
@@ -1880,7 +1947,11 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
     // 4. 显示摘要并写入
     display_provider_summary(&provider, &app_type);
     let provider_id = provider.id.clone();
-    ProviderService::add(&state, app_type.clone(), provider.clone())?;
+    if crate::cli::provider_routing::provider_requires_routing(&app_type, &provider) {
+        ProviderService::save_record_only(&state, app_type.clone(), provider.clone(), true)?;
+    } else {
+        ProviderService::add(&state, app_type.clone(), provider.clone())?;
+    }
 
     println!(
         "\n{}",
@@ -3284,6 +3355,59 @@ mod message_audit_regressions {
                 !value.contains(unsupported) && value.contains(missing),
                 "{value}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod cross_subscription_option_tests {
+    use super::*;
+    #[test]
+    fn subscriptions_allow_default_codex_account_without_persisting_fake_binding() {
+        for app in [AppType::GrokBuild, AppType::Agy] {
+            let mut provider = super::super::provider_input::build_provider_template_seed(
+                &app,
+                ProviderAddTemplate::CodexOauth,
+                &[],
+            )
+            .unwrap();
+            apply_add_codex_oauth_options(&app, &mut provider, None, false).unwrap();
+            assert!(provider
+                .meta
+                .as_ref()
+                .unwrap()
+                .managed_account_id_for("codex_oauth")
+                .is_none());
+            assert!(provider
+                .settings_config
+                .pointer("/env/ANTHROPIC_BASE_URL")
+                .is_none());
+        }
+    }
+    #[test]
+    fn agy_subscription_cli_rejects_non_chat_protocols_before_save() {
+        for template in [
+            ProviderAddTemplate::CodexOauth,
+            ProviderAddTemplate::XaiOauth,
+        ] {
+            let mut provider = super::super::provider_input::build_provider_template_seed(
+                &AppType::Agy,
+                template,
+                &[],
+            )
+            .unwrap();
+            for protocol in ["genai", "anthropic"] {
+                assert!(apply_add_provider_api_format(
+                    &AppType::Agy,
+                    &mut provider,
+                    Some(protocol)
+                )
+                .is_err());
+            }
+            apply_add_provider_api_format(&AppType::Agy, &mut provider, Some("openai")).unwrap();
+            assert!(!crate::agy_config::projection(&provider).unwrap().is_login());
+            provider.settings_config["gateway"]["wireProtocol"] = serde_json::json!("genai");
+            assert!(crate::agy_config::projection(&provider).is_err());
         }
     }
 }

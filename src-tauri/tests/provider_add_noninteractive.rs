@@ -577,7 +577,7 @@ fn add_openmodel_template_is_scriptable_for_every_app() {
     let codex_config = codex.settings_config["config"]
         .as_str()
         .expect("OpenModel Codex config should be TOML");
-    assert!(codex_config.contains("model = \"gpt-6.1-sol\""));
+    assert!(codex_config.contains("model = \"gpt-6.2-sol\""));
     assert!(codex_config.contains("base_url = \"https://api.openmodel.ai/v1\""));
     assert!(codex_config.contains("wire_api = \"responses\""));
 
@@ -659,7 +659,7 @@ fn add_patewayai_template_uses_upstream_claude_and_codex_settings() {
     let config = codex.settings_config["config"]
         .as_str()
         .expect("PatewayAI Codex config should be TOML");
-    assert!(config.contains("model = \"gpt-6.1-sol\""));
+    assert!(config.contains("model = \"gpt-6.2-sol\""));
     assert!(config.contains("base_url = \"https://api.pateway.ai/v1\""));
     assert!(config.contains("name = \"patewayai\""));
     assert!(config.contains("wire_api = \"responses\""));
@@ -924,4 +924,80 @@ fn add_official_template_rejects_field_overrides() {
         err.to_string().contains("does not accept") || err.to_string().contains("不接受"),
         "error should reject overrides on official templates: {err}"
     );
+}
+
+#[test]
+#[serial]
+fn add_cross_subscription_templates_with_default_binding_is_record_only() {
+    let _guard = lock_test_mutex();
+    prepare_empty_state();
+    for (app, template, id, auth) in [
+        (
+            AppType::GrokBuild,
+            ProviderAddTemplate::CodexOauth,
+            "cross-grok",
+            "codex_oauth",
+        ),
+        (
+            AppType::Agy,
+            ProviderAddTemplate::CodexOauth,
+            "cross-agy",
+            "codex_oauth",
+        ),
+        (
+            AppType::Agy,
+            ProviderAddTemplate::XaiOauth,
+            "cross-xai",
+            "xai_oauth",
+        ),
+    ] {
+        run_add(
+            Some("Subscription"),
+            app.clone(),
+            AddOpts {
+                template: Some(template),
+                id: Some(id.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let provider = saved_provider(app.clone(), id);
+        assert_eq!(
+            provider.meta.as_ref().unwrap().provider_type.as_deref(),
+            Some(auth)
+        );
+        assert!(provider
+            .meta
+            .as_ref()
+            .unwrap()
+            .managed_account_id_for(auth)
+            .is_none());
+        assert_ne!(
+            cc_switch_lib::AppState::try_new()
+                .unwrap()
+                .db
+                .get_current_provider(app.as_str())
+                .unwrap()
+                .as_deref(),
+            Some(id)
+        );
+    }
+}
+
+#[test]
+#[serial]
+fn add_agy_subscription_rejects_gemini_wire_protocol() {
+    let _guard = lock_test_mutex();
+    prepare_empty_state();
+    let error = run_add(
+        Some("Subscription"),
+        AppType::Agy,
+        AddOpts {
+            template: Some(ProviderAddTemplate::XaiOauth),
+            api_format: Some("genai".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("OpenAI Chat"));
 }

@@ -57,6 +57,85 @@ struct ProxyRuntimeState {
     server: RwLock<Option<ProxyServer>>,
 }
 
+/// Account whose peer catalog must be fetched before publishing, or `None`
+/// when the route is not a Codex subscription or that catalog is cached.
+fn codex_peer_catalog_to_refresh(provider: &Provider) -> Option<Option<String>> {
+    if !provider.is_codex_oauth() {
+        return None;
+    }
+    let account = provider.codex_oauth_account_id().or_else(|| {
+        crate::services::CodexOAuthService::manager()
+            .default_account_id_cached()
+            .ok()
+            .flatten()
+    });
+    let cached = account
+        .as_deref()
+        .is_some_and(|id| !crate::services::codex_oauth_models::cached_catalog(id).is_empty());
+    (!cached).then_some(account)
+}
+
+const CODEX_PEER_CATALOG_REFRESH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+async fn refresh_codex_peer_catalog(account: Option<&str>) -> Result<(), String> {
+    match tokio::time::timeout(
+        CODEX_PEER_CATALOG_REFRESH_TIMEOUT,
+        crate::services::CodexOAuthService::get_models(account),
+    )
+    .await
+    {
+        Ok(Ok(_)) => Ok(()),
+        Ok(Err(error)) => Err(error),
+        Err(_) => Err(crate::t!(
+            "Codex model catalog refresh timed out",
+            "Codex 模型目录刷新超时"
+        )
+        .to_string()),
+    }
+}
+
+/// Refresh a Codex subscription account's peer catalog before publishing it,
+/// unless that account's catalog is already cached. Enable, hot switch, an
+/// active-route edit, and failover promotion publish the same account the proxy
+/// authenticates as. The refresh is bounded so a stalled network cannot hold
+/// the switch lock indefinitely; publication falls back to the cached or
+/// single-peer catalog.
+pub(crate) async fn ensure_codex_peer_catalog(provider: &Provider) {
+    let Some(account) = codex_peer_catalog_to_refresh(provider) else {
+        return;
+    };
+    if let Err(error) = refresh_codex_peer_catalog(account.as_deref()).await {
+        log::warn!("refresh Codex model catalog before publishing peers failed: {error}");
+    }
+}
+
+/// [`ensure_codex_peer_catalog`] for synchronous callers (post-commit live sync,
+/// config import, restore). The fetch runs on its own thread and current-thread
+/// runtime, so it works without a reactor and never blocks the caller's runtime.
+pub(crate) fn ensure_codex_peer_catalog_blocking(provider: &Provider) {
+    let Some(account) = codex_peer_catalog_to_refresh(provider) else {
+        return;
+    };
+    let result = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|error| error.to_string())?;
+                runtime.block_on(refresh_codex_peer_catalog(account.as_deref()))
+            })
+            .join()
+    });
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            log::warn!("refresh Codex model catalog before publishing peers failed: {error}")
+        }
+        Err(_) => log::warn!("Codex catalog refresh thread panicked"),
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HotSwitchOutcome {
     pub logical_target_changed: bool,
@@ -1778,7 +1857,7 @@ impl ProxyService {
     ) -> Result<Value, String> {
         let app_key = app_type.as_str();
         if let Some(existing) = self.load_live_backup_value(app_type).await? {
-            if !Self::live_has_proxy_placeholder_for_app(app_type, &existing) {
+            if !Self::live_is_untrusted_restore_point(app_type, &existing) {
                 return Ok(existing);
             }
         }
@@ -1786,21 +1865,23 @@ impl ProxyService {
         let (live, _) = self
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
-        let backup = serde_json::to_string(&live).map_err(|error| {
-            crate::t!(
-                format!("serialize {app_key} live backup failed: {error}"),
-                format!("序列化 {app_key} 实时配置备份失败: {error}")
-            )
-        })?;
-        self.db
-            .save_live_backup(app_key, &backup)
-            .await
-            .map_err(|error| {
+        if !Self::live_is_untrusted_restore_point(app_type, &live) {
+            let backup = serde_json::to_string(&live).map_err(|error| {
                 crate::t!(
-                    format!("save {app_key} live backup failed: {error}"),
-                    format!("保存 {app_key} 实时配置备份失败: {error}")
+                    format!("serialize {app_key} live backup failed: {error}"),
+                    format!("序列化 {app_key} 实时配置备份失败: {error}")
                 )
             })?;
+            self.db
+                .save_live_backup(app_key, &backup)
+                .await
+                .map_err(|error| {
+                    crate::t!(
+                        format!("save {app_key} live backup failed: {error}"),
+                        format!("保存 {app_key} 实时配置备份失败: {error}")
+                    )
+                })?;
+        }
 
         Ok(live)
     }
@@ -1998,6 +2079,9 @@ impl ProxyService {
         provider: &Provider,
     ) -> Result<(), String> {
         let app_type = Self::takeover_app_from_str(app_type)?;
+        // Promotion can select a subscription account whose catalog was never
+        // fetched; publish that account's peers rather than the template.
+        ensure_codex_peer_catalog(provider).await;
         let original_live = self
             .original_failover_live_base(&app_type, Some(&provider.id))
             .await?;
@@ -2884,12 +2968,54 @@ impl ProxyService {
         }
     }
 
+    /// Managed subscription cards name an upstream and carry a template
+    /// credential, so they cannot replace the configuration captured at enable.
+    fn is_managed_subscription_provider(provider: &Provider) -> bool {
+        provider.is_codex_oauth() || provider.is_xai_oauth()
+    }
+
+    /// A cross-app subscription card stores a template placeholder credential
+    /// that only the proxy takeover can replace. Restoring the card itself
+    /// would point the client at the upstream with an unusable key.
+    fn live_is_cross_subscription_card(app_type: &AppType, live: &Value) -> bool {
+        let managed = crate::provider_preset_models::CROSS_SUBSCRIPTION_API_KEY;
+        match app_type {
+            AppType::Agy => {
+                live.pointer("/gateway/apiKey")
+                    .and_then(Value::as_str)
+                    .is_some_and(|key| key == managed)
+                    || live
+                        .pointer("/env/GEMINI_API_KEY")
+                        .and_then(Value::as_str)
+                        .is_some_and(|key| key == managed)
+            }
+            AppType::GrokBuild => live
+                .get("config")
+                .and_then(Value::as_str)
+                .is_some_and(|text| crate::grok_config::has_proxy_placeholder(text, managed)),
+            _ => false,
+        }
+    }
+
+    /// Captured live state or a provider projection that cannot serve as a
+    /// restore point: it still carries takeover state, or it is a subscription
+    /// card whose credential is only a template placeholder.
+    fn live_is_untrusted_restore_point(app_type: &AppType, live: &Value) -> bool {
+        Self::live_has_proxy_placeholder_for_app(app_type, live)
+            || Self::live_is_cross_subscription_card(app_type, live)
+    }
+
     pub async fn update_live_backup_from_provider(
         &self,
         app_type: &str,
         provider: &Provider,
     ) -> Result<(), String> {
         let app_type_enum = Self::takeover_app_from_str(app_type)?;
+        if Self::is_managed_subscription_provider(provider)
+            && self.load_live_backup_value(&app_type_enum).await?.is_some()
+        {
+            return Ok(());
+        }
         let backup_snapshot = self.build_live_snapshot_from_provider(&app_type_enum, provider)?;
         let backup_snapshot = if matches!(app_type_enum, AppType::Codex) {
             self.prepare_codex_live_backup_replacement(provider, backup_snapshot)
@@ -2939,6 +3065,11 @@ impl ProxyService {
         previous_backup_snapshot: Option<&Value>,
         backup_snapshot: Value,
     ) -> Result<Value, String> {
+        if Self::is_managed_subscription_provider(provider) {
+            if let Some(existing) = self.load_live_backup_value(app_type).await? {
+                return Ok(existing);
+            }
+        }
         if matches!(app_type, AppType::Codex) {
             return self
                 .prepare_codex_live_backup_replacement(provider, backup_snapshot)
@@ -3359,7 +3490,7 @@ impl ProxyService {
             .is_some();
 
         if app_type_enum == AppType::GrokBuild
-            && provider.category.as_deref() == Some("official")
+            && crate::grok_config::is_native_official(&provider)
             && (should_sync_live
                 || self
                     .db
@@ -3387,6 +3518,11 @@ impl ProxyService {
         })?;
 
         if should_sync_live || has_private_backup {
+            // A subscription target publishes the peers of the account it
+            // authenticates as. Refresh that account's catalog before the
+            // publish; the manager resolves the same account here and in
+            // request authentication.
+            ensure_codex_peer_catalog(&provider).await;
             let backup_snapshot = self
                 .prepare_live_backup_from_provider(
                     app_type_enum.as_str(),
@@ -3509,6 +3645,13 @@ impl ProxyService {
         &self,
         provider: &Provider,
     ) -> Result<(), String> {
+        if !self.detect_takeover_in_live_config_for_app(&AppType::GrokBuild) {
+            return Err(crate::t!(
+                "Grok Build configuration is no longer owned by this proxy",
+                "Grok Build 配置已不再由此代理接管"
+            )
+            .into());
+        }
         let mut settings = provider.settings_config.clone();
         let (origin, base) = self.build_proxy_urls_for_app(&AppType::GrokBuild).await?;
         self.rewrite_live_for_proxy(
@@ -3616,14 +3759,20 @@ impl ProxyService {
                 .await?;
             if provider
                 .as_ref()
-                .is_some_and(|p| p.category.as_deref() == Some("official"))
+                .is_some_and(|p| crate::grok_config::is_native_official(p))
             {
                 self.validate_grok_official_account(provider.as_ref().unwrap())
                     .await?;
             } else {
-                let text = live
-                    .get("config")
+                // The routed profile belongs to the selected provider. The live
+                // file may already be back to the native state after an earlier
+                // route restore, so it is only a fallback.
+                let text = provider
+                    .as_ref()
+                    .and_then(|provider| provider.settings_config.get("config"))
                     .and_then(Value::as_str)
+                    .filter(|text| !text.trim().is_empty())
+                    .or_else(|| live.get("config").and_then(Value::as_str))
                     .unwrap_or_default();
                 crate::grok_config::validate_config_toml(text).map_err(|_| {
                     crate::t!("Grok Build requires a valid custom profile or Grok Official with a managed xAI login", "Grok Build 需要有效的自定义配置档，或使用已托管 xAI 登录的 Grok 官方服务").to_string()
@@ -3743,6 +3892,21 @@ impl ProxyService {
         snapshot: &Value,
     ) -> Result<(), String> {
         let app_type = Self::takeover_app_from_str(app_type)?;
+        // A subscription card only names the upstream and the managed
+        // placeholder key, so it cannot serve as a restore point. Letting a
+        // later switch or edit replace the enable-time backup with it would
+        // make disable give up on restoring and run the official cleanup.
+        if matches!(app_type, AppType::Agy | AppType::GrokBuild)
+            && Self::live_is_untrusted_restore_point(&app_type, snapshot)
+            && self
+                .db
+                .get_live_backup(app_type.as_str())
+                .await
+                .map_err(|error| error.to_string())?
+                .is_some()
+        {
+            return Ok(());
+        }
         let backup = serde_json::to_string(snapshot).map_err(|error| {
             crate::t!(
                 format!(
@@ -3835,6 +3999,25 @@ impl ProxyService {
         self.validate_app_proxy_activation(app_type, fallback_provider_id)
             .await?;
 
+        // The published peer catalog is account-scoped. Refresh it from the
+        // provider that will be published (the explicit selection when one is
+        // given) before rewriting live config, so a machine without a Codex CLI
+        // cache still lists that account's models. Failures fall back to the
+        // stored account cache and then the card's own peer.
+        if matches!(app_type, AppType::GrokBuild | AppType::Agy) {
+            let provider = fallback_provider_id
+                .and_then(|id| {
+                    self.db
+                        .get_provider_by_id(id, app_type.as_str())
+                        .ok()
+                        .flatten()
+                })
+                .or_else(|| self.current_provider_for_app(app_type).ok().flatten());
+            if let Some(provider) = provider {
+                ensure_codex_peer_catalog(&provider).await;
+            }
+        }
+
         if !options.runtime_already_known
             && !self.has_running_foreground_runtime().await
             && !self.has_managed_worker_for_app(app_type).await
@@ -3908,7 +4091,15 @@ impl ProxyService {
         let (live, provider_for_write) = self
             .read_takeover_source_live(app_type, fallback_provider_id)
             .await?;
-        if !has_backup {
+        if !has_backup && Self::live_is_untrusted_restore_point(app_type, &live) {
+            // A subscription card left in the live file names a placeholder key.
+            // Disable must not write it back; without a backup it falls back to
+            // the current provider, which is refused for the same reason.
+            log::warn!(
+                "skip untrusted {} live backup: the live config is a subscription card",
+                app_key
+            );
+        } else if !has_backup {
             let backup = serde_json::to_string(&live).map_err(|error| {
                 crate::t!(
                     format!("serialize {app_key} live backup failed: {error}"),
@@ -4090,7 +4281,7 @@ impl ProxyService {
                     format!("解析 {app_key} 实时配置备份失败: {error}")
                 )
             })?;
-        if Self::live_has_proxy_placeholder_for_app(app_type, &restored) {
+        if Self::live_is_untrusted_restore_point(app_type, &restored) {
             log::warn!(
                 "skip untrusted {app_key} live backup because it still contains proxy takeover state"
             );
@@ -4105,6 +4296,21 @@ impl ProxyService {
                 )?;
             }
         }
+        if matches!(app_type, AppType::GrokBuild) {
+            // Settle an unfinished Grok publish first. Its recovery replays the
+            // pending patch; the restore must be the final write, and a stale
+            // pending journal would otherwise re-apply that patch on the next
+            // switch and undo part of this restore.
+            if crate::mode::operation::settle(&self.db, "grokbuild")
+                .map_err(|error| error.to_string())?
+                .is_some()
+            {
+                log::warn!("recovered an unfinished grokbuild write before restoring its backup");
+            }
+            return crate::grok_config::restore_grok_live_document(&restored)
+                .map(|_| true)
+                .map_err(|error| error.to_string());
+        }
         self.write_live_config_for_app(app_type, &restored)?;
         Ok(true)
     }
@@ -4118,7 +4324,7 @@ impl ProxyService {
         };
         // Upstream usable_direct rejects rows imported while proxy placeholders
         // were live; replaying one would point the client at a stopped proxy.
-        if Self::live_has_proxy_placeholder_for_app(app_type, &settings) {
+        if Self::live_is_untrusted_restore_point(app_type, &settings) {
             return self.clear_stale_takeover_from_live_config(app_type);
         }
         if matches!(app_type, AppType::Codex) {
@@ -4254,14 +4460,25 @@ impl ProxyService {
             {
                 return Err(crate::t!("Cannot capture another manager's proxy as a direct restore point; explicitly switch a cc-switch-tui provider first.", "无法将其他管理器的代理保存为直连恢复点；请先明确切换到 cc-switch-tui 供应商。").into());
             }
-            let provider = if matches!(
-                app_type,
-                AppType::Claude | AppType::Codex | AppType::GrokBuild | AppType::Agy
-            ) {
-                self.current_provider_for_app(app_type).ok().flatten()
-            } else {
-                None
-            };
+            // An explicit selection (the TUI "start routing" action) wins over
+            // whatever the live file still reflects: activation validates and
+            // publishes the card the user chose, not the previous provider.
+            let selected = fallback_provider_id.and_then(|provider_id| {
+                self.db
+                    .get_provider_by_id(provider_id, app_type.as_str())
+                    .ok()
+                    .flatten()
+            });
+            let provider = selected.or_else(|| {
+                if matches!(
+                    app_type,
+                    AppType::Claude | AppType::Codex | AppType::GrokBuild | AppType::Agy
+                ) {
+                    self.current_provider_for_app(app_type).ok().flatten()
+                } else {
+                    None
+                }
+            });
             return Ok((live, provider));
         }
 
@@ -4455,7 +4672,8 @@ impl ProxyService {
                     "Antigravity routing requires a selected API-key provider",
                     "Antigravity 路由需要先选择使用 API 密钥的供应商"
                 ))?;
-                let route = crate::agy_config::projection(provider).map_err(|e| e.to_string())?;
+                let provider = crate::agy_config::with_codex_model_catalog(provider);
+                let route = crate::agy_config::projection(&provider).map_err(|e| e.to_string())?;
                 if route.is_login() {
                     return Err(crate::t!("Google subscription sign-in is native; select an API-key gateway for routing", "Google 订阅使用原生登录；如需路由，请选择使用 API 密钥的网关").into());
                 }
@@ -4479,7 +4697,7 @@ impl ProxyService {
                     .unwrap_or_default()
                     .to_string();
                 let official =
-                    provider_for_write.is_some_and(|p| p.category.as_deref() == Some("official"));
+                    provider_for_write.is_some_and(|p| crate::grok_config::is_native_official(p));
                 if official {
                     // This synthetic profile is live-only; the Official DB row and
                     // native auth.json remain untouched. Written tracks cleanup.
@@ -4496,6 +4714,28 @@ impl ProxyService {
                     )
                     .map_err(|error| error.to_string())?;
                 } else {
+                    // Expand the provider card, not whatever model tables are already
+                    // in the live file. A user profile that shares config.toml must
+                    // keep its own key and URL.
+                    let config_toml = provider_for_write
+                        .filter(|provider| provider.is_codex_oauth())
+                        .and_then(|provider| {
+                            provider
+                                .settings_config
+                                .get("config")
+                                .and_then(Value::as_str)
+                                .map(str::to_string)
+                        })
+                        .map(|source| {
+                            let account = provider_for_write
+                                .and_then(|provider| provider.codex_oauth_account_id());
+                            crate::provider_preset_models::expand_grok_codex_config_for(
+                                &source,
+                                account.as_deref(),
+                            )
+                            .unwrap_or(source)
+                        })
+                        .unwrap_or(config_toml);
                     let updated = crate::grok_config::apply_proxy_takeover(
                         &config_toml,
                         &proxy_grok_base_url,
@@ -5720,6 +5960,60 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
     use tempfile::TempDir;
+
+    #[test]
+    fn grok_takeover_detection_survives_a_client_default_change() {
+        let config = r#"[models]
+default = "grok-4.5"
+allowed_models = ["relay"]
+
+[model."relay"]
+model = "relay"
+base_url = "http://127.0.0.1:15824/grokbuild/v1"
+name = "Relay"
+api_key = "PROXY_MANAGED_CC_SWITCH_TUI"
+api_backend = "responses"
+context_window = 500000
+"#;
+        let live = json!({ "config": config });
+        assert!(ProxyService::is_grok_live_taken_over(&live));
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn activation_validates_the_selected_provider_not_the_live_current_one() {
+        let temp = tempfile::tempdir().expect("create isolated home");
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let db = Arc::new(Database::memory().expect("create database"));
+        let service = ProxyService::new(db.clone());
+
+        let mut native =
+            Provider::with_id("google".into(), "Google".into(), json!({"env":{}}), None);
+        native.category = Some("official".into());
+        db.save_provider("agy", &native).unwrap();
+        db.set_current_provider("agy", "google").unwrap();
+
+        let mut subscribed = Provider::with_id(
+            "codex".into(),
+            "Codex".into(),
+            crate::provider_preset_models::cross_subscription_settings(&AppType::Agy, true),
+            None,
+        );
+        subscribed.meta = Some(ProviderMeta {
+            provider_type: Some("codex_oauth".into()),
+            ..Default::default()
+        });
+        db.save_provider("agy", &subscribed).unwrap();
+
+        // No gateway file yet: the live client still reflects native Google
+        // sign-in, while the card the user selected for routing is a token
+        // subscription that the proxy can publish.
+        assert!(!temp.path().join(".gemini/config/config.json").exists());
+        service
+            .validate_app_proxy_activation(&AppType::Agy, Some("codex"))
+            .await
+            .expect("the selected subscription card must validate for activation");
+    }
 
     #[test]
     fn grok_auth_language_routing_error_has_no_mixed_program_labels() {
@@ -10872,6 +11166,411 @@ requires_openai_auth = true
             "Gemini live backup should keep the provider env for takeover restore"
         );
         assert_eq!(stored["config"], provider.settings_config["config"]);
+    }
+
+    #[tokio::test]
+    async fn agy_subscription_card_does_not_replace_the_live_backup() {
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let original = json!({
+            "gateway": {"url": "https://example.com", "apiKey": "user-key"},
+            "models": ["mine"]
+        });
+        db.save_live_backup("agy", &original.to_string())
+            .await
+            .expect("seed agy backup");
+        let card = json!({
+            "gateway": {
+                "url": "https://chatgpt.com/backend-api/codex",
+                "apiKey": "cc-switch-tui-managed"
+            },
+            "models": ["gpt-6.2-sol"]
+        });
+        service
+            .save_live_backup_snapshot("agy", &card)
+            .await
+            .expect("subscription card is ignored");
+        let stored = db
+            .get_live_backup("agy")
+            .await
+            .expect("get agy backup")
+            .expect("agy backup exists");
+        assert!(
+            stored.original_config.contains("user-key"),
+            "{}",
+            stored.original_config
+        );
+        assert!(!stored.original_config.contains("cc-switch-tui-managed"));
+    }
+
+    #[tokio::test]
+    async fn grok_subscription_card_does_not_replace_the_live_backup() {
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let original = json!({
+            "config": "[marketplace]\ndefault_skills_installs_purged = true\n"
+        });
+        db.save_live_backup("grokbuild", &original.to_string())
+            .await
+            .expect("seed grokbuild backup");
+        let card = json!({
+            "config": "[models]\ndefault = \"gpt-6.2-sol\"\n\n[model.\"gpt-6.2-sol\"]\nmodel = \"gpt-6.2-sol\"\nbase_url = \"https://chatgpt.com/backend-api/codex\"\napi_key = \"cc-switch-tui-managed\"\n"
+        });
+        service
+            .save_live_backup_snapshot("grokbuild", &card)
+            .await
+            .expect("subscription card is ignored");
+        let stored = db
+            .get_live_backup("grokbuild")
+            .await
+            .expect("get grokbuild backup")
+            .expect("grokbuild backup exists");
+        assert!(
+            stored.original_config.contains("marketplace"),
+            "{}",
+            stored.original_config
+        );
+        assert!(!stored.original_config.contains("cc-switch-tui-managed"));
+    }
+
+    #[tokio::test]
+    async fn managed_claude_card_does_not_replace_the_live_backup() {
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let original = json!({
+            "env": {
+                "ANTHROPIC_AUTH_TOKEN": "sk-user",
+                "ANTHROPIC_BASE_URL": "https://api.example.com"
+            }
+        });
+        db.save_live_backup("claude", &original.to_string())
+            .await
+            .expect("seed claude backup");
+        let mut card = Provider::with_id(
+            "claude-card".to_string(),
+            "Codex".to_string(),
+            json!({
+                "env": {"ANTHROPIC_BASE_URL": "https://chatgpt.com/backend-api/codex"}
+            }),
+            None,
+        );
+        card.meta = Some(ProviderMeta {
+            provider_type: Some("codex_oauth".to_string()),
+            ..Default::default()
+        });
+
+        service
+            .update_live_backup_from_provider("claude", &card)
+            .await
+            .expect("managed card is ignored");
+
+        let stored = db
+            .get_live_backup("claude")
+            .await
+            .expect("get claude backup")
+            .expect("claude backup exists");
+        assert!(stored.original_config.contains("sk-user"));
+    }
+
+    #[tokio::test]
+    async fn managed_codex_card_does_not_replace_the_live_backup() {
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let original = json!({
+            "model_provider": "custom",
+            "auth": {"OPENAI_API_KEY": "sk-user"}
+        });
+        db.save_live_backup("codex", &original.to_string())
+            .await
+            .expect("seed codex backup");
+        let mut card = Provider::with_id(
+            "codex-xai".to_string(),
+            "xAI".to_string(),
+            json!({"base_url": "https://api.x.ai/v1"}),
+            None,
+        );
+        card.meta = Some(ProviderMeta {
+            provider_type: Some("xai_oauth".to_string()),
+            ..Default::default()
+        });
+
+        service
+            .update_live_backup_from_provider("codex", &card)
+            .await
+            .expect("managed card is ignored");
+
+        let stored = db
+            .get_live_backup("codex")
+            .await
+            .expect("get codex backup")
+            .expect("codex backup exists");
+        assert!(stored.original_config.contains("sk-user"));
+    }
+
+    #[tokio::test]
+    async fn hot_switch_to_a_managed_card_keeps_the_enable_time_backup() {
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let original = json!({"env": {"ANTHROPIC_AUTH_TOKEN": "sk-user"}});
+        db.save_live_backup("claude", &original.to_string())
+            .await
+            .expect("seed claude backup");
+        let mut card = Provider::with_id(
+            "claude-card".to_string(),
+            "Codex".to_string(),
+            json!({"env": {"ANTHROPIC_BASE_URL": "https://chatgpt.com/backend-api/codex"}}),
+            None,
+        );
+        card.meta = Some(ProviderMeta {
+            provider_type: Some("codex_oauth".to_string()),
+            ..Default::default()
+        });
+        let snapshot = service
+            .build_live_snapshot_from_provider(&AppType::Claude, &card)
+            .expect("build card snapshot");
+
+        let prepared = service
+            .prepare_live_backup_from_snapshots(&AppType::Claude, &card, None, snapshot)
+            .await
+            .expect("prepare backup");
+
+        assert_eq!(prepared, original);
+    }
+
+    #[test]
+    fn subscription_cards_are_never_trusted_restore_points() {
+        let agy_card = json!({
+            "gateway": {
+                "url": "https://chatgpt.com/backend-api/codex",
+                "apiKey": "cc-switch-tui-managed",
+                "wireProtocol": "openai"
+            },
+            "models": ["gpt-6.2-sol"]
+        });
+        assert!(ProxyService::live_is_cross_subscription_card(
+            &AppType::Agy,
+            &agy_card
+        ));
+        assert!(ProxyService::live_is_untrusted_restore_point(
+            &AppType::Agy,
+            &agy_card
+        ));
+        let agy_env_card = json!({"env": {"GEMINI_API_KEY": "cc-switch-tui-managed"}});
+        assert!(ProxyService::live_is_untrusted_restore_point(
+            &AppType::Agy,
+            &agy_env_card
+        ));
+        let grok_card = json!({"config": r#"
+[models]
+default = "gpt-6.2-sol"
+
+[model."gpt-6.2-sol"]
+model = "gpt-6.2-sol"
+base_url = "http://127.0.0.1:15824/grokbuild/v1"
+api_key = "cc-switch-tui-managed"
+"#});
+        assert!(ProxyService::live_is_cross_subscription_card(
+            &AppType::GrokBuild,
+            &grok_card
+        ));
+        let user_config = json!({"gateway": {"url": "https://example.com", "apiKey": "user-key"}});
+        assert!(!ProxyService::live_is_untrusted_restore_point(
+            &AppType::Agy,
+            &user_config
+        ));
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn grok_enable_validates_the_selected_card_when_live_is_back_to_native() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let path = crate::grok_config::get_grok_config_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let native = "[marketplace]\ndefault_skills_installs_purged = true\n\n[models]\ndefault_reasoning_effort = \"high\"\n";
+        std::fs::write(&path, native).unwrap();
+
+        let db = Arc::new(Database::memory().expect("create database"));
+        let service = ProxyService::new(db.clone());
+        let mut provider = Provider::with_id(
+            "managed".to_string(),
+            "Codex".to_string(),
+            crate::provider_preset_models::cross_subscription_settings(&AppType::GrokBuild, true),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".to_string()),
+            ..Default::default()
+        });
+        db.save_provider("grokbuild", &provider)
+            .expect("save provider");
+        db.set_current_provider("grokbuild", &provider.id)
+            .expect("set current provider");
+        crate::settings::set_current_provider(&AppType::GrokBuild, Some(&provider.id))
+            .expect("set effective current provider");
+
+        // The live file no longer carries a custom profile after a prior
+        // disable; the selected card is still the profile to route.
+        service
+            .enable_takeover_for_app_unlocked_with_options(
+                &AppType::GrokBuild,
+                None,
+                EnableTakeoverOptions {
+                    runtime_already_known: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("enable Grok takeover from native live");
+        let taken = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            taken.contains("http://127.0.0.1:15824/grokbuild/v1"),
+            "{taken}"
+        );
+
+        service
+            .disable_takeover_for_app_unlocked(&AppType::GrokBuild, false)
+            .await
+            .expect("disable Grok takeover");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), native);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn grok_restore_settles_an_unfinished_publish_first() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let path = crate::grok_config::get_grok_config_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let native = "[marketplace]\ndefault_skills_installs_purged = true\n";
+        let db = Arc::new(Database::memory().expect("init db"));
+        db.save_live_backup("grokbuild", &json!({"config": native}).to_string())
+            .await
+            .expect("seed grok backup");
+        let service = ProxyService::new(db.clone());
+
+        let provider = Provider::with_id(
+            "routed".to_string(),
+            "Routed".to_string(),
+            json!({"config": r#"
+[models]
+default = "gpt-6.2-sol"
+
+[model."gpt-6.2-sol"]
+model = "gpt-6.2-sol"
+base_url = "http://127.0.0.1:15824/grokbuild/v1"
+name = "GPT-6.2-Sol"
+api_key = "PROXY_MANAGED_CC_SWITCH_TUI"
+api_backend = "responses"
+context_window = 1000000
+"#}),
+            None,
+        );
+        crate::mode::operation::failpoint::crash_at(Some("published:0"));
+        let interrupted = crate::grok_config::write_grok_provider_live(&provider);
+        crate::mode::operation::failpoint::crash_at(None);
+        assert!(interrupted.is_err());
+        assert!(crate::mode::operation::has_pending("grokbuild"));
+
+        assert!(service
+            .restore_live_config_for_app(&AppType::GrokBuild)
+            .await
+            .expect("restore grok backup"));
+        assert!(
+            !crate::mode::operation::has_pending("grokbuild"),
+            "the restore must settle the pending publish"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), native);
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn restore_refuses_a_subscription_card_backup() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let db = Arc::new(Database::memory().expect("init db"));
+        let service = ProxyService::new(db.clone());
+        let card = json!({
+            "gateway": {
+                "url": "https://chatgpt.com/backend-api/codex",
+                "apiKey": "cc-switch-tui-managed",
+                "wireProtocol": "openai"
+            },
+            "models": ["gpt-6.2-sol"]
+        });
+        db.save_live_backup("agy", &card.to_string())
+            .await
+            .expect("seed agy card backup");
+        assert!(!service
+            .restore_live_config_for_app(&AppType::Agy)
+            .await
+            .expect("restore refuses the card"));
+        assert!(
+            !crate::agy_config::gateway_config_path().exists(),
+            "a refused restore must not write the placeholder card to the live file"
+        );
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn agy_enable_does_not_store_a_live_subscription_card_as_restore_point() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        let path = crate::agy_config::gateway_config_path();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let card = json!({
+            "gateway": {
+                "url": "https://chatgpt.com/backend-api/codex",
+                "apiKey": "cc-switch-tui-managed",
+                "wireProtocol": "openai"
+            },
+            "models": ["gpt-6.2-sol"]
+        });
+        std::fs::write(&path, card.to_string()).unwrap();
+
+        let db = Arc::new(Database::memory().expect("create database"));
+        let service = ProxyService::new(db.clone());
+        let mut provider = Provider::with_id(
+            "managed".to_string(),
+            "Codex".to_string(),
+            crate::provider_preset_models::cross_subscription_settings(&AppType::Agy, true),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            provider_type: Some("codex_oauth".to_string()),
+            ..Default::default()
+        });
+        db.save_provider("agy", &provider).expect("save provider");
+        db.set_current_provider("agy", &provider.id)
+            .expect("set current provider");
+        crate::settings::set_current_provider(&AppType::Agy, Some(&provider.id))
+            .expect("set effective current provider");
+
+        service
+            .enable_takeover_for_app_unlocked_with_options(
+                &AppType::Agy,
+                None,
+                EnableTakeoverOptions {
+                    runtime_already_known: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("enable Agy takeover");
+        assert!(
+            db.get_live_backup("agy").await.unwrap().is_none(),
+            "the placeholder card must not become the restore point"
+        );
+
+        service
+            .disable_takeover_for_app_unlocked(&AppType::Agy, false)
+            .await
+            .expect("disable Agy takeover");
+        let live: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(
+            live.get("gateway").is_none() && live.get("models").is_none(),
+            "disable must clear the takeover instead of writing the placeholder card: {live}"
+        );
     }
 
     #[tokio::test]

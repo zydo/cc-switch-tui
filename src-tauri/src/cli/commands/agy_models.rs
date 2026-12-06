@@ -18,6 +18,47 @@ impl std::fmt::Debug for ModelRequest {
 }
 
 pub(crate) async fn fetch(provider: &Provider) -> Result<Vec<String>, AppError> {
+    if provider.is_codex_oauth() {
+        let account = provider.codex_oauth_account_id();
+        let catalog = crate::provider_preset_models::codex_account_catalog_for(account.as_deref());
+        if !catalog.is_empty() {
+            return Ok(catalog.into_iter().map(|model| model.id).collect());
+        }
+        // The picker shows the same account catalog the route publishes; fetch
+        // it when the resolved account has no cached list yet.
+        if let Ok(models) = crate::services::CodexOAuthService::get_models(account.as_deref()).await
+        {
+            if !models.is_empty() {
+                return Ok(models.into_iter().map(|model| model.id).collect());
+            }
+        }
+        let template = provider
+            .settings_config
+            .pointer("/gateway/defaultModel")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string);
+        return Ok(template.into_iter().collect());
+    }
+    if provider.is_xai_oauth() {
+        let manager = crate::proxy::providers::xai_oauth_auth::XaiOAuthManager::shared();
+        let account = provider
+            .meta
+            .as_ref()
+            .and_then(|meta| meta.managed_account_id_for("xai_oauth"));
+        let token = match account {
+            Some(id) => manager.get_valid_token_for_account(&id).await,
+            None => manager.get_valid_token().await,
+        }
+        .map_err(|error| AppError::Message(error.to_string()))?;
+        let mut discovery = provider.clone();
+        discovery.settings_config =
+            crate::provider_preset_models::cross_subscription_settings(&crate::AppType::Agy, false);
+        discovery.settings_config["env"]["GEMINI_API_KEY"] = Value::String(token);
+        let projection = agy_config::projection(&discovery)?;
+        return gateway_models(&projection, &discovery).await;
+    }
     let projection = agy_config::projection(provider)?;
     if projection.is_login() {
         let _native_guard = agy_config::lock_native_transition()?;

@@ -4051,7 +4051,7 @@ fn provider_service_switch_codex_missing_auth_is_rejected() {
                 "invalid".to_string(),
                 "Broken Codex".to_string(),
                 json!({
-                    "config": "model_provider = \"invalid\"\nmodel = \"gpt-4o\"\n\n[model_providers.invalid]\nbase_url = \"https://api.example.com/v1\"\nwire_api = \"chat\"\nrequires_openai_auth = false\nenv_key = \"OPENAI_API_KEY\"\n"
+                    "config": "model_provider = \"invalid\"\nmodel = \"gpt-4o\"\n\n[model_providers.invalid]\nbase_url = \"https://api.example.com/v1\"\nwire_api = \"responses\"\nrequires_openai_auth = false\nenv_key = \"OPENAI_API_KEY\"\n"
                 }),
                 None,
             ),

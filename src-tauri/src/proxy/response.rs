@@ -231,6 +231,238 @@ pub async fn build_passthrough_response(
         })
 }
 
+/// Event names Grok Build's Responses client deserializes. Newer Codex events,
+/// such as `response.metadata`, abort the client if they are forwarded.
+const GROK_RESPONSE_EVENTS: &[&str] = &[
+    "error",
+    "response.code_interpreter_call.completed",
+    "response.code_interpreter_call.in_progress",
+    "response.code_interpreter_call.interpreting",
+    "response.code_interpreter_call_code.delta",
+    "response.code_interpreter_call_code.done",
+    "response.completed",
+    "response.content_part.added",
+    "response.content_part.done",
+    "response.created",
+    "response.custom_tool_call_input.delta",
+    "response.custom_tool_call_input.done",
+    "response.failed",
+    "response.file_search_call.completed",
+    "response.file_search_call.in_progress",
+    "response.file_search_call.searching",
+    "response.function_call_arguments.delta",
+    "response.function_call_arguments.done",
+    "response.image_generation_call.completed",
+    "response.image_generation_call.generating",
+    "response.image_generation_call.in_progress",
+    "response.image_generation_call.partial_image",
+    "response.in_progress",
+    "response.incomplete",
+    "response.mcp_call.completed",
+    "response.mcp_call.failed",
+    "response.mcp_call.in_progress",
+    "response.mcp_call_arguments.delta",
+    "response.mcp_call_arguments.done",
+    "response.mcp_list_tools.completed",
+    "response.mcp_list_tools.failed",
+    "response.mcp_list_tools.in_progress",
+    "response.output_item.added",
+    "response.output_item.done",
+    "response.output_text.annotation.added",
+    "response.output_text.delta",
+    "response.output_text.done",
+    "response.queued",
+    "response.reasoning_summary_part.added",
+    "response.reasoning_summary_part.done",
+    "response.reasoning_summary_text.delta",
+    "response.reasoning_summary_text.done",
+    "response.reasoning_text.delta",
+    "response.reasoning_text.done",
+    "response.refusal.delta",
+    "response.refusal.done",
+    "response.web_search_call.completed",
+    "response.web_search_call.in_progress",
+    "response.web_search_call.searching",
+];
+
+fn grok_accepts_response_event(event: &str) -> bool {
+    event.is_empty() || GROK_RESPONSE_EVENTS.binary_search(&event).is_ok()
+}
+
+/// Preserve the Responses wire stream while requiring a successful terminal event.
+/// HTTP 200 and clean EOF alone do not mean the subscription generation succeeded.
+fn observe_subscription_responses_stream(
+    input: impl futures::Stream<Item = Result<Bytes, std::io::Error>> + Send + 'static,
+    completion: StreamCompletion,
+) -> impl futures::Stream<Item = Result<Bytes, std::io::Error>> + Send {
+    async_stream::stream! {
+        let mut buffer = String::new();
+        let mut utf8 = Vec::new();
+        // Upstreams may close right after the final block without its blank-line
+        // terminator. A synthetic EOF chunk flushes that block before the
+        // terminal check, mirroring the Responses-to-Anthropic stream.
+        let stream = input
+            .map(|chunk| (chunk, false))
+            .chain(futures::stream::once(async {
+                (Ok::<Bytes, std::io::Error>(Bytes::new()), true)
+            }));
+        tokio::pin!(stream);
+        while let Some((chunk, is_eof)) = stream.next().await {
+            let chunk = match chunk { Ok(chunk) => chunk, Err(error) => { completion.record_error(error.to_string()); yield Err(error); return; } };
+            super::sse::append_utf8_safe(&mut buffer, &mut utf8, &chunk);
+            if is_eof && !buffer.trim().is_empty() {
+                buffer.push_str("\n\n");
+            }
+            let mut terminal = false;
+            let mut failure = None;
+            let mut kept = String::new();
+            if buffer.len() > 8 * 1024 * 1024 { failure = Some(crate::t!("Responses SSE event exceeds limit", "Responses SSE 事件超过大小限制").to_string()); }
+            while failure.is_none() {
+                let Some(block) = super::sse::take_sse_block(&mut buffer) else { break; };
+                let data = block.lines().filter_map(|line| super::sse::strip_sse_field(line,"data")).collect::<Vec<_>>().join("\n");
+                if data.trim().is_empty() || data.trim() == "[DONE]" {
+                    kept.push_str(&block);
+                    kept.push_str("\n\n");
+                    continue;
+                }
+                let value: Value = match serde_json::from_str(&data) { Ok(value) => value, Err(error) => { failure = Some(error.to_string()); break; } };
+                let event = block.lines().find_map(|line| super::sse::strip_sse_field(line,"event")).map(str::trim).filter(|name| !name.is_empty()).or_else(||value.get("type").and_then(Value::as_str)).unwrap_or("");
+                let response = value.get("response").unwrap_or(&value);
+                if matches!(event,"response.failed"|"response.cancelled"|"error") || matches!(response["status"].as_str(), Some("failed"|"cancelled")) || response.get("error").is_some_and(|error| !error.is_null()) {
+                    // A direct `error` event carries its text at the top level.
+                    let message = response.pointer("/error/message").and_then(Value::as_str)
+                        .or_else(|| response.get("message").and_then(Value::as_str))
+                        .or_else(|| response.get("error").and_then(Value::as_str))
+                        .unwrap_or(crate::t!("Subscription generation failed", "订阅请求生成失败"));
+                    failure = Some(message.to_string());
+                }
+                if !grok_accepts_response_event(event) {
+                    continue;
+                }
+                terminal |= matches!(event,"response.completed"|"response.incomplete");
+                kept.push_str(&block);
+                kept.push_str("\n\n");
+            }
+            if let Some(message) = failure {
+                completion.record_error(message.clone());
+                if !kept.is_empty() { yield Ok(bytes::Bytes::from(kept)); }
+                yield Err(std::io::Error::other(message));
+                return;
+            }
+            if terminal { completion.record_success(); }
+            if !kept.is_empty() { yield Ok(bytes::Bytes::from(kept)); }
+            if terminal { return; }
+        }
+        let message = crate::t!("Subscription stream ended before a terminal Responses event", "订阅响应流在结束事件之前中断").to_string();
+        completion.record_error(message.clone());
+        yield Err(std::io::Error::other(message));
+    }
+}
+
+pub async fn build_grok_subscription_stream_response(
+    response: LiveResponse,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+) -> Result<PreparedResponse, ProxyError> {
+    // Codex often omits `text/event-stream`. The body is still SSE, and Grok
+    // rejects event types it does not know, so successful bodies are filtered.
+    if !response.status().is_success() {
+        return build_passthrough_response(response, first_byte_timeout, idle_timeout).await;
+    }
+    let mut builder = Response::builder().status(response.status());
+    // Replace the upstream content type instead of adding a second SSE value.
+    copy_headers(&mut builder, response.headers(), true, false);
+    let completion = StreamCompletion::default();
+    let stream = observe_subscription_responses_stream(
+        with_stream_timeouts(
+            response.bytes_stream(),
+            first_byte_timeout,
+            idle_timeout,
+            None,
+        ),
+        completion.clone(),
+    );
+    builder
+        .body(Body::from_stream(stream))
+        .map(|response| PreparedResponse::streaming(response, completion))
+        .map_err(|error| ProxyError::RequestFailed(error.to_string()))
+}
+
+pub async fn build_agy_subscription_response(
+    response: LiveResponse,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+    requested_streaming: bool,
+) -> Result<PreparedResponse, ProxyError> {
+    let status = response.status();
+    // The Codex backend often omits `text/event-stream` on a streaming answer.
+    // Treat a successful body as SSE unless it explicitly claims JSON, so the
+    // whole stream is not read under the short first-byte timeout.
+    let explicit_json = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("application/json"));
+    if requested_streaming && status.is_success() && (is_sse_response(&response) || !explicit_json)
+    {
+        let headers = response.headers().clone();
+        let mut builder = Response::builder().status(status);
+        copy_headers(&mut builder, &headers, true, true);
+        let completion = StreamCompletion::default();
+        let upstream = with_stream_timeouts(
+            response.bytes_stream(),
+            first_byte_timeout,
+            idle_timeout,
+            None,
+        );
+        let intermediate = create_anthropic_sse_stream_from_responses(upstream, completion.clone());
+        let transformed = super::providers::agy_anthropic::stream_with_completion(
+            intermediate,
+            Some(completion.clone()),
+        );
+        let outcome = completion.clone();
+        let stream = async_stream::stream! {
+            tokio::pin!(transformed);
+            while let Some(chunk) = transformed.next().await {
+                match chunk {
+                    Ok(bytes) => yield Ok::<_, std::io::Error>(bytes),
+                    Err(error) => { outcome.record_error(error.to_string()); yield Err(error); return; }
+                }
+            }
+            outcome.record_success();
+        };
+        return builder
+            .body(Body::from_stream(stream))
+            .map(|response| PreparedResponse::streaming(response, completion))
+            .map_err(|e| ProxyError::RequestFailed(e.to_string()));
+    }
+    // A body that explicitly claims JSON skips the SSE path, so it must not be
+    // read under the streaming first-byte timeout: a long generation delivers
+    // its only byte after that point. The idle timeout is the bound that fits.
+    let (headers, body) = read_decoded_buffered_response(response, idle_timeout).await?;
+    build_buffered_agy_subscription_response(status, &headers, body, requested_streaming)
+}
+
+pub fn build_buffered_agy_subscription_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: Bytes,
+    requested_streaming: bool,
+) -> Result<PreparedResponse, ProxyError> {
+    if !status.is_success() {
+        return build_buffered_passthrough_response(status, headers, body);
+    }
+    let value = if body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+        serde_json::from_slice(&body).map_err(|e| ProxyError::TransformError(e.to_string()))?
+    } else {
+        super::handlers::responses_sse_to_response_value(&String::from_utf8_lossy(&body))?
+    };
+    let anthropic = super::providers::transform_responses::responses_to_anthropic(value)?;
+    let bytes =
+        serde_json::to_vec(&anthropic).map_err(|e| ProxyError::TransformError(e.to_string()))?;
+    build_buffered_agy_anthropic_response(status, headers, Bytes::from(bytes), requested_streaming)
+}
+
 pub async fn build_agy_anthropic_response(
     response: LiveResponse,
     first_byte_timeout: Option<Duration>,
@@ -249,7 +481,10 @@ pub async fn build_agy_anthropic_response(
             idle_timeout,
             None,
         );
-        let transformed = super::providers::agy_anthropic::stream(upstream);
+        let transformed = super::providers::agy_anthropic::stream_with_completion(
+            upstream,
+            Some(completion.clone()),
+        );
         let outcome = completion.clone();
         let stream = async_stream::stream! {
             tokio::pin!(transformed);
@@ -975,4 +1210,30 @@ fn proxy_error_message(error: ProxyError) -> String {
         | ProxyError::Internal(message) => message,
         other => other.to_string(),
     }
+}
+
+pub async fn build_codex_subscription_buffered_response(
+    response: LiveResponse,
+    timeout: Option<Duration>,
+) -> Result<PreparedResponse, ProxyError> {
+    let status = response.status();
+    let (headers, body) = read_decoded_buffered_response(response, timeout).await?;
+    build_buffered_codex_subscription_response(status, &headers, body)
+}
+
+pub fn build_buffered_codex_subscription_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: Bytes,
+) -> Result<PreparedResponse, ProxyError> {
+    if !status.is_success() {
+        return build_buffered_passthrough_response(status, headers, body);
+    }
+    let value = if body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+        serde_json::from_slice(&body).map_err(|e| ProxyError::TransformError(e.to_string()))?
+    } else {
+        super::handlers::responses_sse_to_response_value(&String::from_utf8_lossy(&body))?
+    };
+    let body = serde_json::to_vec(&value).map_err(|e| ProxyError::TransformError(e.to_string()))?;
+    build_buffered_json_response(status, headers, Bytes::from(body), Ok)
 }

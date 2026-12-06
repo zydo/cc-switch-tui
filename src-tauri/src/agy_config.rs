@@ -124,6 +124,9 @@ pub fn settings_path() -> PathBuf {
     gemini_dir().join("antigravity-cli/settings.json")
 }
 pub fn is_official(provider: &Provider) -> bool {
+    if provider.is_codex_oauth() || provider.is_xai_oauth() {
+        return false;
+    }
     provider.category.as_deref() == Some("official")
         || provider
             .meta
@@ -132,6 +135,17 @@ pub fn is_official(provider: &Provider) -> bool {
             == Some("google-official")
 }
 pub fn projection(provider: &Provider) -> Result<AgyProjection, AppError> {
+    if (provider.is_codex_oauth() || provider.is_xai_oauth())
+        && crate::live::project::agy::row_upstream_protocol(&provider.settings_config) != "openai"
+    {
+        return Err(AppError::InvalidInput(
+            crate::t!(
+                "Antigravity subscription providers require OpenAI Chat transport",
+                "Antigravity 订阅供应商必须使用 OpenAI Chat 协议"
+            )
+            .into(),
+        ));
+    }
     let official = is_official(provider);
     let settings = live_settings_of(&provider.settings_config, official)?;
     Ok(AgyProjection::of(&settings, official))
@@ -184,10 +198,27 @@ pub(crate) fn lock_config() -> Result<fs::File, AppError> {
     Ok(file)
 }
 
+pub(crate) fn with_codex_model_catalog(provider: &Provider) -> Provider {
+    if !provider.is_codex_oauth() {
+        return provider.clone();
+    }
+    let Some(settings) = crate::provider_preset_models::expand_agy_codex_settings_for(
+        &provider.settings_config,
+        provider.codex_oauth_account_id().as_deref(),
+    ) else {
+        return provider.clone();
+    };
+    let mut provider = provider.clone();
+    provider.settings_config = settings;
+    provider
+}
+
 pub fn write_provider(
     provider: &Provider,
     db_target: Option<(&crate::Database, Option<&str>)>,
 ) -> Result<(), AppError> {
+    // Direct activation stores the template. The proxy rewrite publishes the
+    // Codex peer catalog, and that expanded gateway must not become the backup.
     let target_projection = projection(provider)?;
     write_projection(target_projection, db_target, false, None)
 }

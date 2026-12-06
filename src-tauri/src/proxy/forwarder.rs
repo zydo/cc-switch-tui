@@ -1174,6 +1174,9 @@ fn should_buffer_streaming_error_response(app_type: &AppType, status: reqwest::S
 }
 
 fn uses_responses_protocol(app_type: &AppType, provider: &Provider, endpoint: &str) -> bool {
+    if *app_type == AppType::Agy && super::providers::agy::uses_subscription(provider) {
+        return true;
+    }
     if matches!(app_type, AppType::Claude) {
         return super::providers::get_claude_api_format(provider) == "openai_responses";
     }
@@ -1331,6 +1334,14 @@ async fn validate_responses_stream_start(
 }
 
 fn validate_responses_success_body(body: &[u8]) -> Result<(), ProxyError> {
+    if let Ok(text) = std::str::from_utf8(body) {
+        if text.trim_start().starts_with("event:") || text.trim_start().starts_with("data:") {
+            let response = super::handlers::responses_sse_to_response_value(text)?;
+            let bytes = serde_json::to_vec(&response)
+                .map_err(|error| ProxyError::TransformError(error.to_string()))?;
+            return validate_responses_success_body(&bytes);
+        }
+    }
     if let Some(message) = responses_error_envelope_message(body) {
         return Err(ProxyError::TransformError(format!(
             "Responses upstream returned a 2xx failure: {message}"

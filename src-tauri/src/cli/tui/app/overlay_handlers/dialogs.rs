@@ -22,11 +22,17 @@ impl App {
         {
             let action = match key.code {
                 KeyCode::Esc | KeyCode::Enter | KeyCode::Char('c' | 'C') => Action::None,
-                KeyCode::Char('d' | 'D' | 'r' | 'R') => Action::ProviderRoutingChoice {
+                KeyCode::Char('r' | 'R') => Action::ProviderRoutingChoice {
                     app_type: app_type.clone(),
                     id: provider_id.clone(),
                     temporary: *temporary,
-                    enable_routing: matches!(key.code, KeyCode::Char('r' | 'R')),
+                    enable_routing: true,
+                },
+                KeyCode::Char('d' | 'D') if *temporary => Action::ProviderRoutingChoice {
+                    app_type: app_type.clone(),
+                    id: provider_id.clone(),
+                    temporary: *temporary,
+                    enable_routing: false,
                 },
                 _ => return Some(Action::None),
             };

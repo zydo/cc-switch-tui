@@ -1593,7 +1593,7 @@ fn model_fetch_source(
             provider.clone(),
         )));
     }
-    if matches!(app_type, AppType::Claude) && provider.is_codex_oauth() {
+    if matches!(app_type, AppType::Claude | AppType::GrokBuild) && provider.is_codex_oauth() {
         return Ok(ModelFetchSource::CodexOAuth {
             account_id: codex_oauth_account_id(provider),
         });
@@ -2225,6 +2225,28 @@ base_url = "https://current.example.com/v1"
         assert!(
             matches!(source, ModelFetchSource::CodexOAuth { account_id: Some(id) } if id == "acc-123")
         );
+    }
+
+    #[test]
+    fn model_fetch_source_for_grok_build_codex_oauth_uses_managed_auth() {
+        let mut provider = Provider::with_id(
+            "codex".to_string(),
+            "Codex OAuth".to_string(),
+            json!({ "config": "" }),
+            None,
+        );
+        provider.meta = Some(ProviderMeta {
+            provider_type: Some("codex_oauth".to_string()),
+            ..Default::default()
+        });
+
+        let source = model_fetch_source(&provider, &AppType::GrokBuild)
+            .expect("grok build codex oauth provider should use managed auth");
+
+        assert!(matches!(
+            source,
+            ModelFetchSource::CodexOAuth { account_id: None }
+        ));
     }
 
     #[test]

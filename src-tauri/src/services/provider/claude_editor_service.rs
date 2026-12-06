@@ -112,6 +112,12 @@ impl ProviderService {
         Self::validate_provider_settings(&app, &provider)?;
         let current = crate::settings::get_effective_current_provider(&state.db, &app)?;
         let ownership = live_projection_ownership(state, &app)?;
+        let sync_live = sync_live
+            && (!crate::provider_routing::provider_requires_routing(&app, &provider)
+                || (!add
+                    && copy_source.is_none()
+                    && ownership.takeover_active
+                    && super::route_ready_for_provider_save(state, &app)?));
         let first = add && current.is_none();
         let write_keys =
             !ownership.takeover_active && (first || current.as_deref() == Some(&provider.id));

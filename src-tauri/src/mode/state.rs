@@ -109,6 +109,19 @@ pub struct Written {
     /// Grok Build `config.toml` 里 CC Switch TUI 写的 `[model."<名称>"]` 表。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tables: Vec<String>,
+    /// The previous write installed `models.allowed_models` and must remove it
+    /// when leaving that provider. Grok otherwise keeps hiding its own models.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub catalog_allowlist: bool,
+    /// The user's own `models.allowed_models`, saved before a Codex catalog
+    /// replaced it. Leaving that catalog writes this array back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_allowed_models: Option<Vec<String>>,
+    /// Profiles this tool owned before a catalog publish. They leave the live
+    /// file while the proxy is on, but the pre-proxy backup still has them.
+    /// Restore keeps ownership so a later switch can remove them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retained_tables: Vec<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

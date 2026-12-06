@@ -1993,6 +1993,16 @@ impl Database {
     /// 注意: model_id 使用短横线格式（如 claude-haiku-4-5），与 API 返回的模型名称标准化后一致
     fn seed_model_pricing(conn: &Connection) -> Result<(), AppError> {
         let pricing_data = [
+            // Claude Fable 5.2（2026-11 发布）：比 5.1 便宜，缓存读 0.025x。
+            // https://platform.claude.com/docs/en/about-claude/pricing
+            (
+                "claude-fable-5-2",
+                "Claude Fable 5.2",
+                "8",
+                "40",
+                "0.20",
+                "10",
+            ),
             (
                 "claude-fable-5-1",
                 "Claude Fable 5.1",
@@ -2168,6 +2178,12 @@ impl Database {
                 "0.30",
                 "3.75",
             ),
+            // GPT-6.2 家族（2026-11-17 发布）：Standard 短上下文价，cache write 取
+            // 30 分钟档（12 小时档翻倍）；超过 272K 输入按长上下文价，不入表。
+            // https://developers.openai.com/api/docs/models/gpt-6.2-sol
+            // https://developers.openai.com/api/docs/models/gpt-6.2-astra
+            ("gpt-6.2-sol", "GPT-6.2 Sol", "2", "10", "0.10", "2.50"),
+            ("gpt-6.2-astra", "GPT-6.2 Astra", "8", "40", "0.40", "10"),
             // GPT-6 Astra 标准价（USD / 1M tokens），与上游一致；不含长上下文和服务档位倍率。
             // https://developers.openai.com/api/docs/models/gpt-6-astra
             ("gpt-6-astra", "GPT-6 Astra", "10", "50", "1", "12.5"),
@@ -2911,6 +2927,9 @@ impl Database {
             ("qwq-32b", "QwQ 32B", "0.20", "0.60", "0", "0"),
             ("qwen3-32b", "Qwen3 32B", "0.16", "0.64", "0", "0"),
             // Grok 系列 (xAI). 4.5/4.6 use the base tier below 200K prompt tokens.
+            // Grok 4.7（500K 窗口，2026-11 发布）：基础档 2/6，缓存读 0.50。
+            // https://docs.grok.com/developers/models/grok-4.7
+            ("grok-4.7", "Grok 4.7", "2", "6", "0.50", "0"),
             ("grok-4.6", "Grok 4.6", "2", "6", "0.50", "0"),
             ("grok-4.5", "Grok 4.5", "2", "6", "0.30", "0"),
             // Grok CLI 官方 OAuth 态 modelUsage 上报的内部别名。定价由

@@ -1648,8 +1648,8 @@ impl App {
                 .then(|| provider.custom_user_agent.value.clone()),
             api_protocol,
             request_headers,
-            codex_oauth: false,
-            codex_oauth_account_id: None,
+            codex_oauth: provider.is_claude_codex_oauth_provider(),
+            codex_oauth_account_id: provider.managed_account_id.clone(),
             field: selected,
             claude_idx: None,
         }

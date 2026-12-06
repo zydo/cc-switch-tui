@@ -39,6 +39,7 @@ mod provider_preset_builtin;
 mod provider_preset_models;
 mod provider_preset_pi;
 mod provider_preset_third_party;
+mod provider_routing;
 mod proxy;
 mod services;
 mod session_manager;

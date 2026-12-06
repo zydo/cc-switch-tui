@@ -160,12 +160,39 @@ impl RequestForwarder {
                     upstream_endpoint = super::super::providers::agy::replace_request_model(
                         &upstream_endpoint,
                         &mut mapped_body,
-                        model,
+                        &model,
                     );
                 }
             }
         }
 
+        if *app_type == AppType::GrokBuild && provider.is_codex_oauth() && mapped_body.is_object() {
+            let requested = mapped_body
+                .get("model")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            let account = provider.codex_oauth_account_id();
+            let catalog_model =
+                crate::provider_preset_models::codex_account_catalog_for(account.as_deref())
+                    .iter()
+                    .any(|model| model.id == requested);
+            if !catalog_model {
+                if let Some(model) = provider
+                    .settings_config
+                    .get("config")
+                    .and_then(Value::as_str)
+                    .and_then(crate::grok_config::extract_model_config)
+                {
+                    mapped_body["model"] =
+                        Value::String(crate::provider_preset_models::codex_request_fallback_model(
+                            account.as_deref(),
+                            &model.profile,
+                            &model.model,
+                        ));
+                }
+            }
+        }
         // Grok Build 接管后 live 固定为 Responses；按供应商的 api_backend 转换上游协议。
         let codex_responses_to_chat = should_convert_codex_responses_to_chat(provider, endpoint)
             && matches!(app_type, AppType::Codex | AppType::GrokBuild);
@@ -315,6 +342,20 @@ impl RequestForwarder {
             }
             upstream_endpoint = "/v1/messages".to_string();
         }
+        if *app_type == crate::AppType::Agy
+            && super::super::providers::agy::uses_subscription(provider)
+        {
+            if endpoint.split('?').next() != Some("/v1/chat/completions") {
+                return Err(ProxyError::InvalidRequest(
+                    crate::t!(
+                        "Unsupported Antigravity subscription route",
+                        "不支持的 Antigravity 订阅路由"
+                    )
+                    .into(),
+                ));
+            }
+            upstream_endpoint = "/v1/responses".into();
+        }
         let mut codex_anthropic_one_m = false;
         let mut request_body = if codex_responses_to_chat {
             let explicit_prompt_cache_key = mapped_body
@@ -375,6 +416,27 @@ impl RequestForwarder {
                 &codex_anthropic_cache_config(&self.optimizer_config),
             );
             anthropic_body
+        } else if *app_type == AppType::GrokBuild
+            && provider.is_codex_oauth()
+            && matches!(
+                endpoint.split('?').next(),
+                Some("/responses/compact" | "/v1/responses/compact")
+            )
+        {
+            if mapped_body.get("stream").and_then(Value::as_bool) == Some(true) {
+                return Err(ProxyError::InvalidRequest(
+                    crate::t!(
+                        "Context compaction does not support streaming",
+                        "上下文压缩不支持流式请求"
+                    )
+                    .into(),
+                ));
+            }
+            super::super::providers::transform_responses::normalize_codex_oauth_compact_request(
+                &mut mapped_body,
+                provider.codex_fast_mode_enabled(),
+            );
+            mapped_body
         } else if needs_transform {
             if is_claude_request {
                 super::super::providers::transform_claude_request_for_api_format_with_shadow(
@@ -611,6 +673,7 @@ async fn build_request(
     };
     let mut request = client.post(url);
     let mut codex_oauth_workspace = None;
+    let mut codex_oauth_managed = false;
 
     for (key, value) in headers {
         if codex_responses_to_anthropic {
@@ -706,18 +769,35 @@ async fn build_request(
                 .and_then(|meta| meta.managed_account_id_for("codex_oauth"));
 
             // Resolve the local binding once; defaults may change concurrently.
+            // An unbound provider adopts a native `codex login` when no managed
+            // account exists.
             let resolved_account_id = match account_id {
                 Some(id) => id,
-                None => CodexOAuthService::default_account_id()
+                None => CodexOAuthService::manager()
+                    .ensure_default_account()
                     .await
-                    .ok_or_else(|| {
-                        ProxyError::AuthError("Codex OAuth 认证失败: 无可用的 ChatGPT 账号".into())
+                    .map_err(|error| {
+                        if matches!(
+                            error,
+                            crate::proxy::providers::codex_oauth_auth::CodexOAuthError::AccountNotFound(_)
+                        ) {
+                            ProxyError::AuthError(crate::t!("Codex OAuth authentication failed: no ChatGPT account is available", "Codex OAuth 认证失败：无可用的 ChatGPT 账号").into())
+                        } else {
+                            ProxyError::AuthError(
+                                crate::t!(
+                                    format!("Codex OAuth authentication failed: {error}"),
+                                    format!("Codex OAuth 认证失败：{error}")
+                                )
+                                .into(),
+                            )
+                        }
                     })?,
             };
             match CodexOAuthService::get_valid_token_for_account(&resolved_account_id).await {
                 Ok(token) => {
                     effective_auth.api_key = token;
                     request = adapter.add_auth_headers(request, &effective_auth);
+                    codex_oauth_managed = true;
                     let workspace = CodexOAuthService::manager()
                         .chatgpt_account_id_for_account(&resolved_account_id)
                         .await
@@ -730,8 +810,9 @@ async fn build_request(
                     }
                 }
                 Err(error) => {
-                    return Err(ProxyError::AuthError(format!(
-                        "Codex OAuth 认证失败: {error}"
+                    return Err(ProxyError::AuthError(crate::t!(
+                        format!("Codex OAuth authentication failed: {error}"),
+                        format!("Codex OAuth 认证失败：{error}")
                     )));
                 }
             }
@@ -827,6 +908,22 @@ async fn build_request(
             "chatgpt-account-id",
             reqwest::header::HeaderValue::from_str(&workspace)
                 .map_err(|error| ProxyError::AuthError(error.to_string()))?,
+        );
+    }
+    // A Codex-family client that reaches us through Grok/Antigravity also sends
+    // its own identity headers. Appending ours would leave both values on the
+    // wire and ChatGPT gates model access on the one it reads first.
+    if codex_oauth_managed {
+        use crate::proxy::providers::codex_oauth_auth::{
+            CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR,
+        };
+        replacements.insert(
+            "originator",
+            reqwest::header::HeaderValue::from_static(CODEX_OAUTH_ORIGINATOR),
+        );
+        replacements.insert(
+            "version",
+            reqwest::header::HeaderValue::from_static(CODEX_OAUTH_CLIENT_VERSION),
         );
     }
     request = request.headers(replacements);
