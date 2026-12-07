@@ -70,5 +70,5 @@ Unix 脚本支持 `CC_SWITCH_TUI_LINUX_LIBC=glibc`。固定版本时先下载脚
 首次下载依赖 HTTPS，校验和不能证明已被攻破的发布服务器可信；内置自更新还会验证 minisign 签名。
 
 tag 发布需要通过 Rust 检查、包构建、安装器验收和签名验证。macOS 包包含两种架构，
-安装器在 CI 的 Apple Silicon 和 Intel 机器上分别验收。
+Intel 安装器在 CI 中验收，Apple Silicon 在隔离 VM 中进行原生验收。
 普通 main/PR 检查和手动演练只执行验证。详见[发布说明](../FORK.md)。

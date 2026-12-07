@@ -9,7 +9,6 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 - Keep Antigravity sign-in on the in-app `agy acp --login` flow and remove unused alternative login paths and other dead code.
 - Identify Gemini and Antigravity Google OAuth providers by their `official` category.
-- Build macOS packages on Apple Silicon and accept the universal installer on Apple Silicon and Intel.
 - Compile release packages and benchmarks from a clean target directory; skip CI for documentation-only changes.
 - Link the supported agent icons in the README to their official websites.
 

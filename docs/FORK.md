@@ -103,9 +103,9 @@ artifacts without access to signing or tap credentials.
 
 `Release` runs only on `v*` tag pushes. After checking the tag, it calls the same
 release-validation workflow, then signs, publishes and updates Homebrew. Linux x64/ARM64 musl and
-glibc, Windows x64 and macOS universal artifacts are produced. Both macOS slices
-are built on Apple Silicon runners and checked with `lipo`; installer acceptance
-runs on Apple Silicon and Intel runners.
+glibc, Windows x64 and macOS universal artifacts are produced. The macOS slices
+are built on Intel runners and checked with `lipo`; Intel installer acceptance
+runs in CI, with native Apple Silicon acceptance available in the isolated VM.
 Each installation uses a new HOME and checks version, completions and rejection
 of corrupt updates.
 
