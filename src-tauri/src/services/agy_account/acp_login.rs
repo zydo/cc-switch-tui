@@ -6,33 +6,25 @@
 //! 打开浏览器的唯一控制点（遵循授权中心开关并避免重复打开）；`agy` 把 Google 授权链接打到
 //! stdout、等待用户在 stdin 粘贴回调地址或授权码，最后把令牌写回系统钥匙串。
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
-use std::sync::{Arc, LazyLock};
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::time::Duration;
 
-use futures::future::try_join3;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
-use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::ChildStdin;
 use tokio::sync::{oneshot, watch, Mutex};
 
-use crate::agy_config::{apply_neutral_current_dir, isolate_windows_background_exe};
+use crate::agy_config::apply_neutral_current_dir;
 use crate::error::AppError;
-use crate::services::agy_account::MutexExt;
 
 const ANTIGRAVITY_CODE_REDIRECT_URI: &str = "https://antigravity.google/oauth-callback";
 const MAX_AUTHORIZATION_URL_LEN: usize = 16_384;
 const MAX_STATE_LEN: usize = 512;
 const MAX_CODE_LEN: usize = 2_048;
 
-const HELP_TIMEOUT: Duration = Duration::from_secs(15);
 const LINK_WAIT: Duration = Duration::from_secs(30);
-
-type ProbeCacheEntry = (Option<SystemTime>, u64, bool);
-static ACP_LOGIN_SUPPORT_CACHE: LazyLock<std::sync::Mutex<HashMap<PathBuf, ProbeCacheEntry>>> =
-    LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
 
 /// 从 `agy acp --login` 的 stdout 提取并校验过的授权链接信息。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,87 +131,6 @@ pub(crate) fn wrap_acp_command(command: tokio::process::Command) -> CommandWrap 
         wrapped.wrap(flags).wrap(process_wrap::tokio::JobObject);
     }
     wrapped
-}
-
-fn bin_fingerprint(bin: &Path) -> Option<(Option<SystemTime>, u64)> {
-    let meta = std::fs::metadata(bin).ok()?;
-    Some((meta.modified().ok(), meta.len()))
-}
-
-/// 探测 `agy` 是否支持 `acp --login`（15 秒超时，不弹控制台窗口、不保留后代进程），
-/// 并按二进制的修改时间与大小在当前进程内缓存确定性的探测结果。
-pub async fn supports_acp_login(bin: &Path) -> bool {
-    let fingerprint = bin_fingerprint(bin);
-    if let Some((modified, len)) = fingerprint {
-        let cache = ACP_LOGIN_SUPPORT_CACHE.lock_recover();
-        if let Some(&(cached_mod, cached_len, supported)) = cache.get(bin) {
-            if cached_mod == modified && cached_len == len {
-                return supported;
-            }
-        }
-    }
-
-    let mut command = crate::agy_config::background_command(bin);
-    command
-        .args(["acp", "--help"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    apply_neutral_current_dir(&mut command);
-    isolate_windows_background_exe(&mut command, bin);
-
-    let mut wrapped = wrap_acp_command(command);
-    let Ok(child) = wrapped.spawn() else {
-        return false;
-    };
-
-    let mut guard = ChildTreeGuard(Some(child));
-    let outcome = tokio::time::timeout(HELP_TIMEOUT, async {
-        async fn read_to_end<A: AsyncRead + Unpin>(io: &mut Option<A>) -> std::io::Result<Vec<u8>> {
-            let mut vec = Vec::new();
-            if let Some(io) = io.as_mut() {
-                io.read_to_end(&mut vec).await?;
-            }
-            Ok(vec)
-        }
-
-        let mut stdout_pipe = guard.0.as_mut().expect("child present").stdout().take();
-        let mut stderr_pipe = guard.0.as_mut().expect("child present").stderr().take();
-
-        let (status, stdout, stderr) = try_join3(
-            async {
-                let status = guard.wait_for_parent().await?;
-                guard.kill_and_wait().await;
-                Ok::<_, std::io::Error>(status)
-            },
-            read_to_end(&mut stdout_pipe),
-            read_to_end(&mut stderr_pipe),
-        )
-        .await?;
-
-        drop(stdout_pipe);
-        drop(stderr_pipe);
-        Ok::<_, std::io::Error>((status, stdout, stderr))
-    })
-    .await;
-
-    match outcome {
-        Ok(Ok((status, stdout, stderr))) => {
-            let supported = status.success()
-                && (String::from_utf8_lossy(&stdout).contains("--login")
-                    || String::from_utf8_lossy(&stderr).contains("--login"));
-            if let Some((modified, len)) = fingerprint {
-                ACP_LOGIN_SUPPORT_CACHE
-                    .lock_recover()
-                    .insert(bin.to_path_buf(), (modified, len, supported));
-            }
-            supported
-        }
-        _ => {
-            guard.kill_and_wait().await;
-            false
-        }
-    }
 }
 
 /// 严格校验 `agy acp --login` 打出的 Google 授权链接。
@@ -581,7 +492,7 @@ pub(crate) fn apply_browser_suppression(
         let _ = data_dir;
         // 原生 .exe 直接启动不依赖 PATH；清空 PATH 让 Go 的 exec.LookPath("rundll32")
         // 返回 ErrNotFound，在不写伪造可执行文件的情况下阻止 agy 自己弹浏览器。
-        isolate_windows_background_exe(command, bin);
+        crate::agy_config::isolate_windows_background_exe(command, bin);
     }
     #[cfg(not(any(unix, windows)))]
     {

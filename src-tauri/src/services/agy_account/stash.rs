@@ -58,16 +58,6 @@ pub(super) fn forget(path: &Path, key: &str) -> Result<(), AppError> {
     save(path, stash)
 }
 
-/// 测试与排查用：某个 key 下暂存的原文。
-#[cfg(test)]
-pub(super) fn raw_of(path: &Path, key: &str) -> Option<String> {
-    load(path)
-        .ok()?
-        .logins
-        .get(key)
-        .map(|login| login.raw.clone())
-}
-
 fn load(path: &Path) -> Result<LoginStash, AppError> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,

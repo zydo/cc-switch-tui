@@ -60,6 +60,7 @@ impl AgyAccountManager {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) async fn recover_provider_activation(&self) -> Result<(), AppError> {
         if !self
             .activation_path()
@@ -166,7 +167,6 @@ impl AgyAccountManager {
         store.switch_incomplete = false;
         self.persist(&store)?;
         self.clear_activation()?;
-        *LAST_KNOWN.lock_recover() = None;
         Ok(())
     }
 

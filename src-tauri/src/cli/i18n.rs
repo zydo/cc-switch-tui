@@ -115,6 +115,7 @@ pub(crate) fn sync_language_from_settings(code: Option<&str>) {
 
 /// A long-lived daemon observes language changes made by another process,
 /// without replacing its cached provider state during an IPC request.
+#[cfg(any(unix, test))]
 pub(crate) fn refresh_language_for_request() {
     sync_language_from_settings(AppSettings::load().language.as_deref());
 }

@@ -341,15 +341,6 @@ fn build_proxy_url_from_config(config: &ProviderProxyConfig) -> Option<String> {
     Some(format!("{proxy_type}://{host}:{port}"))
 }
 
-pub fn build_client_for_provider(proxy_config: Option<&ProviderProxyConfig>) -> Option<Client> {
-    if is_proxy_enabled() {
-        return Some(get());
-    }
-    let config = proxy_config.filter(|config| config.enabled)?;
-    let proxy_url = build_proxy_url_from_config(config)?;
-    build_provider_proxy_client(&proxy_url)
-}
-
 fn build_provider_proxy_client(proxy_url: &str) -> Option<Client> {
     log::debug!(
         "[ProviderProxy] Building client with proxy: {}",

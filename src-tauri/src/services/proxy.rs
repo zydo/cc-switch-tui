@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use tokio::sync::RwLock;
 
+#[cfg(unix)]
+use crate::proxy::types::ActiveTarget;
 use crate::{
     app_config::AppType,
     codex_config::{get_codex_auth_path, get_codex_config_path},
@@ -20,7 +22,7 @@ use crate::{
     provider::Provider,
     proxy::{
         switch_lock::SwitchLockManager,
-        types::{ActiveTarget, GlobalProxyConfig, ProxyTakeoverStatus},
+        types::{GlobalProxyConfig, ProxyTakeoverStatus},
         ProxyConfig, ProxyServer, ProxyServerInfo, ProxyStatus,
     },
     services::provider::live_merge,
@@ -197,6 +199,7 @@ struct PersistedProxyRuntimeSessions {
     workers: HashMap<String, PersistedProxyRuntimeSession>,
 }
 
+#[cfg(unix)]
 #[derive(Debug, Clone)]
 pub(crate) struct LiveManagedRuntimeSession {
     pub app_type: AppType,
@@ -2692,6 +2695,7 @@ impl ProxyService {
         }
     }
 
+    #[cfg(unix)]
     pub(crate) async fn clear_daemon_takeover_for_app(
         &self,
         app_type: &str,
@@ -3947,6 +3951,7 @@ impl ProxyService {
             .await
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) async fn enable_takeover_for_daemon_worker(
         &self,
         app_type: &str,
@@ -5502,6 +5507,7 @@ impl ProxyService {
         }
     }
 
+    #[cfg(unix)]
     pub(crate) async fn load_live_managed_runtime_sessions_for_recovery(
         &self,
     ) -> Vec<LiveManagedRuntimeSession> {
@@ -5759,6 +5765,7 @@ impl ProxyService {
         }
     }
 
+    #[cfg(unix)]
     fn resolve_managed_proxy_executable() -> Result<std::path::PathBuf, String> {
         if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cc-switch-tui") {
             return Ok(path.into());

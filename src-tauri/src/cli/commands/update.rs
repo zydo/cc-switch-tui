@@ -1564,6 +1564,7 @@ fn is_homebrew_install() -> bool {
     }
 }
 
+#[cfg(not(windows))]
 fn remove_file_if_present(path: &Path) -> Result<(), AppError> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -1572,6 +1573,7 @@ fn remove_file_if_present(path: &Path) -> Result<(), AppError> {
     }
 }
 
+#[cfg(not(windows))]
 fn map_update_permission_error(target: &Path, err: std::io::Error) -> AppError {
     if err.kind() == std::io::ErrorKind::PermissionDenied {
         return AppError::Message(crate::t!(format!(

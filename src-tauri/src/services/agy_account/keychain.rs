@@ -42,17 +42,12 @@ pub trait AgyLoginStore: Send + Sync {
     }
     /// 整条覆盖写入（条目不存在时新建）。
     fn write(&self, value: &str) -> Result<(), AppError>;
-    /// 删除当前登录条目（条目不存在时视为成功）。
-    fn delete(&self) -> Result<(), AppError>;
     /// 按结构化凭据覆盖写入（由具体存储决定编码方式与回退逻辑）。
     fn write_credential(&self, credential: &Value) -> Result<(), AppError> {
         self.write(&encode(credential)?)
     }
     fn snapshot_fallback(&self) -> Result<Option<Vec<u8>>, AppError> {
         Ok(None)
-    }
-    fn restore_fallback(&self, _snapshot: Option<Vec<u8>>) -> Result<(), AppError> {
-        Ok(())
     }
     /// 写入核验或新登录确认后，同步更新已存在的 standalone 回退凭据文件。
     fn sync_fallback(&self, _credential: &Value) -> Result<(), AppError> {
@@ -101,10 +96,6 @@ impl AgyLoginStore for AgyLogin {
         self.keychain.write(value)
     }
 
-    fn delete(&self) -> Result<(), AppError> {
-        self.keychain.delete()
-    }
-
     fn write_credential(&self, credential: &Value) -> Result<(), AppError> {
         // agy CLI 只读钥匙串：写入失败必须报错，回退文件在核验成功后才同步。
         self.keychain.write(&encode(credential)?)
@@ -116,12 +107,6 @@ impl AgyLoginStore for AgyLogin {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(AppError::io(&self.file, error)),
         }
-    }
-    fn restore_fallback(&self, snapshot: Option<Vec<u8>>) -> Result<(), AppError> {
-        if let Some(bytes) = snapshot {
-            crate::config::atomic_write_private(&self.file, &bytes)?;
-        }
-        Ok(())
     }
 
     fn sync_fallback(&self, credential: &Value) -> Result<(), AppError> {
@@ -333,12 +318,6 @@ impl SystemKeychain {
             account: "antigravity",
         }
     }
-
-    /// 真机测试用的另一条，别动 agy 那条。
-    #[cfg(all(test, any(target_os = "macos", windows)))]
-    pub fn named(service: &'static str, account: &'static str) -> Self {
-        Self { service, account }
-    }
 }
 
 pub fn supported() -> bool {
@@ -469,37 +448,6 @@ mod macos {
         }
         Ok(())
     }
-
-    pub fn delete(service: &str, account: &str) -> Result<(), AppError> {
-        let output = Command::new(SECURITY)
-            .args(["delete-generic-password", "-s", service, "-a", account])
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|source| AppError::IoContext {
-                context: crate::t!(
-                    "Failed to clear Antigravity sign-in",
-                    "清除 Antigravity 登录失败"
-                )
-                .into(),
-                source,
-            })?;
-        if output.status.code() == Some(NOT_FOUND_EXIT) {
-            return Ok(());
-        }
-        if !output.status.success() {
-            return Err(AppError::Config(crate::t!(
-                format!(
-                    "Failed to clear Antigravity sign-in (security exit code {:?})",
-                    output.status.code()
-                ),
-                format!(
-                    "清除 Antigravity 登录失败（security 退出码 {:?}）",
-                    output.status.code()
-                )
-            )));
-        }
-        Ok(())
-    }
 }
 
 #[cfg(windows)]
@@ -508,8 +456,7 @@ mod wincred {
 
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_NOT_FOUND};
     use windows_sys::Win32::Security::Credentials::{
-        CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
-        CRED_TYPE_GENERIC,
+        CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
     };
 
     use crate::error::AppError;
@@ -598,24 +545,6 @@ mod wincred {
         }
         Ok(())
     }
-
-    pub fn delete(service: &str, account: &str) -> Result<(), AppError> {
-        let target = target_name(service, account);
-        // SAFETY: target 以 0 结尾、在调用期间存活；CredDeleteW 只读不写它。
-        let ok = unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
-        if ok == 0 {
-            // SAFETY: 紧跟在失败的系统调用之后取错误码。
-            let code = unsafe { GetLastError() };
-            if code == ERROR_NOT_FOUND {
-                return Ok(());
-            }
-            return Err(AppError::Config(crate::t!(
-                format!("Failed to clear Antigravity sign-in (Windows error code {code})"),
-                format!("清除 Antigravity 登录失败（Windows 错误码 {code}）")
-            )));
-        }
-        Ok(())
-    }
 }
 
 impl AgyLoginStore for SystemKeychain {
@@ -659,25 +588,6 @@ impl AgyLoginStore for SystemKeychain {
         #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
         {
             let _ = value;
-            Err(unsupported_error())
-        }
-    }
-
-    fn delete(&self) -> Result<(), AppError> {
-        #[cfg(target_os = "macos")]
-        {
-            macos::delete(self.service, self.account)
-        }
-        #[cfg(windows)]
-        {
-            wincred::delete(self.service, self.account)
-        }
-        #[cfg(target_os = "linux")]
-        {
-            linux::delete(self.service, self.account)
-        }
-        #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-        {
             Err(unsupported_error())
         }
     }
@@ -822,14 +732,6 @@ mod tests {
             *self.value.lock().unwrap() = Some(value.to_string());
             Ok(())
         }
-
-        fn delete(&self) -> Result<(), AppError> {
-            if *self.unavailable.lock().unwrap() || *self.write_fails.lock().unwrap() {
-                return Err(AppError::Config("keychain delete failed".into()));
-            }
-            *self.value.lock().unwrap() = None;
-            Ok(())
-        }
     }
 
     #[test]
@@ -895,16 +797,6 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         login.sync_fallback(&alice).unwrap();
         assert!(!file.exists());
-
-        // delete() clears the keychain without removing an existing standalone fallback file.
-        std::fs::write(&file, serde_json::to_vec(&bob).unwrap()).unwrap();
-        assert!(login.read().unwrap().is_some());
-        login.delete().unwrap();
-        assert!(login.read().unwrap().is_none());
-        assert_eq!(
-            decode(&std::fs::read_to_string(&file).unwrap()).unwrap(),
-            bob
-        );
 
         // An unavailable keychain is reported as such, never papered over with the file.
         *keychain.unavailable.lock().unwrap() = true;

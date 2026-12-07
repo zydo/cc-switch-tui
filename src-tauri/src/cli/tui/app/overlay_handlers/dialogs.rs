@@ -229,6 +229,7 @@ impl App {
                         }
                     }
                     ConfirmAction::ProviderRoutingChoice { .. } => Action::None,
+                    #[cfg(test)]
                     ConfirmAction::ProviderApiFormatProxyNotice => Action::None,
                     ConfirmAction::CommonConfigNotice => Action::ConfirmCommonConfigNotice,
                     ConfirmAction::UsageQueryNotice => Action::ConfirmUsageQueryNotice,

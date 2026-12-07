@@ -114,12 +114,8 @@ and tag workflows are not cancelled; GitHub may still replace an older pending
 run in the same concurrency group. Version updates and security updates have
 separate Dependabot groups, reducing per-dependency security-update matrices.
 Formatting does not restore an unused Cargo cache. Dependency caches are saved
-only by main pushes or manual main runs. Release and benchmark builds also use a
-pinned, content-addressed compiler cache; PR and tag runs read it without writing.
-The compiler cache keys source/compiler inputs rather than relying on checkout
-mtimes, and it does not replace any build, installer, signing or release gate.
-Cache hits and misses are reported by the cache action; cold builds and hosted
-runner queues can still dominate latency.
+only by main pushes or manual main runs; cold builds and hosted runner queues can
+still dominate latency.
 
 For a packaging rehearsal, run `Release validation` and choose the intended
 branch. For ordinary branch checks, run `CI`; neither workflow has a release-mode

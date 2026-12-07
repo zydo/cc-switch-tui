@@ -38,16 +38,8 @@ impl AgyLoginStore for FakeLogin {
         *self.raw.lock().unwrap() = Some(raw.to_owned());
         Ok(())
     }
-    fn delete(&self) -> Result<(), AppError> {
-        *self.raw.lock().unwrap() = None;
-        Ok(())
-    }
     fn snapshot_fallback(&self) -> Result<Option<Vec<u8>>, AppError> {
         Ok(self.fallback.lock().unwrap().clone())
-    }
-    fn restore_fallback(&self, bytes: Option<Vec<u8>>) -> Result<(), AppError> {
-        *self.fallback.lock().unwrap() = bytes;
-        Ok(())
     }
     fn sync_fallback(&self, credential: &Value) -> Result<(), AppError> {
         if self.fail_fallback.load(Ordering::SeqCst) {

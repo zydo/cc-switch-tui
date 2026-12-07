@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock, RwLock};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 pub(crate) type TestHomeSettingsLock = MutexGuard<'static, ()>;

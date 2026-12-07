@@ -425,18 +425,6 @@ fn scan_sessions_in_root(root: &Path, layout: SessionLayout) -> Vec<SessionMeta>
         .collect()
 }
 
-pub fn load_messages(path: &Path) -> Result<Vec<SessionMessage>, String> {
-    match resolve_session_root() {
-        SessionRootResolution::Available { root, layout, .. } => {
-            load_messages_with_layout(&root, path, layout)
-        }
-        SessionRootResolution::RequiresProjectContext { .. } => {
-            Err("Relative Pi sessionDir cannot be globally resolved".to_string())
-        }
-        SessionRootResolution::Unavailable { reason } => Err(reason),
-    }
-}
-
 pub(crate) fn load_messages_cancellable(
     path: &Path,
     is_cancelled: &(dyn Fn() -> bool + Sync),
@@ -452,6 +440,7 @@ pub(crate) fn load_messages_cancellable(
     }
 }
 
+#[cfg(test)]
 fn load_messages_with_layout(
     root: &Path,
     path: &Path,
@@ -765,6 +754,7 @@ fn update_session_summary(summary: &mut SessionSummary, value: &Value) {
     summary.last_message = Some(content);
 }
 
+#[cfg(test)]
 fn read_active_messages(path: &Path, tree: &SessionTree) -> Result<Vec<SessionMessage>, String> {
     let mut messages = Vec::new();
     visit_active_messages_cancellable(path, tree, &|| false, &mut |message| {

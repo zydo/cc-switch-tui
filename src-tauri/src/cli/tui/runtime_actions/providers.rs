@@ -228,13 +228,16 @@ fn run_global_launch(
             Err(AppError::io(executable, error))
         }
         #[cfg(not(unix))]
-        Err(AppError::InvalidInput(
-            crate::t!(
-                "Launching is only supported on Unix.",
-                "仅 Unix 支持此启动方式。"
-            )
-            .into(),
-        ))
+        {
+            let _ = executable;
+            Err(AppError::InvalidInput(
+                crate::t!(
+                    "Launching is only supported on Unix.",
+                    "仅 Unix 支持此启动方式。"
+                )
+                .into(),
+            ))
+        }
     })
 }
 

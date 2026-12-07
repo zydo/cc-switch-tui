@@ -87,6 +87,7 @@ pub(super) fn render_confirm_overlay(
             ("N", texts::tui_key_exit_without_save()),
             ("Esc", texts::tui_key_cancel()),
         ],
+        #[cfg(test)]
         ConfirmAction::ProviderApiFormatProxyNotice => &[("Enter", texts::tui_key_close())],
         ConfirmAction::VisibleAppsAutoDetection => &[
             ("Enter", texts::tui_key_use_auto()),

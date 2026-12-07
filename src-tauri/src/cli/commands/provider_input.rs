@@ -4420,20 +4420,3 @@ fn detect_gemini_auth_type(value: Option<&Value>) -> Option<String> {
     }
     None
 }
-
-#[cfg(test)]
-mod independent_branding_regressions {
-    use super::*;
-
-    fn apps() -> [AppType; 7] {
-        [
-            AppType::Claude,
-            AppType::Codex,
-            AppType::Gemini,
-            AppType::OpenCode,
-            AppType::Hermes,
-            AppType::OpenClaw,
-            AppType::Pi,
-        ]
-    }
-}

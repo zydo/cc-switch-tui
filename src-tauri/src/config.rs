@@ -228,13 +228,6 @@ fn is_system_dir(path: &Path) -> bool {
         }
     }
 
-    // Windows: 盘符根目录（如 C:\）
-    #[cfg(windows)]
-    {
-        // Should do some more verifications here
-        return false;
-    }
-
     false
 }
 
@@ -693,11 +686,6 @@ fn is_allowed_platform_config_symlink(path: &Path) -> bool {
         let _ = path;
         false
     }
-}
-
-#[cfg(not(unix))]
-fn is_allowed_platform_config_symlink(_path: &Path) -> bool {
-    false
 }
 
 #[cfg(unix)]

@@ -137,22 +137,6 @@ pub(super) fn write(service: &str, account: &str, value: &str) -> Result<(), App
     write_secret().map_err(|error| secret_service_error(crate::t!("write", "写入"), &error))
 }
 
-pub(super) fn delete(service: &str, account: &str) -> Result<(), AppError> {
-    let delete_secret = || {
-        let secrets = SecretService::connect(EncryptionType::Dh)?;
-        let collections = candidate_collections(&secrets)?;
-        let attrs = attributes(service, account);
-        for collection in &collections {
-            unlock_collection(collection, true)?;
-            for item in collection.search_items(attrs.clone())? {
-                item.delete()?;
-            }
-        }
-        Ok(())
-    };
-    delete_secret().map_err(|error| secret_service_error(crate::t!("clear", "清除"), &error))
-}
-
 fn secret_service_error(operation: &str, error: &Error) -> AppError {
     AppError::Config(crate::t!(
         format!("Failed to {operation} Antigravity sign-in (Linux Secret Service): {error}"),

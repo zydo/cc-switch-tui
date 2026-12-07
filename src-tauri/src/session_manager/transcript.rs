@@ -2892,6 +2892,8 @@ fn restrict_private_file(path: &Path) -> Result<(), String> {
         file.set_permissions(fs::Permissions::from_mode(0o600))
             .map_err(|error| format!("Failed to secure {}: {error}", path.display()))?;
     }
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 

@@ -97,9 +97,6 @@ pub enum CodexOAuthError {
     #[error("{label}", label = crate::t!("Waiting for user authorization", "等待用户授权中"))]
     AuthorizationPending,
 
-    #[error("{label}", label = crate::t!("User denied authorization", "用户拒绝授权"))]
-    AccessDenied,
-
     #[error("{label}", label = crate::t!("Device code expired", "Device Code 已过期"))]
     ExpiredToken,
 
@@ -1475,12 +1472,6 @@ impl CodexOAuthManager {
         Ok(cached)
     }
 
-    /// 获取默认账号的有效 token。没有托管账号时接入本机 `codex login`。
-    pub async fn get_valid_token(&self) -> Result<String, CodexOAuthError> {
-        let id = self.ensure_default_account().await?;
-        self.get_valid_token_for_account(&id).await
-    }
-
     /// Use the managed default account, or import the native Codex CLI login
     /// when the provider follows the default account and none is stored yet.
     /// An explicit account binding must not call this.
@@ -1648,7 +1639,8 @@ impl CodexOAuthManager {
             .map(|(id, _)| id.clone())
     }
 
-    /// 获取默认账号 ID（热路径使用，避免克隆整个账号 HashMap）
+    /// 获取默认账号 ID（测试用）。
+    #[cfg(test)]
     pub async fn default_account_id(&self) -> Option<String> {
         self.resolve_default_account_id().await
     }
@@ -1830,6 +1822,7 @@ impl CodexOAuthManager {
         Ok(())
     }
 
+    #[cfg(test)]
     pub async fn is_authenticated(&self) -> bool {
         let accounts = self.accounts.read().await;
         !accounts.is_empty()
@@ -1925,40 +1918,12 @@ impl CodexOAuthManager {
     }
 
     #[cfg(test)]
-    pub(crate) async fn test_cache_access_token(&self, account_id: &str, token: &str) {
-        assert!(self.accounts.read().await.contains_key(account_id));
-        let now = chrono::Utc::now().timestamp_millis();
-        self.access_tokens.write().await.insert(
-            account_id.to_string(),
-            CachedAccessToken {
-                token: token.to_string(),
-                expires_at_ms: now + 3_600_000,
-                obtained_at_ms: now,
-            },
-        );
-    }
-
-    #[cfg(test)]
     pub(crate) async fn test_refresh_token_for_account(&self, account_id: &str) -> Option<String> {
         self.accounts
             .read()
             .await
             .get(account_id)
             .map(|account| account.refresh_token.clone())
-    }
-
-    #[cfg(test)]
-    pub(crate) async fn test_set_token_updated_at_ms(
-        &self,
-        account_id: &str,
-        token_updated_at_ms: i64,
-    ) {
-        self.accounts
-            .write()
-            .await
-            .get_mut(account_id)
-            .expect("test account present")
-            .token_updated_at_ms = token_updated_at_ms;
     }
 
     #[cfg(test)]
