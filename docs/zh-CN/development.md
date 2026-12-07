@@ -73,4 +73,4 @@ src-tauri/src/
 
 ## GitHub 工作流
 
-`CI` 在 main 推送、拉取请求或手动触发时运行代码及工具检查。`Release validation` 是独立的手动工作流，用于基准测试、未签名打包和安装验证。`Release` 仅由版本 tag 推送触发，负责签名、发布和 Homebrew 更新。运行前两个验证工作流都不会发布版本。
+`CI` 在 main 推送、拉取请求或手动触发时运行代码及工具检查。只改动 Markdown、`docs/` 或 `assets/` 时会跳过这些检查：这类推送不会触发运行，这类拉取请求仍会报告 `Required CI`。`Release validation` 是独立的手动工作流，用于基准测试、未签名打包和安装验证。`Release` 仅由版本 tag 推送触发，负责签名、发布和 Homebrew 更新。运行前两个验证工作流都不会发布版本。

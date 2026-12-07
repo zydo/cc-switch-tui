@@ -2,7 +2,10 @@ name: Dependabot auto-merge
 on:
   workflow_run:
     workflows: ["CI"]
-    types: [requested, completed]
+    # Approve and enable auto-merge when CI starts; branch protection then
+    # waits for Required CI. Runs for other branches never start this workflow.
+    types: [requested]
+    branches: ['dependabot/**']
 concurrency:
   group: dependabot-auto-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
@@ -11,8 +14,9 @@ permissions:
   pull-requests: write
 jobs:
   approve:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.actor.login == 'dependabot[bot]' && github.event.workflow_run.pull_requests[0].number != null && (github.event.action == 'requested' || github.event.workflow_run.conclusion == 'success')
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.actor.login == 'dependabot[bot]' && github.event.workflow_run.pull_requests[0].number != null
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       # Metadata only: no PR checkout, downloaded artifacts, or PR-controlled code.
       - name: Validate dependency scope; native branch protection decides merge readiness

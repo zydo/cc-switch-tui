@@ -107,6 +107,9 @@ class CiEfficiencyTests(unittest.TestCase):
     def workflow(self, name):
         return (ROOT / '.github/workflows' / name).read_text()
 
+    def all_workflows(self):
+        return sorted(path.name for path in (ROOT / '.github/workflows').glob('*.yml'))
+
     def test_only_superseded_pr_runs_are_cancelled(self):
         import re
         for name in ['ci.yml', 'rust-ci.yml', 'benchmark.yml']:
@@ -134,43 +137,24 @@ class CiEfficiencyTests(unittest.TestCase):
 
     def test_dependency_cache_is_saved_only_by_trusted_main(self):
         import re
-        count = 0
-        for name in ['rust-ci.yml', 'benchmark.yml', 'release-build.yml']:
-            blocks = re.findall(r'^      - (?:name: [^\n]+\n        )?uses: Swatinem/rust-cache@[a-f0-9]{40}[^\n]*\n        with:\n((?:          [^\n]+\n)+)', self.workflow(name), re.M)
-            for block in blocks:
-                count += 1
-                self.assertIn('save-if: ${{ ' + TRUSTED_MAIN + ' }}', block)
-                self.assertNotIn('cache-workspace-crates: true', block)
-        self.assertEqual(count, 5)
+        blocks = re.findall(r'^      - (?:name: [^\n]+\n        )?uses: Swatinem/rust-cache@[a-f0-9]{40}[^\n]*\n        with:\n((?:          [^\n]+\n)+)', self.workflow('rust-ci.yml'), re.M)
+        self.assertEqual(len(blocks), 3)
+        for block in blocks:
+            self.assertIn('save-if: ${{ ' + TRUSTED_MAIN + ' }}', block)
+            self.assertNotIn('cache-workspace-crates: true', block)
+        shared = [block for block in blocks if 'shared-key: linux-tests' in block]
+        self.assertEqual(len(shared), 2, 'unit and integration tests share one dependency cache')
         fmt = self.workflow('rust-ci.yml').split('  library-only:', 1)[0]
         self.assertNotIn('Swatinem/rust-cache@', fmt)
 
-    def assert_immutable_compiler_cache_action(self, workflow):
-        self.assertRegex(workflow, r'(?m)^        uses: Mozilla-Actions/sccache-action@[a-f0-9]{40}(?:[ \t]+#[^\n]*)?$')
-
-    def test_future_compiler_cache_action_pins_remain_eligible(self):
-        import re
-        for name in ['benchmark.yml', 'release-build.yml']:
+    def test_release_style_builds_start_from_a_clean_target(self):
+        for name in self.all_workflows():
             workflow = self.workflow(name)
-            def replace_pin(pin):
-                return re.sub(r'(Mozilla-Actions/sccache-action@)[^\n]+', lambda match: match[1] + pin, workflow)
-            self.assert_immutable_compiler_cache_action(replace_pin('a' * 40 + ' # v0.0.12'))
-            self.assert_immutable_compiler_cache_action(replace_pin('b' * 40))
-            for pin in ['main', 'v0.0.11', 'a' * 39, 'a' * 41]:
-                with self.subTest(workflow=name, pin=pin), self.assertRaises(AssertionError):
-                    self.assert_immutable_compiler_cache_action(replace_pin(pin))
-
-    def test_compiler_cache_is_pinned_and_read_only_outside_main(self):
+            with self.subTest(workflow=name):
+                self.assertNotIn('sccache', workflow.lower())
         for name in ['benchmark.yml', 'release-build.yml']:
-            workflow = self.workflow(name)
-            self.assert_immutable_compiler_cache_action(workflow)
-            self.assertIn('version: v0.20.1', workflow)
-            self.assertIn('SCCACHE_GHA_ENABLED: "true"', workflow)
-            self.assertIn("SCCACHE_GHA_RW_MODE: ${{ " + TRUSTED_MAIN + " && 'READ_WRITE' || 'READ_ONLY' }}", workflow)
-            self.assertIn('RUSTC_WRAPPER: sccache', workflow)
-            self.assertNotIn('continue-on-error:', workflow)
-        release = self.workflow('release-build.yml')
-        self.assertLess(release.index('- name: Install native musl compiler'), release.index('uses: Swatinem/rust-cache@'))
+            with self.subTest(workflow=name):
+                self.assertNotIn('Swatinem/rust-cache@', self.workflow(name))
 
     def test_every_native_acceptance_and_release_gate_remains_required(self):
         import re
@@ -178,14 +162,15 @@ class CiEfficiencyTests(unittest.TestCase):
         matrix = re.findall(r'- \{os: ([^,]+), platform: ([^,]+), target: ([^}]+)\}', release)
         self.assertEqual({platform for _, platform, _ in matrix}, {'darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-x64-musl', 'linux-arm64', 'linux-arm64-musl', 'windows-x64'})
         self.assertEqual(len(matrix), 7)
-        self.assertIn('os: [macos-15-intel]', release)
-        self.assertIn('os: macos-15-intel, platform: darwin-arm64', release)
+        self.assertIn('os: [macos-15, macos-15-intel]', release)
+        self.assertIn('os: macos-15, platform: darwin-arm64', release)
+        self.assertIn('os: macos-15, platform: darwin-x64', release)
         self.assertIn('needs: [build, macos-install]', release)
         self.assertIn('lipo cc-switch-tui -verify_arch arm64 x86_64', release)
         ci = self.workflow('ci.yml')
         validation = self.workflow('release-validation.yml')
         publication = self.workflow('release.yml')
-        self.assertIn('needs: [metadata, rust, tooling]', ci)
+        self.assertIn('needs: [changes, metadata, rust, tooling]', ci)
         self.assertIn('needs: [ci, benchmark, packages]', validation)
         self.assertIn('uses: ./.github/workflows/ci.yml', validation)
         self.assertIn('needs: [metadata, validation]', publication)
@@ -213,21 +198,119 @@ class CiEfficiencyTests(unittest.TestCase):
         self.assertIn('git merge-base --is-ancestor HEAD origin/main', publication)
         self.assertIn('test -f "docs/releases/v$version.md"', publication)
 
+    def embedded_python(self, name, step):
+        workflow = self.workflow(name)
+        after = workflow.split(f'name: {step}\n', 1)[1]
+        return textwrap.dedent(after.split("python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0])
+
+    def run_gate(self, name, step, results):
+        code = self.embedded_python(name, step)
+        with patch.dict(os.environ, {'RESULTS': json.dumps(results)}):
+            exec(compile(code, name, 'exec'), {})
+
     def test_aggregate_gates_fail_closed_for_failed_skipped_or_missing_dependencies(self):
-        for name, dependencies in [('ci.yml', ['metadata', 'rust', 'tooling']),
-                                   ('release-validation.yml', ['ci', 'benchmark', 'packages'])]:
-            workflow = self.workflow(name)
-            code = textwrap.dedent(workflow.split("python3 - <<'PY'\n", 1)[1].split('\n          PY', 1)[0])
-            success = {dependency: {'result': 'success'} for dependency in dependencies}
-            with patch.dict(os.environ, {'RESULTS': json.dumps(success)}):
-                exec(compile(code, name, 'exec'), {})
-            for dependency in dependencies:
+        ci_success = {'changes': {'result': 'success', 'outputs': {'code': 'true'}},
+                      'metadata': {'result': 'success'}, 'rust': {'result': 'success'},
+                      'tooling': {'result': 'success'}}
+        validation_success = {name: {'result': 'success'} for name in ['ci', 'benchmark', 'packages']}
+        for name, step, success in [('ci.yml', 'Require every CI check to succeed', ci_success),
+                                    ('release-validation.yml', 'Require CI, benchmarks and all installer checks', validation_success)]:
+            self.run_gate(name, step, success)
+            for dependency in success:
                 for result in ['failure', 'cancelled', 'skipped', None]:
                     values = copy.deepcopy(success)
                     if result is None: del values[dependency]
                     else: values[dependency]['result'] = result
-                    with self.subTest(workflow=name, dependency=dependency, result=result), patch.dict(os.environ, {'RESULTS': json.dumps(values)}), self.assertRaises(SystemExit):
-                        exec(compile(code, name, 'exec'), {})
+                    with self.subTest(workflow=name, dependency=dependency, result=result), self.assertRaises(SystemExit):
+                        self.run_gate(name, step, values)
+
+    def test_documentation_only_changes_may_skip_only_rust_and_tooling(self):
+        step = 'Require every CI check to succeed'
+        docs = {'changes': {'result': 'success', 'outputs': {'code': 'false'}},
+                'metadata': {'result': 'success'}, 'rust': {'result': 'skipped'},
+                'tooling': {'result': 'skipped'}}
+        self.run_gate('ci.yml', step, docs)
+        for dependency, result in [('rust', 'failure'), ('rust', 'cancelled'), ('tooling', 'failure'),
+                                   ('metadata', 'skipped'), ('changes', 'failure'), ('changes', None)]:
+            values = copy.deepcopy(docs)
+            if result is None: del values[dependency]
+            else: values[dependency]['result'] = result
+            with self.subTest(dependency=dependency, result=result), self.assertRaises(SystemExit):
+                self.run_gate('ci.yml', step, values)
+
+    def detect_changes(self, files=None, event='pull_request', error=False, base='b' * 40, head='c' * 40):
+        import subprocess, tempfile
+        code = self.embedded_python('ci.yml', 'Skip Rust and tooling checks for documentation-only pull requests')
+        def compare(args):
+            if error: raise subprocess.CalledProcessError(1, args)
+            self.assertEqual(args[-1], f'repos/zydo/cc-switch-tui/compare/{base}...{head}')
+            return json.dumps({'files': files}).encode()
+        with tempfile.NamedTemporaryFile('r+') as output, patch.dict(os.environ, {
+                'GITHUB_OUTPUT': output.name, 'GH_REPO': 'zydo/cc-switch-tui', 'EVENT': event,
+                'BASE': base, 'HEAD': head}), patch('subprocess.check_output', side_effect=compare), redirect_stdout(io.StringIO()):
+            exec(compile(code, 'ci.yml', 'exec'), {})
+            return output.read().strip()
+
+    def test_only_documentation_only_pull_requests_skip_code_checks(self):
+        docs = [{'filename': 'README.md'}, {'filename': 'docs/ja/cli.md'}, {'filename': 'assets/agents/pi-dark.svg'}]
+        self.assertEqual(self.detect_changes(docs), 'code=false')
+        for files in [docs + [{'filename': 'src-tauri/src/lib.rs'}],
+                      [{'filename': 'docs/notes.md', 'previous_filename': 'src-tauri/src/notes.rs'}],
+                      [{'filename': '.github/workflows/ci.yml'}],
+                      [{'filename': 'README.md'}] * 300, [], None]:
+            with self.subTest(files=files):
+                self.assertEqual(self.detect_changes(files), 'code=true')
+        self.assertEqual(self.detect_changes(docs, error=True), 'code=true')
+        self.assertEqual(self.detect_changes(docs, base=''), 'code=true')
+        for event in ['push', 'workflow_dispatch', 'workflow_call']:
+            with self.subTest(event=event):
+                self.assertEqual(self.detect_changes(docs, event=event), 'code=true')
+
+    def test_push_path_filter_matches_pull_request_classifier(self):
+        ci = self.workflow('ci.yml')
+        self.assertIn("paths-ignore: ['**.md', 'docs/**', 'assets/**']", ci)
+        self.assertIn("DOC_SUFFIX = '.md'", ci)
+        self.assertIn("DOC_PREFIXES = ('docs/', 'assets/')", ci)
+        for job in ['rust', 'tooling']:
+            self.assertIn(f"  {job}:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'\n", ci)
+
+    def test_dependabot_merge_runs_only_for_dependabot_ci_starts(self):
+        self.assertIn('types: [requested]', WORKFLOW)
+        self.assertIn("branches: ['dependabot/**']", WORKFLOW)
+        self.assertNotIn('completed', WORKFLOW)
+
+    def test_every_job_on_a_runner_has_a_timeout(self):
+        import re
+        for name in self.all_workflows():
+            jobs = self.workflow(name).split('\njobs:\n', 1)[1]
+            for job, body in re.findall(r'(?m)^  ([A-Za-z0-9_-]+):\n((?:(?:    [^\n]*)?\n)*)', jobs + '\n'):
+                if 'runs-on:' in body:
+                    with self.subTest(workflow=name, job=job):
+                        self.assertRegex(body, r'(?m)^    timeout-minutes: \d+$')
+
+    def test_cargo_commands_respect_the_lockfile_and_checkout_defaults(self):
+        import re
+        for name in self.all_workflows():
+            workflow = self.workflow(name)
+            with self.subTest(workflow=name):
+                for command in re.findall(r'cargo (?:test|check|build|tree)\b[^\n]*', workflow):
+                    self.assertIn('--locked', command)
+                self.assertNotIn('github.event.pull_request.head.sha ||', workflow)
+
+    def test_toolchain_and_test_isolation_have_one_source(self):
+        action = (ROOT / '.github/actions/setup-rust/action.yml').read_text()
+        self.assertIn('src-tauri/rust-toolchain.toml', action)
+        self.assertRegex(action, r'uses: dtolnay/rust-toolchain@[a-f0-9]{40}')
+        for name in self.all_workflows():
+            workflow = self.workflow(name)
+            with self.subTest(workflow=name):
+                self.assertNotIn('dtolnay/rust-toolchain', workflow)
+                self.assertNotIn('toolchain: 1.', workflow)
+                self.assertNotIn('export HOME=', workflow)
+        self.assertEqual(self.workflow('rust-ci.yml').count('. ../scripts/isolated-test-env.sh "$(mktemp -d)"'), 3)
+        sandbox = (ROOT / 'scripts/sandbox.sh').read_text()
+        self.assertIn('. /work/scripts/isolated-test-env.sh /home/tester', sandbox)
+        self.assertNotIn('RUST_VERSION="1.', sandbox)
 
 
 

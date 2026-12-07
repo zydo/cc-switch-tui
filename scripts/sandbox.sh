@@ -41,7 +41,6 @@ Examples:
 EOF
 }
 
-RUST_VERSION="1.91.1"
 CARGO_VOLUME="cc-switch-tui-sandbox-cargo"
 TARGET_VOLUME="cc-switch-tui-sandbox-target"
 LABEL="cc-switch-tui-sandbox=1"
@@ -86,10 +85,10 @@ fi
 REPO_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
-toolchain="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' src-tauri/rust-toolchain.toml)"
-if [ "$toolchain" != "$RUST_VERSION" ]; then
-  printf 'rust-toolchain.toml pins %s but this script uses %s; update RUST_VERSION.\n' \
-    "$toolchain" "$RUST_VERSION" >&2
+# The container image follows the toolchain pinned for the whole project.
+RUST_VERSION="$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' src-tauri/rust-toolchain.toml)"
+if [ -z "$RUST_VERSION" ]; then
+  printf 'Cannot read the toolchain channel from src-tauri/rust-toolchain.toml.\n' >&2
   exit 1
 fi
 
@@ -231,16 +230,9 @@ for cache in /cache/cargo /cache/target; do
 done
 exec runuser -u tester -- bash -c '"'"'
 set -eu
-export HOME=/home/tester USERPROFILE=/home/tester
-export CC_SWITCH_TUI_CONFIG_DIR="$HOME/.cc-switch-tui"
-export CLAUDE_CONFIG_DIR="$HOME/.claude"
-export CODEX_HOME="$HOME/.codex"
-export XDG_CONFIG_HOME="$HOME/.config"
-export XDG_RUNTIME_DIR="$HOME/.runtime"
-export XDG_STATE_HOME="$HOME/.state"
+. /work/scripts/isolated-test-env.sh /home/tester
 export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target
-export PATH="/usr/local/cargo/bin:$PATH" RUST_TEST_THREADS=1
-mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+export PATH="/usr/local/cargo/bin:$PATH"
 cd /work/src-tauri
 eval "$RUN_CMD"
 '"'"'

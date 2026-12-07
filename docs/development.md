@@ -63,4 +63,4 @@ Contributions to this independently maintained fork are welcome. Both interactiv
 
 ## GitHub workflows
 
-`CI` runs code and tooling checks on pushes to main, pull requests, or manual dispatch. `Release validation` is a separate manual workflow for benchmarks, unsigned packages and installer tests. `Release` runs only on version-tag pushes and handles signing, publication and Homebrew updates. Running either validation workflow cannot publish a release.
+`CI` runs code and tooling checks on pushes to main, pull requests, or manual dispatch. Changes limited to Markdown, `docs/` or `assets/` skip them: such pushes start no run, and such pull requests still report `Required CI`. `Release validation` is a separate manual workflow for benchmarks, unsigned packages and installer tests. `Release` runs only on version-tag pushes and handles signing, publication and Homebrew updates. Running either validation workflow cannot publish a release.

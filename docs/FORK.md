@@ -91,7 +91,11 @@ Stable installs use signed, prebuilt release archives.
 
 `CI` runs on main pushes, PRs and manual dispatches. It validates Rust code
 and release tooling, and reports the protected `Required CI` check. It never
-signs or publishes artifacts.
+signs or publishes artifacts. Pushes that change only Markdown, `docs/` or
+`assets/` start no run, so they never replace a pending run for an earlier code
+commit; such PRs skip the Rust and tooling jobs and still report `Required CI`.
+Only the everyday Rust CI jobs keep build caches, saved by trusted main runs.
+Benchmarks and release packages compile from a clean target directory.
 
 `Release validation` is a separate manual workflow that runs CI, benchmarks,
 platform packaging and real installer acceptance. It produces unsigned test
@@ -99,9 +103,9 @@ artifacts without access to signing or tap credentials.
 
 `Release` runs only on `v*` tag pushes. After checking the tag, it calls the same
 release-validation workflow, then signs, publishes and updates Homebrew. Linux x64/ARM64 musl and
-glibc, Windows x64 and macOS universal artifacts are produced. The macOS slices
-are built on Intel runners and checked with `lipo`; Intel installer acceptance
-runs in CI, with native Apple Silicon acceptance available in the isolated VM.
+glibc, Windows x64 and macOS universal artifacts are produced. Both macOS slices
+are built on Apple Silicon runners and checked with `lipo`; installer acceptance
+runs on Apple Silicon and Intel runners.
 Each installation uses a new HOME and checks version, completions and rejection
 of corrupt updates.
 

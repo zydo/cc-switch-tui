@@ -10,8 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15-intel, platform: darwin-arm64, target: aarch64-apple-darwin}
-          - {os: macos-15-intel, platform: darwin-x64, target: x86_64-apple-darwin}
+          - {os: macos-15, platform: darwin-arm64, target: aarch64-apple-darwin}
+          - {os: macos-15, platform: darwin-x64, target: x86_64-apple-darwin}
           - {os: ubuntu-22.04, platform: linux-x64, target: x86_64-unknown-linux-gnu}
           - {os: ubuntu-22.04, platform: linux-x64-musl, target: x86_64-unknown-linux-musl}
           - {os: ubuntu-24.04-arm, platform: linux-arm64, target: aarch64-unknown-linux-gnu}
@@ -19,17 +19,12 @@ jobs:
           - {os: windows-2022, platform: windows-x64, target: x86_64-pc-windows-msvc}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      SCCACHE_GHA_ENABLED: "true"
-      SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'READ_WRITE' || 'READ_ONLY' }}
-      SCCACHE_GHA_VERSION: release-v1-${{ matrix.os }}-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+      - uses: ./.github/actions/setup-rust
         with:
-          toolchain: 1.91.1
           targets: ${{ matrix.target }}
       - name: Install native musl compiler
         if: endsWith(matrix.target, '-musl')
@@ -56,18 +51,9 @@ jobs:
           test -x "$linker"
           echo "CARGO_TARGET_${upper}_LINKER=$linker" >> "$GITHUB_ENV"
           echo "RUSTFLAGS=-C linker-flavor=ld.lld -C link-self-contained=yes" >> "$GITHUB_ENV"
-      - name: Set up content-addressed compiler cache
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-        with:
-          version: v0.20.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: src-tauri
-          key: release-${{ matrix.os }}-${{ matrix.target }}
-          save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      # Release artifacts are built from a clean target directory, never from
+      # restored build caches.
       - name: Build locked release binary
-        env:
-          RUSTC_WRAPPER: sccache
         working-directory: src-tauri
         run: cargo build --locked --release --target ${{ matrix.target }}
       - name: Package and smoke-test real installer
@@ -96,7 +82,8 @@ jobs:
   universal:
     name: Assemble universal macOS binary
     needs: build
-    runs-on: macos-15-intel
+    runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -121,9 +108,11 @@ jobs:
     name: Universal installer on ${{ matrix.os }}
     needs: universal
     strategy:
+      fail-fast: false
       matrix:
-        os: [macos-15-intel]
+        os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -136,6 +125,7 @@ jobs:
     name: Collect only installer-accepted packages
     needs: [build, macos-install]
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

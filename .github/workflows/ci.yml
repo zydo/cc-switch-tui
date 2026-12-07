@@ -2,6 +2,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # A documentation-only push creates no run, so it cannot replace a pending
+    # run for an earlier code commit. Keep in sync with DOC_PREFIXES below.
+    paths-ignore: ['**.md', 'docs/**', 'assets/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -11,13 +14,61 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  changes:
+    name: Detect code changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - id: diff
+        name: Skip Rust and tooling checks for documentation-only pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          DOC_SUFFIX = '.md'
+          DOC_PREFIXES = ('docs/', 'assets/')
+          def documentation_only(path):
+              return path.endswith(DOC_SUFFIX) or path.startswith(DOC_PREFIXES)
+          def decide():
+              if os.environ['EVENT'] != 'pull_request':
+                  return 'true', 'Not a pull request: run every check.'
+              base, head = os.environ.get('BASE', ''), os.environ.get('HEAD', '')
+              if not (re.fullmatch('[0-9a-f]{40}', base) and re.fullmatch('[0-9a-f]{40}', head)):
+                  return 'true', 'Pull request commits unknown: run every check.'
+              try:
+                  compare = json.loads(subprocess.check_output(
+                      ['gh', 'api', f"repos/{os.environ['GH_REPO']}/compare/{base}...{head}"]))
+                  files = compare['files']
+              except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+                  return 'true', 'Comparison unavailable: run every check.'
+              # The compare API lists at most 300 files.
+              if not files or len(files) >= 300:
+                  return 'true', 'Changed files unknown or truncated: run every check.'
+              paths = [path for entry in files
+                       for path in (entry.get('filename'), entry.get('previous_filename')) if path]
+              code = [path for path in paths if not documentation_only(path)]
+              if code:
+                  return 'true', f'{len(code)} code path(s) changed: run every check.'
+              return 'false', 'Documentation-only pull request: skip Rust and tooling checks.'
+          code, reason = decide()
+          print(reason)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'code={code}\n')
+          PY
   metadata:
     runs-on: ubuntu-22.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {fetch-depth: 0}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: {python-version: "3.12"}
       - id: version
@@ -26,10 +77,14 @@ jobs:
           version="$(python3 scripts/release.py version)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
   rust:
-    needs: metadata
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/rust-ci.yml
   tooling:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -45,8 +100,9 @@ jobs:
   required-ci:
     name: Required CI
     if: always()
-    needs: [metadata, rust, tooling]
+    needs: [changes, metadata, rust, tooling]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Require every CI check to succeed
         env:
@@ -55,7 +111,14 @@ jobs:
           python3 - <<'PY'
           import json, os
           results = json.loads(os.environ['RESULTS'])
-          required = {'metadata', 'rust', 'tooling'}
-          if any(results.get(name, {}).get('result') != 'success' for name in required):
-              raise SystemExit(str(results))
+          def result(name):
+              return (results.get(name) or {}).get('result')
+          documentation_only = (result('changes') == 'success'
+                                and (results['changes'].get('outputs') or {}).get('code') == 'false')
+          for name in ['changes', 'metadata']:
+              if result(name) != 'success':
+                  raise SystemExit(str(results))
+          for name in ['rust', 'tooling']:
+              if result(name) != 'success' and not (documentation_only and result(name) == 'skipped'):
+                  raise SystemExit(str(results))
           PY

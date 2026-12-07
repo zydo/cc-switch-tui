@@ -15,16 +15,14 @@ jobs:
   fmt:
     name: cargo fmt --check
     runs-on: ubuntu-22.04
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: 1.91.1
           components: rustfmt
 
       - name: Check formatting
@@ -41,16 +39,13 @@ jobs:
           - os: windows-2022
             rustflags: ""
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
-        with:
-          toolchain: 1.91.1
+        uses: ./.github/actions/setup-rust
 
       - name: Setup Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -64,20 +59,20 @@ jobs:
           RUSTFLAGS: ${{ matrix.rustflags }}
         working-directory: src-tauri
         run: |
-          cargo check --lib --no-default-features
-          cargo test --lib --no-default-features --no-run
+          cargo check --locked --lib --no-default-features
+          cargo test --locked --lib --no-default-features --no-run
 
       - name: Test Windows session manifest publication and cleanup
         if: runner.os == 'Windows'
         working-directory: src-tauri
         # These tests use only their own temporary directories.
         run: |
-          cargo test --lib --no-default-features session_manager::paged_manifest::tests:: -- --test-threads=1 --nocapture
+          cargo test --locked --lib --no-default-features session_manager::paged_manifest::tests:: -- --test-threads=1 --nocapture
 
       - name: Check default Windows CLI build
         if: runner.os == 'Windows'
         working-directory: src-tauri
-        run: cargo check --bin cc-switch-tui
+        run: cargo check --locked --bin cc-switch-tui
 
       - name: Assert CLI dependencies are absent from the direct library graph
         if: runner.os == 'Linux'
@@ -89,7 +84,7 @@ jobs:
           cli_dependency_names='clap clap_complete colored comfy-table console crossterm env_logger indicatif inquire minisign-verify ratatui self-replace semver shlex tachyonfx tar unicode-width which winreg'
           cli_dependency_pattern="^($(printf '%s' "$cli_dependency_names" | tr ' ' '|')) v"
 
-          cargo tree --target all -e normal --depth 1 --prefix none > default-direct-dependencies.txt
+          cargo tree --locked --target all -e normal --depth 1 --prefix none > default-direct-dependencies.txt
           for cli_dependency in $cli_dependency_names; do
             if ! grep -E "^${cli_dependency} v" default-direct-dependencies.txt > /dev/null; then
               printf 'Known CLI dependency %s was not found in the default graph.\n' "$cli_dependency"
@@ -97,7 +92,7 @@ jobs:
             fi
           done
 
-          cargo tree --no-default-features --target all -e normal --depth 1 --prefix none > library-direct-dependencies.txt
+          cargo tree --locked --no-default-features --target all -e normal --depth 1 --prefix none > library-direct-dependencies.txt
           if ! grep -E '^cc-switch-tui v' library-direct-dependencies.txt > /dev/null; then
             printf 'The library-only graph did not identify the cc-switch-tui root package.\n'
             exit 1
@@ -124,75 +119,49 @@ jobs:
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
-        with:
-          toolchain: 1.91.1
+        uses: ./.github/actions/setup-rust
 
       - name: Setup Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-          key: unit-tests
+          shared-key: linux-tests
           save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Library unit tests
         working-directory: src-tauri
         run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --lib -- --nocapture
+          . ../scripts/isolated-test-env.sh "$(mktemp -d)"
+          cargo test --locked --lib -- --nocapture
 
       - name: Binary unit tests
         working-directory: src-tauri
         run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
-          cargo test --bin cc-switch-tui -- --nocapture
+          . ../scripts/isolated-test-env.sh "$(mktemp -d)"
+          cargo test --locked --bin cc-switch-tui -- --nocapture
 
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-22.04
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
-        with:
-          toolchain: 1.91.1
+        uses: ./.github/actions/setup-rust
 
       - name: Setup Rust cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
-          key: integration-tests
+          shared-key: linux-tests
           save-if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
 
       - name: Install native shell verifier
@@ -201,16 +170,5 @@ jobs:
       - name: All integration tests, including identity and coexistence
         working-directory: src-tauri
         run: |
-          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
-          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
-          sandbox_home="$(mktemp -d)"
-          export HOME="$sandbox_home"
-          export USERPROFILE="$sandbox_home"
-          export CC_SWITCH_TUI_CONFIG_DIR="$sandbox_home/.cc-switch-tui"
-          export CLAUDE_CONFIG_DIR="$sandbox_home/.claude"
-          export CODEX_HOME="$sandbox_home/.codex"
-          export XDG_CONFIG_HOME="$sandbox_home/.config"
-          export XDG_RUNTIME_DIR="$sandbox_home/.runtime"
-          export XDG_STATE_HOME="$sandbox_home/.state"
-          export RUST_TEST_THREADS=1
+          . ../scripts/isolated-test-env.sh "$(mktemp -d)"
           cargo test --locked --no-fail-fast --test '*' -- --test-threads=1 --nocapture

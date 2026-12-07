@@ -66,7 +66,7 @@ alone does not authenticate a compromised release server. The built-in updater
 additionally verifies minisign package signatures.
 
 Tag publication requires the Rust checks, package builds, installer acceptance
-and signing gates to pass. macOS packages include both architectures, with Intel
-installer tests in CI and native Apple Silicon acceptance in an isolated VM.
+and signing gates to pass. macOS packages include both architectures, with
+installer tests on Apple Silicon and Intel runners in CI.
 Ordinary main/PR checks and manual rehearsals run without publishing a release.
 See [release setup](FORK.md).
