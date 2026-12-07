@@ -19,50 +19,49 @@
 <table align="center">
   <tr>
     <td align="center" width="160">
-      <a href="assets/agents/claude-code-light.png#gh-light-mode-only"><img src="assets/agents/claude-code-light.png" alt="Claude Code" width="48" height="48"></a>
-      <a href="assets/agents/claude-code-dark.png#gh-dark-mode-only"><img src="assets/agents/claude-code-dark.png" alt="Claude Code" width="48" height="48"></a>
+      <a href="https://claude.com/product/claude-code#gh-light-mode-only"><img src="assets/agents/claude-code-light.png" alt="Claude Code" width="48" height="48"></a>
+      <a href="https://claude.com/product/claude-code#gh-dark-mode-only"><img src="assets/agents/claude-code-dark.png" alt="Claude Code" width="48" height="48"></a>
       <br><strong>Claude Code</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/codex-light.png#gh-light-mode-only"><img src="assets/agents/codex-light.png" alt="Codex" width="48" height="48"></a>
-      <a href="assets/agents/codex-dark.png#gh-dark-mode-only"><img src="assets/agents/codex-dark.png" alt="Codex" width="48" height="48"></a>
+      <a href="https://openai.com/codex#gh-light-mode-only"><img src="assets/agents/codex-light.png" alt="Codex" width="48" height="48"></a>
+      <a href="https://openai.com/codex#gh-dark-mode-only"><img src="assets/agents/codex-dark.png" alt="Codex" width="48" height="48"></a>
       <br><strong>Codex</strong>
     </td>
     <td align="center" width="160">
-      <img src="assets/agents/antigravity.svg" alt="Antigravity" width="48" height="48">
+      <a href="https://antigravity.google"><img src="assets/agents/antigravity.svg" alt="Antigravity" width="48" height="48"></a>
       <br><strong>Antigravity</strong>
     </td>
   </tr>
   <tr>
     <td align="center" width="160">
-      <a href="assets/agents/grok-light.png#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
-      <a href="assets/agents/grok-dark.png#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
+      <a href="https://x.ai/cli#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
+      <a href="https://x.ai/cli#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
       <br><strong>Grok Build</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/opencode-light.svg#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
-      <a href="assets/agents/opencode-dark.svg#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
+      <a href="https://opencode.ai#gh-light-mode-only"><img src="assets/agents/opencode-light.svg" alt="OpenCode" width="38" height="48"></a>
+      <a href="https://opencode.ai#gh-dark-mode-only"><img src="assets/agents/opencode-dark.svg" alt="OpenCode" width="38" height="48"></a>
       <br><strong>OpenCode</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/hermes-light.svg#gh-light-mode-only"><img src="assets/agents/hermes-light.svg" alt="Hermes" height="48"></a>
-      <a href="assets/agents/hermes-dark.svg#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
+      <a href="https://hermes-agent.nousresearch.com#gh-light-mode-only"><img src="assets/agents/hermes-light.svg" alt="Hermes" height="48"></a>
+      <a href="https://hermes-agent.nousresearch.com#gh-dark-mode-only"><img src="assets/agents/hermes-dark.svg" alt="Hermes" height="48"></a>
       <br><strong>Hermes</strong>
     </td>
   </tr>
   <tr>
     <td align="center" width="160">
-      <img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48">
+      <a href="https://openclaw.ai"><img src="assets/agents/openclaw.svg" alt="OpenClaw" width="48" height="48"></a>
       <br><strong>OpenClaw</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/pi-light.svg#gh-light-mode-only"><img src="assets/agents/pi-light.svg" alt="Pi" width="48" height="48"></a>
-      <a href="assets/agents/pi-dark.svg#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
+      <a href="https://pi.dev#gh-light-mode-only"><img src="assets/agents/pi-light.svg" alt="Pi" width="48" height="48"></a>
+      <a href="https://pi.dev#gh-dark-mode-only"><img src="assets/agents/pi-dark.svg" alt="Pi" width="48" height="48"></a>
       <br><strong>Pi</strong>
     </td>
     <td align="center" width="160">
-      <a href="assets/agents/gemini.svg#gh-light-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
-      <a href="assets/agents/gemini.svg#gh-dark-mode-only"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
+      <a href="https://geminicli.com"><img src="assets/agents/gemini.svg" alt="Gemini CLI" width="48" height="48"></a>
       <br><strong>Gemini CLI</strong>
     </td>
   </tr>
