@@ -5,6 +5,14 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 ## Unreleased
 
+## 0.1.3 — 2026-12-07
+
+- Keep Antigravity sign-in on the in-app `agy acp --login` flow and remove unused alternative login paths and other dead code.
+- Identify Gemini and Antigravity Google OAuth providers by their `official` category.
+- Build macOS packages on Apple Silicon and accept the universal installer on Apple Silicon and Intel.
+- Compile release packages and benchmarks from a clean target directory; skip CI for documentation-only changes.
+- Link the supported agent icons in the README to their official websites.
+
 ## 0.1.2 — 2026-12-05
 
 - Add Antigravity official Google account login, explicit import, binding and switching, with native model discovery, MCP, prompts, skills, sessions and usage.

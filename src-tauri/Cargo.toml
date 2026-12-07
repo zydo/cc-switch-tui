@@ -1,6 +1,6 @@
 [package]
 name = "cc-switch-tui"
-version = "0.1.2"
+version = "0.1.3"
 description = "Independent TUI manager for coding assistants, based on CC-Switch CLI"
 authors = ["Jason Young", "saladday"]
 license = "MIT"
