@@ -4,23 +4,15 @@ use crate::provider_preset_builtin::{
     builtin_provider_preset_value, with_opencode_go_usage_script, BuiltinProviderPresetId,
 };
 use crate::provider_preset_models::{
-    codex_oauth_claude_env, third_party_codex_model, third_party_hermes_models,
-    third_party_model_family, third_party_openclaw_models, third_party_opencode_settings,
-    ThirdPartyModelFamily, CODEX_DEFAULT_MODEL, CODEX_OAUTH_FAST_MODEL, GEMINI_DEFAULT_MODEL,
+    codex_oauth_claude_env, CODEX_DEFAULT_MODEL, CODEX_OAUTH_FAST_MODEL,
 };
-use crate::provider_preset_pi::{
-    PiProviderPreset, PI_BUILTIN_PROVIDER_PRESETS, PI_THIRD_PARTY_PROVIDER_PRESETS,
-};
-use crate::provider_preset_third_party::{
-    third_party_provider_preset, third_party_provider_presets_for_app, ThirdPartyProviderPreset,
-};
+use crate::provider_preset_pi::{PiProviderPreset, PI_BUILTIN_PROVIDER_PRESETS};
 use serde_json::json;
 
 use super::provider_state_loading::{populate_form_from_provider, populate_usage_query_form};
 use super::{
     ClaudeApiFormat, CodexModelCatalogField, CodexModelCatalogRow, CodexWireApi, FormMode,
-    GeminiAuthType, PromptCacheRoutingMode, ProviderAddFormState, HERMES_DEFAULT_API_MODE,
-    OPENCLAW_DEFAULT_API_PROTOCOL,
+    GeminiAuthType, PromptCacheRoutingMode, ProviderAddFormState,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,35 +32,12 @@ pub(super) struct ProviderTemplateDef {
     label: &'static str,
 }
 
-/// Section grouping used by the provider template picker overlay.
+/// One display row of the provider template picker, carrying the flat
+/// template index used by [`ProviderAddFormState::apply_template`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderTemplateSection {
-    BuiltIn,
-    ThirdParty,
-}
-
-/// One display row of the provider template picker.
-///
-/// Headers are never selectable. Every item carries the flat template index,
-/// so `apply_template` stays correct even though the picker groups templates
-/// in a different order than [`ProviderAddFormState::template_labels`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderTemplateRow {
-    Header(ProviderTemplateSection),
-    Item {
-        flat_idx: usize,
-        label: &'static str,
-        section: ProviderTemplateSection,
-    },
-}
-
-impl ProviderTemplateRow {
-    pub fn flat_idx(&self) -> Option<usize> {
-        match self {
-            ProviderTemplateRow::Item { flat_idx, .. } => Some(*flat_idx),
-            ProviderTemplateRow::Header(_) => None,
-        }
-    }
+pub struct ProviderTemplateRow {
+    pub flat_idx: usize,
+    pub label: &'static str,
 }
 
 /// Display-row index of `flat_idx`, when the picker still contains it.
@@ -76,46 +45,31 @@ pub fn provider_template_row_for_flat_idx(
     rows: &[ProviderTemplateRow],
     flat_idx: usize,
 ) -> Option<usize> {
-    rows.iter().position(|row| row.flat_idx() == Some(flat_idx))
+    rows.iter().position(|row| row.flat_idx == flat_idx)
 }
 
 /// First selectable flat index; used to recover from a stale selection.
 pub fn provider_template_first_flat_idx(rows: &[ProviderTemplateRow]) -> Option<usize> {
-    rows.iter().find_map(ProviderTemplateRow::flat_idx)
+    rows.first().map(|row| row.flat_idx)
 }
 
-/// Neighbouring selectable flat index, skipping non-selectable section
-/// headers. Returns `None` at either end so callers keep the current row.
+/// Neighbouring flat index in picker order. Returns `None` at either end so
+/// callers keep the current row.
 pub fn provider_template_step_flat_idx(
     rows: &[ProviderTemplateRow],
     flat_idx: usize,
     forward: bool,
 ) -> Option<usize> {
     let current = provider_template_row_for_flat_idx(rows, flat_idx)?;
-    if forward {
-        rows.get(current.saturating_add(1)..)?
-            .iter()
-            .find_map(ProviderTemplateRow::flat_idx)
+    let next = if forward {
+        current.checked_add(1)?
     } else {
-        rows.get(..current)?
-            .iter()
-            .rev()
-            .find_map(ProviderTemplateRow::flat_idx)
-    }
+        current.checked_sub(1)?
+    };
+    rows.get(next).map(|row| row.flat_idx)
 }
 
-#[cfg(test)]
-impl ThirdPartyProviderPreset {
-    pub(super) fn id(&self) -> &'static str {
-        self.id
-    }
-
-    pub(super) fn register_url(&self) -> &'static str {
-        self.register_url
-    }
-}
-
-static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 4] = [
+static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 13] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Custom,
         label: "Custom",
@@ -132,24 +86,6 @@ static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 4] = [
         id: ProviderTemplateId::XaiOauth,
         label: "xAI (Grok)",
     },
-];
-
-static PROVIDER_TEMPLATE_DEFS_CODEX: [ProviderTemplateDef; 3] = [
-    ProviderTemplateDef {
-        id: ProviderTemplateId::Custom,
-        label: "Custom",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::OpenAiOfficial,
-        label: "OpenAI Official",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::XaiOauth,
-        label: "xAI (Grok) OAuth",
-    },
-];
-
-static PROVIDER_TEMPLATE_DEFS_CLAUDE_AFTER_THIRD_PARTY: [ProviderTemplateDef; 9] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
         label: "DeepSeek",
@@ -188,7 +124,19 @@ static PROVIDER_TEMPLATE_DEFS_CLAUDE_AFTER_THIRD_PARTY: [ProviderTemplateDef; 9]
     },
 ];
 
-static PROVIDER_TEMPLATE_DEFS_CODEX_AFTER_THIRD_PARTY: [ProviderTemplateDef; 9] = [
+static PROVIDER_TEMPLATE_DEFS_CODEX: [ProviderTemplateDef; 12] = [
+    ProviderTemplateDef {
+        id: ProviderTemplateId::Custom,
+        label: "Custom",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::OpenAiOfficial,
+        label: "OpenAI Official",
+    },
+    ProviderTemplateDef {
+        id: ProviderTemplateId::XaiOauth,
+        label: "xAI (Grok) OAuth",
+    },
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
         label: "DeepSeek",
@@ -317,34 +265,8 @@ pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [Pr
     }
 }
 
-pub(super) fn provider_third_party_presets(
-    app_type: &AppType,
-) -> &'static [ThirdPartyProviderPreset] {
-    third_party_provider_presets_for_app(app_type)
-}
-
 fn pi_provider_preset_for_flat_idx(flat_idx: usize) -> Option<&'static PiProviderPreset> {
-    let preset_idx = flat_idx.checked_sub(1)?;
-    PI_BUILTIN_PROVIDER_PRESETS.get(preset_idx).or_else(|| {
-        PI_THIRD_PARTY_PROVIDER_PRESETS
-            .get(preset_idx.saturating_sub(PI_BUILTIN_PROVIDER_PRESETS.len()))
-    })
-}
-
-pub(super) fn provider_after_third_party_template_defs(
-    app_type: &AppType,
-) -> &'static [ProviderTemplateDef] {
-    match app_type {
-        AppType::Claude => &PROVIDER_TEMPLATE_DEFS_CLAUDE_AFTER_THIRD_PARTY,
-        AppType::Codex => &PROVIDER_TEMPLATE_DEFS_CODEX_AFTER_THIRD_PARTY,
-        AppType::Gemini
-        | AppType::Agy
-        | AppType::GrokBuild
-        | AppType::OpenCode
-        | AppType::Hermes
-        | AppType::OpenClaw
-        | AppType::Pi => &[],
-    }
+    PI_BUILTIN_PROVIDER_PRESETS.get(flat_idx.checked_sub(1)?)
 }
 
 impl ProviderAddFormState {
@@ -398,17 +320,13 @@ impl ProviderAddFormState {
 
     pub fn template_count(&self) -> usize {
         if matches!(self.app_type, AppType::Pi) {
-            return 1 + PI_BUILTIN_PROVIDER_PRESETS.len() + PI_THIRD_PARTY_PROVIDER_PRESETS.len();
+            return 1 + PI_BUILTIN_PROVIDER_PRESETS.len();
         }
         provider_builtin_template_defs(&self.app_type).len()
-            + provider_third_party_presets(&self.app_type).len()
-            + provider_after_third_party_template_defs(&self.app_type).len()
     }
 
     /// Flat template labels, indexed the same way as [`Self::apply_template`].
     ///
-    /// Both the collapsed template row and the picker use plain service names,
-    /// matching the CLI chooser without promotional markers.
     pub fn template_labels(&self) -> Vec<&'static str> {
         if matches!(self.app_type, AppType::Pi) {
             let mut labels = Vec::with_capacity(self.template_count());
@@ -418,111 +336,21 @@ impl ProviderAddFormState {
                     .iter()
                     .map(|preset| preset.label),
             );
-            labels.extend(
-                PI_THIRD_PARTY_PROVIDER_PRESETS
-                    .iter()
-                    .map(|preset| preset.label),
-            );
             return labels;
         }
-        let mut labels = provider_builtin_template_defs(&self.app_type)
+        provider_builtin_template_defs(&self.app_type)
             .iter()
             .map(|def| def.label)
-            .collect::<Vec<_>>();
-        labels.extend(
-            provider_third_party_presets(&self.app_type)
-                .iter()
-                .map(|preset| preset.chip_label),
-        );
-        labels.extend(
-            provider_after_third_party_template_defs(&self.app_type)
-                .iter()
-                .map(|def| def.label),
-        );
-        labels
+            .collect()
     }
 
-    /// Display rows for the template picker overlay.
-    ///
-    /// Built-in templates and the after-third_party built-ins (e.g. Codex's
-    /// DeepSeek) share one section; third_party presets get their own. Section
-    /// headers are only emitted when the app actually has third_party presets,
-    /// so single-section apps stay a plain list.
+    /// Display rows for the template picker overlay, in flat template order.
     pub fn template_picker_rows(&self) -> Vec<ProviderTemplateRow> {
-        if matches!(self.app_type, AppType::Pi) {
-            let mut rows = Vec::with_capacity(self.template_count() + 2);
-            rows.push(ProviderTemplateRow::Header(
-                ProviderTemplateSection::BuiltIn,
-            ));
-            rows.push(ProviderTemplateRow::Item {
-                flat_idx: 0,
-                label: "Custom",
-                section: ProviderTemplateSection::BuiltIn,
-            });
-            rows.extend(
-                PI_BUILTIN_PROVIDER_PRESETS
-                    .iter()
-                    .enumerate()
-                    .map(|(offset, preset)| ProviderTemplateRow::Item {
-                        flat_idx: 1 + offset,
-                        label: preset.label,
-                        section: ProviderTemplateSection::BuiltIn,
-                    }),
-            );
-            rows.push(ProviderTemplateRow::Header(
-                ProviderTemplateSection::ThirdParty,
-            ));
-            rows.extend(PI_THIRD_PARTY_PROVIDER_PRESETS.iter().enumerate().map(
-                |(offset, preset)| ProviderTemplateRow::Item {
-                    flat_idx: 1 + PI_BUILTIN_PROVIDER_PRESETS.len() + offset,
-                    label: preset.label,
-                    section: ProviderTemplateSection::ThirdParty,
-                },
-            ));
-            return rows;
-        }
-        let builtin_defs = provider_builtin_template_defs(&self.app_type);
-        let third_party_presets = provider_third_party_presets(&self.app_type);
-        let after_third_party_defs = provider_after_third_party_template_defs(&self.app_type);
-
-        let grouped = !third_party_presets.is_empty();
-        // Every template plus the two section headers.
-        let mut rows = Vec::with_capacity(self.template_count().saturating_add(2));
-
-        if grouped {
-            rows.push(ProviderTemplateRow::Header(
-                ProviderTemplateSection::BuiltIn,
-            ));
-        }
-        for (idx, def) in builtin_defs.iter().enumerate() {
-            rows.push(ProviderTemplateRow::Item {
-                flat_idx: idx,
-                label: def.label,
-                section: ProviderTemplateSection::BuiltIn,
-            });
-        }
-        for (offset, def) in after_third_party_defs.iter().enumerate() {
-            rows.push(ProviderTemplateRow::Item {
-                flat_idx: builtin_defs.len() + third_party_presets.len() + offset,
-                label: def.label,
-                section: ProviderTemplateSection::BuiltIn,
-            });
-        }
-
-        if grouped {
-            rows.push(ProviderTemplateRow::Header(
-                ProviderTemplateSection::ThirdParty,
-            ));
-            for (offset, preset) in third_party_presets.iter().enumerate() {
-                rows.push(ProviderTemplateRow::Item {
-                    flat_idx: builtin_defs.len() + offset,
-                    label: preset.chip_label,
-                    section: ProviderTemplateSection::ThirdParty,
-                });
-            }
-        }
-
-        rows
+        self.template_labels()
+            .into_iter()
+            .enumerate()
+            .map(|(flat_idx, label)| ProviderTemplateRow { flat_idx, label })
+            .collect()
     }
 
     pub fn apply_template(&mut self, idx: usize, existing_ids: &[String]) {
@@ -555,8 +383,6 @@ impl ProviderAddFormState {
 
     fn apply_template_fields(&mut self, idx: usize, existing_ids: &[String]) {
         let builtin_defs = provider_builtin_template_defs(&self.app_type);
-        let third_party_presets = provider_third_party_presets(&self.app_type);
-        let after_third_party_defs = provider_after_third_party_template_defs(&self.app_type);
         let total_templates = self.template_count();
         let idx = idx.min(total_templates.saturating_sub(1));
         self.template_idx = idx;
@@ -575,26 +401,11 @@ impl ProviderAddFormState {
             if let Some(preset) = pi_provider_preset_for_flat_idx(idx) {
                 self.apply_pi_provider_preset(preset);
             }
-        } else if idx >= builtin_defs.len() && idx < builtin_defs.len() + third_party_presets.len()
-        {
-            let third_party_idx = idx.saturating_sub(builtin_defs.len());
-            if let Some(preset) = third_party_presets.get(third_party_idx) {
-                self.apply_third_party_preset(preset);
-            }
         } else {
-            let template_id = if idx < builtin_defs.len() {
-                builtin_defs
-                    .get(idx)
-                    .map(|def| def.id)
-                    .unwrap_or(ProviderTemplateId::Custom)
-            } else {
-                let after_third_party_idx =
-                    idx.saturating_sub(builtin_defs.len() + third_party_presets.len());
-                after_third_party_defs
-                    .get(after_third_party_idx)
-                    .map(|def| def.id)
-                    .unwrap_or(ProviderTemplateId::Custom)
-            };
+            let template_id = builtin_defs
+                .get(idx)
+                .map(|def| def.id)
+                .unwrap_or(ProviderTemplateId::Custom);
 
             if template_id == ProviderTemplateId::Custom {
                 if matches!(self.mode, FormMode::Add) {
@@ -820,9 +631,6 @@ impl ProviderAddFormState {
                 ProviderTemplateId::GoogleOAuth => {
                     self.extra = json!({
                         "category": "official",
-                        "meta": {
-                            "partnerPromotionKey": "google-official",
-                        }
                     });
                     self.name.set("Google OAuth");
                     self.website_url.set("https://ai.google.dev");
@@ -873,199 +681,8 @@ impl ProviderAddFormState {
         populate_form_from_provider(self, &app_type, &provider);
     }
 
-    fn apply_third_party_preset(&mut self, preset: &ThirdPartyProviderPreset) {
-        if preset.id == "88api" {
-            let app_type = self.app_type.clone();
-            let provider = crate::cli::commands::provider_input::build_provider_template_seed(
-                &app_type,
-                crate::cli::commands::provider_input::ProviderAddTemplate::Api88,
-                &[],
-            )
-            .expect("88API is supported for this application");
-            match app_type {
-                AppType::Claude => self.reset_claude_template_state(),
-                AppType::Codex => self.reset_codex_template_state(),
-                AppType::Hermes => self.hermes_rate_limit_delay.set(""),
-                AppType::OpenClaw => self.openclaw_user_agent = false,
-                _ => {}
-            }
-            self.extra = serde_json::to_value(&provider).expect("provider serializes");
-            self.name.set(&provider.name);
-            self.website_url.set(preset.website_url);
-            self.notes.set("");
-            populate_form_from_provider(self, &app_type, &provider);
-            return;
-        }
-
-        let mut extra = json!({ "meta": {} });
-        if preset.id == "runapi" || preset.id == "openmodel" {
-            if let Some(obj) = extra.as_object_mut() {
-                obj.insert("category".to_string(), json!("aggregator"));
-                if preset.id == "runapi" {
-                    obj.insert("icon".to_string(), json!("runapi"));
-                }
-            }
-        } else if preset.id == "qiniu" {
-            if let Some(obj) = extra.as_object_mut() {
-                obj.insert("category".to_string(), json!("aggregator"));
-                obj.insert("icon".to_string(), json!("qiniu"));
-            }
-        } else if preset.id == "fenno" {
-            if let Some(obj) = extra.as_object_mut() {
-                obj.insert("category".to_string(), json!("aggregator"));
-                obj.insert("icon".to_string(), json!("fenno"));
-            }
-        }
-        self.extra = extra;
-        self.name.set(preset.provider_name);
-        self.website_url.set(preset.website_url);
-        self.notes.set("");
-
-        match self.app_type {
-            AppType::Claude => {
-                self.reset_claude_template_state();
-                self.claude_api_key_field = preset.claude_api_key_field;
-                self.claude_base_url.set(preset.claude_base_url);
-            }
-            AppType::Codex => {
-                self.reset_codex_template_state();
-                self.codex_base_url.set(preset.codex_base_url);
-                self.codex_model.set(third_party_codex_model(preset.id));
-                if preset.id == "patewayai" {
-                    self.extra["settingsConfig"] = json!({
-                        "config": crate::codex_config::build_codex_third_party_config_toml(
-                            preset.id,
-                            preset.codex_base_url,
-                            CODEX_DEFAULT_MODEL,
-                            "responses",
-                        ),
-                    });
-                }
-            }
-            AppType::Gemini | AppType::Agy => {
-                self.gemini_auth_type = GeminiAuthType::ApiKey;
-                self.gemini_api_key.set("");
-                self.gemini_base_url.set(preset.gemini_base_url);
-                self.gemini_model.set(GEMINI_DEFAULT_MODEL);
-            }
-            AppType::OpenCode => {
-                let family = third_party_model_family(preset.id);
-                if let Some(family) = family {
-                    self.extra["settingsConfig"] = third_party_opencode_settings(
-                        preset.provider_name,
-                        preset.opencode_base_url,
-                        family,
-                    );
-                    self.opencode_npm_package.set(match family {
-                        ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                            "@ai-sdk/anthropic"
-                        }
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-                            "@ai-sdk/openai-compatible"
-                        }
-                    });
-                    self.opencode_api_key.set("");
-                    self.opencode_base_url.set(preset.opencode_base_url);
-                    self.opencode_model_id.set(family.primary_model());
-                    self.opencode_model_name.set(family.primary_model_name());
-                    if matches!(
-                        family,
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra
-                    ) {
-                        self.opencode_model_context_limit.set("1000000");
-                        self.opencode_model_output_limit.set("128000");
-                    } else {
-                        self.opencode_model_context_limit.set("");
-                        self.opencode_model_output_limit.set("");
-                    }
-                    self.opencode_model_original_id = Some(family.primary_model().to_string());
-                } else {
-                    self.opencode_npm_package.set("@ai-sdk/openai-compatible");
-                    self.opencode_api_key.set("");
-                    self.opencode_base_url.set(preset.opencode_base_url);
-                    self.opencode_model_id.set("");
-                    self.opencode_model_name.set("");
-                    self.opencode_model_context_limit.set("");
-                    self.opencode_model_output_limit.set("");
-                    self.opencode_model_original_id = None;
-                }
-            }
-            AppType::Hermes => {
-                let family = third_party_model_family(preset.id);
-                if let Some(family) = family {
-                    self.extra["settingsConfig"] = json!({
-                        "name": preset.id,
-                    });
-                    self.hermes_api_mode = match family {
-                        ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                            "anthropic_messages"
-                        }
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-                            HERMES_DEFAULT_API_MODE
-                        }
-                    }
-                    .to_string();
-                    self.hermes_models = third_party_hermes_models(family);
-                } else {
-                    self.hermes_api_mode = HERMES_DEFAULT_API_MODE.to_string();
-                    self.hermes_models = Vec::new();
-                }
-                self.hermes_api_key.set("");
-                self.hermes_base_url.set(preset.hermes_base_url);
-                self.hermes_rate_limit_delay.set("");
-            }
-            AppType::OpenClaw => {
-                let family = third_party_model_family(preset.id);
-                if let Some(family) = family {
-                    self.opencode_api_key.set("");
-                    self.opencode_base_url.set(preset.openclaw_base_url);
-                    self.opencode_npm_package.set(match family {
-                        ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                            "anthropic-messages"
-                        }
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-                            OPENCLAW_DEFAULT_API_PROTOCOL
-                        }
-                    });
-                    self.openclaw_user_agent = false;
-                    self.openclaw_models = third_party_openclaw_models(family);
-                    self.opencode_model_id.set(family.primary_model());
-                    self.opencode_model_name.set(family.primary_model_name());
-                    self.opencode_model_context_limit
-                        .set(family.primary_context_window());
-                    self.opencode_model_output_limit.set("");
-                    self.opencode_model_original_id = Some(family.primary_model().to_string());
-                } else {
-                    self.opencode_api_key.set("");
-                    self.opencode_base_url.set(preset.openclaw_base_url);
-                    self.opencode_npm_package.set(OPENCLAW_DEFAULT_API_PROTOCOL);
-                    self.openclaw_user_agent = false;
-                    self.openclaw_models = Vec::new();
-                    self.opencode_model_id.set("");
-                    self.opencode_model_name.set("");
-                    self.opencode_model_context_limit.set("");
-                    self.opencode_model_output_limit.set("");
-                    self.opencode_model_original_id = None;
-                }
-            }
-            AppType::Pi => {}
-            AppType::GrokBuild => {
-                self.grok_base_url.set(preset.codex_base_url);
-                self.grok_api_key.set("");
-                self.grok_model.set(crate::grok_config::DEFAULT_MODEL);
-                self.grok_api_backend
-                    .set(crate::grok_config::DEFAULT_API_BACKEND);
-            }
-        }
-
-        if matches!(self.app_type, AppType::Codex) {
-            self.codex_local_routing_enabled = !self.codex_model_catalog.is_empty();
-        }
-    }
-
     fn apply_pi_provider_preset(&mut self, preset: &PiProviderPreset) {
         let settings = preset.settings_config();
-        let third_party = preset.third_party_id.and_then(third_party_provider_preset);
         let mut extra = json!({
             "category": preset.category,
             "icon": preset.icon,
@@ -1074,13 +691,6 @@ impl ProviderAddFormState {
 
         if let Some(icon_color) = preset.icon_color {
             extra["iconColor"] = json!(icon_color);
-        }
-        if third_party.is_some() {
-            extra["meta"] = json!({});
-        } else if let Some(partner_promotion_key) = preset.partner_promotion_key {
-            extra["meta"] = json!({
-                "partnerPromotionKey": partner_promotion_key,
-            });
         }
         if settings
             .get("baseUrl")
@@ -1094,8 +704,7 @@ impl ProviderAddFormState {
         self.id.set(preset.provider_key);
         self.id_is_manual = true;
         self.name.set(preset.label);
-        self.website_url
-            .set(third_party.map_or(preset.website_url, |item| item.website_url));
+        self.website_url.set(preset.website_url);
         self.notes.set("");
         self.openclaw_user_agent = false;
 

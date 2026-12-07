@@ -4210,29 +4210,28 @@ fn add_form_template_row_shows_only_the_current_selection() {
         "expected total template count, got: {row}"
     );
     assert!(
-        !row.contains("Claude Official") && !row.contains("PackyCode"),
+        !row.contains("Claude Official") && !row.contains("DeepSeek"),
         "non-selected templates must not be rendered inline, got: {row}"
     );
 
-    // With a third_party selected the row must agree with the picker and drop the
-    // chip marker rather than showing "* PackyCode".
+    // The row follows the current selection.
     let mut form = crate::cli::tui::form::ProviderAddFormState::new(AppType::Claude);
-    let third_party_idx = form
+    let deepseek_idx = form
         .template_labels()
         .iter()
-        .position(|label| *label == "PackyCode")
-        .expect("PackyCode third_party template");
-    form.template_idx = third_party_idx;
+        .position(|label| *label == "DeepSeek")
+        .expect("DeepSeek template");
+    form.template_idx = deepseek_idx;
     app.form = Some(crate::cli::tui::form::FormState::ProviderAdd(form));
 
     let buf = render(&app, &data);
     let row = (0..buf.area.height)
         .map(|y| line_at(&buf, y))
-        .find(|line| line.contains("PackyCode"))
-        .expect("template row should show the selected third_party");
+        .find(|line| line.contains("DeepSeek"))
+        .expect("template row should show the selected template");
     assert!(
-        !row.contains("* PackyCode"),
-        "the template row must strip the third_party chip marker, got: {row}"
+        row.contains(texts::tui_label_provider_template()),
+        "the selected template must render on the Template row, got: {row}"
     );
 }
 
@@ -4276,7 +4275,7 @@ fn edit_form_has_no_template_field_row() {
 }
 
 #[test]
-fn provider_template_picker_overlay_groups_builtins_and_third_parties() {
+fn provider_template_picker_overlay_lists_templates() {
     let _lock = lock_env();
     let _no_color = EnvGuard::remove("NO_COLOR");
     let _lang = use_test_language(Language::English);
@@ -4296,14 +4295,8 @@ fn provider_template_picker_overlay_groups_builtins_and_third_parties() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    assert!(screen.contains("Built-in"), "{screen}");
-    assert!(screen.contains("Third-party providers"), "{screen}");
     assert!(screen.contains("Claude Official"), "{screen}");
-    assert!(screen.contains("PackyCode"), "{screen}");
-    assert!(
-        !screen.contains("* PackyCode"),
-        "third_party rows drop the chip marker under the Third-party header: {screen}"
-    );
+    assert!(screen.contains("DeepSeek"), "{screen}");
 }
 
 /// In a short terminal the picker cannot show every row, so the scroll window
@@ -8954,9 +8947,9 @@ fn speedtest_result_overlay_is_compact_when_lines_are_short() {
     app.route = Route::Providers;
     app.focus = Focus::Content;
     app.overlay = Overlay::SpeedtestResult {
-        url: "https://ww.packyapi.com".to_string(),
+        url: "https://api.example.com".to_string(),
         lines: vec![
-            texts::tui_speedtest_line_url("https://ww.packyapi.com"),
+            texts::tui_speedtest_line_url("https://api.example.com"),
             String::new(),
             texts::tui_speedtest_line_latency("367 ms"),
             texts::tui_speedtest_line_status("200"),
@@ -8967,19 +8960,19 @@ fn speedtest_result_overlay_is_compact_when_lines_are_short() {
 
     let buf = render(&app, &data);
     let row_index = (0..buf.area.height)
-        .find(|&y| line_at(&buf, y).contains("https://ww.packyapi.com"))
+        .find(|&y| line_at(&buf, y).contains("https://api.example.com"))
         .expect("speedtest result URL should be rendered");
     let row = line_at(&buf, row_index);
     let msg_start = row
-        .find("https://ww.packyapi.com")
+        .find("https://api.example.com")
         .expect("message should be present");
     let left_border = row[..msg_start]
         .rfind('│')
         .expect("message row should have left border");
-    let right_border_offset = row[msg_start + "https://ww.packyapi.com".len()..]
+    let right_border_offset = row[msg_start + "https://api.example.com".len()..]
         .find('│')
         .expect("message row should have right border");
-    let right_border = msg_start + "https://ww.packyapi.com".len() + right_border_offset;
+    let right_border = msg_start + "https://api.example.com".len() + right_border_offset;
     let overlay_width = right_border.saturating_sub(left_border).saturating_add(1);
 
     assert!(
@@ -8987,7 +8980,7 @@ fn speedtest_result_overlay_is_compact_when_lines_are_short() {
         "result should not hug left border: {row:?}"
     );
     assert!(
-        right_border.saturating_sub(msg_start + "https://ww.packyapi.com".len()) > 2,
+        right_border.saturating_sub(msg_start + "https://api.example.com".len()) > 2,
         "result should not hug right border: {row:?}"
     );
     assert!(
@@ -9013,9 +9006,9 @@ fn speedtest_result_overlay_leaves_gap_below_keybar() {
     app.route = Route::Providers;
     app.focus = Focus::Content;
     app.overlay = Overlay::SpeedtestResult {
-        url: "https://ww.packyapi.com".to_string(),
+        url: "https://api.example.com".to_string(),
         lines: vec![
-            texts::tui_speedtest_line_url("https://ww.packyapi.com"),
+            texts::tui_speedtest_line_url("https://api.example.com"),
             String::new(),
             texts::tui_speedtest_line_latency("367 ms"),
             texts::tui_speedtest_line_status("200"),
@@ -9029,7 +9022,7 @@ fn speedtest_result_overlay_leaves_gap_below_keybar() {
         .find(|&y| line_at(&buf, y).contains("Esc"))
         .expect("key row should be rendered");
     let content_row = (0..buf.area.height)
-        .find(|&y| line_at(&buf, y).contains("https://ww.packyapi.com"))
+        .find(|&y| line_at(&buf, y).contains("https://api.example.com"))
         .expect("content row should be rendered");
 
     assert!(

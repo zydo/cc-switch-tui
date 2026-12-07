@@ -35,8 +35,6 @@ Its version sequence is separate from upstream CC-Switch CLI.
 - Publish prebuilt packages, signed checksums, installers and a stable Homebrew formula.
 - Remove inherited release automation, old release documents and legacy version tags; keep the fork-start archive branch.
 - Retain the existing TUI and scriptable CLI. The rename avoids naming conflicts; it does not introduce a new TUI.
-- Keep third-party provider presets without upstream affiliation flags, referral links or promotional styling.
-- Replace inherited promotional material with fork-specific documentation and explicit upstream attribution.
 
 ## Fork starting point
 

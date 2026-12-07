@@ -843,15 +843,6 @@ impl ProviderAddFormState {
         }
 
         if self.app_type == AppType::Agy {
-            if self.gemini_auth_type == GeminiAuthType::ApiKey {
-                if let Some(meta) = provider_obj.get_mut("meta").and_then(Value::as_object_mut) {
-                    if meta.get("partnerPromotionKey").and_then(Value::as_str)
-                        == Some("google-official")
-                    {
-                        meta.remove("partnerPromotionKey");
-                    }
-                }
-            }
             provider_obj.insert(
                 "category".into(),
                 json!(if self.gemini_auth_type == GeminiAuthType::OAuth {

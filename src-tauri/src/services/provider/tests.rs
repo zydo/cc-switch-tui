@@ -5870,18 +5870,13 @@ fn switching_google_official_gemini_clears_stale_api_key_env() {
             ),
         );
         let mut google = Provider::with_id(
-            "google-official".to_string(),
+            "google-oauth".to_string(),
             "Google".to_string(),
             json!({ "env": {} }),
             Some("https://ai.google.dev".to_string()),
         );
-        google.meta = Some(crate::provider::ProviderMeta {
-            partner_promotion_key: Some("google-official".to_string()),
-            ..crate::provider::ProviderMeta::default()
-        });
-        manager
-            .providers
-            .insert("google-official".to_string(), google);
+        google.category = Some("official".to_string());
+        manager.providers.insert("google-oauth".to_string(), google);
     }
 
     crate::gemini_config::write_gemini_env_atomic(&std::collections::HashMap::from([
@@ -5900,7 +5895,7 @@ fn switching_google_official_gemini_clears_stale_api_key_env() {
     .expect("seed current gemini env");
 
     let state = state_from_config(config);
-    ProviderService::switch(&state, AppType::Gemini, "google-official")
+    ProviderService::switch(&state, AppType::Gemini, "google-oauth")
         .expect("switch to Google official Gemini");
 
     let live_env = crate::gemini_config::read_gemini_env().expect("read gemini env");

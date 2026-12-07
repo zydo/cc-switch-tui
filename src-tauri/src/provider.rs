@@ -569,15 +569,6 @@ pub struct ProviderMeta {
     /// 请求地址管理：测速后自动选择最佳端点
     #[serde(rename = "endpointAutoSelect", skip_serializing_if = "Option::is_none")]
     pub endpoint_auto_select: Option<bool>,
-    /// Legacy affiliation metadata retained for existing/imported records; new third-party presets do not set it.
-    #[serde(rename = "isPartner", skip_serializing_if = "Option::is_none")]
-    pub is_partner: Option<bool>,
-    /// Legacy provider identity metadata; some official integrations still use this key.
-    #[serde(
-        rename = "partnerPromotionKey",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub partner_promotion_key: Option<String>,
     /// 成本倍数（用于计算实际成本）
     #[serde(rename = "costMultiplier", skip_serializing_if = "Option::is_none")]
     pub cost_multiplier: Option<String>,

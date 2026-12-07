@@ -400,8 +400,6 @@ fn is_default_openclaw_common_config_marker(meta: &ProviderMeta) -> bool {
         && meta.custom_endpoints.is_empty()
         && meta.usage_script.is_none()
         && meta.endpoint_auto_select.is_none()
-        && meta.is_partner.is_none()
-        && meta.partner_promotion_key.is_none()
         && meta.cost_multiplier.is_none()
         && meta.pricing_model_source.is_none()
         && meta.limit_daily_usd.is_none()

@@ -46,9 +46,11 @@ pub(crate) use provider_state::resolve_provider_id_for_submit;
 pub(crate) use provider_state::{
     detect_balance_provider_for_usage_query, detect_coding_plan_provider_for_usage_query,
 };
+#[cfg(test)]
+pub(crate) use provider_templates::ProviderTemplateRow;
 pub(crate) use provider_templates::{
     provider_template_first_flat_idx, provider_template_row_for_flat_idx,
-    provider_template_step_flat_idx, ProviderTemplateRow, ProviderTemplateSection,
+    provider_template_step_flat_idx,
 };
 pub(crate) use s3::{S3Preset, S3SyncField, S3SyncFormState};
 pub(crate) use webdav::{WebDavSyncField, WebDavSyncFormState};

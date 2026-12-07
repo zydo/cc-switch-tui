@@ -12,7 +12,7 @@ use super::ProviderService;
 pub(super) enum GeminiAuthType {
     /// Google 官方（使用 OAuth 认证）
     GoogleOfficial,
-    /// API Key 认证（包括所有第三方供应商：PackyCode、Generic 等）
+    /// API Key 认证（包括所有第三方供应商）
     ApiKey,
 }
 
@@ -20,9 +20,6 @@ impl ProviderService {
     // 认证类型常量
     const API_KEY_SECURITY_SELECTED_TYPE: &'static str = "gemini-api-key";
     const GOOGLE_OAUTH_SECURITY_SELECTED_TYPE: &'static str = "oauth-personal";
-
-    // Partner Promotion Key 常量
-    const GOOGLE_OFFICIAL_PARTNER_KEY: &'static str = "google-official";
 
     /// 检测 Gemini 供应商的认证类型
     ///
@@ -33,15 +30,9 @@ impl ProviderService {
     /// - `GeminiAuthType::GoogleOfficial`: Google 官方，使用 OAuth
     /// - `GeminiAuthType::ApiKey`: 其他所有供应商，使用 API Key
     pub(super) fn detect_gemini_auth_type(provider: &Provider) -> GeminiAuthType {
-        // 检查 partner_promotion_key 是否为 google-official
-        if let Some(key) = provider
-            .meta
-            .as_ref()
-            .and_then(|meta| meta.partner_promotion_key.as_deref())
-        {
-            if key.eq_ignore_ascii_case(Self::GOOGLE_OFFICIAL_PARTNER_KEY) {
-                return GeminiAuthType::GoogleOfficial;
-            }
+        // Google OAuth 模板写入 official 分类
+        if provider.category.as_deref() == Some("official") {
+            return GeminiAuthType::GoogleOfficial;
         }
 
         // 检查名称是否为 Google
@@ -126,9 +117,7 @@ impl ProviderService {
 
     /// 确保 API Key 供应商的安全标志正确设置
     ///
-    /// 此函数适用于所有使用 API Key 认证的 Gemini 供应商，包括：
-    /// - PackyCode（合作伙伴）
-    /// - 其他第三方 Gemini API 服务
+    /// 此函数适用于所有使用 API Key 认证的 Gemini 供应商。
     ///
     /// 所有 API Key 供应商使用相同的认证方式和配置逻辑。
     ///

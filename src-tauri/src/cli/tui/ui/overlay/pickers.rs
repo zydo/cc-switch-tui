@@ -496,42 +496,22 @@ pub(super) fn render_provider_template_picker_overlay(
         overlay_border_style(theme, false),
     );
 
-    // A stale flat index must not park the highlight on a section header, so
-    // fall back to the first selectable row rather than display row 0.
-    let selected_row = form::provider_template_row_for_flat_idx(&rows, selected)
-        .or_else(|| rows.iter().position(|row| row.flat_idx().is_some()))
-        .unwrap_or(0);
+    let selected_row = form::provider_template_row_for_flat_idx(&rows, selected).unwrap_or(0);
     let visible =
         visible_selection_window(rows.len(), selected_row, body_area.height.max(1) as usize);
     let visible_start = visible.start;
     let items = visible
         .filter_map(|idx| rows.get(idx))
-        .map(|row| match row {
-            form::ProviderTemplateRow::Header(section) => {
-                let title = match section {
-                    form::ProviderTemplateSection::BuiltIn => {
-                        texts::tui_provider_template_section_builtin()
-                    }
-                    form::ProviderTemplateSection::ThirdParty => {
-                        texts::tui_provider_template_section_third_parties()
-                    }
-                };
-                ListItem::new(Line::styled(
-                    title.to_string(),
-                    Style::default().fg(theme.dim).add_modifier(Modifier::BOLD),
-                ))
-            }
-            form::ProviderTemplateRow::Item {
-                flat_idx, label, ..
-            } => {
-                let marker = if *flat_idx == current {
-                    texts::tui_marker_active()
-                } else {
-                    texts::tui_marker_inactive()
-                };
-                let style = Style::default();
-                ListItem::new(Line::styled(format!("{marker}  {label}"), style))
-            }
+        .map(|row| {
+            let marker = if row.flat_idx == current {
+                texts::tui_marker_active()
+            } else {
+                texts::tui_marker_inactive()
+            };
+            ListItem::new(Line::styled(
+                format!("{marker}  {}", row.label),
+                Style::default(),
+            ))
         })
         .collect::<Vec<_>>();
 

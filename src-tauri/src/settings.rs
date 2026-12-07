@@ -1598,14 +1598,14 @@ mod tests {
             "codexThirdPartyHistoryProviderBucketV1": {
                 "completedAt": "2026-07-15T00:00:00Z",
                 "targetProviderId": "custom",
-                "sourceProviderIds": ["aicodemirror"],
+                "sourceProviderIds": ["aicoding"],
                 "migratedJsonlFiles": 1,
                 "migratedStateRows": 1,
                 "scannedHistoryFiles": true
             },
             "codexProviderTemplateV1": {
                 "completedAt": "2026-07-15T00:00:00Z",
-                "migratedProviderIds": ["aicodemirror"]
+                "migratedProviderIds": ["aicoding"]
             }
         }))
         .expect("deserialize v1 migration markers");

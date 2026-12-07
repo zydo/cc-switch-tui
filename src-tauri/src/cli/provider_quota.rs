@@ -420,10 +420,10 @@ mod tests {
         for (language, window) in [(Language::English, "weekly"), (Language::Chinese, "每周")] {
             let _language = use_test_language(language);
             let gemini = agy_quota_tier_label("agy_gemini_weekly").unwrap();
-            let partner = agy_quota_tier_label("agy_third_party_weekly").unwrap();
+            let third_party = agy_quota_tier_label("agy_third_party_weekly").unwrap();
             assert!(gemini.contains("Gemini") && gemini.contains(window));
-            assert!(partner.contains("Claude/GPT") && partner.contains(window));
-            assert_ne!(gemini, partner);
+            assert!(third_party.contains("Claude/GPT") && third_party.contains(window));
+            assert_ne!(gemini, third_party);
             assert_ne!(
                 gemini,
                 agy_quota_tier_label("agy_gemini_five_hour").unwrap()

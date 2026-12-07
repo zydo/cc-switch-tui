@@ -302,7 +302,7 @@ pub fn validate_gemini_settings(settings: &Value) -> Result<(), AppError> {
 /// 严格验证 Gemini 配置（要求必需字段）
 ///
 /// 此函数在切换供应商时使用，确保配置包含所有必需的字段。
-/// 对于需要 API Key 的供应商（如 PackyCode），会验证 GEMINI_API_KEY 字段。
+/// 对于需要 API Key 的供应商，会验证 GEMINI_API_KEY 字段。
 pub fn validate_gemini_settings_strict(settings: &Value) -> Result<(), AppError> {
     // 先做基础格式验证（包含 env/config 类型）
     validate_gemini_settings(settings)?;
@@ -418,24 +418,9 @@ pub fn write_google_oauth_settings() -> Result<(), AppError> {
 ///
 /// 保留文件中的其他所有字段。
 ///
-/// 此函数适用于所有使用 API Key 认证的 Gemini 供应商，包括：
-/// - PackyCode（合作伙伴）
-/// - 其他第三方 Gemini API 服务
+/// 此函数适用于所有使用 API Key 认证的 Gemini 供应商。
 pub fn write_generic_settings() -> Result<(), AppError> {
     update_selected_type("gemini-api-key")
-}
-
-/// 为 Packycode Gemini 供应商写入 settings.json（已废弃，使用 write_generic_settings）
-///
-/// **注意**：此函数已废弃，仅为保持向后兼容性而保留。
-/// PackyCode 现在被视为普通的 API Key 供应商，请使用 `write_generic_settings()` 代替。
-#[deprecated(
-    since = "4.1.1",
-    note = "PackyCode is now treated as a generic API key provider. Use write_generic_settings() instead."
-)]
-#[allow(dead_code)]
-pub fn write_packycode_settings() -> Result<(), AppError> {
-    write_generic_settings()
 }
 
 #[cfg(test)]
@@ -602,8 +587,8 @@ KEY_WITH-DASH=value";
     }
 
     #[test]
-    fn test_packycode_settings_structure() {
-        // 验证 Packycode settings.json 的结构正确
+    fn test_api_key_settings_structure() {
+        // 验证 API Key 供应商 settings.json 的结构正确
         let settings_content = serde_json::json!({
             "security": {
                 "auth": {
@@ -619,7 +604,7 @@ KEY_WITH-DASH=value";
     }
 
     #[test]
-    fn test_packycode_settings_merge() {
+    fn test_api_key_settings_merge() {
         // 测试合并逻辑：应该保留其他字段
         let mut existing_settings = serde_json::json!({
             "otherField": "should-be-kept",

@@ -6,9 +6,7 @@ This independent MIT-licensed distribution starts at CC-Switch CLI **v5.11.4**, 
 `9a2bdf5accd010d9f661370cf043dfe2828394b4`. Preserve the original copyright and license.
 The original changelog and release notes remain in the fixed upstream-base archive
 branch, not in this project's main-branch release documents. Upstream schema fixtures
-retain their original attribution. None of these are this fork's release history or
-current commercial relationships. Active presets do not carry upstream
-referral URLs, paid-placement markers or newly generated affiliation flags.
+retain their original attribution. None of these are this fork's release history.
 Unmerged feature branches are not implicitly included in the fork foundation.
 
 Local starting references:
@@ -22,11 +20,8 @@ The upstream project already provides both the TUI and scriptable CLI. Renaming 
 `cc-switch-tui` avoids repository, package, executable and configuration conflicts;
 it does not introduce or reimplement a TUI. Both interfaces remain maintained.
 
-Repository awards, popularity badges, sponsorships and referral arrangements from
-upstream do not become claims or relationships of this fork. Third-party provider
-support remains available without promotional treatment. Existing/imported records
-retain their legacy metadata for compatibility; no automatic rewrite or deletion of
-user-owned provider data is performed.
+Repository awards and popularity badges from upstream do not become claims of this
+fork.
 
 ## Isolation contract
 

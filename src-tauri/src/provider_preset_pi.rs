@@ -8,8 +8,6 @@ pub(crate) struct PiProviderPreset {
     pub(crate) category: &'static str,
     pub(crate) icon: &'static str,
     pub(crate) icon_color: Option<&'static str>,
-    pub(crate) partner_promotion_key: Option<&'static str>,
-    pub(crate) third_party_id: Option<&'static str>,
     settings: fn() -> Value,
 }
 
@@ -27,8 +25,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "deepseek",
         icon_color: Some("#1E88E5"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: deepseek_settings,
     },
     PiProviderPreset {
@@ -38,8 +34,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "zhipu",
         icon_color: Some("#0F62FE"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: zhipu_glm_settings,
     },
     PiProviderPreset {
@@ -49,8 +43,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "zhipu",
         icon_color: Some("#0F62FE"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: zhipu_glm_en_settings,
     },
     PiProviderPreset {
@@ -60,8 +52,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "aggregator",
         icon: "modelscope",
         icon_color: Some("#624AFF"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: modelscope_settings,
     },
     PiProviderPreset {
@@ -71,8 +61,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "minimax",
         icon_color: Some("#FF6B6B"),
-        partner_promotion_key: Some("minimax_cn"),
-        third_party_id: None,
         settings: minimax_settings,
     },
     PiProviderPreset {
@@ -82,8 +70,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "xiaomimimo",
         icon_color: Some("#000000"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: xiaomi_mimo_settings,
     },
     PiProviderPreset {
@@ -93,8 +79,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "cn_official",
         icon: "xiaomimimo",
         icon_color: Some("#000000"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: xiaomi_mimo_token_plan_settings,
     },
     PiProviderPreset {
@@ -104,8 +88,6 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "third_party",
         icon: "opencode",
         icon_color: Some("#211E1E"),
-        partner_promotion_key: Some("opencode_go"),
-        third_party_id: None,
         settings: opencode_go_settings,
     },
     PiProviderPreset {
@@ -115,100 +97,7 @@ pub(crate) static PI_BUILTIN_PROVIDER_PRESETS: [PiProviderPreset; 9] = [
         category: "aggregator",
         icon: "openrouter",
         icon_color: Some("#6566F1"),
-        partner_promotion_key: None,
-        third_party_id: None,
         settings: openrouter_settings,
-    },
-];
-
-pub(crate) static PI_THIRD_PARTY_PROVIDER_PRESETS: [PiProviderPreset; 8] = [
-    PiProviderPreset {
-        label: "88API",
-        provider_key: "cc-switch-tui-88api",
-        website_url: "https://88api.ai",
-        category: "aggregator",
-        icon: "88api",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("88api"),
-        settings: api88_settings,
-    },
-    PiProviderPreset {
-        label: "APIMart",
-        provider_key: "cc-switch-tui-apimart",
-        website_url: "https://apimart.ai",
-        category: "aggregator",
-        icon: "apimart",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("apimart"),
-        settings: apimart_settings,
-    },
-    PiProviderPreset {
-        label: "Cubence",
-        provider_key: "cc-switch-tui-cubence",
-        website_url: "https://cubence.com",
-        category: "third_party",
-        icon: "cubence",
-        icon_color: Some("#000000"),
-        partner_promotion_key: None,
-        third_party_id: Some("cubence"),
-        settings: cubence_settings,
-    },
-    PiProviderPreset {
-        label: "PackyCode",
-        provider_key: "cc-switch-tui-packy-code",
-        website_url: "https://www.packyapi.ai",
-        category: "third_party",
-        icon: "packycode",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("packycode"),
-        settings: packycode_settings,
-    },
-    PiProviderPreset {
-        label: "RunAPI",
-        provider_key: "cc-switch-tui-run-api",
-        website_url: "https://runapi.co",
-        category: "aggregator",
-        icon: "runapi",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("runapi"),
-        settings: runapi_settings,
-    },
-    PiProviderPreset {
-        label: "AICodeMirror",
-        provider_key: "cc-switch-tui-aicode-mirror",
-        website_url: "https://www.aicodemirror.ai",
-        category: "third_party",
-        icon: "aicodemirror",
-        icon_color: Some("#000000"),
-        partner_promotion_key: None,
-        third_party_id: Some("aicodemirror"),
-        settings: aicodemirror_settings,
-    },
-    PiProviderPreset {
-        label: "Qiniu",
-        provider_key: "cc-switch-tui-qiniu",
-        website_url: "https://www.qiniu.com",
-        category: "aggregator",
-        icon: "qiniu",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("qiniu"),
-        settings: qiniu_settings,
-    },
-    PiProviderPreset {
-        label: "FennoAI",
-        provider_key: "cc-switch-tui-fenno-ai",
-        website_url: "https://api.fenno.ai",
-        category: "aggregator",
-        icon: "fenno",
-        icon_color: None,
-        partner_promotion_key: None,
-        third_party_id: Some("fenno"),
-        settings: fenno_settings,
     },
 ];
 
@@ -241,18 +130,6 @@ fn claude_opus(id: &str) -> Value {
     claude_adaptive("Claude Opus 5.5", id)
 }
 
-fn gpt_6_1_sol() -> Value {
-    json!({
-        "name": "GPT-6.2 Sol",
-        "reasoning": true,
-        "input": ["text", "image"],
-        "contextWindow": 1_000_000,
-        "maxTokens": 128_000,
-        "id": "gpt-6.2-sol",
-        "thinkingLevelMap": {},
-    })
-}
-
 fn glm_5_3() -> Value {
     json!({
         "name": "GLM-5.3",
@@ -263,101 +140,6 @@ fn glm_5_3() -> Value {
         "id": "glm-5.3",
         "thinkingLevelMap": {},
     })
-}
-
-fn anthropic_settings(name: &str, base_url: &str) -> Value {
-    json!({
-        "name": name,
-        "baseUrl": base_url,
-        "api": "anthropic-messages",
-        "apiKey": "",
-        "models": [
-            claude_sonnet("claude-sonnet-5-5"),
-            claude_opus("claude-opus-5-5"),
-        ],
-    })
-}
-
-fn openai_gpt_settings(name: &str, base_url: &str) -> Value {
-    json!({
-        "name": name,
-        "baseUrl": base_url,
-        "api": "openai-completions",
-        "apiKey": "",
-        "models": [gpt_6_1_sol()],
-    })
-}
-
-fn packycode_settings() -> Value {
-    anthropic_settings("PackyCode", "https://www.packyapi.ai")
-}
-
-fn aicodemirror_settings() -> Value {
-    anthropic_settings("AICodeMirror", "https://api.aicodemirror.ai/api/claudecode")
-}
-
-fn fenno_settings() -> Value {
-    openai_gpt_settings("FennoAI", "https://api.fenno.ai/v1")
-}
-
-fn runapi_settings() -> Value {
-    let mut settings = anthropic_settings("RunAPI", "https://runapi.co");
-    settings["models"]
-        .as_array_mut()
-        .expect("Pi RunAPI models are an array")
-        .push(claude_model("Claude Haiku 5.5", "claude-haiku-5-5"));
-    settings
-}
-
-fn qiniu_settings() -> Value {
-    json!({
-        "name": "Qiniu",
-        "baseUrl": "https://api.qnaigc.com/v1",
-        "api": "openai-completions",
-        "apiKey": "",
-        "models": [
-            {
-                "name": "GPT-6.2 Astra",
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1_000_000,
-                "maxTokens": 128_000,
-                "id": "gpt-6.2-astra",
-                "thinkingLevelMap": {},
-            },
-            {
-                "name": "Kimi K3",
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1_048_576,
-                "maxTokens": 131_072,
-                "id": "moonshotai/kimi-k3",
-                "thinkingLevelMap": {},
-            },
-            {
-                "name": "GLM-5.3",
-                "reasoning": true,
-                "input": ["text"],
-                "contextWindow": 1_048_576,
-                "maxTokens": 131_072,
-                "id": "z-ai/glm-5.3",
-                "thinkingLevelMap": {},
-            },
-            {
-                "name": "GLM-5.3 Flash",
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1_048_576,
-                "maxTokens": 131_072,
-                "id": "z-ai/glm-5.3-flash",
-                "thinkingLevelMap": {},
-            },
-        ],
-    })
-}
-
-fn cubence_settings() -> Value {
-    anthropic_settings("Cubence", "https://api.cubence.com")
 }
 
 fn deepseek_model(name: &str, id: &str) -> Value {
@@ -663,29 +445,11 @@ mod tests {
                 "OpenRouter",
             ]
         );
-        assert_eq!(
-            PI_THIRD_PARTY_PROVIDER_PRESETS
-                .iter()
-                .map(|preset| preset.third_party_id.expect("third_party id"))
-                .collect::<Vec<_>>(),
-            [
-                "88api",
-                "apimart",
-                "cubence",
-                "packycode",
-                "runapi",
-                "aicodemirror",
-                "qiniu",
-                "fenno"
-            ]
-        );
     }
 
     #[test]
     fn pi_preset_keys_are_unique_and_native_settings_are_complete() {
-        let presets = PI_BUILTIN_PROVIDER_PRESETS
-            .iter()
-            .chain(PI_THIRD_PARTY_PROVIDER_PRESETS.iter());
+        let presets = PI_BUILTIN_PROVIDER_PRESETS.iter();
         let mut keys = HashSet::new();
         for preset in presets {
             assert!(keys.insert(preset.provider_key), "duplicate provider key");
@@ -699,19 +463,4 @@ mod tests {
                 .is_some_and(|items| !items.is_empty()));
         }
     }
-}
-
-fn api88_settings() -> Value {
-    crate::provider_preset_third_party::api88_settings(&crate::app_config::AppType::Pi)
-}
-
-// OpenAI-compatible endpoint and model from APIMart's Responses examples.
-fn apimart_settings() -> Value {
-    json!({
-        "name": "APIMart",
-        "baseUrl": "https://api.apimart.ai/v1",
-        "api": "openai-responses",
-        "apiKey": "",
-        "models": [{ "id": "gpt-5.2-pro", "name": "GPT-5.2 Pro" }],
-    })
 }

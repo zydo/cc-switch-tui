@@ -4,7 +4,7 @@ use std::{fs, path::Path};
 
 use cc_switch_lib::{
     get_claude_settings_path, read_json_file, AppError, AppType, ConfigService, Database,
-    MultiAppConfig, Provider, ProviderMeta, ProviderService,
+    MultiAppConfig, Provider, ProviderService,
 };
 
 #[path = "support.rs"]
@@ -1297,7 +1297,7 @@ fn import_config_from_path_missing_file_produces_io_error() {
 }
 
 #[test]
-fn sync_gemini_packycode_sets_security_selected_type() {
+fn sync_gemini_api_key_provider_sets_security_selected_type() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
@@ -1307,19 +1307,19 @@ fn sync_gemini_packycode_sets_security_selected_type() {
         let manager = config
             .get_manager_mut(&AppType::Gemini)
             .expect("gemini manager");
-        manager.current = "packy-1".to_string();
+        manager.current = "api-key-1".to_string();
         manager.providers.insert(
-            "packy-1".to_string(),
+            "api-key-1".to_string(),
             Provider::with_id(
-                "packy-1".to_string(),
-                "PackyCode".to_string(),
+                "api-key-1".to_string(),
+                "Generic Gemini".to_string(),
                 json!({
                     "env": {
                         "GEMINI_API_KEY": "pk-key",
-                        "GOOGLE_GEMINI_BASE_URL": "https://api-slb.packyapi.com"
+                        "GOOGLE_GEMINI_BASE_URL": "https://api.example.com"
                     }
                 }),
-                Some("https://www.packyapi.com".to_string()),
+                Some("https://api.example.com".to_string()),
             ),
         );
     }
@@ -1341,7 +1341,7 @@ fn sync_gemini_packycode_sets_security_selected_type() {
             .pointer("/security/auth/selectedType")
             .and_then(|v| v.as_str()),
         Some("gemini-api-key"),
-        "syncing PackyCode Gemini should enforce security.auth.selectedType"
+        "syncing API-key Gemini should enforce security.auth.selectedType"
     );
 }
 
@@ -1356,22 +1356,19 @@ fn sync_gemini_google_official_sets_oauth_security() {
         let manager = config
             .get_manager_mut(&AppType::Gemini)
             .expect("gemini manager");
-        manager.current = "google-official".to_string();
+        manager.current = "google-oauth".to_string();
         let mut provider = Provider::with_id(
-            "google-official".to_string(),
+            "google-oauth".to_string(),
             "Google".to_string(),
             json!({
                 "env": {}
             }),
             Some("https://ai.google.dev".to_string()),
         );
-        provider.meta = Some(ProviderMeta {
-            partner_promotion_key: Some("google-official".to_string()),
-            ..ProviderMeta::default()
-        });
+        provider.category = Some("official".to_string());
         manager
             .providers
-            .insert("google-official".to_string(), provider);
+            .insert("google-oauth".to_string(), provider);
     }
 
     ConfigService::sync_current_providers_to_live(&mut config)

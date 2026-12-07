@@ -1,14 +1,6 @@
-use serde_json::{json, Map, Value};
-
-pub(crate) const CLAUDE_OPUS_MODEL: &str = "claude-opus-5-5";
-pub(crate) const CLAUDE_OPUS_NAME: &str = "Claude Opus 5.5";
-pub(crate) const CLAUDE_SONNET_MODEL: &str = "claude-sonnet-5-5";
-pub(crate) const CLAUDE_SONNET_NAME: &str = "Claude Sonnet 5.5";
-pub(crate) const CLAUDE_HAIKU_MODEL: &str = "claude-haiku-5-5";
-pub(crate) const CLAUDE_HAIKU_NAME: &str = "Claude Haiku 5.5";
+use serde_json::{json, Value};
 
 pub(crate) const CODEX_DEFAULT_MODEL: &str = "gpt-6.2-sol";
-pub(crate) const CODEX_DEFAULT_MODEL_NAME: &str = "GPT-6.2 Sol";
 pub(crate) const CODEX_OAUTH_FAST_MODEL: &str = "gpt-6-luna";
 // Claude Code applies one auto-compact window to every role model, and the
 // Haiku slot is gpt-6-luna (272K). Keep the shared window at that maximum.
@@ -20,60 +12,6 @@ pub(crate) const GEMINI_DEFAULT_MODEL: &str = "gemini-3.8-flash";
 /// takeover replaces it with its own token, so a card must never be treated as
 /// a usable client configuration or restore point.
 pub(crate) const CROSS_SUBSCRIPTION_API_KEY: &str = "cc-switch-tui-managed";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ThirdPartyModelFamily {
-    Claude,
-    RunApiClaude,
-    Gpt,
-    GptAstra,
-}
-
-impl ThirdPartyModelFamily {
-    pub(crate) const fn primary_model(self) -> &'static str {
-        match self {
-            Self::Claude => CLAUDE_OPUS_MODEL,
-            Self::RunApiClaude => CLAUDE_SONNET_MODEL,
-            Self::Gpt => CODEX_DEFAULT_MODEL,
-            Self::GptAstra => "gpt-6.2-astra",
-        }
-    }
-
-    pub(crate) const fn primary_model_name(self) -> &'static str {
-        match self {
-            Self::Claude => CLAUDE_OPUS_NAME,
-            Self::RunApiClaude => CLAUDE_SONNET_NAME,
-            Self::Gpt => CODEX_DEFAULT_MODEL_NAME,
-            Self::GptAstra => "GPT-6.2 Astra",
-        }
-    }
-
-    pub(crate) const fn primary_context_window(self) -> &'static str {
-        match self {
-            Self::Claude | Self::RunApiClaude => "1000000",
-            Self::Gpt | Self::GptAstra => "1000000",
-        }
-    }
-}
-
-pub(crate) fn third_party_model_family(preset_id: &str) -> Option<ThirdPartyModelFamily> {
-    match preset_id {
-        "packycode" | "aicodemirror" | "cubence" | "openmodel" => {
-            Some(ThirdPartyModelFamily::Claude)
-        }
-        "runapi" => Some(ThirdPartyModelFamily::RunApiClaude),
-        "qiniu" => Some(ThirdPartyModelFamily::GptAstra),
-        "fenno" => Some(ThirdPartyModelFamily::Gpt),
-        _ => None,
-    }
-}
-
-pub(crate) fn third_party_codex_model(preset_id: &str) -> &'static str {
-    match third_party_model_family(preset_id) {
-        Some(ThirdPartyModelFamily::GptAstra) => ThirdPartyModelFamily::GptAstra.primary_model(),
-        _ => CODEX_DEFAULT_MODEL,
-    }
-}
 
 pub(crate) fn codex_oauth_claude_env() -> Value {
     json!({
@@ -88,158 +26,12 @@ pub(crate) fn codex_oauth_claude_env() -> Value {
     })
 }
 
-pub(crate) fn third_party_opencode_settings(
-    provider_name: &str,
-    base_url: &str,
-    family: ThirdPartyModelFamily,
-) -> Value {
-    let mut models = Map::new();
-    match family {
-        ThirdPartyModelFamily::Claude => {
-            insert_named_model(&mut models, CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME);
-            insert_named_model(&mut models, CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME);
-        }
-        ThirdPartyModelFamily::RunApiClaude => {
-            insert_named_model(&mut models, CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME);
-            insert_named_model(&mut models, CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME);
-            insert_named_model(&mut models, CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME);
-        }
-        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-            insert_named_model(
-                &mut models,
-                family.primary_model(),
-                family.primary_model_name(),
-            );
-        }
-    }
-
-    if matches!(
-        family,
-        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra
-    ) {
-        models[family.primary_model()]["limit"] = json!({"context":1_000_000,"output":128_000});
-    }
-
-    json!({
-        "npm": match family {
-            ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                "@ai-sdk/anthropic"
-            }
-            ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => "@ai-sdk/openai-compatible",
-        },
-        "name": provider_name,
-        "options": {
-            "baseURL": base_url,
-            "setCacheKey": true,
-        },
-        "models": models,
-    })
-}
-
-pub(crate) fn third_party_hermes_models(family: ThirdPartyModelFamily) -> Vec<Value> {
-    match family {
-        ThirdPartyModelFamily::Claude => vec![
-            named_model(CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME),
-            named_model(CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME),
-            named_model(CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME),
-        ],
-        // Hermes derives model.default from the first entry. Upstream keeps a
-        // separate suggested default for RunAPI, so put Sonnet first here to
-        // preserve the same effective switch behavior.
-        ThirdPartyModelFamily::RunApiClaude => vec![
-            named_model(CLAUDE_SONNET_MODEL, CLAUDE_SONNET_NAME),
-            named_model(CLAUDE_OPUS_MODEL, CLAUDE_OPUS_NAME),
-            named_model(CLAUDE_HAIKU_MODEL, CLAUDE_HAIKU_NAME),
-        ],
-        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-            let mut model = named_model(family.primary_model(), family.primary_model_name());
-            model["context_length"] = json!(1_000_000);
-            vec![model]
-        }
-    }
-}
-
-pub(crate) fn third_party_openclaw_models(family: ThirdPartyModelFamily) -> Vec<Value> {
-    match family {
-        ThirdPartyModelFamily::Claude => vec![
-            json!({
-                "id": CLAUDE_OPUS_MODEL,
-                "name": CLAUDE_OPUS_NAME,
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1000000,
-                "maxTokens": 128000,
-                "cost": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 },
-            }),
-            json!({
-                "id": CLAUDE_SONNET_MODEL,
-                "name": CLAUDE_SONNET_NAME,
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1000000,
-                "maxTokens": 128000,
-                "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-            }),
-        ],
-        // OpenClaw also derives the no-argument default from the first entry.
-        // Upstream's RunAPI preset explicitly suggests Sonnet as primary.
-        ThirdPartyModelFamily::RunApiClaude => vec![
-            json!({
-                "id": CLAUDE_SONNET_MODEL,
-                "name": CLAUDE_SONNET_NAME,
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1000000,
-                "maxTokens": 128000,
-                "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-            }),
-            json!({
-                "id": CLAUDE_OPUS_MODEL,
-                "name": CLAUDE_OPUS_NAME,
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1000000,
-                "maxTokens": 128000,
-                "cost": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 },
-            }),
-            json!({
-                "id": CLAUDE_HAIKU_MODEL,
-                "name": CLAUDE_HAIKU_NAME,
-                "reasoning": true,
-                "input": ["text", "image"],
-                "contextWindow": 1000000,
-                "maxTokens": 128000,
-                "cost": { "input": 0.1, "output": 0.5, "cacheRead": 0.01, "cacheWrite": 0.125 },
-            }),
-        ],
-        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => vec![json!({
-            "id": family.primary_model(),
-            "name": family.primary_model_name(),
-            "contextWindow": 1000000,
-        })],
-    }
-}
-
-fn insert_named_model(models: &mut Map<String, Value>, id: &str, name: &str) {
-    models.insert(id.to_string(), json!({ "name": name }));
-}
-
-fn named_model(id: &str, name: &str) -> Value {
-    json!({
-        "id": id,
-        "name": name,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn upstream_default_model_ids_are_pinned() {
-        assert_eq!(CLAUDE_OPUS_MODEL, "claude-opus-5-5");
-        assert_eq!(CLAUDE_SONNET_MODEL, "claude-sonnet-5-5");
-        assert_eq!(CLAUDE_HAIKU_MODEL, "claude-haiku-5-5");
         assert_eq!(CODEX_DEFAULT_MODEL, "gpt-6.2-sol");
         assert_eq!(CODEX_OAUTH_FAST_MODEL, "gpt-6-luna");
         assert_eq!(GEMINI_DEFAULT_MODEL, "gemini-3.8-flash");
@@ -253,50 +45,6 @@ mod tests {
         assert_eq!(env["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "gpt-6-luna");
         assert_eq!(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "272000");
         assert_eq!(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "272000");
-    }
-
-    #[test]
-    fn runapi_additive_apps_keep_sonnet_as_effective_default() {
-        assert_eq!(
-            third_party_hermes_models(ThirdPartyModelFamily::RunApiClaude)[0]["id"],
-            CLAUDE_SONNET_MODEL
-        );
-        assert_eq!(
-            third_party_openclaw_models(ThirdPartyModelFamily::RunApiClaude)[0]["id"],
-            CLAUDE_SONNET_MODEL
-        );
-    }
-
-    #[test]
-    fn third_party_model_families_cover_every_additive_preset() {
-        assert_eq!(
-            third_party_model_family("packycode"),
-            Some(ThirdPartyModelFamily::Claude)
-        );
-        assert_eq!(
-            third_party_model_family("aicodemirror"),
-            Some(ThirdPartyModelFamily::Claude)
-        );
-        assert_eq!(
-            third_party_model_family("cubence"),
-            Some(ThirdPartyModelFamily::Claude)
-        );
-        assert_eq!(
-            third_party_model_family("openmodel"),
-            Some(ThirdPartyModelFamily::Claude)
-        );
-        assert_eq!(
-            third_party_model_family("runapi"),
-            Some(ThirdPartyModelFamily::RunApiClaude)
-        );
-        assert_eq!(
-            third_party_model_family("qiniu"),
-            Some(ThirdPartyModelFamily::GptAstra)
-        );
-        assert_eq!(
-            third_party_model_family("fenno"),
-            Some(ThirdPartyModelFamily::Gpt)
-        );
     }
 
     #[test]

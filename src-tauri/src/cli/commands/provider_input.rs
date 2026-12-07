@@ -12,12 +12,7 @@ use crate::error::AppError;
 use crate::provider::{AuthBinding, AuthBindingSource, ClaudeApiKeyField, Provider, ProviderMeta};
 use crate::provider_preset_builtin::{builtin_provider_preset_value, BuiltinProviderPresetId};
 use crate::provider_preset_models::{
-    codex_oauth_claude_env, third_party_codex_model, third_party_hermes_models,
-    third_party_model_family, third_party_openclaw_models, third_party_opencode_settings,
-    ThirdPartyModelFamily, CODEX_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL,
-};
-use crate::provider_preset_third_party::{
-    third_party_provider_preset, third_party_provider_presets_for_app, ThirdPartyProviderPreset,
+    codex_oauth_claude_env, CODEX_DEFAULT_MODEL, GEMINI_DEFAULT_MODEL,
 };
 use crate::services::ProviderService;
 use clap::ValueEnum;
@@ -34,19 +29,6 @@ pub enum ProviderAddTemplate {
     CodexOauth,
     OpenaiOfficial,
     GoogleOauth,
-    #[value(name = "88api")]
-    Api88,
-    Apimart,
-    Patewayai,
-    Cubence,
-    Openmodel,
-    Packycode,
-    Dds,
-    Runapi,
-    Aicodemirror,
-    Claudeapi,
-    Qiniu,
-    Fenno,
     Deepseek,
     Glm,
     GlmEn,
@@ -64,18 +46,6 @@ impl ProviderAddTemplate {
             Self::OpenaiOfficial => "openai-official",
             Self::GoogleOauth => "google-oauth",
             Self::XaiOauth => "xai-oauth",
-            Self::Claudeapi => "claudeapi",
-            Self::Packycode => "packycode",
-            Self::Runapi => "runapi",
-            Self::Aicodemirror => "aicodemirror",
-            Self::Patewayai => "patewayai",
-            Self::Apimart => "apimart",
-            Self::Api88 => "88api",
-            Self::Cubence => "cubence",
-            Self::Openmodel => "openmodel",
-            Self::Dds => "dds",
-            Self::Qiniu => "qiniu",
-            Self::Fenno => "fenno",
             Self::Deepseek => "deepseek",
             Self::Glm => "glm",
             Self::GlmEn => "glm-en",
@@ -91,23 +61,7 @@ impl ProviderAddTemplate {
     pub fn supports_field_overrides(self) -> bool {
         matches!(
             self,
-            Self::Claudeapi
-                | Self::Packycode
-                | Self::Runapi
-                | Self::Aicodemirror
-                | Self::Api88
-                | Self::Apimart
-                | Self::Patewayai
-                | Self::Cubence
-                | Self::Openmodel
-                | Self::Dds
-                | Self::Qiniu
-                | Self::Fenno
-                | Self::Deepseek
-                | Self::Glm
-                | Self::GlmEn
-                | Self::Kimi
-                | Self::Qwen
+            Self::Deepseek | Self::Glm | Self::GlmEn | Self::Kimi | Self::Qwen
         )
     }
 }
@@ -271,14 +225,6 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
             label: "xAI (Grok)",
         });
     }
-    choices.extend(
-        third_party_provider_presets_for_app(app_type)
-            .iter()
-            .map(|preset| ProviderAddTemplateChoice {
-                template: third_party_template_from_id(preset.id),
-                label: preset.chip_label,
-            }),
-    );
     if matches!(app_type, AppType::Codex) {
         choices.push(ProviderAddTemplateChoice {
             template: ProviderAddTemplate::Deepseek,
@@ -300,30 +246,6 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         );
     }
     choices
-}
-
-fn third_party_template_from_id(id: &str) -> ProviderAddTemplate {
-    match id {
-        "claudeapi" => ProviderAddTemplate::Claudeapi,
-        "packycode" => ProviderAddTemplate::Packycode,
-        "runapi" => ProviderAddTemplate::Runapi,
-        "aicodemirror" => ProviderAddTemplate::Aicodemirror,
-        "apimart" => ProviderAddTemplate::Apimart,
-        "patewayai" => ProviderAddTemplate::Patewayai,
-        "88api" => ProviderAddTemplate::Api88,
-        "cubence" => ProviderAddTemplate::Cubence,
-        "openmodel" => ProviderAddTemplate::Openmodel,
-        "dds" => ProviderAddTemplate::Dds,
-        "qiniu" => ProviderAddTemplate::Qiniu,
-        "fenno" => ProviderAddTemplate::Fenno,
-        _ => unreachable!(
-            "{}",
-            crate::t!(
-                format!("unknown shared third_party preset: {id}"),
-                format!("未知的共享 third_party 预设：{id}")
-            )
-        ),
-    }
 }
 
 pub fn provider_add_template_supported(app_type: &AppType, template: ProviderAddTemplate) -> bool {
@@ -420,7 +342,7 @@ pub fn build_provider_template_seed(
     let id = generate_provider_id(name, existing_ids);
     let website_url = template_default_website_url(template).map(str::to_string);
     let category = template_default_category(template).map(str::to_string);
-    let meta = template_default_meta(app_type, template);
+    let meta = template_default_meta(template);
     let settings_config = build_provider_template_settings_config(app_type, template)?;
     let icon = template_default_icon(template).map(str::to_string);
     let icon_color = template_default_icon_color(template).map(str::to_string);
@@ -453,20 +375,6 @@ fn template_default_name(template: ProviderAddTemplate) -> Result<&'static str, 
         ProviderAddTemplate::GoogleOauth => "Google OAuth",
         ProviderAddTemplate::XaiOauth => "xAI (Grok)",
         ProviderAddTemplate::Deepseek => "DeepSeek",
-        ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Api88
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno => third_party_preset(template)
-            .map(|preset| preset.provider_name)
-            .ok_or_else(|| unsupported_template_error(template))?,
         ProviderAddTemplate::Custom => return Err(unsupported_template_error(template)),
     })
 }
@@ -483,20 +391,6 @@ fn template_default_website_url(template: ProviderAddTemplate) -> Option<&'stati
         ProviderAddTemplate::GoogleOauth => Some("https://ai.google.dev"),
         ProviderAddTemplate::XaiOauth => Some("https://x.ai/grok"),
         ProviderAddTemplate::Deepseek => Some("https://platform.deepseek.com"),
-        ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Api88
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno => {
-            third_party_preset(template).map(|preset| preset.website_url)
-        }
         ProviderAddTemplate::Custom => None,
     }
 }
@@ -507,32 +401,17 @@ fn template_default_category(template: ProviderAddTemplate) -> Option<&'static s
         | ProviderAddTemplate::GlmEn
         | ProviderAddTemplate::Kimi
         | ProviderAddTemplate::Qwen => None,
-        ProviderAddTemplate::Api88 => Some("aggregator"),
         ProviderAddTemplate::ClaudeOfficial
         | ProviderAddTemplate::OpenaiOfficial
         | ProviderAddTemplate::GoogleOauth => Some("official"),
         ProviderAddTemplate::Deepseek => Some("cn_official"),
-        ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno => Some("aggregator"),
         ProviderAddTemplate::Custom
         | ProviderAddTemplate::CodexOauth
-        | ProviderAddTemplate::XaiOauth
-        | ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Dds => None,
+        | ProviderAddTemplate::XaiOauth => None,
     }
 }
 
-fn template_default_meta(
-    app_type: &AppType,
-    template: ProviderAddTemplate,
-) -> Option<ProviderMeta> {
+fn template_default_meta(template: ProviderAddTemplate) -> Option<ProviderMeta> {
     match template {
         ProviderAddTemplate::Glm
         | ProviderAddTemplate::GlmEn
@@ -557,10 +436,6 @@ fn template_default_meta(
             api_format: Some("openai_responses".to_string()),
             ..Default::default()
         }),
-        ProviderAddTemplate::GoogleOauth => Some(ProviderMeta {
-            partner_promotion_key: Some("google-official".to_string()),
-            ..Default::default()
-        }),
         ProviderAddTemplate::XaiOauth => Some(ProviderMeta {
             provider_type: Some("xai_oauth".to_string()),
             api_format: Some("openai_responses".to_string()),
@@ -571,32 +446,9 @@ fn template_default_meta(
             }),
             ..Default::default()
         }),
-        ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Api88
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno => third_party_preset(template).map(|preset| {
-            let mut meta = ProviderMeta {
-                ..Default::default()
-            };
-            if matches!(app_type, AppType::Claude)
-                && preset.claude_api_key_field == ClaudeApiKeyField::ApiKey
-            {
-                meta.api_key_field = Some(preset.claude_api_key_field.as_env_key().to_string());
-            }
-            if matches!(app_type, AppType::Codex) {
-                meta.api_format = Some("openai_responses".to_string());
-            }
-            meta
-        }),
-        ProviderAddTemplate::Custom | ProviderAddTemplate::ClaudeOfficial => None,
+        ProviderAddTemplate::Custom
+        | ProviderAddTemplate::ClaudeOfficial
+        | ProviderAddTemplate::GoogleOauth => None,
     }
 }
 
@@ -606,24 +458,12 @@ fn template_default_icon(template: ProviderAddTemplate) -> Option<&'static str> 
         | ProviderAddTemplate::GlmEn
         | ProviderAddTemplate::Kimi
         | ProviderAddTemplate::Qwen => None,
-        ProviderAddTemplate::Api88 => Some("88api"),
         ProviderAddTemplate::Deepseek => Some("deepseek"),
-        ProviderAddTemplate::Runapi => Some("runapi"),
-        ProviderAddTemplate::Qiniu => Some("qiniu"),
-        ProviderAddTemplate::Fenno => Some("fenno"),
         ProviderAddTemplate::Custom
         | ProviderAddTemplate::ClaudeOfficial
         | ProviderAddTemplate::CodexOauth
         | ProviderAddTemplate::OpenaiOfficial
         | ProviderAddTemplate::GoogleOauth
-        | ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
         | ProviderAddTemplate::XaiOauth => None,
     }
 }
@@ -640,18 +480,6 @@ fn template_default_icon_color(template: ProviderAddTemplate) -> Option<&'static
         | ProviderAddTemplate::CodexOauth
         | ProviderAddTemplate::OpenaiOfficial
         | ProviderAddTemplate::GoogleOauth
-        | ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Api88
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno
         | ProviderAddTemplate::XaiOauth => None,
     }
 }
@@ -664,7 +492,7 @@ fn build_provider_template_settings_config(
         ProviderAddTemplate::Glm
         | ProviderAddTemplate::GlmEn
         | ProviderAddTemplate::Kimi
-        | ProviderAddTemplate::Qwen => return Err(unsupported_template_error(template)),
+        | ProviderAddTemplate::Qwen => Err(unsupported_template_error(template)),
         ProviderAddTemplate::ClaudeOfficial => Ok(json!({ "env": {} })),
         ProviderAddTemplate::CodexOauth
             if matches!(app_type, AppType::GrokBuild | AppType::Agy) =>
@@ -720,21 +548,6 @@ fn build_provider_template_settings_config(
             })),
             _ => Err(unsupported_template_error(template)),
         },
-        ProviderAddTemplate::Claudeapi
-        | ProviderAddTemplate::Packycode
-        | ProviderAddTemplate::Runapi
-        | ProviderAddTemplate::Aicodemirror
-        | ProviderAddTemplate::Api88
-        | ProviderAddTemplate::Apimart
-        | ProviderAddTemplate::Patewayai
-        | ProviderAddTemplate::Cubence
-        | ProviderAddTemplate::Openmodel
-        | ProviderAddTemplate::Dds
-        | ProviderAddTemplate::Qiniu
-        | ProviderAddTemplate::Fenno => build_third_party_template_settings_config(
-            app_type,
-            third_party_preset(template).ok_or_else(|| unsupported_template_error(template))?,
-        ),
         ProviderAddTemplate::Custom => Err(unsupported_template_error(template)),
     }
 }
@@ -743,138 +556,6 @@ fn build_codex_deepseek_settings_config() -> Value {
     builtin_provider_preset_value(&AppType::Codex, BuiltinProviderPresetId::DeepSeek)
         .and_then(|provider| provider.get("settingsConfig").cloned())
         .unwrap_or_else(|| json!({}))
-}
-
-fn build_third_party_template_settings_config(
-    app_type: &AppType,
-    preset: ThirdPartyProviderPreset,
-) -> Result<Value, AppError> {
-    if preset.id == "88api" && !matches!(app_type, AppType::Codex) {
-        return Ok(crate::provider_preset_third_party::api88_settings(app_type));
-    }
-    match app_type {
-        AppType::Claude => Ok(json!({
-            "env": {
-                "ANTHROPIC_BASE_URL": preset.claude_base_url,
-            }
-        })),
-        AppType::Codex => {
-            let provider_name = if matches!(preset.id, "patewayai" | "88api") {
-                preset.id
-            } else {
-                preset.provider_name
-            };
-            Ok(build_codex_settings_config(
-                None,
-                preset.codex_base_url,
-                third_party_codex_model(preset.id),
-                "responses",
-                provider_name,
-            ))
-        }
-        AppType::Gemini | AppType::Agy => Ok(json!({
-            "env": {
-                "GOOGLE_GEMINI_BASE_URL": preset.gemini_base_url,
-                "GEMINI_MODEL": GEMINI_DEFAULT_MODEL,
-            }
-        })),
-        AppType::OpenCode => {
-            let family = third_party_model_family(preset.id);
-            if let Some(family) = family {
-                Ok(third_party_opencode_settings(
-                    preset.provider_name,
-                    preset.opencode_base_url,
-                    family,
-                ))
-            } else {
-                build_opencode_settings_config(
-                    None,
-                    "@ai-sdk/openai-compatible",
-                    "",
-                    preset.opencode_base_url,
-                    "",
-                    "",
-                    "",
-                    "",
-                    None,
-                )
-            }
-        }
-        AppType::Hermes => {
-            let family = third_party_model_family(preset.id);
-            if let Some(family) = family {
-                build_hermes_settings_config(
-                    Some(&json!({ "name": preset.id })),
-                    match family {
-                        ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                            "anthropic_messages"
-                        }
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-                            crate::hermes_config::HERMES_DEFAULT_API_MODE
-                        }
-                    },
-                    preset.hermes_base_url,
-                    "",
-                    Value::Array(third_party_hermes_models(family)),
-                    "",
-                )
-            } else {
-                build_hermes_settings_config(
-                    None,
-                    crate::hermes_config::HERMES_DEFAULT_API_MODE,
-                    preset.hermes_base_url,
-                    "",
-                    json!([]),
-                    "",
-                )
-            }
-        }
-        AppType::OpenClaw => {
-            let family = third_party_model_family(preset.id);
-            if let Some(family) = family {
-                build_openclaw_settings_config(
-                    None,
-                    match family {
-                        ThirdPartyModelFamily::Claude | ThirdPartyModelFamily::RunApiClaude => {
-                            "anthropic-messages"
-                        }
-                        ThirdPartyModelFamily::Gpt | ThirdPartyModelFamily::GptAstra => {
-                            crate::openclaw_config::OPENCLAW_DEFAULT_API_PROTOCOL
-                        }
-                    },
-                    "",
-                    preset.openclaw_base_url,
-                    false,
-                    Value::Array(third_party_openclaw_models(family)),
-                )
-            } else {
-                build_openclaw_settings_config(
-                    None,
-                    crate::openclaw_config::OPENCLAW_DEFAULT_API_PROTOCOL,
-                    "",
-                    preset.openclaw_base_url,
-                    false,
-                    json!([{
-                        "id": "placeholder-model"
-                    }]),
-                )
-                .map(|mut value| {
-                    if let Some(obj) = value.as_object_mut() {
-                        obj.remove("models");
-                    }
-                    value
-                })
-            }
-        }
-        AppType::GrokBuild => Ok(crate::grok_config::build_provider_settings_config(
-            preset.provider_name,
-            preset.codex_base_url,
-            "",
-            crate::grok_config::DEFAULT_MODEL,
-            "",
-        )),
-        AppType::Pi => Err(unsupported_template_error(ProviderAddTemplate::Custom)),
-    }
 }
 
 /// Apply script-friendly field overrides to an additive-app preset while
@@ -989,10 +670,6 @@ fn models_with_primary_override(current: &Value, model: Option<&str>) -> Value {
         .unwrap_or_else(|| json!({ "id": model, "name": model }));
     models.insert(0, primary);
     Value::Array(models)
-}
-
-fn third_party_preset(template: ProviderAddTemplate) -> Option<ThirdPartyProviderPreset> {
-    third_party_provider_preset(template.cli_name())
 }
 
 fn unsupported_template_error(template: ProviderAddTemplate) -> AppError {
@@ -1176,51 +853,6 @@ env_key = "OLD_API_KEY"
         );
         assert!(!config.contains("model_provider"));
         assert_eq!(updated["auth"]["OPENAI_API_KEY"], "sk-new");
-    }
-
-    #[test]
-    fn build_codex_settings_config_defaults_model_to_upstream_value() {
-        let cfg = build_codex_settings_config(
-            Some("sk-test"),
-            "https://api.example.com/v1",
-            "",
-            "responses",
-            "custom",
-        );
-
-        let config = cfg
-            .get("config")
-            .and_then(Value::as_str)
-            .expect("config should be present");
-        assert!(config.contains("model = \"gpt-6.2-sol\""));
-        assert!(config.contains("base_url = \"https://api.example.com/v1\""));
-    }
-
-    #[test]
-    fn cli_codex_prompt_update_uses_stable_template_model_provider_key() {
-        let seed =
-            build_provider_template_seed(&AppType::Codex, ProviderAddTemplate::Aicodemirror, &[])
-                .expect("build AICodeMirror Codex seed");
-
-        let cfg = build_codex_settings_config_from_prompt(
-            Some(&seed.settings_config),
-            "sk-updated",
-            "https://codex.example/v1/",
-            "gpt-6",
-            "custom",
-        );
-
-        let config = cfg
-            .get("config")
-            .and_then(Value::as_str)
-            .expect("config should be present");
-        assert!(config.contains("model_provider = \"custom\""));
-        assert!(config.contains("[model_providers.custom]"));
-        assert!(config.contains("name = \"AICodeMirror\""));
-        assert!(!config.contains("[model_providers.aicodemirror]"));
-        assert!(config.contains("model = \"gpt-6\""));
-        assert!(config.contains("base_url = \"https://codex.example/v1\""));
-        assert_eq!(cfg["auth"]["OPENAI_API_KEY"], "sk-updated");
     }
 
     #[test]
@@ -1456,149 +1088,21 @@ requires_openai_auth = true
 
         assert_eq!(
             labels(AppType::Claude),
-            vec![
-                "Custom",
-                "Claude Official",
-                "Codex",
-                "xAI (Grok)",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "DDS",
-                "RunAPI",
-                "AICodeMirror",
-                "ClaudeAPI",
-                "Qiniu",
-                "PatewayAI",
-                "FennoAI",
-            ]
+            vec!["Custom", "Claude Official", "Codex", "xAI (Grok)"]
         );
         assert_eq!(
             labels(AppType::Codex),
-            vec![
-                "Custom",
-                "OpenAI Official",
-                "xAI (Grok) OAuth",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "DDS",
-                "RunAPI",
-                "AICodeMirror",
-                "Qiniu",
-                "PatewayAI",
-                "FennoAI",
-                "DeepSeek",
-            ]
+            vec!["Custom", "OpenAI Official", "xAI (Grok) OAuth", "DeepSeek"]
         );
-        assert_eq!(
-            labels(AppType::Gemini),
-            vec![
-                "Custom",
-                "Google OAuth",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "AICodeMirror",
-                "Qiniu",
-            ]
-        );
-        assert_eq!(
-            labels(AppType::OpenCode),
-            vec![
-                "Custom",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "RunAPI",
-                "AICodeMirror",
-                "Qiniu",
-                "FennoAI",
-            ]
-        );
-        assert_eq!(
-            labels(AppType::Hermes),
-            vec![
-                "Custom",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "RunAPI",
-                "AICodeMirror",
-                "Qiniu",
-                "FennoAI",
-            ]
-        );
-        assert_eq!(
-            labels(AppType::OpenClaw),
-            vec![
-                "Custom",
-                "88API",
-                "APIMart",
-                "Cubence",
-                "OpenModel",
-                "PackyCode",
-                "RunAPI",
-                "AICodeMirror",
-                "Qiniu",
-                "FennoAI",
-            ]
-        );
+        assert_eq!(labels(AppType::Gemini), vec!["Custom", "Google OAuth"]);
+        assert_eq!(labels(AppType::GrokBuild), vec!["Custom", "Codex"]);
+        for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
+            assert_eq!(labels(app_type), vec!["Custom"]);
+        }
     }
 
     #[test]
     fn cli_provider_template_rejects_unsupported_app_template_pairs() {
-        assert!(
-            validate_provider_add_template(&AppType::Gemini, ProviderAddTemplate::Runapi).is_err()
-        );
-        assert!(
-            validate_provider_add_template(&AppType::Gemini, ProviderAddTemplate::Dds).is_err()
-        );
-        for app_type in [AppType::Claude, AppType::Codex] {
-            validate_provider_add_template(&app_type, ProviderAddTemplate::Patewayai)
-                .expect("PatewayAI should support Claude and Codex");
-        }
-        for app_type in [
-            AppType::Gemini,
-            AppType::OpenCode,
-            AppType::Hermes,
-            AppType::OpenClaw,
-            AppType::Pi,
-        ] {
-            assert!(
-                validate_provider_add_template(&app_type, ProviderAddTemplate::Patewayai).is_err(),
-                "PatewayAI should not be exposed for {app_type:?}"
-            );
-        }
-        for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
-            validate_provider_add_template(&app_type, ProviderAddTemplate::Packycode)
-                .expect("PackyCode should match the upstream additive-app support matrix");
-        }
-        for app_type in [
-            AppType::Claude,
-            AppType::Codex,
-            AppType::Gemini,
-            AppType::OpenCode,
-            AppType::Hermes,
-            AppType::OpenClaw,
-        ] {
-            validate_provider_add_template(&app_type, ProviderAddTemplate::Openmodel)
-                .expect("OpenModel should support every app");
-        }
-        assert!(
-            validate_provider_add_template(&AppType::Codex, ProviderAddTemplate::Claudeapi)
-                .is_err()
-        );
         assert!(
             validate_provider_add_template(&AppType::Claude, ProviderAddTemplate::GoogleOauth)
                 .is_err()
@@ -1607,6 +1111,12 @@ requires_openai_auth = true
             validate_provider_add_template(&AppType::Claude, ProviderAddTemplate::Deepseek)
                 .is_err()
         );
+        for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
+            assert!(
+                validate_provider_add_template(&app_type, ProviderAddTemplate::Deepseek).is_err(),
+                "DeepSeek should not be exposed for {app_type:?}"
+            );
+        }
     }
 
     #[test]
@@ -1695,90 +1205,17 @@ requires_openai_auth = true
     }
 
     #[test]
-    fn cli_claudeapi_template_uses_claude_only_third_party_base_url() {
-        let provider =
-            build_provider_template_seed(&AppType::Claude, ProviderAddTemplate::Claudeapi, &[])
-                .expect("build ClaudeAPI Claude seed");
-
-        assert_eq!(provider.id, "claudeapi");
-        assert_eq!(provider.name, "ClaudeAPI");
-        assert_eq!(
-            provider.website_url.as_deref(),
-            Some("https://www.apito.ai")
-        );
-        assert_eq!(
-            provider.settings_config["env"]["ANTHROPIC_BASE_URL"],
-            "https://gw.apito.ai"
-        );
-        assert_eq!(
-            provider
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.partner_promotion_key.as_deref()),
-            None
-        );
-        assert_eq!(
-            provider.meta.as_ref().and_then(|meta| meta.is_partner),
-            None
-        );
-    }
-
-    #[test]
-    fn patewayai_template_matches_upstream_claude_and_codex_settings() {
-        let claude =
-            build_provider_template_seed(&AppType::Claude, ProviderAddTemplate::Patewayai, &[])
-                .expect("build PatewayAI Claude seed");
-        assert_eq!(claude.id, "patewayai");
-        assert_eq!(claude.name, "PatewayAI");
-        assert_eq!(claude.website_url.as_deref(), Some("https://pateway.ai"));
-        assert_eq!(
-            claude.settings_config["env"]["ANTHROPIC_BASE_URL"],
-            "https://api.pateway.ai"
-        );
-        assert_eq!(
-            claude
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.api_key_field.as_deref()),
-            Some("ANTHROPIC_API_KEY")
-        );
-
-        let codex =
-            build_provider_template_seed(&AppType::Codex, ProviderAddTemplate::Patewayai, &[])
-                .expect("build PatewayAI Codex seed");
-        let config = codex.settings_config["config"]
-            .as_str()
-            .expect("PatewayAI Codex config should be TOML");
-        assert!(config.contains("model = \"gpt-6.2-sol\""));
-        assert!(config.contains("base_url = \"https://api.pateway.ai/v1\""));
-        assert!(config.contains("name = \"patewayai\""));
-        assert!(config.contains("wire_api = \"responses\""));
-        assert!(config.contains("requires_openai_auth = true"));
-        assert_eq!(
-            codex.meta.and_then(|meta| meta.api_format),
-            Some("openai_responses".to_string())
-        );
-    }
-
-    #[test]
     fn cli_claude_third_party_prompt_blank_api_key_omits_token() {
-        let seed =
-            build_provider_template_seed(&AppType::Claude, ProviderAddTemplate::Packycode, &[])
-                .expect("build PackyCode Claude seed");
-        let base_url = seed.settings_config["env"]["ANTHROPIC_BASE_URL"]
-            .as_str()
-            .expect("seed base URL should exist");
-
         let cfg = build_claude_settings_config_from_prompt(
             None,
             ClaudeApiKeyField::AuthToken,
             "",
-            base_url,
+            "https://api.example.com",
             Vec::<(&str, Option<String>)>::new(),
             false,
         );
 
-        assert_eq!(cfg["env"]["ANTHROPIC_BASE_URL"], "https://www.packyapi.ai");
+        assert_eq!(cfg["env"]["ANTHROPIC_BASE_URL"], "https://api.example.com");
         assert!(
             cfg["env"].get("ANTHROPIC_AUTH_TOKEN").is_none(),
             "Claude third_party prompt should match TUI by omitting blank API keys"
@@ -2113,13 +1550,7 @@ requires_openai_auth = true
         assert_eq!(gemini.category.as_deref(), Some("official"));
         assert_eq!(gemini.settings_config, json!({ "env": {} }));
         assert!(gemini.settings_config.get("config").is_none());
-        assert_eq!(
-            gemini
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.partner_promotion_key.as_deref()),
-            Some("google-official")
-        );
+        assert!(gemini.meta.is_none());
     }
 
     #[test]
@@ -2178,255 +1609,6 @@ requires_openai_auth = true
         let meta = provider.meta.expect("DeepSeek metadata should be present");
         assert_eq!(meta.api_format.as_deref(), Some("openai_responses"));
         assert!(meta.codex_chat_reasoning.is_none());
-    }
-
-    #[test]
-    fn cli_third_party_templates_match_tui_partner_metadata_and_app_shapes() {
-        let codex =
-            build_provider_template_seed(&AppType::Codex, ProviderAddTemplate::Packycode, &[])
-                .expect("build PackyCode Codex provider");
-        let codex_config = codex
-            .settings_config
-            .get("config")
-            .and_then(Value::as_str)
-            .expect("Codex third_party config should be TOML string");
-        assert_eq!(codex.name, "PackyCode");
-        assert!(codex_config.contains("base_url = \"https://www.packyapi.ai/v1\""));
-        assert!(codex_config.contains("model = \"gpt-6.2-sol\""));
-        assert!(codex_config.contains("wire_api = \"responses\""));
-        assert_eq!(
-            codex
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.partner_promotion_key.as_deref()),
-            None
-        );
-        assert_eq!(codex.meta.as_ref().and_then(|meta| meta.is_partner), None);
-        assert_eq!(
-            codex
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.api_format.as_deref()),
-            Some("openai_responses")
-        );
-
-        let opencode = build_provider_template_seed(
-            &AppType::OpenCode,
-            ProviderAddTemplate::Aicodemirror,
-            &[],
-        )
-        .expect("build AICodeMirror OpenCode provider");
-        assert_eq!(opencode.settings_config["npm"], "@ai-sdk/anthropic");
-        assert_eq!(
-            opencode.settings_config["options"]["baseURL"],
-            "https://api.aicodemirror.ai/api/claudecode"
-        );
-        assert_eq!(
-            opencode.settings_config["models"]["claude-opus-5-5"]["name"],
-            "Claude Opus 5.5"
-        );
-        assert_eq!(
-            opencode
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.partner_promotion_key.as_deref()),
-            None
-        );
-
-        let hermes =
-            build_provider_template_seed(&AppType::Hermes, ProviderAddTemplate::Aicodemirror, &[])
-                .expect("build AICodeMirror Hermes provider");
-        assert_eq!(hermes.settings_config["api_mode"], "anthropic_messages");
-        assert_eq!(
-            hermes.settings_config["base_url"],
-            "https://api.aicodemirror.ai/api/claudecode"
-        );
-        assert!(hermes.settings_config.get("api_key").is_none());
-        assert_eq!(
-            hermes.settings_config["models"],
-            json!([
-                { "id": "claude-opus-5-5", "name": "Claude Opus 5.5" },
-                { "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5" },
-                { "id": "claude-haiku-5-5", "name": "Claude Haiku 5.5" },
-            ])
-        );
-
-        let openclaw =
-            build_provider_template_seed(&AppType::OpenClaw, ProviderAddTemplate::Cubence, &[])
-                .expect("build Cubence OpenClaw provider");
-        assert_eq!(openclaw.settings_config["api"], "anthropic-messages");
-        assert_eq!(
-            openclaw.settings_config["baseUrl"],
-            "https://api.cubence.com"
-        );
-        assert_eq!(
-            openclaw.settings_config["models"],
-            json!([
-                {
-                    "id": "claude-opus-5-5",
-                    "name": "Claude Opus 5.5",
-                    "reasoning": true,
-                    "input": ["text", "image"],
-                    "contextWindow": 1000000,
-                    "maxTokens": 128000,
-                    "cost": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 },
-                },
-                {
-                    "id": "claude-sonnet-5-5",
-                    "name": "Claude Sonnet 5.5",
-                    "reasoning": true,
-                    "input": ["text", "image"],
-                    "contextWindow": 1000000,
-                    "maxTokens": 128000,
-                    "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-                },
-            ])
-        );
-        assert_eq!(
-            openclaw
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.partner_promotion_key.as_deref()),
-            None
-        );
-    }
-
-    #[test]
-    fn openmodel_template_uses_official_hosts_and_packycode_model_shapes_for_every_app() {
-        for app_type in [
-            AppType::Claude,
-            AppType::Codex,
-            AppType::Gemini,
-            AppType::OpenCode,
-            AppType::Hermes,
-            AppType::OpenClaw,
-        ] {
-            let provider =
-                build_provider_template_seed(&app_type, ProviderAddTemplate::Openmodel, &[])
-                    .expect("build OpenModel provider");
-            assert_eq!(provider.name, "OpenModel");
-            assert_eq!(
-                provider.website_url.as_deref(),
-                Some("https://www.openmodel.ai")
-            );
-            assert_eq!(provider.category.as_deref(), Some("aggregator"));
-            assert_eq!(
-                provider
-                    .meta
-                    .as_ref()
-                    .and_then(|meta| meta.partner_promotion_key.as_deref()),
-                None
-            );
-            assert_eq!(
-                provider.meta.as_ref().and_then(|meta| meta.is_partner),
-                None
-            );
-        }
-
-        let claude =
-            build_provider_template_seed(&AppType::Claude, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel Claude provider");
-        assert_eq!(
-            claude.settings_config,
-            json!({
-                "env": {
-                    "ANTHROPIC_BASE_URL": "https://api.openmodel.ai",
-                },
-            })
-        );
-
-        let codex =
-            build_provider_template_seed(&AppType::Codex, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel Codex provider");
-        let codex_config = codex.settings_config["config"]
-            .as_str()
-            .expect("OpenModel Codex config should be TOML");
-        assert!(codex_config.contains("model = \"gpt-6.2-sol\""));
-        assert!(codex_config.contains("base_url = \"https://api.openmodel.ai/v1\""));
-        assert!(codex_config.contains("wire_api = \"responses\""));
-        assert!(codex_config.contains("requires_openai_auth = true"));
-        assert_eq!(
-            codex.meta.and_then(|meta| meta.api_format),
-            Some("openai_responses".to_string())
-        );
-
-        let gemini =
-            build_provider_template_seed(&AppType::Gemini, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel Gemini provider");
-        assert_eq!(
-            gemini.settings_config,
-            json!({
-                "env": {
-                    "GOOGLE_GEMINI_BASE_URL": "https://api.openmodel.ai",
-                    "GEMINI_MODEL": "gemini-3.8-flash",
-                },
-            })
-        );
-
-        let opencode =
-            build_provider_template_seed(&AppType::OpenCode, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel OpenCode provider");
-        assert_eq!(opencode.settings_config["npm"], "@ai-sdk/anthropic");
-        assert_eq!(
-            opencode.settings_config["options"]["baseURL"],
-            "https://api.openmodel.ai/v1"
-        );
-        assert_eq!(
-            opencode.settings_config["models"],
-            json!({
-                "claude-sonnet-5-5": { "name": "Claude Sonnet 5.5" },
-                "claude-opus-5-5": { "name": "Claude Opus 5.5" },
-            })
-        );
-
-        let hermes =
-            build_provider_template_seed(&AppType::Hermes, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel Hermes provider");
-        assert_eq!(
-            hermes.settings_config["base_url"],
-            "https://api.openmodel.ai"
-        );
-        assert_eq!(hermes.settings_config["api_mode"], "anthropic_messages");
-        assert_eq!(
-            hermes.settings_config["models"],
-            json!([
-                { "id": "claude-opus-5-5", "name": "Claude Opus 5.5" },
-                { "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5" },
-                { "id": "claude-haiku-5-5", "name": "Claude Haiku 5.5" },
-            ])
-        );
-
-        let openclaw =
-            build_provider_template_seed(&AppType::OpenClaw, ProviderAddTemplate::Openmodel, &[])
-                .expect("build OpenModel OpenClaw provider");
-        assert_eq!(
-            openclaw.settings_config["baseUrl"],
-            "https://api.openmodel.ai"
-        );
-        assert_eq!(openclaw.settings_config["api"], "anthropic-messages");
-        assert_eq!(
-            openclaw.settings_config["models"],
-            json!([
-                {
-                    "id": "claude-opus-5-5",
-                    "name": "Claude Opus 5.5",
-                    "reasoning": true,
-                    "input": ["text", "image"],
-                    "contextWindow": 1000000,
-                    "maxTokens": 128000,
-                    "cost": { "input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 5 },
-                },
-                {
-                    "id": "claude-sonnet-5-5",
-                    "name": "Claude Sonnet 5.5",
-                    "reasoning": true,
-                    "input": ["text", "image"],
-                    "contextWindow": 1000000,
-                    "maxTokens": 128000,
-                    "cost": { "input": 2, "output": 10, "cacheRead": 0.1, "cacheWrite": 2.5 },
-                },
-            ])
-        );
     }
 
     #[test]
@@ -2770,36 +1952,6 @@ requires_openai_auth = true
     }
 
     #[test]
-    fn openclaw_cubence_template_prompt_preserves_upstream_models() {
-        let seed =
-            build_provider_template_seed(&AppType::OpenClaw, ProviderAddTemplate::Cubence, &[])
-                .expect("build Cubence OpenClaw seed");
-        let preset_models = seed.settings_config["models"]
-            .as_array()
-            .expect("Cubence seed should include upstream models")
-            .clone();
-
-        let models = Some(Value::Array(preset_models.clone()));
-        let cfg = build_openclaw_settings_config_with_optional_models(
-            Some(&seed.settings_config),
-            seed.settings_config["api"]
-                .as_str()
-                .expect("seed api should exist"),
-            "",
-            seed.settings_config["baseUrl"]
-                .as_str()
-                .expect("seed baseUrl should exist"),
-            false,
-            models,
-        )
-        .expect("build OpenClaw settings");
-
-        assert_eq!(cfg["api"], "anthropic-messages");
-        assert_eq!(cfg["models"], Value::Array(preset_models));
-        assert_eq!(cfg["baseUrl"], "https://api.cubence.com");
-    }
-
-    #[test]
     fn openclaw_custom_add_still_requires_models() {
         let err = parse_openclaw_models_json("", true)
             .expect_err("custom OpenClaw add should still require models");
@@ -2851,45 +2003,6 @@ requires_openai_auth = true
         assert!(validate_pi_prompt_request_url(Some(&invalid), &invalid).is_ok());
         assert!(validate_pi_prompt_request_url(Some(&invalid), &changed_invalid).is_err());
         assert!(validate_pi_prompt_request_url(None, &valid_model_url).is_ok());
-    }
-}
-
-fn build_codex_settings_config(
-    api_key: Option<&str>,
-    base_url: &str,
-    model: &str,
-    wire_api: &str,
-    provider_name: &str,
-) -> Value {
-    let model = if model.trim().is_empty() {
-        CODEX_DEFAULT_MODEL
-    } else {
-        model.trim()
-    };
-    let base_url = base_url.trim();
-
-    let config_toml = crate::codex_config::build_codex_third_party_config_toml(
-        provider_name,
-        base_url,
-        model,
-        wire_api,
-    )
-    .trim()
-    .to_string();
-
-    match api_key {
-        Some(key) if !key.trim().is_empty() => {
-            json!({
-                "auth": { "OPENAI_API_KEY": key.trim() },
-                "config": config_toml
-            })
-        }
-        None => json!({
-            "config": config_toml
-        }),
-        Some(_) => json!({
-            "config": config_toml
-        }),
     }
 }
 
@@ -4884,7 +3997,7 @@ fn prompt_gemini_config(current: Option<&Value>) -> Result<Value, AppError> {
     let current_auth_type = detect_gemini_auth_type(current);
     let default_index = match current_auth_type.as_deref() {
         Some("oauth") => 0,
-        _ => 1, // 默认 Generic API Key（包括 packycode 和 generic）
+        _ => 1, // 默认 Generic API Key
     };
 
     let auth_options = vec![texts::google_oauth_official(), texts::generic_api_key()];
@@ -4902,7 +4015,7 @@ fn prompt_gemini_config(current: Option<&Value>) -> Result<Value, AppError> {
         println!("{}", texts::use_google_oauth_warning().yellow());
         Ok(build_gemini_oauth_settings_config(current))
     } else {
-        // Generic API Key (统一处理所有 API Key 供应商，包括 PackyCode)
+        // Generic API Key (统一处理所有 API Key 供应商)
         let api_key = if let Some(current_key) = current
             .and_then(|v| v.get("env"))
             .and_then(|e| e.get("GEMINI_API_KEY"))
@@ -5294,16 +4407,7 @@ pub fn current_timestamp() -> i64 {
 fn detect_gemini_auth_type(value: Option<&Value>) -> Option<String> {
     if let Some(env) = value.and_then(|v| v.get("env")) {
         if env.get("GEMINI_API_KEY").is_some() {
-            if env
-                .get("GOOGLE_GEMINI_BASE_URL")
-                .and_then(|v| v.as_str())
-                .map(|s| s.contains("packycode"))
-                .unwrap_or(false)
-            {
-                return Some("packycode".to_string());
-            } else {
-                return Some("generic".to_string());
-            }
+            return Some("generic".to_string());
         }
     }
     // 如果没有 API Key，假设是 OAuth
@@ -5331,56 +4435,5 @@ mod independent_branding_regressions {
             AppType::OpenClaw,
             AppType::Pi,
         ]
-    }
-
-    #[test]
-    fn template_choices_have_no_third_partieship_markers() {
-        for app in apps() {
-            for choice in provider_add_template_choices(&app) {
-                assert!(
-                    !choice.label.starts_with("* "),
-                    "{}: {}",
-                    app.as_str(),
-                    choice.label
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn third_party_seeds_have_no_third_partieship_metadata() {
-        for app in apps() {
-            for choice in provider_add_template_choices(&app) {
-                if !choice.template.supports_field_overrides() {
-                    continue;
-                }
-                let provider = build_provider_template_seed(&app, choice.template, &[]).unwrap();
-                if let Some(meta) = provider.meta {
-                    assert_ne!(
-                        meta.is_partner,
-                        Some(true),
-                        "{}: {}",
-                        app.as_str(),
-                        choice.label
-                    );
-                    assert!(
-                        meta.partner_promotion_key.is_none(),
-                        "{}: {}",
-                        app.as_str(),
-                        choice.label
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn preset_registration_links_have_no_referrals() {
-        for preset in crate::provider_preset_third_party::THIRD_PARTY_PROVIDER_PRESETS {
-            assert_eq!(preset.register_url, preset.website_url, "{}", preset.id);
-            let website = url::Url::parse(preset.website_url).unwrap();
-            assert!(website.query().is_none(), "{}", preset.id);
-            assert_ne!(website.host_str(), Some("s.qiniu.com"), "{}", preset.id);
-        }
     }
 }

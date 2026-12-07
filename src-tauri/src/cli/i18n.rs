@@ -3305,22 +3305,6 @@ pub mod texts {
         }
     }
 
-    pub fn tui_provider_template_section_builtin() -> &'static str {
-        if is_chinese() {
-            "内置"
-        } else {
-            "Built-in"
-        }
-    }
-
-    pub fn tui_provider_template_section_third_parties() -> &'static str {
-        if is_chinese() {
-            "第三方服务"
-        } else {
-            "Third-party providers"
-        }
-    }
-
     pub fn tui_form_common_config_button() -> &'static str {
         if is_chinese() {
             "通用配置"
@@ -11654,14 +11638,6 @@ pub mod texts {
         }
     }
 
-    pub fn packycode_api_key() -> &'static str {
-        if is_chinese() {
-            "PackyCode API Key"
-        } else {
-            "PackyCode API Key"
-        }
-    }
-
     pub fn generic_api_key() -> &'static str {
         if is_chinese() {
             "通用 API Key"
@@ -11683,22 +11659,6 @@ pub mod texts {
             "使用 Google OAuth，将清空 API Key 配置"
         } else {
             "Using Google OAuth, API Key config will be cleared"
-        }
-    }
-
-    pub fn packycode_api_key_help() -> &'static str {
-        if is_chinese() {
-            "从 PackyCode 获取的 API Key"
-        } else {
-            "API Key obtained from PackyCode"
-        }
-    }
-
-    pub fn packycode_endpoint_help() -> &'static str {
-        if is_chinese() {
-            "PackyCode API 端点"
-        } else {
-            "PackyCode API endpoint"
         }
     }
 

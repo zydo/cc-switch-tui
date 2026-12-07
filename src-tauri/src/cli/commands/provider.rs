@@ -186,9 +186,6 @@ fn apply_settings_prompt_result_metadata(
                 if meta.provider_type.as_deref() == Some("agy_oauth") {
                     meta.provider_type = None;
                 }
-                if meta.partner_promotion_key.as_deref() == Some("google-official") {
-                    meta.partner_promotion_key = None;
-                }
             }
             prune_empty_provider_meta(provider);
         }
@@ -1823,7 +1820,7 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
             || args.model.is_some()
             || args.has_claude_role_models();
         if template.supports_field_overrides() {
-            // Third-party templates: fold the CLI field values into the
+            // Preset templates: fold the CLI field values into the
             // template's prefilled settings_config (base_url is inherited when
             // --base-url is omitted).
             let current = provider.settings_config.clone();
@@ -3292,10 +3289,6 @@ mod agy_edit_tests {
             None,
         );
         provider.category = Some("official".into());
-        provider.meta = Some(ProviderMeta {
-            partner_promotion_key: Some("google-official".into()),
-            ..Default::default()
-        });
         provider.settings_config = crate::agy_config::settings_from_fields(
             Some(&provider.settings_config),
             Some("fixture"),

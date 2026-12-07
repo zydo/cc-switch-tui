@@ -238,9 +238,9 @@ pub(crate) fn usage_query_form_key_items(
 
 /// Chip-styled value spans for the provider form's Template field row.
 ///
-/// The provider template list outgrew a flat chip row (built-ins plus ten
-/// third_party presets overflow the terminal width and clip silently), so the row
-/// shows only the current selection and defers the list to the picker overlay.
+/// The provider template list outgrew a flat chip row (it overflows the terminal
+/// width and clips silently), so the row shows only the current selection and
+/// defers the list to the picker overlay.
 /// The label carries the meaning, so it wins the available width: the count
 /// hint is dropped first, then the `▾` indicator, and only then is the label
 /// truncated.

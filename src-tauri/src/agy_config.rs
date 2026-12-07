@@ -128,11 +128,6 @@ pub fn is_official(provider: &Provider) -> bool {
         return false;
     }
     provider.category.as_deref() == Some("official")
-        || provider
-            .meta
-            .as_ref()
-            .and_then(|m| m.partner_promotion_key.as_deref())
-            == Some("google-official")
 }
 pub fn projection(provider: &Provider) -> Result<AgyProjection, AppError> {
     if (provider.is_codex_oauth() || provider.is_xai_oauth())

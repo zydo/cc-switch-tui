@@ -41,7 +41,6 @@ class FormulaTests(unittest.TestCase):
         self.assertIn("releases/download/v0.1.0/", result)
         self.assertNotIn("latest/download", result)
         self.assertIn("if build.head?", result)
-        self.assertNotIn("aff=", result)
 
     def test_requirement_is_embedded_not_loaded_from_an_installed_tap_path(self):
         sums = "\n".join("a" * 64 + "  " + name for name in module.ASSETS.values())
