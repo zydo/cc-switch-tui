@@ -22,4 +22,6 @@ pub use dialect::{
 pub use format::WireFormat;
 pub use provider::{Endpoint, Provider, ProviderBilling};
 pub use quota::{QuotaSource, QuotaVendor};
-pub use resolve::{native_formats, resolve, Resolution, ResolvedRoute, Unavailable};
+pub use resolve::{
+    native_formats, proxy_client_format, resolve, Resolution, ResolvedRoute, Unavailable,
+};

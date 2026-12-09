@@ -84,6 +84,38 @@ pub struct SubscriptionQuota {
 }
 
 impl SubscriptionQuota {
+    /// The quota in the result model every quota source reports in: each
+    /// window becomes a percentage line with its reset time.
+    pub fn into_usage_result(self) -> crate::provider::UsageResult {
+        use crate::provider::{UsageData, UsageResult};
+        if !self.success {
+            return UsageResult {
+                success: false,
+                data: None,
+                error: self.error.or(self.credential_message),
+            };
+        }
+        let data = self
+            .tiers
+            .into_iter()
+            .map(|tier| UsageData {
+                plan_name: Some(tier.name),
+                remaining: Some(100.0 - tier.utilization),
+                total: Some(100.0),
+                used: Some(tier.utilization),
+                unit: Some("%".to_string()),
+                is_valid: Some(true),
+                invalid_message: None,
+                extra: tier.resets_at,
+            })
+            .collect::<Vec<_>>();
+        UsageResult {
+            success: true,
+            data: (!data.is_empty()).then_some(data),
+            error: None,
+        }
+    }
+
     pub fn not_found(tool: &str) -> Self {
         Self {
             tool: tool.to_string(),

@@ -181,39 +181,12 @@ impl ProviderService {
                     )
                 })?;
 
-            if !quota.success {
-                return Ok(UsageResult {
-                    success: false,
-                    data: None,
-                    error: quota.error,
-                });
+            // A coding plan reports no credential message of its own.
+            return Ok(crate::services::subscription::SubscriptionQuota {
+                credential_message: None,
+                ..quota
             }
-
-            let data: Vec<UsageData> = quota
-                .tiers
-                .iter()
-                .map(|tier| {
-                    let total = 100.0;
-                    let used = tier.utilization;
-                    let remaining = total - used;
-                    UsageData {
-                        plan_name: Some(tier.name.clone()),
-                        remaining: Some(remaining),
-                        total: Some(total),
-                        used: Some(used),
-                        unit: Some("%".to_string()),
-                        is_valid: Some(true),
-                        invalid_message: None,
-                        extra: tier.resets_at.clone(),
-                    }
-                })
-                .collect();
-
-            return Ok(UsageResult {
-                success: true,
-                data: if data.is_empty() { None } else { Some(data) },
-                error: None,
-            });
+            .into_usage_result());
         }
 
         if template == Some(UsageQueryTemplate::Balance) {
@@ -260,34 +233,7 @@ impl ProviderService {
                     )
                 })?;
 
-            if !quota.success {
-                return Ok(UsageResult {
-                    success: false,
-                    data: None,
-                    error: quota.error.or(quota.credential_message),
-                });
-            }
-
-            let data = quota
-                .tiers
-                .iter()
-                .map(|tier| UsageData {
-                    plan_name: Some(tier.name.clone()),
-                    remaining: Some(100.0 - tier.utilization),
-                    total: Some(100.0),
-                    used: Some(tier.utilization),
-                    unit: Some("%".to_string()),
-                    is_valid: Some(true),
-                    invalid_message: None,
-                    extra: tier.resets_at.clone(),
-                })
-                .collect::<Vec<_>>();
-
-            return Ok(UsageResult {
-                success: true,
-                data: if data.is_empty() { None } else { Some(data) },
-                error: None,
-            });
+            return Ok(quota.into_usage_result());
         }
 
         Self::query_usage(state, app_type, provider_id)

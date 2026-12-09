@@ -43,6 +43,22 @@ impl WireFormat {
         }
     }
 
+    /// The format a proxy request path speaks, when the path says.
+    pub fn of_request_path(path: &str) -> Option<Self> {
+        let path = path.split('?').next().unwrap_or(path);
+        if path.ends_with("/messages") {
+            Some(WireFormat::Anthropic)
+        } else if path.ends_with("/chat/completions") {
+            Some(WireFormat::OpenAiChat)
+        } else if path.contains("/responses") {
+            Some(WireFormat::OpenAiResponses)
+        } else if path.contains(":generateContent") || path.contains(":streamGenerateContent") {
+            Some(WireFormat::Gemini)
+        } else {
+            None
+        }
+    }
+
     /// Default request path below the base URL (Gemini paths carry the model
     /// and are built by the Gemini codec).
     pub fn request_path(self) -> &'static str {

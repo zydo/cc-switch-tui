@@ -29,6 +29,8 @@ pub struct HandlerContext {
     pub session_id: String,
     pub session_client_provided: bool,
     pub current_provider_id_at_start: String,
+    /// The format the client speaks; usage is parsed from it.
+    pub client_format: Option<crate::domain::WireFormat>,
 }
 
 impl HandlerContext {
@@ -73,6 +75,7 @@ impl HandlerContext {
         Ok(Self {
             start_time,
             state: state.clone(),
+            client_format: crate::domain::proxy_client_format(&app_type),
             app_type,
             provider_router,
             providers,

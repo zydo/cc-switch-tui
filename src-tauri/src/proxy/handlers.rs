@@ -748,6 +748,9 @@ async fn handle_passthrough_request_with_model(
         }
     };
 
+    if let Some(format) = crate::domain::WireFormat::of_request_path(&endpoint) {
+        context.client_format = Some(format);
+    }
     if context.app_type == AppType::Agy {
         context.usage_request_id = super::providers::agy::session_usage_id(
             endpoint.split('?').next().unwrap_or(&endpoint),

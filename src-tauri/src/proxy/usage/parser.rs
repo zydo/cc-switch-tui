@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Instant;
 
-use crate::app_config::AppType;
+use crate::domain::WireFormat;
 
 fn openai_cache_read_tokens(usage: &Value) -> u32 {
     usage
@@ -79,18 +79,11 @@ impl TokenUsage {
     }
 }
 
-pub fn parse_response_usage(app_type: &AppType, body: &[u8]) -> Option<ParsedUsage> {
+/// Usage from a response body in `format`, the format the client receives.
+/// An unknown format tries each parser.
+pub fn parse_response_usage(format: Option<WireFormat>, body: &[u8]) -> Option<ParsedUsage> {
     let value: Value = serde_json::from_slice(body).ok()?;
-    parse_response_value(app_type, &value)
-}
-
-#[expect(
-    dead_code,
-    reason = "kept for Claude-specific response usage parsing callers"
-)]
-pub fn parse_claude_response_usage(body: &[u8]) -> Option<ParsedUsage> {
-    let value: Value = serde_json::from_slice(body).ok()?;
-    parse_response_value(&AppType::Claude, &value)
+    parse_response_value(format, &value)
 }
 
 pub fn fallback_model_from_response_bytes(body: &[u8], request_model: &str) -> String {
@@ -105,13 +98,16 @@ pub fn error_message_from_response_bytes(body: &[u8]) -> Option<String> {
     error_message_from_value(&value)
 }
 
-pub fn parse_stream_usage(app_type: &AppType, events: &[Value]) -> Option<ParsedUsage> {
-    let usage = match app_type {
-        AppType::Codex | AppType::GrokBuild => TokenUsage::from_codex_stream_events_auto(events),
-        AppType::Gemini => TokenUsage::from_gemini_stream_chunks(events),
-        AppType::Agy => TokenUsage::from_gemini_stream_chunks(events)
-            .or_else(|| TokenUsage::from_codex_stream_events_auto(events)),
-        _ => TokenUsage::from_claude_stream_events(events),
+pub fn parse_stream_usage(format: Option<WireFormat>, events: &[Value]) -> Option<ParsedUsage> {
+    let usage = match format {
+        Some(WireFormat::Anthropic) => TokenUsage::from_claude_stream_events(events),
+        Some(WireFormat::OpenAiChat | WireFormat::OpenAiResponses) => {
+            TokenUsage::from_codex_stream_events_auto(events)
+        }
+        Some(WireFormat::Gemini) => TokenUsage::from_gemini_stream_chunks(events),
+        None => TokenUsage::from_gemini_stream_chunks(events)
+            .or_else(|| TokenUsage::from_codex_stream_events_auto(events))
+            .or_else(|| TokenUsage::from_claude_stream_events(events)),
     }?;
 
     Some(ParsedUsage {
@@ -122,10 +118,6 @@ pub fn parse_stream_usage(app_type: &AppType, events: &[Value]) -> Option<Parsed
             .unwrap_or_default(),
         usage,
     })
-}
-
-pub fn parse_claude_stream_usage(events: &[Value]) -> Option<ParsedUsage> {
-    parse_stream_usage(&AppType::Claude, events)
 }
 
 pub fn fallback_model_from_stream_events(events: &[Value], request_model: &str) -> String {
@@ -193,13 +185,8 @@ impl StreamLogCollector {
         }
     }
 
-    #[expect(dead_code, reason = "kept for Claude-only stream collector callers")]
-    pub fn parsed_usage(&self) -> Option<ParsedUsage> {
-        parse_claude_stream_usage(&self.events)
-    }
-
-    pub fn parsed_usage_for_app(&self, app_type: &AppType) -> Option<ParsedUsage> {
-        parse_stream_usage(app_type, &self.events)
+    pub fn parsed_usage(&self, format: Option<WireFormat>) -> Option<ParsedUsage> {
+        parse_stream_usage(format, &self.events)
     }
 
     pub fn fallback_model(&self, request_model: &str) -> String {
@@ -227,13 +214,16 @@ fn next_sse_block_boundary(buffer: &str) -> Option<(usize, usize)> {
     }
 }
 
-fn parse_response_value(app_type: &AppType, body: &Value) -> Option<ParsedUsage> {
-    let usage = match app_type {
-        AppType::Codex | AppType::GrokBuild => TokenUsage::from_codex_response_auto(body),
-        AppType::Gemini => TokenUsage::from_gemini_response(body),
-        AppType::Agy => TokenUsage::from_gemini_response(body)
-            .or_else(|| TokenUsage::from_codex_response_auto(body)),
-        _ => TokenUsage::from_claude_response(body),
+fn parse_response_value(format: Option<WireFormat>, body: &Value) -> Option<ParsedUsage> {
+    let usage = match format {
+        Some(WireFormat::Anthropic) => TokenUsage::from_claude_response(body),
+        Some(WireFormat::OpenAiChat | WireFormat::OpenAiResponses) => {
+            TokenUsage::from_codex_response_auto(body)
+        }
+        Some(WireFormat::Gemini) => TokenUsage::from_gemini_response(body),
+        None => TokenUsage::from_gemini_response(body)
+            .or_else(|| TokenUsage::from_codex_response_auto(body))
+            .or_else(|| TokenUsage::from_claude_response(body)),
     }?;
 
     Some(ParsedUsage {

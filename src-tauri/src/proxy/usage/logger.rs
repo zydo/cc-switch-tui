@@ -1,3 +1,4 @@
+use crate::domain::WireFormat;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{
@@ -23,11 +24,13 @@ pub enum UsageLogPolicy {
     Transformed,
 }
 
-fn input_token_semantics_for_app(app_type: &AppType) -> i64 {
-    if matches!(app_type.as_str(), "codex" | "gemini" | "grokbuild" | "agy") {
-        INPUT_TOKEN_SEMANTICS_TOTAL
-    } else {
+/// Anthropic reports fresh input tokens; the OpenAI formats and Gemini count
+/// cache hits in the input. An unknown format is assumed to count them.
+fn input_token_semantics(format: Option<WireFormat>) -> i64 {
+    if format == Some(WireFormat::Anthropic) {
         INPUT_TOKEN_SEMANTICS_FRESH
+    } else {
+        INPUT_TOKEN_SEMANTICS_TOTAL
     }
 }
 
@@ -42,6 +45,8 @@ impl UsageLogPolicy {
 #[derive(Clone)]
 pub struct RequestLogContext {
     pub app_type: AppType,
+    /// The format of the body the client receives, which usage is read from.
+    pub format: Option<WireFormat>,
     pub provider: Provider,
     pub request_model: String,
     pub usage_request_id: Option<String>,
@@ -60,6 +65,7 @@ impl RequestLogContext {
     ) -> Self {
         Self {
             app_type: context.app_type.clone(),
+            format: context.client_format,
             provider,
             request_model: context.request_model.clone(),
             usage_request_id: context.usage_request_id.clone(),
@@ -85,7 +91,7 @@ pub async fn log_buffered_response(
         return;
     }
 
-    if let Some(parsed) = parse_response_usage(&context.app_type, body) {
+    if let Some(parsed) = parse_response_usage(context.format, body) {
         let model = non_empty_model(&parsed, &context.request_model);
         insert_request_log(
             state,
@@ -127,7 +133,7 @@ pub async fn log_stream_response(
         return;
     }
 
-    if let Some(parsed) = collector.parsed_usage_for_app(&context.app_type) {
+    if let Some(parsed) = collector.parsed_usage(context.format) {
         let model = non_empty_model(&parsed, &context.request_model);
         insert_request_log(
             state,
@@ -231,7 +237,7 @@ async fn insert_request_log(
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_secs() as i64)
         .unwrap_or(0);
-    let input_token_semantics = input_token_semantics_for_app(&context.app_type);
+    let input_token_semantics = input_token_semantics(context.format);
 
     let conn = match state.db.conn.lock() {
         Ok(conn) => conn,
@@ -318,21 +324,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn proxy_logs_mark_cache_inclusive_apps_as_total() {
+    fn proxy_logs_mark_cache_inclusive_formats_as_total() {
+        for format in [
+            WireFormat::OpenAiResponses,
+            WireFormat::OpenAiChat,
+            WireFormat::Gemini,
+        ] {
+            assert_eq!(
+                input_token_semantics(Some(format)),
+                INPUT_TOKEN_SEMANTICS_TOTAL
+            );
+        }
         assert_eq!(
-            input_token_semantics_for_app(&AppType::Codex),
-            INPUT_TOKEN_SEMANTICS_TOTAL
-        );
-        assert_eq!(
-            input_token_semantics_for_app(&AppType::GrokBuild),
-            INPUT_TOKEN_SEMANTICS_TOTAL
-        );
-        assert_eq!(
-            input_token_semantics_for_app(&AppType::Gemini),
-            INPUT_TOKEN_SEMANTICS_TOTAL
-        );
-        assert_eq!(
-            input_token_semantics_for_app(&AppType::Claude),
+            input_token_semantics(Some(WireFormat::Anthropic)),
             INPUT_TOKEN_SEMANTICS_FRESH
         );
     }
