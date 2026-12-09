@@ -1,4 +1,3 @@
-use super::codex_chat_common::{is_empty_value, response_item_call_id};
 use crate::proxy::sse::{append_utf8_safe, strip_sse_field, take_sse_block};
 use bytes::Bytes;
 use futures::{Stream, StreamExt};
@@ -488,6 +487,25 @@ fn enrich_call_item_from_cache(item: &mut Value, cached: &Value) -> bool {
         }
     }
     changed
+}
+
+fn response_item_call_id(item: &Value) -> Option<String> {
+    item.get("call_id")
+        .or_else(|| item.get("id"))
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+}
+
+fn is_empty_value(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(value) => value.trim().is_empty(),
+        Value::Array(value) => value.is_empty(),
+        Value::Object(value) => value.is_empty(),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

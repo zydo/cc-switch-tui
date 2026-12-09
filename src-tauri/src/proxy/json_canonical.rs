@@ -56,21 +56,6 @@ pub(crate) fn canonicalize_json_string_if_parseable(value: &str) -> String {
         .unwrap_or_else(|_| value.to_string())
 }
 
-pub(crate) fn canonicalize_tool_arguments_str(value: &str) -> String {
-    if value.trim().is_empty() {
-        return "{}".to_string();
-    }
-    canonicalize_json_string_if_parseable(value)
-}
-
-pub(crate) fn canonicalize_tool_arguments(value: Option<&Value>) -> String {
-    match value {
-        Some(Value::String(value)) => canonicalize_tool_arguments_str(value),
-        Some(value) => canonical_json_string(value),
-        None => "{}".to_string(),
-    }
-}
-
 #[allow(dead_code)]
 pub(crate) fn short_value_hash(value: Option<&Value>) -> String {
     let Some(value) = value else {
@@ -136,12 +121,6 @@ mod tests {
             canonicalize_json_string_if_parseable(r#"{ "b": 2, "a": 1 }"#),
             r#"{"a":1,"b":2}"#
         );
-    }
-
-    #[test]
-    fn canonicalize_tool_arguments_str_coerces_empty_to_object() {
-        assert_eq!(canonicalize_tool_arguments_str(""), "{}");
-        assert_eq!(canonicalize_tool_arguments(None), "{}");
     }
 
     #[test]

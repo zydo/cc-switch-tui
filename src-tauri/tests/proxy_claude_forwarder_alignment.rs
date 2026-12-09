@@ -645,6 +645,187 @@ async fn proxy_claude_auto_failover_uses_activated_queue_providers() {
 
 #[tokio::test]
 #[serial]
+async fn proxy_claude_failover_drops_native_thinking_of_the_previous_provider() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let _home = ensure_test_home();
+
+    let primary_state = ScriptedUpstreamState {
+        responses: Arc::new(Mutex::new(VecDeque::from(vec![(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error": {"message": "primary unavailable"}}),
+        )]))),
+        ..Default::default()
+    };
+    let primary_listener = bind_test_listener().await;
+    let primary_addr = primary_listener
+        .local_addr()
+        .expect("read primary upstream address");
+    let primary_state_for_server = primary_state.clone();
+    let primary_handle = tokio::spawn(async move {
+        let _ = axum::serve(
+            primary_listener,
+            Router::new()
+                .route("/v1/messages", post(handle_scripted_anthropic_messages))
+                .with_state(primary_state_for_server),
+        )
+        .await;
+    });
+
+    let secondary_state = ScriptedUpstreamState {
+        responses: Arc::new(Mutex::new(VecDeque::from(vec![(
+            StatusCode::OK,
+            json!({
+                "id": "msg_failover_success", "type": "message", "role": "assistant",
+                "content": [{"type": "text", "text": "failover ok"}],
+                "model": "claude-3-7-sonnet-20250219", "stop_reason": "end_turn",
+                "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}
+            }),
+        )]))),
+        ..Default::default()
+    };
+    let secondary_listener = bind_test_listener().await;
+    let secondary_addr = secondary_listener
+        .local_addr()
+        .expect("read secondary upstream address");
+    let secondary_state_for_server = secondary_state.clone();
+    let secondary_handle = tokio::spawn(async move {
+        let _ = axum::serve(
+            secondary_listener,
+            Router::new()
+                .route("/v1/messages", post(handle_scripted_anthropic_messages))
+                .with_state(secondary_state_for_server),
+        )
+        .await;
+    });
+
+    let db = Arc::new(Database::memory().expect("create memory database"));
+    let primary_provider = Provider {
+        id: "primary".to_string(),
+        name: "Primary".to_string(),
+        settings_config: json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": format!("http://{}", primary_addr),
+                "ANTHROPIC_API_KEY": "sk-test-primary"
+            }
+        }),
+        website_url: None,
+        category: Some("claude".to_string()),
+        created_at: None,
+        sort_index: Some(0),
+        notes: None,
+        meta: None,
+        icon: None,
+        icon_color: None,
+        in_failover_queue: false,
+    };
+    let secondary_provider = Provider {
+        id: "secondary".to_string(),
+        name: "Secondary".to_string(),
+        settings_config: json!({
+            "env": {
+                "ANTHROPIC_BASE_URL": format!("http://{}", secondary_addr),
+                "ANTHROPIC_API_KEY": "sk-test-secondary"
+            }
+        }),
+        website_url: None,
+        category: Some("claude".to_string()),
+        created_at: None,
+        sort_index: Some(1),
+        notes: None,
+        meta: None,
+        icon: None,
+        icon_color: None,
+        in_failover_queue: false,
+    };
+
+    db.save_provider("claude", &primary_provider)
+        .expect("save primary provider");
+    db.save_provider("claude", &secondary_provider)
+        .expect("save secondary provider");
+    db.set_current_provider("claude", "primary")
+        .expect("set current provider");
+    db.add_to_failover_queue("claude", "primary")
+        .expect("activate primary failover queue entry");
+    db.add_to_failover_queue("claude", "secondary")
+        .expect("activate secondary failover queue entry");
+
+    let queue_before = db
+        .get_failover_queue("claude")
+        .expect("read queue before request");
+    assert_eq!(queue_before[0].provider_id, "primary");
+    assert_eq!(queue_before[1].provider_id, "secondary");
+
+    let mut app_proxy = db
+        .get_proxy_config_for_app("claude")
+        .await
+        .expect("read claude app proxy config");
+    app_proxy.enabled = true;
+    app_proxy.auto_failover_enabled = true;
+    db.set_app_proxy_preferred_port("claude", 0)
+        .expect("update claude app proxy port");
+    db.update_proxy_config_for_app(app_proxy)
+        .await
+        .expect("enable auto failover");
+    db.set_app_proxy_preferred_port("claude", free_loopback_port())
+        .expect("set claude preferred proxy port");
+
+    let service = ProxyService::new(db.clone());
+    let mut config = service.get_config().await.expect("read proxy config");
+    config.listen_port = 0;
+    service
+        .start_with_runtime_config(config)
+        .await
+        .expect("start proxy service");
+
+    let response = send_claude_request(
+        &service,
+        &json!({
+            "model": "claude-3-7-sonnet-20250219",
+            "max_tokens": 2048,
+            "thinking": {"type": "enabled", "budget_tokens": 1024},
+            "messages": [
+                {"role": "user", "content": "read the file"},
+                {"role": "assistant", "content": [
+                    {"type": "thinking", "thinking": "plan", "signature": "primary-signature"},
+                    {"type": "tool_use", "id": "toolu_1", "name": "read", "input": {}}
+                ]},
+                {"role": "user", "content": [
+                    {"type": "tool_result", "tool_use_id": "toolu_1", "content": "done"}
+                ]}
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = response.json().await.expect("read failover response body");
+    assert_eq!(body["content"][0]["text"], json!("failover ok"));
+
+    // The primary produced the thinking and gets it back.
+    let primary_bodies = primary_state.request_bodies.lock().await.clone();
+    assert_eq!(primary_bodies.len(), 1);
+    assert_eq!(
+        primary_bodies[0]["messages"][1]["content"][0]["signature"],
+        json!("primary-signature")
+    );
+    // The secondary would reject the primary's signature: the thinking goes,
+    // and so does `thinking`, since the open tool turn lost its thinking block.
+    let secondary_bodies = secondary_state.request_bodies.lock().await.clone();
+    assert_eq!(secondary_bodies.len(), 1);
+    let content = secondary_bodies[0]["messages"][1]["content"]
+        .as_array()
+        .expect("assistant content");
+    assert_eq!(content.len(), 1, "{content:?}");
+    assert_eq!(content[0]["type"], json!("tool_use"));
+    assert!(secondary_bodies[0].get("thinking").is_none());
+
+    service.stop().await.expect("stop proxy service");
+    primary_handle.abort();
+    secondary_handle.abort();
+}
+
+#[tokio::test]
+#[serial]
 async fn proxy_claude_successful_failover_syncs_current_provider_and_status() {
     let _guard = lock_test_mutex();
     reset_test_fs();

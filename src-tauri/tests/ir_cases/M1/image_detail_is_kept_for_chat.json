@@ -1,7 +1,6 @@
 {
   "app": "codex",
   "upstream": "openai_chat",
-  "pending": "Codex to Chat drops detail on user-message images (kept only for tool media)",
   "doc": "Image detail survives Responses to Chat.",
   "request": {
     "model": "upstream-model",

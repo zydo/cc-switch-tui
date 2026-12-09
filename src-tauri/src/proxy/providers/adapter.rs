@@ -1,8 +1,6 @@
-use reqwest::RequestBuilder;
-use serde_json::Value;
-
 use crate::provider::Provider;
 use crate::proxy::error::ProxyError;
+use reqwest::RequestBuilder;
 
 use super::auth::AuthInfo;
 
@@ -16,13 +14,5 @@ pub trait ProviderAdapter: Send + Sync {
 
     fn needs_transform(&self, _provider: &Provider) -> bool {
         false
-    }
-
-    fn transform_request(&self, body: Value, _provider: &Provider) -> Result<Value, ProxyError> {
-        Ok(body)
-    }
-
-    fn transform_response(&self, body: Value) -> Result<Value, ProxyError> {
-        Ok(body)
     }
 }

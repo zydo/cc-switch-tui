@@ -47,17 +47,18 @@ impl Route {
         self.app_key.parse().expect("app key")
     }
 
-    /// Known, deliberate loss: Gemini `thought` parts are not turned into
-    /// Anthropic thinking blocks (they carry no Anthropic signature), so Claude
-    /// Code never sees Gemini reasoning.
+    /// No route drops the upstream's reasoning from the reply: Gemini
+    /// `thought` parts reach Claude Code as thinking blocks (R9).
     fn drops_reasoning(&self) -> bool {
-        self.app_key == "claude" && self.upstream == Up::Gemini
+        false
     }
 
     /// Whether a client's request for reasoning (Anthropic `thinking`,
     /// Responses `reasoning`, Chat `reasoning_effort`, Gemini `thinkingConfig`)
     /// reaches the upstream. Forwarded within one format, from Responses or
-    /// Chat to Anthropic, and from Chat to Responses subscriptions. Not
+    /// Chat to Anthropic, from Chat to Responses subscriptions, and from
+    /// Claude to the ChatGPT and xAI subscriptions, whose dialects declare
+    /// native effort. Not
     /// forwarded from Claude to another format for this unknown model (only
     /// GPT-5 and o-series names get `reasoning_effort`; others may reject it),
     /// nor from Responses to Chat, which needs the provider's
@@ -68,6 +69,9 @@ impl Route {
             || (self.client, upstream) == (Format::Responses, Format::Anthropic)
             || (self.client, upstream) == (Format::Chat, Format::Anthropic)
             || (self.client, upstream) == (Format::Chat, Format::Responses)
+            // The subscription dialects declare native effort (D-3).
+            || (self.client == Format::Anthropic
+                && matches!(self.upstream, Up::CodexOAuth | Up::XaiOAuth))
     }
 
     /// ChatGPT's Codex backend only streams; every other upstream is asked
@@ -447,12 +451,11 @@ fn assert_logged(route: &Route, trip: &Trip, status: u16, tokens: bool) {
 /// - Claude to Chat replays reasoning only for vendors that require it
 ///   (`claude_chat_replays_reasoning_for_reasoning_vendor`).
 /// - Claude to Gemini restores the model turn from the proxy's per-provider,
-///   per-session shadow store: the buffered path keeps Gemini's parts as they
-///   came, thoughts included; the streaming path rebuilds the visible text
-///   and calls with their signatures, which is all Gemini requires back.
+///   per-session shadow store, which keeps Gemini's parts as they came,
+///   thoughts included, whether the reply was streamed or not (D-2).
 /// - Chat clients (Antigravity) replay only `reasoning_content` text, which
 ///   carries no signature, so Anthropic and Responses upstreams get nothing.
-fn expected_reasoning(route: &Route, stream: bool) -> (&'static str, Vec<&'static str>) {
+fn expected_reasoning(route: &Route, _stream: bool) -> (&'static str, Vec<&'static str>) {
     let upstream = route.upstream_format();
     let own = proto::own_reasoning_token(upstream)
         .into_iter()
@@ -463,7 +466,6 @@ fn expected_reasoning(route: &Route, stream: bool) -> (&'static str, Vec<&'stati
             (proto::REASONING, own)
         }
         (Format::Responses, Format::Chat) => (proto::REASONING, own),
-        (Format::Anthropic, Format::Gemini) if stream => ("", own),
         (Format::Anthropic, Format::Gemini) => (proto::REASONING, own),
         _ => ("", vec![]),
     }
@@ -484,10 +486,18 @@ fn expect_reasoning_history(route: &Route, stream: bool, request: &proto::Reques
 /// After a failover the next provider gets none of the previous provider's
 /// opaque reasoning that the proxy put in a client's history (envelopes, saved
 /// Gemini signatures). Plain reasoning text is portable and still replayed.
-/// Same-format routes pass the client's own history through untouched: the
-/// proxy cannot tell which provider produced a native signature.
+/// On same-format routes the native reasoning the previous provider produced
+/// is removed with its blocks or items (Anthropic thinking, Responses
+/// `encrypted_content`); Gemini signatures are bound to the model, not the
+/// account, and Chat reasoning text carries no signature, so both stay.
 fn expect_failover_reasoning(route: &Route, request: &proto::Request) {
-    let (text, tokens) = if route.same_format() {
+    let (text, tokens) = if route.same_format()
+        && matches!(
+            route.upstream_format(),
+            Format::Anthropic | Format::Responses
+        ) {
+        ("", vec![])
+    } else if route.same_format() {
         expected_reasoning(route, false)
     } else if (route.client, route.upstream_format()) == (Format::Responses, Format::Chat) {
         (proto::REASONING, vec![])

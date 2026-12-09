@@ -37,6 +37,7 @@ pub struct ProxyServerState {
     pub provider_router: Arc<ProviderRouter>,
     pub codex_chat_history: Arc<CodexChatHistoryStore>,
     pub gemini_shadow: Arc<GeminiShadowStore>,
+    pub reasoning_owners: Arc<super::reasoning_owner::ReasoningOwners>,
 }
 
 impl ProxyServerState {
@@ -264,6 +265,7 @@ impl ProxyServer {
                 provider_router,
                 codex_chat_history: Arc::new(CodexChatHistoryStore::default()),
                 gemini_shadow: Arc::new(GeminiShadowStore::default()),
+                reasoning_owners: Default::default(),
             },
             shutdown_tx: Arc::new(RwLock::new(None)),
             server_handle: Arc::new(RwLock::new(None)),
@@ -450,7 +452,6 @@ impl ProxyServer {
             )
             .route("/v1beta/*path", post(handlers::handle_gemini))
             .route("/gemini/v1beta/*path", post(handlers::handle_gemini))
-            .layer(axum::middleware::from_fn(super::reasoning_scope::layer))
             .layer(DefaultBodyLimit::max(200 * 1024 * 1024))
             .layer(cors)
             .with_state(self.state.clone())
@@ -578,6 +579,7 @@ mod tests {
             provider_router: Arc::new(ProviderRouter::new(db)),
             codex_chat_history: Arc::new(CodexChatHistoryStore::default()),
             gemini_shadow: Arc::new(GeminiShadowStore::default()),
+            reasoning_owners: Default::default(),
         }
     }
 

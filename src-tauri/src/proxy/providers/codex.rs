@@ -1154,49 +1154,6 @@ wire_api = "chat"
     }
 
     #[test]
-    fn opencode_zen_inference_uses_catalog_levels_in_chat_requests() {
-        let provider = create_provider(json!({
-            "base_url": "https://opencode.ai/zen/go/v1",
-            "api_format": "openai_chat",
-            "modelCatalog": {"models": [
-                {"model": "glm-5.2", "reasoningLevels": ["high", "max"]},
-                {"model": "deepseek-v4-flash", "reasoning_levels": ["low", "high", "max"]},
-                {"model": "kimi-k3", "reasoningLevels": ["max"]},
-                {"model": "glm-5.1"}
-            ]}
-        }));
-        for (model, effort, expected) in [
-            ("GLM-5.2", "medium", Some("high")),
-            ("glm-5.2", "xhigh", Some("max")),
-            ("glm-5.2", "ultra", Some("max")),
-            ("deepseek-v4-flash", "low", Some("low")),
-            ("deepseek-v4-flash", "medium", Some("high")),
-            ("kimi-k3", "minimal", Some("max")),
-            ("glm-5.1", "high", None),
-            ("uncataloged-model", "high", None),
-            ("glm-5.2", "none", None),
-        ] {
-            let body = json!({"model": model, "input": "hello", "reasoning": {"effort": effort}});
-            let config = resolve_codex_chat_reasoning_config(&provider, &body)
-                .expect("infer Zen gateway reasoning");
-            assert_eq!(config.effort_value_mode.as_deref(), Some("zen"));
-            let result =
-                super::super::transform_codex_chat::responses_to_chat_completions_with_reasoning(
-                    body,
-                    Some(&config),
-                )
-                .expect("translate Zen request");
-            assert_eq!(
-                result.get("reasoning_effort").and_then(JsonValue::as_str),
-                expected,
-                "{model}/{effort}"
-            );
-            assert!(result.get("thinking").is_none(), "{model}/{effort}");
-            assert!(result.get("reasoning").is_none(), "{model}/{effort}");
-        }
-    }
-
-    #[test]
     fn opencode_name_alone_does_not_override_vendor_reasoning() {
         let mut provider = create_provider(json!({
             "base_url": "https://api.example.com/v1",

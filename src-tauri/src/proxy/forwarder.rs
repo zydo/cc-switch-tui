@@ -15,6 +15,7 @@ use super::{
     providers::codex_chat_history::CodexChatHistoryStore,
     providers::gemini_shadow::GeminiShadowStore,
     providers::get_adapter,
+    reasoning_owner::{self, ReasoningOwners},
     response::decode_buffered_response_body,
     thinking_budget_rectifier::{rectify_thinking_budget, should_rectify_thinking_budget},
     thinking_rectifier::{
@@ -33,6 +34,7 @@ pub struct RequestForwarder {
     session_client_provided: bool,
     codex_chat_history: Option<Arc<CodexChatHistoryStore>>,
     gemini_shadow: Option<Arc<GeminiShadowStore>>,
+    reasoning_owners: Option<Arc<ReasoningOwners>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -53,6 +55,8 @@ pub struct BufferedResponse {
 pub struct ForwardedResponse<T> {
     pub provider: Provider,
     pub response: T,
+    /// Conversion context when the request went through the hub.
+    pub exchange: Option<super::hub::Exchange>,
 }
 
 #[derive(Debug)]
@@ -152,11 +156,13 @@ enum StreamingRequestError {
 }
 
 struct BufferedAttemptOutcome {
+    exchange: Option<super::hub::Exchange>,
     response: BufferedResponse,
     attempt_decision: AttemptDecision,
 }
 
 struct StreamingAttemptOutcome {
+    exchange: Option<super::hub::Exchange>,
     response: StreamingResponse,
     attempt_decision: AttemptDecision,
 }
@@ -171,6 +177,7 @@ impl RequestForwarder {
             session_client_provided: false,
             codex_chat_history: None,
             gemini_shadow: None,
+            reasoning_owners: None,
         })
     }
 
@@ -207,6 +214,51 @@ impl RequestForwarder {
     pub fn with_gemini_shadow(mut self, shadow: Arc<GeminiShadowStore>) -> Self {
         self.gemini_shadow = Some(shadow);
         self
+    }
+
+    pub fn with_reasoning_owners(mut self, owners: Arc<ReasoningOwners>) -> Self {
+        self.reasoning_owners = Some(owners);
+        self
+    }
+
+    /// The client session, when the client named it (a generated id never
+    /// recurs, so nothing is remembered for it).
+    fn known_session(&self) -> Option<&str> {
+        (self.session_client_provided && !self.session_id.is_empty())
+            .then_some(self.session_id.as_str())
+    }
+
+    /// The request body for `provider`: native reasoning another provider
+    /// produced is removed (see `reasoning_owner`).
+    fn body_for_provider<'a>(
+        &self,
+        provider: &Provider,
+        body: &'a Value,
+        failover: bool,
+    ) -> std::borrow::Cow<'a, Value> {
+        let owner = self
+            .known_session()
+            .zip(self.reasoning_owners.as_ref())
+            .and_then(|(session, owners)| owners.owner(session));
+        if !reasoning_owner::foreign(owner.as_deref(), &provider.id, failover) {
+            return std::borrow::Cow::Borrowed(body);
+        }
+        let mut body = body.clone();
+        if reasoning_owner::strip_native(&mut body) {
+            log::debug!(
+                "[Proxy] Removed native reasoning produced by another provider before {}",
+                provider.id
+            );
+        }
+        std::borrow::Cow::Owned(body)
+    }
+
+    /// Remember that `provider_id` served this session on a same-format
+    /// route, so its native reasoning is kept for it alone.
+    fn record_reasoning_owner(&self, provider_id: &str) {
+        if let (Some(session), Some(owners)) = (self.known_session(), &self.reasoning_owners) {
+            owners.record(session, provider_id);
+        }
     }
 
     #[cfg(test)]
@@ -251,21 +303,16 @@ impl RequestForwarder {
         options: ForwardOptions,
         rectifier_config: RectifierConfig,
     ) -> Result<ForwardedResponse<StreamingResponse>, ForwardFailure> {
-        let result = self
-            .forward_response_attempts(
-                app_type,
-                endpoint,
-                body,
-                headers,
-                providers,
-                options,
-                rectifier_config,
-            )
-            .await;
-        if let Ok(forwarded) = &result {
-            super::reasoning_scope::record_served(&forwarded.provider.id);
-        }
-        result
+        self.forward_response_attempts(
+            app_type,
+            endpoint,
+            body,
+            headers,
+            providers,
+            options,
+            rectifier_config,
+        )
+        .await
     }
 
     #[expect(
@@ -320,12 +367,13 @@ impl RequestForwarder {
             let provider_needs_transform = matches!(app_type, AppType::Claude)
                 && get_adapter(app_type).is_some_and(|adapter| adapter.needs_transform(&provider));
 
+            let provider_body = self.body_for_provider(&provider, &body, attempted_providers > 1);
             match self
                 .send_streaming_request(
                     app_type,
                     &provider,
                     endpoint,
-                    &body,
+                    &provider_body,
                     headers,
                     ForwardOptions {
                         max_retries: 0,
@@ -337,6 +385,7 @@ impl RequestForwarder {
             {
                 Ok(outcome) => {
                     let response = outcome.response;
+                    let exchange = outcome.exchange;
                     if response.status().is_success() {
                         if !bypass_circuit_breaker {
                             let _ = self
@@ -350,8 +399,15 @@ impl RequestForwarder {
                                 )
                                 .await;
                         }
+                        if exchange.is_none() {
+                            self.record_reasoning_owner(&provider.id);
+                        }
 
-                        return Ok(ForwardedResponse { provider, response });
+                        return Ok(ForwardedResponse {
+                            provider,
+                            response,
+                            exchange: exchange.clone(),
+                        });
                     }
 
                     match outcome.attempt_decision {
@@ -373,7 +429,11 @@ impl RequestForwarder {
                                 ));
                             }
 
-                            return Ok(ForwardedResponse { provider, response });
+                            return Ok(ForwardedResponse {
+                                provider,
+                                response,
+                                exchange: exchange.clone(),
+                            });
                         }
                         AttemptDecision::ProviderFailure => {
                             if !bypass_circuit_breaker {
@@ -398,8 +458,11 @@ impl RequestForwarder {
                                     streaming_response_to_upstream_error(response),
                                 ));
                             } else {
-                                pending_upstream_response =
-                                    Some(ForwardedResponse { provider, response });
+                                pending_upstream_response = Some(ForwardedResponse {
+                                    provider,
+                                    response,
+                                    exchange: exchange.clone(),
+                                });
                                 last_error = Some(ForwardFailure::new(
                                     pending_upstream_response
                                         .as_ref()
@@ -434,7 +497,11 @@ impl RequestForwarder {
                                     .await;
                             }
 
-                            return Ok(ForwardedResponse { provider, response });
+                            return Ok(ForwardedResponse {
+                                provider,
+                                response,
+                                exchange: exchange.clone(),
+                            });
                         }
                     }
                 }
@@ -527,21 +594,16 @@ impl RequestForwarder {
         options: ForwardOptions,
         rectifier_config: RectifierConfig,
     ) -> Result<ForwardedResponse<BufferedResponse>, ForwardFailure> {
-        let result = self
-            .forward_buffered_response_attempts(
-                app_type,
-                endpoint,
-                body,
-                headers,
-                providers,
-                options,
-                rectifier_config,
-            )
-            .await;
-        if let Ok(forwarded) = &result {
-            super::reasoning_scope::record_served(&forwarded.provider.id);
-        }
-        result
+        self.forward_buffered_response_attempts(
+            app_type,
+            endpoint,
+            body,
+            headers,
+            providers,
+            options,
+            rectifier_config,
+        )
+        .await
     }
 
     #[expect(
@@ -596,12 +658,13 @@ impl RequestForwarder {
             let provider_needs_transform = matches!(app_type, AppType::Claude)
                 && get_adapter(app_type).is_some_and(|adapter| adapter.needs_transform(&provider));
 
+            let provider_body = self.body_for_provider(&provider, &body, attempted_providers > 1);
             match self
                 .send_buffered_request(
                     app_type,
                     &provider,
                     endpoint,
-                    &body,
+                    &provider_body,
                     headers,
                     ForwardOptions {
                         max_retries: 0,
@@ -613,6 +676,7 @@ impl RequestForwarder {
             {
                 Ok(outcome) => {
                     let response = outcome.response;
+                    let exchange = outcome.exchange;
                     if response.status.is_success() {
                         if !bypass_circuit_breaker {
                             let _ = self
@@ -626,8 +690,15 @@ impl RequestForwarder {
                                 )
                                 .await;
                         }
+                        if exchange.is_none() {
+                            self.record_reasoning_owner(&provider.id);
+                        }
 
-                        return Ok(ForwardedResponse { provider, response });
+                        return Ok(ForwardedResponse {
+                            provider,
+                            response,
+                            exchange: exchange.clone(),
+                        });
                     }
 
                     match outcome.attempt_decision {
@@ -649,7 +720,11 @@ impl RequestForwarder {
                                 ));
                             }
 
-                            return Ok(ForwardedResponse { provider, response });
+                            return Ok(ForwardedResponse {
+                                provider,
+                                response,
+                                exchange: exchange.clone(),
+                            });
                         }
                         AttemptDecision::ProviderFailure => {
                             if !bypass_circuit_breaker {
@@ -674,8 +749,11 @@ impl RequestForwarder {
                                     buffered_response_to_upstream_error(response),
                                 ));
                             } else {
-                                pending_upstream_response =
-                                    Some(ForwardedResponse { provider, response });
+                                pending_upstream_response = Some(ForwardedResponse {
+                                    provider,
+                                    response,
+                                    exchange: exchange.clone(),
+                                });
                                 last_error = Some(ForwardFailure::new(
                                     pending_upstream_response
                                         .as_ref()
@@ -710,7 +788,11 @@ impl RequestForwarder {
                                     .await;
                             }
 
-                            return Ok(ForwardedResponse { provider, response });
+                            return Ok(ForwardedResponse {
+                                provider,
+                                response,
+                                exchange: exchange.clone(),
+                            });
                         }
                     }
                 }
@@ -784,7 +866,7 @@ impl RequestForwarder {
         let mut rectifier_retried = false;
 
         'request_loop: loop {
-            let base_request = self
+            let (base_request, exchange) = self
                 .prepare_request_with_client(
                     app_type,
                     provider,
@@ -853,6 +935,7 @@ impl RequestForwarder {
                                         }
                                     })?;
                                 return Ok(StreamingAttemptOutcome {
+                                    exchange: exchange.clone(),
                                     response: StreamingResponse::Buffered(buffered_response),
                                     attempt_decision: AttemptDecision::FatalStop,
                                 });
@@ -872,6 +955,7 @@ impl RequestForwarder {
                                 }
                             })?;
                             return Ok(StreamingAttemptOutcome {
+                                exchange: exchange.clone(),
                                 response: StreamingResponse::Live(response),
                                 attempt_decision: AttemptDecision::FatalStop,
                             });
@@ -900,6 +984,7 @@ impl RequestForwarder {
                             }
 
                             return Ok(StreamingAttemptOutcome {
+                                exchange: exchange.clone(),
                                 attempt_decision: classify_upstream_response(
                                     buffered_response.status,
                                     rectifier_retried,
@@ -911,6 +996,7 @@ impl RequestForwarder {
                         }
 
                         return Ok(StreamingAttemptOutcome {
+                            exchange: exchange.clone(),
                             attempt_decision: classify_upstream_response(
                                 response.status(),
                                 rectifier_retried,
@@ -981,7 +1067,7 @@ impl RequestForwarder {
         let allow_transport_retry = uses_internal_transport_retry(app_type);
 
         'request_loop: loop {
-            let base_request = self
+            let (base_request, exchange) = self
                 .prepare_request_with_client(
                     app_type,
                     provider,
@@ -1109,6 +1195,7 @@ impl RequestForwarder {
                         }
 
                         return Ok(BufferedAttemptOutcome {
+                            exchange: exchange.clone(),
                             attempt_decision: classify_upstream_response(
                                 buffered_response.status,
                                 rectifier_retried,

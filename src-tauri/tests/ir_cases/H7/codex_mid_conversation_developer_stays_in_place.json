@@ -1,7 +1,6 @@
 {
   "app": "codex",
   "upstream": "openai_chat",
-  "pending": "D-1: Codex to Chat merges mid-conversation system messages into the head",
   "doc": "Codex to Chat keeps a mid-conversation developer message in place (D-1).",
   "request": {
     "model": "upstream-model",

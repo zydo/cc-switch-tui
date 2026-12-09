@@ -32,8 +32,8 @@ use bytes::Bytes;
 use futures::stream::{Stream, StreamExt};
 use serde_json::{json, Value};
 
-use super::transform_codex_chat::flatten_namespace_tool_name;
 use crate::proxy::error::ProxyError;
+use crate::proxy::hub::tools::flat_name as flatten_namespace_tool_name;
 use crate::proxy::sse::{append_utf8_safe, strip_sse_field, take_sse_block};
 
 /// Reverse map entry: a flattened tool name resolves back to its original

@@ -1,7 +1,6 @@
 {
   "app": "claude",
   "upstream": "openai_chat",
-  "pending": "a tool without description is sent with description: null",
   "doc": "A tool without description is sent without the field, not with null.",
   "request": {
     "model": "claude-sonnet-4-5",

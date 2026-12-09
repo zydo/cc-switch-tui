@@ -1,7 +1,6 @@
 {
   "app": "claude",
   "upstream": "openai_chat",
-  "pending": "Chat to Claude passes the converted JSON message to a streaming client instead of a stream",
   "doc": "An upstream answering a stream request with one JSON document still gives the client a valid reply.",
   "request": {
     "model": "claude-sonnet-4-5",

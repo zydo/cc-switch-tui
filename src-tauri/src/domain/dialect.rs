@@ -218,10 +218,8 @@ impl Dialect {
                 thinking_on_tool_history: matches!(self, Dialect::DeepSeek | Dialect::Kimi),
                 ..DialectCaps::default()
             },
-            (_, WireFormat::Gemini) => DialectCaps {
-                reasoning: reasoning(T::Native, E::None, EffortValues::Standard),
-                ..DialectCaps::default()
-            },
+            // Gemini thinks by default; no control is forwarded to it.
+            (_, WireFormat::Gemini) => DialectCaps::default(),
             (Dialect::OpenAi, WireFormat::OpenAiChat) => DialectCaps {
                 reasoning: reasoning(T::None, E::ReasoningEffort, EffortValues::Standard),
                 prompt_cache_key: true,

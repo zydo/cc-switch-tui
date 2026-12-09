@@ -11,20 +11,20 @@ use super::super::{
     body_filter::filter_private_params_with_whitelist,
     copilot_optimizer,
     error::ProxyError,
-    http_client,
+    http_client, hub,
     json_canonical::canonicalize_value,
     model_mapper::{apply_model_mapping, strip_one_m_suffix_for_upstream_from_body},
     providers::{
         apply_codex_chat_upstream_model, apply_codex_upstream_model,
         claude_api_format_needs_transform, copilot_auth, get_adapter,
         normalize_anthropic_tool_thinking_history_for_provider,
-        resolve_codex_chat_reasoning_config, should_convert_codex_responses_to_anthropic,
-        should_convert_codex_responses_to_chat, transform_codex_anthropic, transform_codex_chat,
+        should_convert_codex_responses_to_anthropic, should_convert_codex_responses_to_chat,
         AuthStrategy, ProviderAdapter,
     },
     session,
 };
 use super::{ForwardOptions, RequestForwarder};
+use crate::domain::WireFormat;
 
 const PROXY_AUTH_PLACEHOLDER: &str = "PROXY_MANAGED";
 const CLAUDE_CODE_USER_AGENT: &str = "claude-cli/1.0.119 (external, cli)";
@@ -120,6 +120,7 @@ impl RequestForwarder {
             app_type, provider, &client, endpoint, body, headers, options,
         )
         .await
+        .map(|(request, _)| request)
     }
 
     #[expect(
@@ -135,7 +136,7 @@ impl RequestForwarder {
         body: &Value,
         headers: &HeaderMap,
         options: ForwardOptions,
-    ) -> Result<reqwest::RequestBuilder, ProxyError> {
+    ) -> Result<(reqwest::RequestBuilder, Option<hub::Exchange>), ProxyError> {
         let adapter = get_adapter(app_type).ok_or_else(|| {
             ProxyError::ConfigError(format!(
                 "{} does not support proxy routing",
@@ -149,8 +150,6 @@ impl RequestForwarder {
         let is_copilot = is_claude_request
             && (provider.is_github_copilot() || base_url.contains("githubcopilot.com"));
         let (mut mapped_body, _, _) = apply_model_mapping(body.clone(), provider);
-        // Only this provider's own reasoning envelopes may reach it.
-        super::super::reasoning_scope::admit(&mut mapped_body, &provider.id);
         if *app_type == crate::AppType::Agy {
             if let Some(requested) = super::super::providers::agy::request_model_id(
                 endpoint.split('?').next().unwrap_or(endpoint),
@@ -359,65 +358,103 @@ impl RequestForwarder {
             upstream_endpoint = "/v1/responses".into();
         }
         let mut codex_anthropic_one_m = false;
-        let mut request_body = if codex_responses_to_chat {
-            let explicit_prompt_cache_key = mapped_body
-                .get("prompt_cache_key")
-                .and_then(|value| value.as_str())
-                .map(ToString::to_string);
-            upstream_endpoint = rewrite_codex_responses_endpoint_to_chat(endpoint);
-            if let Some(history) = self.codex_chat_history.as_ref() {
-                let restored = history.enrich_request(&mut mapped_body).await;
-                if restored > 0 {
-                    log::debug!(
-                        "[Codex] Restored or enriched {restored} cached function call item(s) for Chat upstream"
+        let session = self
+            .session_client_provided
+            .then_some(self.session_id.as_str());
+        let agy_anthropic =
+            *app_type == AppType::Agy && super::super::providers::agy::uses_anthropic(provider);
+        let agy_subscription =
+            *app_type == AppType::Agy && super::super::providers::agy::uses_subscription(provider);
+        let hub_pair = if codex_responses_to_chat {
+            Some((WireFormat::OpenAiResponses, WireFormat::OpenAiChat))
+        } else if codex_responses_to_anthropic {
+            Some((WireFormat::OpenAiResponses, WireFormat::Anthropic))
+        } else if is_claude_request && needs_transform {
+            claude_api_format
+                .as_deref()
+                .and_then(hub::legacy::claude_upstream)
+                .map(|upstream| (WireFormat::Anthropic, upstream))
+        } else if agy_anthropic {
+            Some((WireFormat::OpenAiChat, WireFormat::Anthropic))
+        } else if agy_subscription {
+            Some((WireFormat::OpenAiChat, WireFormat::OpenAiResponses))
+        } else {
+            None
+        };
+        let mut exchange = None;
+        let mut request_body = if let Some((client_format, upstream_format)) = hub_pair {
+            if codex_responses_to_chat {
+                upstream_endpoint = rewrite_codex_responses_endpoint_to_chat(endpoint);
+                if let Some(history) = self.codex_chat_history.as_ref() {
+                    let restored = history.enrich_request(&mut mapped_body).await;
+                    if restored > 0 {
+                        log::debug!(
+                            "[Codex] Restored or enriched {restored} cached function call item(s) for Chat upstream"
+                        );
+                    }
+                }
+                apply_codex_chat_upstream_model(provider, &mut mapped_body);
+            } else if codex_responses_to_anthropic {
+                apply_codex_upstream_model(provider, &mut mapped_body);
+            }
+            let route = hub::legacy::route(
+                app_type.clone(),
+                provider,
+                client_format,
+                upstream_format,
+                &mapped_body,
+                session,
+                self.gemini_shadow.clone(),
+            );
+            let (mut converted, ex) = hub::convert_request(route, mapped_body)?;
+            match (client_format, upstream_format) {
+                (WireFormat::OpenAiResponses, WireFormat::Anthropic) => {
+                    if let Some(model) = converted.get("model").and_then(Value::as_str) {
+                        let stripped =
+                            super::super::model_mapper::strip_one_m_suffix_for_upstream(model);
+                        if stripped != model {
+                            codex_anthropic_one_m = true;
+                            converted["model"] = Value::String(stripped.to_string());
+                        }
+                    }
+                    if codex_impersonate_claude_code {
+                        prepend_claude_code_system_prompt(&mut converted);
+                    }
+                    super::super::cache_injector::inject(
+                        &mut converted,
+                        &codex_anthropic_cache_config(&self.optimizer_config),
                     );
                 }
-            }
-            apply_codex_chat_upstream_model(provider, &mut mapped_body);
-            let reasoning_config = resolve_codex_chat_reasoning_config(provider, &mapped_body);
-            let mut chat_body = transform_codex_chat::responses_to_chat_completions_with_reasoning(
-                mapped_body,
-                reasoning_config.as_ref(),
-            )?;
-            super::super::providers::inject_codex_chat_prompt_cache_key(
-                provider,
-                &mut chat_body,
-                explicit_prompt_cache_key.as_deref(),
-                self.session_client_provided
-                    .then_some(self.session_id.as_str()),
-            );
-            chat_body
-        } else if codex_responses_to_anthropic {
-            apply_codex_upstream_model(provider, &mut mapped_body);
-            if let Some(max_out) = provider
-                .meta
-                .as_ref()
-                .and_then(|meta| meta.max_output_tokens)
-                .filter(|value| *value > 0)
-            {
-                mapped_body["max_output_tokens"] = Value::from(max_out);
-            }
-
-            const DEFAULT_CODEX_ANTHROPIC_MAX_TOKENS: u64 = 8192;
-            let mut anthropic_body = transform_codex_anthropic::responses_request_to_anthropic(
-                mapped_body,
-                DEFAULT_CODEX_ANTHROPIC_MAX_TOKENS,
-            )?;
-            if let Some(model) = anthropic_body.get("model").and_then(Value::as_str) {
-                let stripped = super::super::model_mapper::strip_one_m_suffix_for_upstream(model);
-                if stripped != model {
-                    codex_anthropic_one_m = true;
-                    anthropic_body["model"] = Value::String(stripped.to_string());
+                (_, WireFormat::OpenAiResponses) => {
+                    if provider.is_codex_oauth() {
+                        super::super::providers::codex_oauth::normalize_codex_oauth_request(
+                            &mut converted,
+                            provider.codex_fast_mode_enabled(),
+                        );
+                    }
+                    if provider.is_xai_oauth() {
+                        const REASONING_MARKER: &str = "reasoning.encrypted_content";
+                        let mut include = converted
+                            .get("include")
+                            .and_then(Value::as_array)
+                            .cloned()
+                            .unwrap_or_default();
+                        if !include
+                            .iter()
+                            .any(|item| item.as_str() == Some(REASONING_MARKER))
+                        {
+                            include.push(Value::from(REASONING_MARKER));
+                        }
+                        converted["include"] = Value::Array(include);
+                        super::super::providers::transform_codex_responses_xai_sanitize::sanitize_xai_responses_request(
+                            &mut converted,
+                        );
+                    }
                 }
+                _ => {}
             }
-            if codex_impersonate_claude_code {
-                prepend_claude_code_system_prompt(&mut anthropic_body);
-            }
-            super::super::cache_injector::inject(
-                &mut anthropic_body,
-                &codex_anthropic_cache_config(&self.optimizer_config),
-            );
-            anthropic_body
+            exchange = Some(ex);
+            converted
         } else if *app_type == AppType::GrokBuild
             && provider.is_codex_oauth()
             && matches!(
@@ -434,27 +471,25 @@ impl RequestForwarder {
                     .into(),
                 ));
             }
-            super::super::providers::transform_responses::normalize_codex_oauth_compact_request(
+            super::super::providers::codex_oauth::normalize_codex_oauth_compact_request(
                 &mut mapped_body,
                 provider.codex_fast_mode_enabled(),
             );
             mapped_body
-        } else if needs_transform {
-            if is_claude_request {
-                super::super::providers::transform_claude_request_for_api_format_with_shadow(
-                    mapped_body,
-                    provider,
-                    claude_api_format.as_deref().unwrap_or("anthropic"),
-                    self.session_client_provided
-                        .then_some(self.session_id.as_str()),
-                    self.gemini_shadow.as_deref(),
-                )?
-            } else {
-                adapter.transform_request(mapped_body, provider)?
-            }
+        } else if *app_type == AppType::GrokBuild && provider.is_codex_oauth() {
+            super::super::providers::codex_oauth::normalize_codex_oauth_request(
+                &mut mapped_body,
+                provider.codex_fast_mode_enabled(),
+            );
+            mapped_body
         } else {
             mapped_body
         };
+        if exchange.is_none() {
+            // Envelopes only mean something to the hub; an upstream of the
+            // client's own format would reject them.
+            hub::scope::strip(&mut request_body);
+        }
 
         // Native Responses passthrough to a strict third-party gateway (xAI):
         // flatten Codex's private `namespace`/plugin tool declarations into
@@ -517,6 +552,7 @@ impl RequestForwarder {
             copilot_optimization.as_ref(),
         )
         .await
+        .map(|request| (request, exchange))
     }
 
     async fn resolve_claude_api_format(
@@ -1138,7 +1174,9 @@ fn rewrite_claude_transform_endpoint(
     let query = strip_beta_query(query);
 
     if api_format == "gemini_native" {
-        let model = super::super::providers::transform_gemini::extract_gemini_model(body)
+        let model = body
+            .get("model")
+            .and_then(Value::as_str)
             .map(super::super::gemini_url::normalize_gemini_model_id)
             .unwrap_or("unknown");
         let is_stream = body

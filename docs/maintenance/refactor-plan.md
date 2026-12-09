@@ -76,3 +76,5 @@ Branch `refactor/ir-hub`. Started 2026-12-09. This plan merges the provider/rout
 Kept current so work can resume from here.
 
 - Phase 1: `src-tauri/src/domain/` holds the types and `resolve`. Provider templates move to the new types in phase 4, when the presets are rewritten against the new schema.
+- Phase 2: `src-tauri/src/proxy/hub/` holds the IR, one codec per format, the stream converter, envelopes and tool naming. `tests/ir_cases` has no pending cases. `hub/round_trip.rs` checks every corpus request and reply for a one-pass fixed point (replies also keep their IR); encoding a request normalises it for the upstream, so request IR is checked by the corpus instead.
+- Phase 3: every conversion goes through the hub (`2f15c8e0`); the pairwise converters are gone (`c866bc69`). `hub::legacy::route` is the temporary resolver over the stored providers, and the route carries the provider scope (`hub/scope.rs`, no task-local). Same-format failover drops native reasoning another provider produced (`proxy/reasoning_owner.rs`). `provider_routing.rs` reads the old provider shape, so it goes with the temporary resolver in phase 4.

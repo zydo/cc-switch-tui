@@ -1,7 +1,6 @@
 {
   "app": "claude",
   "upstream": "openai_responses",
-  "pending": "Responses to Claude streams a tool_use block with no input and no input_json_delta",
   "doc": "A call with no arguments still ends as a valid empty object: input {} at block start or a {} delta, as Anthropic itself sends.",
   "request": {
     "model": "claude-sonnet-4-5",

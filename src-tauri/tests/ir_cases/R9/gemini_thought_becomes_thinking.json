@@ -1,7 +1,6 @@
 {
   "app": "claude",
   "upstream": "gemini",
-  "pending": "Gemini to Claude drops thought text from a reply that has no shadow session yet",
   "doc": "Gemini thought parts become Claude thinking.",
   "request": {
     "model": "claude-sonnet-4-5",

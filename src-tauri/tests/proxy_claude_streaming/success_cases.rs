@@ -330,38 +330,32 @@ async fn stream_openai_chat_buffered_json_fallback_marks_request_success() {
             .headers()
             .get("content-type")
             .and_then(|value| value.to_str().ok()),
-        Some("application/json")
+        Some("text/event-stream")
     );
 
-    let body: Value = response.json().await.expect("parse buffered fallback body");
-    assert_eq!(
-        body.get("type").and_then(|value| value.as_str()),
-        Some("message")
+    // A streaming client still gets a stream when the upstream answers with
+    // one JSON document (ST1).
+    let body = response.text().await.expect("read fallback stream");
+    let events = parse_sse_events(&body);
+    let kinds: Vec<&str> = events
+        .iter()
+        .filter_map(|event| event.get("type").and_then(Value::as_str))
+        .collect();
+    assert_eq!(kinds.first(), Some(&"message_start"), "{body}");
+    assert_eq!(kinds.last(), Some(&"message_stop"), "{body}");
+    assert!(
+        events.iter().any(|event| event.pointer("/delta/text").and_then(Value::as_str)
+            == Some("hello back")),
+        "{body}"
     );
-    assert_eq!(
-        body.get("role").and_then(|value| value.as_str()),
-        Some("assistant")
-    );
-    assert_eq!(
-        body.pointer("/content/0/type")
-            .and_then(|value| value.as_str()),
-        Some("text")
-    );
-    assert_eq!(
-        body.pointer("/content/0/text")
-            .and_then(|value| value.as_str()),
-        Some("hello back")
-    );
-    assert_eq!(
-        body.pointer("/usage/input_tokens")
-            .and_then(|value| value.as_u64()),
-        Some(11)
-    );
-    assert_eq!(
-        body.pointer("/usage/output_tokens")
-            .and_then(|value| value.as_u64()),
-        Some(7)
-    );
+    let usage = events
+        .iter()
+        .find(|event| event.get("type").and_then(Value::as_str) == Some("message_delta"))
+        .and_then(|event| event.get("usage"))
+        .cloned()
+        .expect("message_delta usage");
+    assert_eq!(usage["input_tokens"], 11);
+    assert_eq!(usage["output_tokens"], 7);
 
     let completed = wait_for_proxy_status(&client, &proxy.address, proxy.port, |status| {
         status.active_connections == 0 && status.success_requests == 1

@@ -80,12 +80,12 @@ async fn agy_translates_anthropic_messages_and_streams_with_provider_credentials
         if stream {
             assert!(text.contains("[DONE]"));
             if buffered {
-                let event: Value = serde_json::from_str(
-                    text.lines()
-                        .find_map(|line| line.strip_prefix("data: "))
-                        .unwrap(),
-                )
-                .unwrap();
+                let event: Value = text
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("data: "))
+                    .filter_map(|data| serde_json::from_str::<Value>(data).ok())
+                    .find(|event| event.pointer("/choices/0/delta/tool_calls").is_some())
+                    .unwrap();
                 assert_eq!(event["choices"][0]["delta"]["tool_calls"][0]["index"], 0);
             }
         } else {

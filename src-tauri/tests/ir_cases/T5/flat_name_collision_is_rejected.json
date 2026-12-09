@@ -1,7 +1,6 @@
 {
   "app": "codex",
   "upstream": "openai_chat",
-  "pending": "the Chat flattener keeps one of the colliding tools silently; only the xAI flattener rejects",
   "doc": "A flattened name equal to a top-level tool is an error, not a silent shadow.",
   "request": {
     "model": "upstream-model",

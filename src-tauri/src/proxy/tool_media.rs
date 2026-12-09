@@ -79,36 +79,6 @@ pub(crate) fn plan_chat_tool_output_media(mut output: Value) -> Option<ChatToolO
     })
 }
 
-pub(crate) fn queue_chat_tool_output_media(
-    pending_media: &mut Vec<Value>,
-    call_id: &str,
-    media_parts: Vec<Value>,
-) {
-    if media_parts.is_empty() {
-        return;
-    }
-
-    pending_media.push(json!({
-        "type": "text",
-        "text": format!("[cc-switch-tui: media output of tool call {call_id}]")
-    }));
-    pending_media.extend(media_parts);
-}
-
-pub(crate) fn flush_pending_chat_tool_media(
-    messages: &mut Vec<Value>,
-    pending_media: &mut Vec<Value>,
-) {
-    if pending_media.is_empty() {
-        return;
-    }
-
-    messages.push(json!({
-        "role": "user",
-        "content": std::mem::take(pending_media)
-    }));
-}
-
 /// Convert one recognized tool media block to a Chat user content part. This
 /// is the single shape-recognition entry point used by extraction.
 pub(crate) fn chat_media_part_from_tool_part(part: &Value, scope: ToolMediaScope) -> Option<Value> {

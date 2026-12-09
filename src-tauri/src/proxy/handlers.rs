@@ -20,13 +20,8 @@ use super::{
     metrics::estimate_tokens_from_value,
     providers::{ClaudeAdapter, ProviderAdapter},
     response::{
-        build_anthropic_stream_response, build_buffered_codex_anthropic_response_with_context,
-        build_buffered_codex_chat_response, build_buffered_codex_chat_response_with_context,
-        build_buffered_json_response, build_buffered_passthrough_response,
-        build_codex_anthropic_response_with_context,
-        build_codex_anthropic_stream_response_with_context, build_codex_chat_error_response,
-        build_codex_chat_response_with_context, build_codex_chat_stream_response_with_context,
-        build_json_response, build_passthrough_response, is_sse_response, PreparedResponse,
+        build_buffered_hub_response, build_buffered_passthrough_response, build_hub_response,
+        build_passthrough_response, is_sse_response, PreparedResponse,
     },
     response_handler::{proxy_error_response, ResponseHandler, SuccessSyncInfo},
     server::ProxyServerState,
@@ -450,7 +445,8 @@ async fn handle_claude_request(
             .with_optimizer_config(context.optimizer_config.clone())
             .with_copilot_optimizer_config(context.copilot_optimizer_config.clone())
             .with_session(context.session_id.clone(), context.session_client_provided)
-            .with_gemini_shadow(context.state.gemini_shadow.clone()),
+            .with_gemini_shadow(context.state.gemini_shadow.clone())
+            .with_reasoning_owners(context.state.reasoning_owners.clone()),
         Err(error) => {
             context.state.record_request_error(&error).await;
             return proxy_error_response(error);
@@ -462,9 +458,6 @@ async fn handle_claude_request(
         .get("stream")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let tool_schema_hints =
-        super::providers::transform_gemini::extract_anthropic_tool_schema_hints(&body);
-    let tool_schema_hints = (!tool_schema_hints.is_empty()).then_some(tool_schema_hints);
     let adapter = ClaudeAdapter::new();
 
     if is_stream {
@@ -504,7 +497,6 @@ async fn handle_claude_request(
             }
         };
 
-        let api_format = super::providers::get_claude_api_format(&forward_result.provider);
         let request_log = RequestLogContext::from_handler(
             &context,
             forward_result.provider.clone(),
@@ -524,55 +516,34 @@ async fn handle_claude_request(
         });
         let first_byte_timeout = remaining_timeout(first_byte_timeout, request_started_at);
         let idle_timeout = context.streaming_idle_timeout();
-        let response_result = match response {
-            super::forwarder::StreamingResponse::Live(response)
-                if adapter.needs_transform(&forward_result.provider) =>
-            {
-                let upstream_is_sse = is_sse_response(&response);
-                if should_use_claude_transform_streaming(
+        let response_result = match (response, forward_result.exchange) {
+            (super::forwarder::StreamingResponse::Live(response), Some(exchange)) => {
+                build_hub_response(
+                    response,
+                    exchange,
                     is_stream,
-                    upstream_is_sse,
-                    api_format,
-                    forward_result.provider.is_codex_oauth(),
-                ) {
-                    build_anthropic_stream_response(
-                        response,
-                        first_byte_timeout,
-                        idle_timeout,
-                        api_format,
-                        Some(context.state.gemini_shadow.clone()),
-                        Some(forward_result.provider.id.clone()),
-                        Some(context.session_id.clone()),
-                        tool_schema_hints.clone(),
-                    )
-                } else {
-                    build_json_response(response, first_byte_timeout, |body| {
-                        adapter.transform_response(body)
-                    })
-                    .await
-                }
+                    first_byte_timeout,
+                    idle_timeout,
+                    None,
+                )
+                .await
             }
-            super::forwarder::StreamingResponse::Live(response) => {
+            (super::forwarder::StreamingResponse::Buffered(response), Some(exchange)) => {
+                build_buffered_hub_response(
+                    status,
+                    &response.headers,
+                    response.body,
+                    &exchange,
+                    is_stream,
+                    None,
+                )
+                .await
+            }
+            (super::forwarder::StreamingResponse::Live(response), None) => {
                 build_passthrough_response(response, first_byte_timeout, idle_timeout).await
             }
-            super::forwarder::StreamingResponse::Buffered(response) => {
-                if adapter.needs_transform(&forward_result.provider) {
-                    build_buffered_json_response(status, &response.headers, response.body, |body| {
-                        if api_format == "gemini_native" {
-                            super::providers::transform_gemini_response_for_provider(
-                                body,
-                                &forward_result.provider,
-                                Some(&context.session_id),
-                                Some(context.state.gemini_shadow.as_ref()),
-                                tool_schema_hints.as_ref(),
-                            )
-                        } else {
-                            adapter.transform_response(body)
-                        }
-                    })
-                } else {
-                    build_buffered_passthrough_response(status, &response.headers, response.body)
-                }
+            (super::forwarder::StreamingResponse::Buffered(response), None) => {
+                build_buffered_passthrough_response(status, &response.headers, response.body)
             }
         };
 
@@ -639,29 +610,19 @@ async fn handle_claude_request(
         provider: provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),
     });
-    let api_format = super::providers::get_claude_api_format(provider);
-    let response_result = if adapter.needs_transform(provider) {
-        build_buffered_claude_transform_response(
-            status,
-            &response.headers,
-            response.body,
-            provider.is_codex_oauth() && api_format == "openai_responses",
-            |body| {
-                if api_format == "gemini_native" {
-                    super::providers::transform_gemini_response_for_provider(
-                        body,
-                        provider,
-                        Some(&context.session_id),
-                        Some(context.state.gemini_shadow.as_ref()),
-                        tool_schema_hints.as_ref(),
-                    )
-                } else {
-                    adapter.transform_response(body)
-                }
-            },
-        )
-    } else {
-        build_buffered_passthrough_response(status, &response.headers, response.body)
+    let response_result = match forward_result.exchange.as_ref() {
+        Some(exchange) => {
+            build_buffered_hub_response(
+                status,
+                &response.headers,
+                response.body,
+                exchange,
+                false,
+                None,
+            )
+            .await
+        }
+        None => build_buffered_passthrough_response(status, &response.headers, response.body),
     };
 
     ResponseHandler::finish_buffered(
@@ -672,29 +633,6 @@ async fn handle_claude_request(
         Some(request_log),
     )
     .await
-}
-
-fn build_buffered_claude_transform_response<F>(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    aggregate_codex_oauth_responses_sse: bool,
-    transform: F,
-) -> Result<PreparedResponse, ProxyError>
-where
-    F: FnOnce(Value) -> Result<Value, ProxyError>,
-{
-    // Only a successful reply is an SSE stream; an error status carries a JSON
-    // error body that must keep its status and message.
-    if aggregate_codex_oauth_responses_sse && status.is_success() {
-        let body = responses_sse_to_response_value(&String::from_utf8_lossy(&body))?;
-        let body = serde_json::to_vec(&body).map_err(|error| {
-            ProxyError::RequestFailed(format!("serialize aggregated upstream SSE failed: {error}"))
-        })?;
-        return build_buffered_json_response(status, headers, Bytes::from(body), transform);
-    }
-
-    build_buffered_json_response(status, headers, body, transform)
 }
 
 pub(super) fn responses_sse_to_response_value(body: &str) -> Result<Value, ProxyError> {
@@ -781,15 +719,6 @@ pub(super) fn responses_sse_to_response_value(body: &str) -> Result<Value, Proxy
     Ok(response)
 }
 
-fn should_use_claude_transform_streaming(
-    _requested_streaming: bool,
-    upstream_is_sse: bool,
-    api_format: &str,
-    is_codex_oauth: bool,
-) -> bool {
-    upstream_is_sse || (is_codex_oauth && api_format == "openai_responses")
-}
-
 async fn handle_passthrough_request(
     state: ProxyServerState,
     headers: HeaderMap,
@@ -859,10 +788,6 @@ async fn handle_passthrough_request_with_model(
     let is_stream = request_is_streaming(&context.app_type, &endpoint, &body);
     let namespace_map =
         super::providers::transform_codex_responses_namespace::namespace_restore_map(&body);
-    let codex_tool_context =
-        matches!(context.app_type, AppType::Codex | AppType::GrokBuild).then(|| {
-            super::providers::transform_codex_chat::build_codex_tool_context_from_request(&body)
-        });
     let options = if is_stream {
         ForwardOptions {
             max_retries: context.app_proxy.max_retries,
@@ -921,102 +846,41 @@ async fn handle_passthrough_request_with_model(
 
         let response = forward_result.response;
         let status = response.status();
-        let converts_codex_chat = super::providers::should_convert_codex_responses_to_chat(
-            &forward_result.provider,
-            &endpoint,
-        );
-        let converts_codex_anthropic =
-            super::providers::should_convert_codex_responses_to_anthropic(
-                &forward_result.provider,
-                &endpoint,
-            );
+        let converted = forward_result.exchange.is_some();
         let success_sync = status.is_success().then(|| SuccessSyncInfo {
             app_type: context.app_type.clone(),
             provider: forward_result.provider.clone(),
             current_provider_id_at_start: context.current_provider_id_at_start.clone(),
         });
-        let converts_agy_subscription = context.app_type == AppType::Agy
-            && super::providers::agy::uses_subscription(&forward_result.provider);
-        let converts_agy_anthropic = context.app_type == AppType::Agy
-            && super::providers::agy::uses_anthropic(&forward_result.provider);
-        let response_result = match response {
-            super::forwarder::StreamingResponse::Live(response) if converts_agy_subscription => {
-                super::response::build_agy_subscription_response(
+        let history = forward_result
+            .exchange
+            .as_ref()
+            .filter(|exchange| exchange.upstream() == crate::domain::WireFormat::OpenAiChat)
+            .map(|_| context.state.codex_chat_history.clone());
+        let response_result = match (response, forward_result.exchange) {
+            (super::forwarder::StreamingResponse::Live(response), Some(exchange)) => {
+                build_hub_response(
                     response,
+                    exchange,
+                    true,
                     remaining_timeout(first_byte_timeout, request_started_at),
                     context.streaming_idle_timeout(),
-                    true,
+                    history,
                 )
                 .await
             }
-            super::forwarder::StreamingResponse::Buffered(response)
-                if converts_agy_subscription =>
-            {
-                super::response::build_buffered_agy_subscription_response(
+            (super::forwarder::StreamingResponse::Buffered(response), Some(exchange)) => {
+                build_buffered_hub_response(
                     status,
                     &response.headers,
                     response.body,
+                    &exchange,
                     true,
-                )
-            }
-            super::forwarder::StreamingResponse::Live(response) if converts_agy_anthropic => {
-                super::response::build_agy_anthropic_response(
-                    response,
-                    remaining_timeout(first_byte_timeout, request_started_at),
-                    context.streaming_idle_timeout(),
-                    true,
+                    history,
                 )
                 .await
             }
-            super::forwarder::StreamingResponse::Buffered(response) if converts_agy_anthropic => {
-                super::response::build_buffered_agy_anthropic_response(
-                    status,
-                    &response.headers,
-                    response.body,
-                    true,
-                )
-            }
-            super::forwarder::StreamingResponse::Live(response)
-                if converts_codex_anthropic
-                    && status.is_success()
-                    && !is_json_response(&response) =>
-            {
-                build_codex_anthropic_stream_response_with_context(
-                    response,
-                    remaining_timeout(first_byte_timeout, request_started_at),
-                    context.streaming_idle_timeout(),
-                    codex_tool_context.clone().unwrap_or_default(),
-                )
-            }
-            super::forwarder::StreamingResponse::Live(response) if converts_codex_anthropic => {
-                build_codex_anthropic_response_with_context(
-                    response,
-                    remaining_timeout(first_byte_timeout, request_started_at),
-                    true,
-                    codex_tool_context.clone().unwrap_or_default(),
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Live(response)
-                if converts_codex_chat && status.is_success() =>
-            {
-                build_codex_chat_stream_response_with_context(
-                    response,
-                    remaining_timeout(first_byte_timeout, request_started_at),
-                    context.streaming_idle_timeout(),
-                    context.state.codex_chat_history.clone(),
-                    codex_tool_context.clone().unwrap_or_default(),
-                )
-            }
-            super::forwarder::StreamingResponse::Live(response) if converts_codex_chat => {
-                build_codex_chat_error_response(
-                    response,
-                    remaining_timeout(first_byte_timeout, request_started_at),
-                    context.state.codex_chat_history.clone(),
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Live(response)
+            (super::forwarder::StreamingResponse::Live(response), None)
                 if context.app_type == AppType::GrokBuild
                     && forward_result.provider.is_codex_oauth() =>
             {
@@ -1027,7 +891,7 @@ async fn handle_passthrough_request_with_model(
                 )
                 .await
             }
-            super::forwarder::StreamingResponse::Live(response) => {
+            (super::forwarder::StreamingResponse::Live(response), None) => {
                 build_passthrough_response(
                     response,
                     remaining_timeout(first_byte_timeout, request_started_at),
@@ -1035,26 +899,7 @@ async fn handle_passthrough_request_with_model(
                 )
                 .await
             }
-            super::forwarder::StreamingResponse::Buffered(response) if converts_codex_anthropic => {
-                build_buffered_codex_anthropic_response_with_context(
-                    status,
-                    &response.headers,
-                    response.body,
-                    true,
-                    codex_tool_context.clone().unwrap_or_default(),
-                )
-            }
-            super::forwarder::StreamingResponse::Buffered(response) if converts_codex_chat => {
-                build_buffered_codex_chat_response_with_context(
-                    status,
-                    &response.headers,
-                    response.body,
-                    context.state.codex_chat_history.clone(),
-                    codex_tool_context.clone().unwrap_or_default(),
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Buffered(response) => {
+            (super::forwarder::StreamingResponse::Buffered(response), None) => {
                 build_buffered_passthrough_response(status, &response.headers, response.body)
             }
         };
@@ -1068,7 +913,7 @@ async fn handle_passthrough_request_with_model(
             &context,
             forward_result.provider.clone(),
             true,
-            if converts_codex_chat || converts_codex_anthropic {
+            if converted {
                 UsageLogPolicy::Transformed
             } else {
                 UsageLogPolicy::Passthrough
@@ -1124,12 +969,10 @@ async fn handle_passthrough_request_with_model(
         };
         return finish_codex_live_aware_response(
             &context,
-            &endpoint,
             forward_result,
             request_started_at,
             streaming_first_byte_timeout,
             non_streaming_timeout,
-            codex_tool_context.unwrap_or_default(),
             &namespace_map,
         )
         .await;
@@ -1165,10 +1008,6 @@ async fn handle_passthrough_request_with_model(
     };
 
     let response = forward_result.response;
-    let converts_codex_chat = super::providers::should_convert_codex_responses_to_chat(
-        &forward_result.provider,
-        &endpoint,
-    );
     let success_sync = response.status.is_success().then(|| SuccessSyncInfo {
         app_type: context.app_type.clone(),
         provider: forward_result.provider.clone(),
@@ -1179,36 +1018,27 @@ async fn handle_passthrough_request_with_model(
         &context,
         forward_result.provider.clone(),
         false,
-        passthrough_usage_log_policy(&context.app_type, &forward_result.provider, &endpoint),
+        if forward_result.exchange.is_some() {
+            UsageLogPolicy::Transformed
+        } else {
+            passthrough_usage_log_policy(&context.app_type, &forward_result.provider, &endpoint)
+        },
     ));
-    let response_result = if context.app_type == AppType::Agy
-        && super::providers::agy::uses_subscription(&forward_result.provider)
-    {
-        super::response::build_buffered_agy_subscription_response(
-            response.status,
-            &response.headers,
-            response.body,
-            false,
-        )
-    } else if context.app_type == AppType::Agy
-        && super::providers::agy::uses_anthropic(&forward_result.provider)
-    {
-        super::response::build_buffered_agy_anthropic_response(
-            response.status,
-            &response.headers,
-            response.body,
-            false,
-        )
-    } else if converts_codex_chat {
-        build_buffered_codex_chat_response(
-            response.status,
-            &response.headers,
-            response.body,
-            context.state.codex_chat_history.clone(),
-        )
-        .await
-    } else {
-        build_buffered_passthrough_response(response.status, &response.headers, response.body)
+    let response_result = match forward_result.exchange.as_ref() {
+        Some(exchange) => {
+            build_buffered_hub_response(
+                response.status,
+                &response.headers,
+                response.body,
+                exchange,
+                false,
+                None,
+            )
+            .await
+        }
+        None => {
+            build_buffered_passthrough_response(response.status, &response.headers, response.body)
+        }
     };
     ResponseHandler::finish_buffered(
         &context.state,
@@ -1266,9 +1096,7 @@ fn codex_proxy_error_json(
                 .as_deref()
                 .map(|body| serde_json::from_str::<Value>(body).unwrap_or_else(|_| json!(body)));
             (
-                super::providers::transform_codex_chat::chat_error_to_response_error(
-                    parsed_body.as_ref(),
-                ),
+                upstream_error_as_responses_error(parsed_body.as_ref()),
                 Some(*status),
             )
         }
@@ -1407,22 +1235,84 @@ fn compact_codex_proxy_error_message(message: &str, max_chars: usize) -> String 
 #[allow(clippy::too_many_arguments)]
 async fn finish_codex_live_aware_response(
     context: &HandlerContext,
-    endpoint: &str,
     forward_result: super::forwarder::ForwardedResponse<super::forwarder::StreamingResponse>,
     request_started_at: Instant,
     streaming_first_byte_timeout: Option<Duration>,
     non_streaming_timeout: Option<Duration>,
-    tool_context: super::providers::transform_codex_chat::CodexToolContext,
     namespace_map: &NamespaceRestoreMap,
 ) -> Response {
     let provider = forward_result.provider;
     let response = forward_result.response;
+    let exchange = forward_result.exchange;
     let status = response.status();
     let success_sync = status.is_success().then(|| SuccessSyncInfo {
         app_type: context.app_type.clone(),
         provider: provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),
     });
+
+    if let Some(exchange) = exchange {
+        let history = (exchange.upstream() == crate::domain::WireFormat::OpenAiChat)
+            .then(|| context.state.codex_chat_history.clone());
+        let (response_result, streamed) = match response {
+            super::forwarder::StreamingResponse::Live(response) => {
+                // An upstream that answers with a stream is relayed as one.
+                let streamed = status.is_success() && is_sse_response(&response);
+                let timeout = if streamed {
+                    streaming_first_byte_timeout
+                } else {
+                    non_streaming_timeout
+                };
+                let result = build_hub_response(
+                    response,
+                    exchange,
+                    streamed,
+                    remaining_timeout(timeout, request_started_at),
+                    context.streaming_idle_timeout(),
+                    history,
+                )
+                .await;
+                (result, streamed)
+            }
+            super::forwarder::StreamingResponse::Buffered(response) => (
+                build_buffered_hub_response(
+                    status,
+                    &response.headers,
+                    response.body,
+                    &exchange,
+                    false,
+                    history,
+                )
+                .await,
+                false,
+            ),
+        };
+        let request_log = Some(RequestLogContext::from_handler(
+            context,
+            provider,
+            streamed,
+            UsageLogPolicy::Transformed,
+        ));
+        return if streamed {
+            ResponseHandler::finish_streaming(
+                &context.state,
+                response_result,
+                status,
+                success_sync,
+                request_log,
+            )
+            .await
+        } else {
+            ResponseHandler::finish_buffered(
+                &context.state,
+                response_result,
+                status,
+                success_sync,
+                request_log,
+            )
+            .await
+        };
+    }
 
     if context.app_type == AppType::GrokBuild && provider.is_codex_oauth() {
         let result = match response {
@@ -1449,130 +1339,6 @@ async fn finish_codex_live_aware_response(
         ));
         return ResponseHandler::finish_buffered(&context.state, result, status, success_sync, log)
             .await;
-    }
-
-    if super::providers::should_convert_codex_responses_to_anthropic(&provider, endpoint) {
-        let request_log = Some(RequestLogContext::from_handler(
-            context,
-            provider.clone(),
-            false,
-            UsageLogPolicy::Transformed,
-        ));
-        let response_result = match response {
-            super::forwarder::StreamingResponse::Live(response) => {
-                build_codex_anthropic_response_with_context(
-                    response,
-                    remaining_timeout(non_streaming_timeout, request_started_at),
-                    false,
-                    tool_context,
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Buffered(response) => {
-                build_buffered_codex_anthropic_response_with_context(
-                    response.status,
-                    &response.headers,
-                    response.body,
-                    false,
-                    tool_context,
-                )
-            }
-        };
-        return ResponseHandler::finish_buffered(
-            &context.state,
-            response_result,
-            status,
-            success_sync,
-            request_log,
-        )
-        .await;
-    }
-
-    if super::providers::should_convert_codex_responses_to_chat(&provider, endpoint) {
-        return match response {
-            super::forwarder::StreamingResponse::Live(response)
-                if status.is_success() && is_sse_response(&response) =>
-            {
-                let request_log = Some(RequestLogContext::from_handler(
-                    context,
-                    provider.clone(),
-                    true,
-                    UsageLogPolicy::Transformed,
-                ));
-                let response_result = build_codex_chat_stream_response_with_context(
-                    response,
-                    remaining_timeout(streaming_first_byte_timeout, request_started_at),
-                    context.streaming_idle_timeout(),
-                    context.state.codex_chat_history.clone(),
-                    tool_context,
-                );
-                ResponseHandler::finish_streaming(
-                    &context.state,
-                    response_result,
-                    status,
-                    success_sync,
-                    request_log,
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Live(response) => {
-                let request_log = Some(RequestLogContext::from_handler(
-                    context,
-                    provider.clone(),
-                    false,
-                    UsageLogPolicy::Transformed,
-                ));
-                let timeout = remaining_timeout(non_streaming_timeout, request_started_at);
-                let response_result = if status.is_success() {
-                    build_codex_chat_response_with_context(
-                        response,
-                        timeout,
-                        context.state.codex_chat_history.clone(),
-                        tool_context,
-                    )
-                    .await
-                } else {
-                    build_codex_chat_error_response(
-                        response,
-                        timeout,
-                        context.state.codex_chat_history.clone(),
-                    )
-                    .await
-                };
-                ResponseHandler::finish_buffered(
-                    &context.state,
-                    response_result,
-                    status,
-                    success_sync,
-                    request_log,
-                )
-                .await
-            }
-            super::forwarder::StreamingResponse::Buffered(response) => {
-                let request_log = Some(RequestLogContext::from_handler(
-                    context,
-                    provider.clone(),
-                    false,
-                    UsageLogPolicy::Transformed,
-                ));
-                let response_result = build_buffered_codex_chat_response_with_context(
-                    response.status,
-                    &response.headers,
-                    response.body,
-                    context.state.codex_chat_history.clone(),
-                    tool_context,
-                )
-                .await;
-                ResponseHandler::finish_buffered(
-                    &context.state,
-                    response_result,
-                    status,
-                    success_sync,
-                    request_log,
-                )
-                .await
-            }
-        };
     }
 
     match response {
@@ -1684,24 +1450,74 @@ fn passthrough_usage_log_policy(
     }
 }
 
-fn is_json_response(response: &super::forwarder::LiveResponse) -> bool {
-    response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|content_type| {
-            let media_type = content_type
-                .split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase();
-            media_type == "application/json" || media_type.ends_with("+json")
-        })
-}
-
 fn remaining_timeout(timeout: Option<Duration>, started_at: Instant) -> Option<Duration> {
     timeout.map(|timeout| timeout.saturating_sub(started_at.elapsed()))
+}
+
+/// A Codex client's error body for an upstream error in any shape.
+fn upstream_error_as_responses_error(body: Option<&Value>) -> Value {
+    let Some(value) = body else {
+        return json!({
+            "error": {
+                "message": "Upstream returned an empty error response",
+                "type": "upstream_error",
+                "code": serde_json::Value::Null,
+                "param": serde_json::Value::Null,
+            }
+        });
+    };
+
+    if let Some(text) = value.as_str() {
+        return json!({
+            "error": {
+                "message": text,
+                "type": "upstream_error",
+                "code": serde_json::Value::Null,
+                "param": serde_json::Value::Null,
+            }
+        });
+    }
+
+    let source = value.get("error").unwrap_or(value);
+
+    let message = source
+        .get("message")
+        .or_else(|| source.get("detail"))
+        .or_else(|| source.get("status_msg"))
+        .or_else(|| source.pointer("/base_resp/status_msg"))
+        .and_then(|v| v.as_str())
+        .map(ToString::to_string)
+        .or_else(|| source.as_str().map(ToString::to_string))
+        .unwrap_or_else(|| {
+            // 没法从字段提取出文本，就把整个 JSON 序列化回去，方便用户排查。
+            serde_json::to_string(source).unwrap_or_else(|_| "Upstream error".to_string())
+        });
+
+    let error_type = source
+        .get("type")
+        .and_then(|v| v.as_str())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| "upstream_error".to_string());
+
+    let code = source
+        .get("code")
+        .cloned()
+        .or_else(|| source.pointer("/base_resp/status_code").cloned())
+        .unwrap_or(serde_json::Value::Null);
+
+    let param = source
+        .get("param")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+
+    json!({
+        "error": {
+            "message": message,
+            "type": error_type,
+            "code": code,
+            "param": param,
+        }
+    })
 }
 
 #[cfg(test)]
@@ -1811,10 +1627,8 @@ mod tests {
     }
 
     use super::{
-        build_buffered_claude_transform_response, endpoint_with_query, handle_agy,
-        handle_chat_completions, handle_gemini, handle_messages, handle_responses,
-        handle_responses_compact, responses_sse_to_response_value,
-        should_use_claude_transform_streaming,
+        endpoint_with_query, handle_agy, handle_chat_completions, handle_gemini, handle_messages,
+        handle_responses, handle_responses_compact, responses_sse_to_response_value,
     };
     use crate::{
         app_config::AppType,
@@ -1979,6 +1793,7 @@ mod tests {
             provider_router: Arc::new(ProviderRouter::new(db)),
             codex_chat_history: Arc::new(CodexChatHistoryStore::default()),
             gemini_shadow: Arc::new(GeminiShadowStore::default()),
+            reasoning_owners: Default::default(),
         }
     }
 
@@ -2313,99 +2128,6 @@ mod tests {
         assert_eq!(error["provider"], "Broken Codex");
         assert_eq!(error["model"], "gpt-5.4");
         assert_eq!(error["endpoint"], "/responses/compact?beta=true");
-    }
-
-    #[test]
-    fn codex_oauth_buffered_transform_aggregates_sse_before_json_parse() {
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::CONTENT_TYPE,
-            reqwest::header::HeaderValue::from_static("text/event-stream"),
-        );
-        let sse = r#"event: response.output_item.done
-data: {"type":"response.output_item.done","item":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]}}
-
-event: response.completed
-data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"gpt-5.4","output":[],"usage":{"input_tokens":10,"output_tokens":2}}}
-
-"#;
-
-        let prepared = build_buffered_claude_transform_response(
-            reqwest::StatusCode::OK,
-            &headers,
-            Bytes::from(sse),
-            true,
-            Ok,
-        )
-        .unwrap();
-        let body: Value = serde_json::from_slice(
-            prepared
-                .body_bytes
-                .as_ref()
-                .expect("buffered response should keep body bytes"),
-        )
-        .unwrap();
-
-        assert_eq!(body["id"], "resp_1");
-        assert_eq!(body["output"][0]["type"], "message");
-        assert_eq!(body["output"][0]["content"][0]["text"], "hello");
-    }
-
-    #[test]
-    fn codex_oauth_buffered_transform_aggregates_sse_without_content_type() {
-        let headers = reqwest::header::HeaderMap::new();
-        let sse = r#"event: response.completed
-data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"gpt-5.4","output":[],"usage":{"input_tokens":10,"output_tokens":2}}}
-
-"#;
-
-        let prepared = build_buffered_claude_transform_response(
-            reqwest::StatusCode::OK,
-            &headers,
-            Bytes::from(sse),
-            true,
-            Ok,
-        )
-        .unwrap();
-        let body: Value = serde_json::from_slice(
-            prepared
-                .body_bytes
-                .as_ref()
-                .expect("buffered response should keep body bytes"),
-        )
-        .unwrap();
-
-        assert_eq!(body["id"], "resp_1");
-    }
-
-    #[test]
-    fn codex_oauth_responses_force_streaming_even_without_sse_content_type() {
-        assert!(should_use_claude_transform_streaming(
-            false,
-            false,
-            "openai_responses",
-            true,
-        ));
-    }
-
-    #[test]
-    fn upstream_sse_response_always_uses_streaming_path() {
-        assert!(should_use_claude_transform_streaming(
-            false,
-            true,
-            "openai_chat",
-            false,
-        ));
-    }
-
-    #[test]
-    fn non_streaming_response_stays_non_streaming_for_regular_openai_responses() {
-        assert!(!should_use_claude_transform_streaming(
-            false,
-            false,
-            "openai_responses",
-            false,
-        ));
     }
 
     #[test]

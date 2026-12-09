@@ -1,13 +1,11 @@
 mod adapter;
 pub mod agy;
-pub mod agy_anthropic;
 mod auth;
 mod claude;
 mod codex;
-pub(crate) mod codex_chat_common;
 pub mod codex_chat_history;
+pub(crate) mod codex_oauth;
 pub mod codex_oauth_auth;
-pub(crate) mod codex_responses_sse;
 #[allow(dead_code)]
 pub mod copilot_auth;
 pub mod copilot_model_map;
@@ -15,19 +13,8 @@ mod gemini;
 pub(crate) mod gemini_schema;
 pub mod gemini_shadow;
 mod grokbuild;
-pub(crate) mod reasoning_bridge;
-pub mod streaming;
-pub mod streaming_codex_anthropic;
-pub mod streaming_codex_chat;
-pub mod streaming_gemini;
-pub mod streaming_responses;
-pub mod transform;
-pub mod transform_codex_anthropic;
-pub mod transform_codex_chat;
 pub mod transform_codex_responses_namespace;
 pub mod transform_codex_responses_xai_sanitize;
-pub mod transform_gemini;
-pub mod transform_responses;
 pub mod xai_oauth_auth;
 
 use crate::app_config::AppType;
@@ -39,9 +26,7 @@ pub use auth::{AuthInfo, AuthStrategy};
 #[allow(unused_imports)]
 pub use claude::{
     claude_api_format_needs_transform, get_claude_api_format,
-    normalize_anthropic_tool_thinking_history_for_provider,
-    transform_claude_request_for_api_format, transform_claude_request_for_api_format_with_shadow,
-    transform_gemini_response_for_provider, ClaudeAdapter,
+    normalize_anthropic_tool_thinking_history_for_provider, ClaudeAdapter,
 };
 pub use codex::CodexAdapter;
 #[allow(unused_imports)]

@@ -17,20 +17,7 @@ use super::{
     error::ProxyError,
     forwarder::LiveResponse,
     metrics::estimate_tokens_from_bytes,
-    providers::{
-        codex_chat_history::{record_responses_sse_stream, CodexChatHistoryStore},
-        gemini_shadow::GeminiShadowStore,
-        streaming::create_anthropic_sse_stream,
-        streaming_codex_anthropic::{
-            create_responses_sse_stream_from_anthropic_with_context,
-            responses_sse_events_from_anthropic_message,
-        },
-        streaming_codex_chat::create_responses_sse_stream_from_chat_with_context,
-        streaming_gemini::create_anthropic_sse_stream_from_gemini,
-        streaming_responses::create_anthropic_sse_stream_from_responses,
-        transform_codex_anthropic, transform_codex_chat,
-        transform_gemini::AnthropicToolSchemaHints,
-    },
+    providers::codex_chat_history::{record_responses_sse_stream, CodexChatHistoryStore},
 };
 
 const HOP_BY_HOP_RESPONSE_HEADERS: &[&str] = &[
@@ -388,207 +375,6 @@ pub async fn build_grok_subscription_stream_response(
         .map_err(|error| ProxyError::RequestFailed(error.to_string()))
 }
 
-pub async fn build_agy_subscription_response(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    idle_timeout: Option<Duration>,
-    requested_streaming: bool,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    // The Codex backend often omits `text/event-stream` on a streaming answer.
-    // Treat a successful body as SSE unless it explicitly claims JSON, so the
-    // whole stream is not read under the short first-byte timeout.
-    let explicit_json = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.contains("application/json"));
-    if requested_streaming && status.is_success() && (is_sse_response(&response) || !explicit_json)
-    {
-        let headers = response.headers().clone();
-        let mut builder = Response::builder().status(status);
-        copy_headers(&mut builder, &headers, true, true);
-        let completion = StreamCompletion::default();
-        let upstream = with_stream_timeouts(
-            response.bytes_stream(),
-            first_byte_timeout,
-            idle_timeout,
-            None,
-        );
-        let intermediate = create_anthropic_sse_stream_from_responses(upstream, completion.clone());
-        let transformed = super::providers::agy_anthropic::stream_with_completion(
-            intermediate,
-            Some(completion.clone()),
-        );
-        let outcome = completion.clone();
-        let stream = async_stream::stream! {
-            tokio::pin!(transformed);
-            while let Some(chunk) = transformed.next().await {
-                match chunk {
-                    Ok(bytes) => yield Ok::<_, std::io::Error>(bytes),
-                    Err(error) => { outcome.record_error(error.to_string()); yield Err(error); return; }
-                }
-            }
-            outcome.record_success();
-        };
-        return builder
-            .body(Body::from_stream(stream))
-            .map(|response| PreparedResponse::streaming(response, completion))
-            .map_err(|e| ProxyError::RequestFailed(e.to_string()));
-    }
-    // A body that explicitly claims JSON skips the SSE path, so it must not be
-    // read under the streaming first-byte timeout: a long generation delivers
-    // its only byte after that point. The idle timeout is the bound that fits.
-    let (headers, body) = read_decoded_buffered_response(response, idle_timeout).await?;
-    build_buffered_agy_subscription_response(status, &headers, body, requested_streaming)
-}
-
-pub fn build_buffered_agy_subscription_response(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    requested_streaming: bool,
-) -> Result<PreparedResponse, ProxyError> {
-    if !status.is_success() {
-        return build_buffered_passthrough_response(status, headers, body);
-    }
-    let value = if body.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
-        serde_json::from_slice(&body).map_err(|e| ProxyError::TransformError(e.to_string()))?
-    } else {
-        super::handlers::responses_sse_to_response_value(&String::from_utf8_lossy(&body))?
-    };
-    let anthropic = super::providers::transform_responses::responses_to_anthropic(value)?;
-    let bytes =
-        serde_json::to_vec(&anthropic).map_err(|e| ProxyError::TransformError(e.to_string()))?;
-    build_buffered_agy_anthropic_response(status, headers, Bytes::from(bytes), requested_streaming)
-}
-
-pub async fn build_agy_anthropic_response(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    idle_timeout: Option<Duration>,
-    requested_streaming: bool,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    if requested_streaming && status.is_success() && is_sse_response(&response) {
-        let headers = response.headers().clone();
-        let mut builder = Response::builder().status(status);
-        copy_headers(&mut builder, &headers, true, true);
-        let completion = StreamCompletion::default();
-        let upstream = with_stream_timeouts(
-            response.bytes_stream(),
-            first_byte_timeout,
-            idle_timeout,
-            None,
-        );
-        let transformed = super::providers::agy_anthropic::stream_with_completion(
-            upstream,
-            Some(completion.clone()),
-        );
-        let outcome = completion.clone();
-        let stream = async_stream::stream! {
-            tokio::pin!(transformed);
-            while let Some(chunk) = transformed.next().await {
-                match chunk {
-                    Ok(bytes) => yield Ok::<_, std::io::Error>(bytes),
-                    Err(error) => { outcome.record_error(error.to_string()); yield Err(error); return; }
-                }
-            }
-            outcome.record_success();
-        };
-        return builder
-            .body(Body::from_stream(stream))
-            .map(|response| PreparedResponse::streaming(response, completion))
-            .map_err(|e| ProxyError::RequestFailed(e.to_string()));
-    }
-    let (headers, body) = read_decoded_buffered_response(response, first_byte_timeout).await?;
-    build_buffered_agy_anthropic_response(status, &headers, body, requested_streaming)
-}
-
-pub fn build_buffered_agy_anthropic_response(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    requested_streaming: bool,
-) -> Result<PreparedResponse, ProxyError> {
-    if !status.is_success() {
-        return build_buffered_passthrough_response(status, headers, body);
-    }
-    if !requested_streaming {
-        return build_buffered_json_response_inner(
-            status,
-            headers,
-            body,
-            super::providers::agy_anthropic::response,
-        );
-    }
-    let value: Value =
-        serde_json::from_slice(&body).map_err(|e| ProxyError::TransformError(e.to_string()))?;
-    let chat = super::providers::agy_anthropic::response(value)?;
-    let logging_body = Bytes::from(
-        serde_json::to_vec(&chat).map_err(|e| ProxyError::TransformError(e.to_string()))?,
-    );
-    let mut delta = chat["choices"][0]["message"].clone();
-    if let Some(calls) = delta.get_mut("tool_calls").and_then(Value::as_array_mut) {
-        for (index, call) in calls.iter_mut().enumerate() {
-            call["index"] = Value::from(index);
-        }
-    }
-    let event = serde_json::json!({"id":chat["id"],"object":"chat.completion.chunk","created":0,"model":chat["model"],"choices":[{"index":0,"delta":delta,"finish_reason":null}]});
-    let finish = serde_json::json!({"id":chat["id"],"object":"chat.completion.chunk","created":0,"model":chat["model"],"choices":[{"index":0,"delta":{},"finish_reason":chat["choices"][0]["finish_reason"]}],"usage":chat["usage"]});
-    let bytes = Bytes::from(format!(
-        "data: {event}\n\ndata: {finish}\n\ndata: [DONE]\n\n"
-    ));
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, headers, true, true);
-    builder
-        .body(Body::from(bytes.clone()))
-        .map(|response| {
-            PreparedResponse::buffered(
-                response,
-                estimate_tokens_from_bytes(&logging_body),
-                None,
-                logging_body,
-            )
-        })
-        .map_err(|e| ProxyError::RequestFailed(e.to_string()))
-}
-
-pub async fn build_json_response<F>(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    transform: F,
-) -> Result<PreparedResponse, ProxyError>
-where
-    F: FnOnce(Value) -> Result<Value, ProxyError>,
-{
-    let status = response.status();
-    let (headers, body) = read_decoded_buffered_response(response, first_byte_timeout).await?;
-    build_buffered_json_response_inner(status, &headers, body, transform)
-}
-
-pub async fn build_codex_chat_error_response(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    history: Arc<CodexChatHistoryStore>,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let (headers, body) = read_decoded_buffered_response(response, first_byte_timeout).await?;
-    build_buffered_codex_chat_response(status, &headers, body, history).await
-}
-
-pub async fn build_codex_chat_response_with_context(
-    response: LiveResponse,
-    timeout: Option<Duration>,
-    history: Arc<CodexChatHistoryStore>,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let (headers, body) = read_decoded_buffered_response(response, timeout).await?;
-    build_buffered_codex_chat_response_with_context(status, &headers, body, history, tool_context)
-        .await
-}
-
 pub fn build_buffered_passthrough_response(
     status: reqwest::StatusCode,
     headers: &reqwest::header::HeaderMap,
@@ -628,333 +414,6 @@ where
     F: FnOnce(Value) -> Result<Value, ProxyError>,
 {
     build_buffered_json_response_inner(status, headers, body, transform)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "stream response setup needs timeout, format, and shadow context"
-)]
-pub fn build_anthropic_stream_response(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    idle_timeout: Option<Duration>,
-    api_format: &str,
-    gemini_shadow: Option<Arc<GeminiShadowStore>>,
-    provider_id: Option<String>,
-    session_id: Option<String>,
-    tool_schema_hints: Option<AnthropicToolSchemaHints>,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let headers = response.headers().clone();
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, &headers, true, true);
-
-    let stream_completion = StreamCompletion::default();
-    let timed_stream = with_stream_timeouts(
-        response.bytes_stream(),
-        first_byte_timeout,
-        idle_timeout,
-        None,
-    );
-    let stream: std::pin::Pin<
-        Box<dyn futures::Stream<Item = Result<Bytes, std::io::Error>> + Send>,
-    > = match api_format {
-        "openai_responses" => Box::pin(create_anthropic_sse_stream_from_responses(
-            timed_stream,
-            stream_completion.clone(),
-        )),
-        "gemini_native" => Box::pin(create_anthropic_sse_stream_from_gemini(
-            timed_stream,
-            Some(stream_completion.clone()),
-            gemini_shadow,
-            provider_id,
-            session_id,
-            tool_schema_hints,
-        )),
-        _ => Box::pin(create_anthropic_sse_stream(
-            timed_stream,
-            stream_completion.clone(),
-        )),
-    };
-    builder
-        .body(Body::from_stream(stream))
-        .map(|response| PreparedResponse::streaming(response, stream_completion))
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!("build anthropic stream response failed: {error}"))
-        })
-}
-
-pub fn build_codex_chat_stream_response_with_context(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    idle_timeout: Option<Duration>,
-    history: Arc<CodexChatHistoryStore>,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let headers = response.headers().clone();
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, &headers, true, true);
-
-    let stream_completion = StreamCompletion::default();
-    let timed_stream = with_stream_timeouts(
-        response.bytes_stream(),
-        first_byte_timeout,
-        idle_timeout,
-        Some(stream_completion.clone()),
-    );
-    let responses_stream =
-        create_responses_sse_stream_from_chat_with_context(timed_stream, tool_context);
-    let recorded_stream = record_responses_sse_stream(responses_stream, history);
-
-    builder
-        .body(Body::from_stream(recorded_stream))
-        .map(|response| PreparedResponse::streaming(response, stream_completion))
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!("build Codex Chat stream response failed: {error}"))
-        })
-}
-
-pub fn build_codex_anthropic_stream_response_with_context(
-    response: LiveResponse,
-    first_byte_timeout: Option<Duration>,
-    idle_timeout: Option<Duration>,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let headers = response.headers().clone();
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, &headers, true, true);
-
-    let stream_completion = StreamCompletion::default();
-    let timed_stream = with_stream_timeouts(
-        response.bytes_stream(),
-        first_byte_timeout,
-        idle_timeout,
-        Some(stream_completion.clone()),
-    );
-    let responses_stream =
-        create_responses_sse_stream_from_anthropic_with_context(timed_stream, tool_context);
-
-    builder
-        .body(Body::from_stream(responses_stream))
-        .map(|response| PreparedResponse::streaming(response, stream_completion))
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!(
-                "build Codex Anthropic stream response failed: {error}"
-            ))
-        })
-}
-
-pub async fn build_codex_anthropic_response_with_context(
-    response: LiveResponse,
-    timeout: Option<Duration>,
-    requested_streaming: bool,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let status = response.status();
-    let (headers, body) = read_decoded_buffered_response(response, timeout).await?;
-    build_buffered_codex_anthropic_response_with_context(
-        status,
-        &headers,
-        body,
-        requested_streaming,
-        tool_context,
-    )
-}
-
-pub fn build_buffered_codex_anthropic_response_with_context(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    requested_streaming: bool,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let upstream_error_summary = if !status.is_success() {
-        summarize_upstream_body_bytes(&body)
-    } else {
-        None
-    };
-
-    if !status.is_success() {
-        let parsed_value = parse_codex_chat_error_body(&body);
-        let error_body = transform_codex_chat::chat_error_to_response_error(Some(&parsed_value));
-        return build_codex_anthropic_json_response(
-            status,
-            headers,
-            error_body,
-            upstream_error_summary,
-        );
-    }
-
-    let body_text = String::from_utf8_lossy(&body);
-    let anthropic_response: Value = match serde_json::from_slice(&body) {
-        Ok(value) => value,
-        Err(_) if body_looks_like_sse(&body_text) => {
-            transform_codex_anthropic::anthropic_sse_to_message_value(&body_text)?
-        }
-        Err(error) => {
-            return Err(ProxyError::RequestFailed(format!(
-                "parse upstream Anthropic response failed: {error}"
-            )));
-        }
-    };
-
-    if requested_streaming {
-        let events = responses_sse_events_from_anthropic_message(&anthropic_response, tool_context);
-        let stream_completion = StreamCompletion::default();
-        let completion = stream_completion.clone();
-        let stream = async_stream::stream! {
-            for event in events {
-                yield Ok::<Bytes, std::io::Error>(event);
-            }
-            completion.record_success();
-        };
-        let mut builder = Response::builder().status(status);
-        copy_headers(&mut builder, headers, true, true);
-        return builder
-            .body(Body::from_stream(stream))
-            .map(|response| PreparedResponse::streaming(response, stream_completion))
-            .map_err(|error| {
-                ProxyError::RequestFailed(format!(
-                    "build Codex Anthropic synthetic stream response failed: {error}"
-                ))
-            });
-    }
-
-    let responses_response =
-        transform_codex_anthropic::anthropic_response_to_responses_with_context(
-            anthropic_response,
-            &tool_context,
-        )?;
-    build_codex_anthropic_json_response(status, headers, responses_response, upstream_error_summary)
-}
-
-fn build_codex_anthropic_json_response(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    response_body: Value,
-    upstream_error_summary: Option<String>,
-) -> Result<PreparedResponse, ProxyError> {
-    let response_bytes = Bytes::from(serde_json::to_vec(&response_body).map_err(|error| {
-        ProxyError::RequestFailed(format!("serialize Codex Responses json failed: {error}"))
-    })?);
-    let estimated_output_tokens = estimate_tokens_from_bytes(&response_bytes);
-    let mut response_headers = headers.clone();
-    response_headers.remove(reqwest::header::CONTENT_TYPE);
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, &response_headers, false, true);
-    builder = builder.header("content-type", "application/json");
-
-    builder
-        .body(Body::from(response_bytes.clone()))
-        .map(|response| {
-            PreparedResponse::buffered(
-                response,
-                estimated_output_tokens,
-                upstream_error_summary,
-                response_bytes,
-            )
-        })
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!("build Codex Responses response failed: {error}"))
-        })
-}
-
-pub async fn build_buffered_codex_chat_response(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    history: Arc<CodexChatHistoryStore>,
-) -> Result<PreparedResponse, ProxyError> {
-    build_buffered_codex_chat_response_with_context(
-        status,
-        headers,
-        body,
-        history,
-        transform_codex_chat::CodexToolContext::default(),
-    )
-    .await
-}
-
-pub async fn build_buffered_codex_chat_response_with_context(
-    status: reqwest::StatusCode,
-    headers: &reqwest::header::HeaderMap,
-    body: Bytes,
-    history: Arc<CodexChatHistoryStore>,
-    tool_context: transform_codex_chat::CodexToolContext,
-) -> Result<PreparedResponse, ProxyError> {
-    let upstream_error_summary = if !status.is_success() {
-        summarize_upstream_body_bytes(&body)
-    } else {
-        None
-    };
-
-    let response_body = if status.is_success() {
-        let upstream_body: Value = serde_json::from_slice(&body).map_err(|error| {
-            ProxyError::RequestFailed(format!("parse upstream chat json failed: {error}"))
-        })?;
-        let responses_body = transform_codex_chat::chat_completion_to_response_with_context(
-            upstream_body,
-            &tool_context,
-        )
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!(
-                "transform upstream chat json failed: {}",
-                proxy_error_message(error)
-            ))
-        })?;
-        history.record_response(&responses_body).await;
-        responses_body
-    } else {
-        let parsed_value = parse_codex_chat_error_body(&body);
-        transform_codex_chat::chat_error_to_response_error(Some(&parsed_value))
-    };
-
-    let response_body = serde_json::to_vec(&response_body).map_err(|error| {
-        ProxyError::RequestFailed(format!("serialize Codex Responses json failed: {error}"))
-    })?;
-    let response_bytes = Bytes::from(response_body);
-    let estimated_output_tokens = estimate_tokens_from_bytes(&response_bytes);
-
-    let mut response_headers = headers.clone();
-    response_headers.remove(reqwest::header::CONTENT_TYPE);
-    let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, &response_headers, false, true);
-    builder = builder.header("content-type", "application/json");
-
-    builder
-        .body(Body::from(response_bytes.clone()))
-        .map(|response| {
-            PreparedResponse::buffered(
-                response,
-                estimated_output_tokens,
-                upstream_error_summary,
-                response_bytes,
-            )
-        })
-        .map_err(|error| {
-            ProxyError::RequestFailed(format!("build Codex Responses response failed: {error}"))
-        })
-}
-
-fn parse_codex_chat_error_body(body: &[u8]) -> Value {
-    match serde_json::from_slice::<Value>(body) {
-        Ok(value) => value,
-        Err(_) => {
-            const MAX_RAW_ERROR_BYTES: usize = 1024;
-            let lossy = String::from_utf8_lossy(body);
-            if lossy.len() <= MAX_RAW_ERROR_BYTES {
-                return Value::String(lossy.into_owned());
-            }
-
-            let mut end = MAX_RAW_ERROR_BYTES;
-            while end > 0 && !lossy.is_char_boundary(end) {
-                end -= 1;
-            }
-            Value::String(format!("{}...(truncated)", &lossy[..end]))
-        }
-    }
 }
 
 fn body_looks_like_sse(body: &str) -> bool {
@@ -1241,4 +700,162 @@ pub fn build_buffered_codex_subscription_response(
     };
     let body = serde_json::to_vec(&value).map_err(|e| ProxyError::TransformError(e.to_string()))?;
     build_buffered_json_response(status, headers, Bytes::from(body), Ok)
+}
+
+/// Builds the client response for a request converted by the hub: errors,
+/// JSON replies and SSE streams all go through the exchange.
+pub async fn build_hub_response(
+    response: LiveResponse,
+    exchange: super::hub::Exchange,
+    client_streaming: bool,
+    first_byte_timeout: Option<Duration>,
+    idle_timeout: Option<Duration>,
+    history: Option<Arc<CodexChatHistoryStore>>,
+) -> Result<PreparedResponse, ProxyError> {
+    let status = response.status();
+    if client_streaming && status.is_success() {
+        let headers = response.headers().clone();
+        let mut builder = Response::builder().status(status);
+        copy_headers(&mut builder, &headers, true, true);
+        let stream_completion = StreamCompletion::default();
+        let timed = with_stream_timeouts(
+            response.bytes_stream(),
+            first_byte_timeout,
+            idle_timeout,
+            Some(stream_completion.clone()),
+        );
+        let converted = exchange.convert_stream(Box::pin(timed));
+        // The hub stops reading at the upstream's own end event, so the
+        // timeout wrapper may never see the end of the body.
+        let completion = stream_completion.clone();
+        let converted = async_stream::stream! {
+            let mut converted = Box::pin(converted);
+            while let Some(chunk) = converted.next().await {
+                yield chunk;
+            }
+            completion.record_success();
+        };
+        let stream: std::pin::Pin<
+            Box<dyn futures::Stream<Item = Result<Bytes, std::io::Error>> + Send>,
+        > = match history {
+            Some(history) => Box::pin(record_responses_sse_stream(converted, history)),
+            None => Box::pin(converted),
+        };
+        return builder
+            .body(Body::from_stream(stream))
+            .map(|response| PreparedResponse::streaming(response, stream_completion))
+            .map_err(|error| {
+                ProxyError::RequestFailed(format!("build converted stream failed: {error}"))
+            });
+    }
+    let (headers, body) = read_decoded_buffered_response(response, first_byte_timeout).await?;
+    build_buffered_hub_response(status, &headers, body, &exchange, client_streaming, history).await
+}
+
+/// [`build_hub_response`] for an upstream body that is already buffered.
+pub async fn build_buffered_hub_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: Bytes,
+    exchange: &super::hub::Exchange,
+    client_streaming: bool,
+    history: Option<Arc<CodexChatHistoryStore>>,
+) -> Result<PreparedResponse, ProxyError> {
+    if !status.is_success() {
+        // Only an error in a known shape is converted; anything else (plain
+        // text, a vendor's own JSON) reaches the client as the upstream sent it.
+        let known = serde_json::from_slice::<Value>(&body)
+            .ok()
+            .is_some_and(|value| {
+                value
+                    .get("error")
+                    .is_some_and(|error| error.is_object() || error.is_string())
+                    || value.get("base_resp").is_some()
+                    || value.get("type").and_then(Value::as_str) == Some("error")
+            });
+        if !known {
+            return build_buffered_passthrough_response(status, headers, body);
+        }
+        let summary = summarize_upstream_body_bytes(&body);
+        let error = exchange.convert_error(status.as_u16(), &body);
+        return hub_json_response(status, headers, &error, summary);
+    }
+    let text = String::from_utf8_lossy(&body);
+    let converted = if body_looks_like_sse(&text) {
+        exchange.aggregate(&body)
+    } else {
+        serde_json::from_slice::<Value>(&body)
+            .map_err(|error| {
+                ProxyError::RequestFailed(format!("parse upstream json failed: {error}"))
+            })
+            .and_then(|value| exchange.convert_reply(value))
+    };
+    let reply = match converted {
+        Ok(reply) => reply,
+        Err(ProxyError::UpstreamError {
+            status: error_status,
+            body: Some(error_body),
+        }) => {
+            let status = reqwest::StatusCode::from_u16(error_status)
+                .unwrap_or(reqwest::StatusCode::BAD_GATEWAY);
+            let value = serde_json::from_str(&error_body).unwrap_or(Value::String(error_body));
+            let summary = summarize_upstream_json_value(&value);
+            return hub_json_response(status, headers, &value, summary);
+        }
+        Err(error) => return Err(error),
+    };
+    if let Some(history) = history.as_ref() {
+        history.record_response(&reply).await;
+    }
+    if !client_streaming {
+        return hub_json_response(status, headers, &reply, None);
+    }
+    let logging_body = Bytes::from(serde_json::to_vec(&reply).map_err(|error| {
+        ProxyError::RequestFailed(format!("serialize converted reply failed: {error}"))
+    })?);
+    let sse = exchange.reply_as_sse(&reply)?;
+    let mut builder = Response::builder().status(status);
+    copy_headers(&mut builder, headers, true, true);
+    builder
+        .body(Body::from(Bytes::from(sse)))
+        .map(|response| {
+            PreparedResponse::buffered(
+                response,
+                estimate_tokens_from_bytes(&logging_body),
+                None,
+                logging_body,
+            )
+        })
+        .map_err(|error| {
+            ProxyError::RequestFailed(format!("build converted stream failed: {error}"))
+        })
+}
+
+fn hub_json_response(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    value: &Value,
+    upstream_error_summary: Option<String>,
+) -> Result<PreparedResponse, ProxyError> {
+    let bytes = Bytes::from(serde_json::to_vec(value).map_err(|error| {
+        ProxyError::RequestFailed(format!("serialize converted json failed: {error}"))
+    })?);
+    let mut response_headers = headers.clone();
+    response_headers.remove(reqwest::header::CONTENT_TYPE);
+    let mut builder = Response::builder().status(status);
+    copy_headers(&mut builder, &response_headers, false, true);
+    builder = builder.header("content-type", "application/json");
+    builder
+        .body(Body::from(bytes.clone()))
+        .map(|response| {
+            PreparedResponse::buffered(
+                response,
+                estimate_tokens_from_bytes(&bytes),
+                upstream_error_summary,
+                bytes,
+            )
+        })
+        .map_err(|error| {
+            ProxyError::RequestFailed(format!("build converted response failed: {error}"))
+        })
 }

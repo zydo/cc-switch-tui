@@ -1,7 +1,6 @@
 //! Binds reasoning envelopes to the provider that produced them.
 //!
-//! An envelope (see `providers::reasoning_bridge` and
-//! `providers::transform_codex_anthropic`) carries one provider's reasoning
+//! An envelope (see [`super::envelope`]) carries one provider's reasoning
 //! through a client that speaks another format, so the next request can hand
 //! it back. Reasoning only continues at the provider that produced it: another
 //! account or vendor rejects the signature or ciphertext, or reads it as
@@ -14,15 +13,13 @@
 //! tag is derived from the provider id. The envelope decoders only accept the
 //! unbound prefix, so a bound envelope that is not admitted is never decoded.
 
-use std::sync::{Arc, Mutex};
-
-use axum::{body::Body, extract::Request, middleware::Next, response::Response};
 use bytes::Bytes;
-use futures::TryStreamExt;
 use serde_json::Value;
 
-use super::providers::reasoning_bridge::OPENAI_REASONING_ITEM_PREFIX;
-use super::providers::transform_codex_anthropic::ANTHROPIC_THINKING_ENCRYPTED_PREFIX;
+use super::envelope::{
+    ANTHROPIC_IN_RESPONSES as ANTHROPIC_THINKING_ENCRYPTED_PREFIX,
+    RESPONSES_IN_ANTHROPIC as OPENAI_REASONING_ITEM_PREFIX,
+};
 
 const PREFIXES: [&str; 2] = [
     OPENAI_REASONING_ITEM_PREFIX,
@@ -30,10 +27,6 @@ const PREFIXES: [&str; 2] = [
 ];
 /// Every envelope prefix starts with this, bound or not.
 const MARKER: &[u8] = b"ccswitch-";
-
-tokio::task_local! {
-    static SERVED_BY: Arc<Mutex<Option<String>>>;
-}
 
 /// A short, stable tag for `provider_id` (64-bit FNV-1a). Not a secret: it
 /// only has to tell providers apart.
@@ -73,7 +66,25 @@ pub(crate) fn bind(bytes: Bytes, tag: &str) -> Bytes {
 /// provider, or unbound and so of unknown origin) is removed with the block
 /// or item that carries it.
 pub(crate) fn admit(body: &mut Value, provider_id: &str) {
-    let tag = tag(provider_id);
+    filter(body, Some(&tag(provider_id)));
+}
+
+/// Remove every envelope from a request that goes to an upstream of the
+/// client's own format: no converted reasoning can travel there.
+pub(crate) fn strip(body: &mut Value) {
+    filter(body, None);
+}
+
+/// Bind the envelopes in a JSON value the hub wrote for a client.
+pub(crate) fn bind_value(value: Value, tag: &str) -> Value {
+    let Ok(bytes) = serde_json::to_vec(&value) else {
+        return value;
+    };
+    let bound = bind(Bytes::from(bytes), tag);
+    serde_json::from_slice(&bound).unwrap_or(value)
+}
+
+fn filter(body: &mut Value, tag: Option<&str>) {
     // Anthropic Messages: thinking signatures and redacted thinking data.
     if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
         for message in messages {
@@ -81,20 +92,20 @@ pub(crate) fn admit(body: &mut Value, provider_id: &str) {
                 blocks.retain_mut(|block| {
                     ["signature", "data"]
                         .into_iter()
-                        .all(|field| admit_field(block, field, &tag))
+                        .all(|field| admit_field(block, field, tag))
                 });
             }
         }
     }
     // OpenAI Responses: reasoning items' encrypted content.
     if let Some(items) = body.get_mut("input").and_then(Value::as_array_mut) {
-        items.retain_mut(|item| admit_field(item, "encrypted_content", &tag));
+        items.retain_mut(|item| admit_field(item, "encrypted_content", tag));
     }
 }
 
 /// Whether the value carrying `field` may stay; an envelope bound to `tag` is
-/// unbound in place.
-fn admit_field(value: &mut Value, field: &str, tag: &str) -> bool {
+/// unbound in place. Without a tag every envelope goes.
+fn admit_field(value: &mut Value, field: &str, tag: Option<&str>) -> bool {
     let Some(text) = value.get(field).and_then(Value::as_str) else {
         return true;
     };
@@ -103,44 +114,14 @@ fn admit_field(value: &mut Value, field: &str, tag: &str) -> bool {
         if !text.starts_with(base) {
             continue;
         }
-        let Some(payload) = text.strip_prefix(&bound_prefix(prefix, tag)) else {
+        let Some(payload) = tag.and_then(|tag| text.strip_prefix(&bound_prefix(prefix, tag)))
+        else {
             return false;
         };
         value[field] = Value::String(format!("{prefix}{payload}"));
         return true;
     }
     true
-}
-
-/// Record that the provider with `provider_id` answered the current request,
-/// so its envelopes are bound to it. Outside [`layer`] this does nothing.
-pub(crate) fn record_served(provider_id: &str) {
-    let _ = SERVED_BY.try_with(|served| {
-        *served
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(provider_id.to_string());
-    });
-}
-
-/// Middleware binding the envelopes in a response to the provider that
-/// served it.
-pub(crate) async fn layer(request: Request, next: Next) -> Response {
-    let served = Arc::new(Mutex::new(None));
-    let response = SERVED_BY.scope(served.clone(), next.run(request)).await;
-    let provider_id = served
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .take();
-    let Some(provider_id) = provider_id else {
-        return response;
-    };
-    let tag = tag(&provider_id);
-    response.map(|body| {
-        Body::from_stream(
-            body.into_data_stream()
-                .map_ok(move |chunk| bind(chunk, &tag)),
-        )
-    })
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -239,5 +220,28 @@ mod tests {
             envelope(ANTHROPIC_THINKING_ENCRYPTED_PREFIX, None)
         );
         assert_eq!(items[1]["encrypted_content"], "native-ciphertext");
+    }
+
+    #[test]
+    fn strip_removes_every_envelope_but_keeps_native_reasoning() {
+        let mut body = json!({"messages": [{"role": "assistant", "content": [
+            {"type": "thinking", "thinking": "a", "signature": envelope(OPENAI_REASONING_ITEM_PREFIX, Some(&tag("p1")))},
+            {"type": "thinking", "thinking": "b", "signature": envelope(OPENAI_REASONING_ITEM_PREFIX, None)},
+            {"type": "thinking", "thinking": "c", "signature": "native-signature"}
+        ]}]});
+        strip(&mut body);
+        let blocks = body["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(blocks.len(), 1, "{blocks:?}");
+        assert_eq!(blocks[0]["signature"], "native-signature");
+    }
+
+    #[test]
+    fn bind_value_binds_envelopes_inside_json() {
+        let value = json!({"signature": envelope(OPENAI_REASONING_ITEM_PREFIX, None)});
+        let bound = bind_value(value, "t");
+        assert_eq!(
+            bound["signature"],
+            envelope(OPENAI_REASONING_ITEM_PREFIX, Some("t"))
+        );
     }
 }
