@@ -296,10 +296,6 @@ pub fn responses_request_to_anthropic(
     let reasoning_effort = body
         .pointer("/reasoning/effort")
         .and_then(|value| value.as_str());
-    let adaptive_model = crate::proxy::thinking_optimizer::uses_adaptive_thinking(model);
-    let adaptive_by_default = crate::proxy::thinking_optimizer::adaptive_thinking_is_default(model);
-    let cannot_disable_thinking =
-        crate::proxy::thinking_optimizer::thinking_cannot_be_disabled(model);
 
     // max_output_tokens → max_tokens (required)
     let max_tokens = body
@@ -307,6 +303,94 @@ pub fn responses_request_to_anthropic(
         .and_then(|v| v.as_u64())
         .filter(|v| *v > 0)
         .unwrap_or(default_max_tokens);
+    let thinking_enabled = apply_reasoning_effort(
+        &mut result,
+        model,
+        reasoning_effort,
+        max_tokens,
+        thinking_history_is_valid,
+    )?;
+
+    if !thinking_enabled {
+        if let Some(v) = body.get("temperature") {
+            result["temperature"] = v.clone();
+        }
+        if let Some(v) = body.get("top_p") {
+            result["top_p"] = v.clone();
+        }
+    }
+
+    if let Some(v) = body.get("stream") {
+        result["stream"] = v.clone();
+    }
+
+    // Reuse the Codex tool context so function, namespace, custom, tool_search, and
+    // dynamically loaded tools all receive stable flat names upstream.
+    let anth_tools: Vec<Value> = tool_context
+        .chat_tools()
+        .iter()
+        .filter_map(chat_tool_to_anthropic_tool)
+        .collect();
+    let has_tools = !anth_tools.is_empty();
+    if has_tools {
+        result["tools"] = json!(anth_tools);
+    }
+
+    // Only forward tool_choice when tools survived the filter. Anthropic 400s on a
+    // tool_choice with no tools ("tool_choice may only be specified while providing
+    // tools"), and that 400 is non-retryable — so a request whose only tools were
+    // unsupported hosted tools (for example web_search) must drop tool_choice too.
+    if has_tools {
+        if let Some(tc) = body.get("tool_choice") {
+            let mapped = map_tool_choice_to_anthropic(tc, &tool_context);
+            let forced = matches!(
+                mapped.get("type").and_then(|value| value.as_str()),
+                Some("any" | "tool")
+            );
+            if thinking_enabled && forced {
+                disable_thinking_for_forced_tool(&mut result, model)?;
+                if let Some(value) = body.get("temperature") {
+                    result["temperature"] = value.clone();
+                }
+                if let Some(value) = body.get("top_p") {
+                    result["top_p"] = value.clone();
+                }
+            }
+            result["tool_choice"] = mapped;
+        }
+
+        if body.get("parallel_tool_calls").and_then(Value::as_bool) == Some(false) {
+            if result.get("tool_choice").is_none() {
+                result["tool_choice"] = json!({ "type": "auto" });
+            }
+            if let Some(tool_choice) = result.get_mut("tool_choice").and_then(Value::as_object_mut)
+            {
+                tool_choice.insert("disable_parallel_tool_use".to_string(), json!(true));
+            }
+        }
+    }
+
+    Ok(result)
+}
+
+/// Sets the Anthropic `thinking`, `output_config` and `max_tokens` of a converted
+/// request from an OpenAI-style reasoning effort (`minimal` … `xhigh`, or
+/// `none` to turn reasoning off), and returns whether thinking is on.
+///
+/// `thinking_history_is_valid` is [`trailing_turn_supports_thinking`] of the
+/// converted messages: a tool-result continuation whose assistant turn lost its
+/// signed thinking block cannot keep thinking on.
+pub(crate) fn apply_reasoning_effort(
+    result: &mut Value,
+    model: &str,
+    reasoning_effort: Option<&str>,
+    max_tokens: u64,
+    thinking_history_is_valid: bool,
+) -> Result<bool, ProxyError> {
+    let adaptive_model = crate::proxy::thinking_optimizer::uses_adaptive_thinking(model);
+    let adaptive_by_default = crate::proxy::thinking_optimizer::adaptive_thinking_is_default(model);
+    let cannot_disable_thinking =
+        crate::proxy::thinking_optimizer::thinking_cannot_be_disabled(model);
     let mut thinking_enabled = false;
     let mut thinking_budget = reasoning_effort
         .and_then(effort_to_thinking_budget)
@@ -364,76 +448,27 @@ pub fn responses_request_to_anthropic(
         });
     }
 
-    if !thinking_enabled {
-        if let Some(v) = body.get("temperature") {
-            result["temperature"] = v.clone();
-        }
-        if let Some(v) = body.get("top_p") {
-            result["top_p"] = v.clone();
-        }
+    Ok(thinking_enabled)
+}
+
+/// Anthropic rejects a forced tool choice while thinking is on: keep the caller's
+/// tool constraint and turn thinking off for this request, unless the model
+/// cannot run without thinking.
+pub(crate) fn disable_thinking_for_forced_tool(
+    result: &mut Value,
+    model: &str,
+) -> Result<(), ProxyError> {
+    if crate::proxy::thinking_optimizer::thinking_cannot_be_disabled(model) {
+        return Err(ProxyError::InvalidRequest(
+            "Anthropic model requires adaptive thinking and cannot honor a forced tool_choice"
+                .to_string(),
+        ));
     }
-
-    if let Some(v) = body.get("stream") {
-        result["stream"] = v.clone();
+    result["thinking"] = json!({ "type": "disabled" });
+    if let Some(object) = result.as_object_mut() {
+        object.remove("output_config");
     }
-
-    // Reuse the Codex tool context so function, namespace, custom, tool_search, and
-    // dynamically loaded tools all receive stable flat names upstream.
-    let anth_tools: Vec<Value> = tool_context
-        .chat_tools()
-        .iter()
-        .filter_map(chat_tool_to_anthropic_tool)
-        .collect();
-    let has_tools = !anth_tools.is_empty();
-    if has_tools {
-        result["tools"] = json!(anth_tools);
-    }
-
-    // Only forward tool_choice when tools survived the filter. Anthropic 400s on a
-    // tool_choice with no tools ("tool_choice may only be specified while providing
-    // tools"), and that 400 is non-retryable — so a request whose only tools were
-    // unsupported hosted tools (for example web_search) must drop tool_choice too.
-    if has_tools {
-        if let Some(tc) = body.get("tool_choice") {
-            let mapped = map_tool_choice_to_anthropic(tc, &tool_context);
-            let forced = matches!(
-                mapped.get("type").and_then(|value| value.as_str()),
-                Some("any" | "tool")
-            );
-            if thinking_enabled && forced {
-                if cannot_disable_thinking {
-                    return Err(ProxyError::InvalidRequest(
-                        "Anthropic model requires adaptive thinking and cannot honor a forced tool_choice"
-                            .to_string(),
-                    ));
-                }
-                // Anthropic rejects forced tools while thinking is enabled. Preserve
-                // the caller's explicit tool constraint and disable thinking for this
-                // request instead of silently weakening `required`/named selection.
-                result["thinking"] = json!({ "type": "disabled" });
-                result.as_object_mut().unwrap().remove("output_config");
-                if let Some(value) = body.get("temperature") {
-                    result["temperature"] = value.clone();
-                }
-                if let Some(value) = body.get("top_p") {
-                    result["top_p"] = value.clone();
-                }
-            }
-            result["tool_choice"] = mapped;
-        }
-
-        if body.get("parallel_tool_calls").and_then(Value::as_bool) == Some(false) {
-            if result.get("tool_choice").is_none() {
-                result["tool_choice"] = json!({ "type": "auto" });
-            }
-            if let Some(tool_choice) = result.get_mut("tool_choice").and_then(Value::as_object_mut)
-            {
-                tool_choice.insert("disable_parallel_tool_use".to_string(), json!(true));
-            }
-        }
-    }
-
-    Ok(result)
+    Ok(())
 }
 
 fn chat_tool_to_anthropic_tool(chat_tool: &Value) -> Option<Value> {
@@ -1008,7 +1043,7 @@ fn message_has_content(message: &Value) -> bool {
 /// A fresh user prompt can start a new thinking turn. A tool-result continuation
 /// may keep thinking enabled only when the preceding assistant turn includes the
 /// signed thinking/redacted-thinking block that Anthropic requires callers to replay.
-fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
+pub(crate) fn trailing_turn_supports_thinking(messages: &[Value]) -> bool {
     let Some(last) = messages.last() else {
         return false;
     };

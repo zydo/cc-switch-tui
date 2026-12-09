@@ -14,6 +14,7 @@ pub mod metrics;
 pub mod model_mapper;
 pub mod provider_router;
 pub mod providers;
+pub(crate) mod reasoning_scope;
 pub mod response;
 pub mod response_handler;
 pub mod server;

@@ -149,6 +149,8 @@ impl RequestForwarder {
         let is_copilot = is_claude_request
             && (provider.is_github_copilot() || base_url.contains("githubcopilot.com"));
         let (mut mapped_body, _, _) = apply_model_mapping(body.clone(), provider);
+        // Only this provider's own reasoning envelopes may reach it.
+        super::super::reasoning_scope::admit(&mut mapped_body, &provider.id);
         if *app_type == crate::AppType::Agy {
             if let Some(requested) = super::super::providers::agy::request_model_id(
                 endpoint.split('?').next().unwrap_or(endpoint),
@@ -671,6 +673,8 @@ async fn build_request(
     } else {
         adapter.build_url(base_url, endpoint)
     };
+    #[cfg(feature = "test-hooks")]
+    let url = crate::test_hooks::rewrite_upstream_url(url);
     let mut request = client.post(url);
     let mut codex_oauth_workspace = None;
     let mut codex_oauth_managed = false;
@@ -738,7 +742,42 @@ async fn build_request(
 
     if let Some(auth) = adapter.extract_auth(provider) {
         let mut effective_auth = auth.clone();
-        if auth.strategy == AuthStrategy::GitHubCopilot {
+        #[cfg(feature = "test-hooks")]
+        let hooked_token = match auth.strategy {
+            AuthStrategy::GitHubCopilot => {
+                crate::test_hooks::oauth_token(crate::test_hooks::OAuthKind::Copilot)
+            }
+            AuthStrategy::CodexOAuth => {
+                crate::test_hooks::oauth_token(crate::test_hooks::OAuthKind::Codex)
+            }
+            AuthStrategy::XaiOAuth => {
+                crate::test_hooks::oauth_token(crate::test_hooks::OAuthKind::Xai)
+            }
+            _ => None,
+        };
+        #[cfg(not(feature = "test-hooks"))]
+        let hooked_token: Option<(String, Option<String>)> = None;
+        if let Some((token, workspace)) = hooked_token {
+            effective_auth.api_key = token;
+            if auth.strategy == AuthStrategy::GitHubCopilot {
+                request = add_copilot_auth_headers(
+                    request,
+                    &effective_auth.api_key,
+                    copilot_optimization,
+                );
+            } else {
+                request = adapter.add_auth_headers(request, &effective_auth);
+            }
+            if auth.strategy == AuthStrategy::CodexOAuth {
+                codex_oauth_managed = true;
+                codex_oauth_workspace = workspace;
+                if let Some(session_id) = client_session_id {
+                    for (name, value) in build_codex_oauth_session_headers(session_id) {
+                        request = request.header(name, value);
+                    }
+                }
+            }
+        } else if auth.strategy == AuthStrategy::GitHubCopilot {
             let account_id = provider
                 .meta
                 .as_ref()

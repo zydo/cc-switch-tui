@@ -251,6 +251,37 @@ impl RequestForwarder {
         options: ForwardOptions,
         rectifier_config: RectifierConfig,
     ) -> Result<ForwardedResponse<StreamingResponse>, ForwardFailure> {
+        let result = self
+            .forward_response_attempts(
+                app_type,
+                endpoint,
+                body,
+                headers,
+                providers,
+                options,
+                rectifier_config,
+            )
+            .await;
+        if let Ok(forwarded) = &result {
+            super::reasoning_scope::record_served(&forwarded.provider.id);
+        }
+        result
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "forwarding requires request, provider, and retry options"
+    )]
+    async fn forward_response_attempts(
+        &self,
+        app_type: &AppType,
+        endpoint: &str,
+        body: Value,
+        headers: &HeaderMap,
+        providers: Vec<Provider>,
+        options: ForwardOptions,
+        rectifier_config: RectifierConfig,
+    ) -> Result<ForwardedResponse<StreamingResponse>, ForwardFailure> {
         if providers.is_empty() {
             return Err(ForwardFailure::new(None, ProxyError::NoAvailableProvider));
         }
@@ -487,6 +518,37 @@ impl RequestForwarder {
         reason = "forwarding requires request, provider, and retry options"
     )]
     pub async fn forward_buffered_response_detailed(
+        &self,
+        app_type: &AppType,
+        endpoint: &str,
+        body: Value,
+        headers: &HeaderMap,
+        providers: Vec<Provider>,
+        options: ForwardOptions,
+        rectifier_config: RectifierConfig,
+    ) -> Result<ForwardedResponse<BufferedResponse>, ForwardFailure> {
+        let result = self
+            .forward_buffered_response_attempts(
+                app_type,
+                endpoint,
+                body,
+                headers,
+                providers,
+                options,
+                rectifier_config,
+            )
+            .await;
+        if let Ok(forwarded) = &result {
+            super::reasoning_scope::record_served(&forwarded.provider.id);
+        }
+        result
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "forwarding requires request, provider, and retry options"
+    )]
+    async fn forward_buffered_response_attempts(
         &self,
         app_type: &AppType,
         endpoint: &str,

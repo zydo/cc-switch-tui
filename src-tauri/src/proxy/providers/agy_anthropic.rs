@@ -139,7 +139,41 @@ pub fn request(body: Value) -> Result<Value, ProxyError> {
         }
         result["tool_choice"] = choice;
     }
+    apply_reasoning(&body, &mut result)?;
     Ok(result)
+}
+
+/// The client's `reasoning_effort` (set from agy's effort variants) becomes
+/// Anthropic thinking under the same rules as Codex. Chat history carries no
+/// thinking signature, so a tool-result continuation runs with thinking off.
+fn apply_reasoning(body: &Value, result: &mut Value) -> Result<(), ProxyError> {
+    use super::transform_codex_anthropic::{
+        apply_reasoning_effort, disable_thinking_for_forced_tool, trailing_turn_supports_thinking,
+    };
+    let model = result["model"].as_str().unwrap_or_default().to_string();
+    let max_tokens = result["max_tokens"].as_u64().unwrap_or(8192);
+    let history_is_valid = result["messages"]
+        .as_array()
+        .is_some_and(|messages| trailing_turn_supports_thinking(messages));
+    let effort = body.get("reasoning_effort").and_then(Value::as_str);
+    let mut thinking =
+        apply_reasoning_effort(result, &model, effort, max_tokens, history_is_valid)?;
+    let forced = matches!(
+        result.pointer("/tool_choice/type").and_then(Value::as_str),
+        Some("any" | "tool")
+    );
+    if thinking && forced {
+        disable_thinking_for_forced_tool(result, &model)?;
+        thinking = false;
+    }
+    if thinking {
+        // Anthropic rejects sampling parameters while thinking is on.
+        if let Some(object) = result.as_object_mut() {
+            object.remove("temperature");
+            object.remove("top_p");
+        }
+    }
+    Ok(())
 }
 
 fn finish_reason(reason: &str) -> &'static str {
@@ -364,6 +398,47 @@ pub fn stream_with_completion<E: std::error::Error + Send + 'static>(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reasoning_effort_enables_budgeted_thinking() {
+        let body = serde_json::json!({"model": "claude-sonnet-4-5", "reasoning_effort": "high",
+            "max_tokens": 32000, "temperature": 0.2,
+            "messages": [{"role": "user", "content": "hi"}]});
+        let result = super::request(body).unwrap();
+        assert_eq!(
+            result["thinking"],
+            serde_json::json!({"type": "enabled", "budget_tokens": 16000})
+        );
+        assert!(result.get("temperature").is_none());
+    }
+
+    #[test]
+    fn tool_continuation_without_signed_thinking_keeps_thinking_off() {
+        let body = serde_json::json!({"model": "claude-sonnet-4-5", "reasoning_effort": "high",
+        "max_tokens": 32000,
+        "tools": [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}],
+        "messages": [
+            {"role": "user", "content": "hi"},
+            {"role": "assistant", "content": null, "reasoning_content": "think",
+             "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "f", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": "ok"}
+        ]});
+        let result = super::request(body).unwrap();
+        assert!(
+            result.get("thinking").is_none() || result["thinking"]["type"] == "disabled",
+            "{result}"
+        );
+    }
+
+    #[test]
+    fn forced_tool_choice_turns_thinking_off() {
+        let body = serde_json::json!({"model": "claude-sonnet-4-5", "reasoning_effort": "high",
+            "max_tokens": 32000, "tool_choice": "required",
+            "tools": [{"type": "function", "function": {"name": "f", "parameters": {"type": "object"}}}],
+            "messages": [{"role": "user", "content": "hi"}]});
+        let result = super::request(body).unwrap();
+        assert_eq!(result["thinking"]["type"], "disabled");
+    }
+
     use super::*;
     #[test]
     fn empty_argument_tools_emit_a_valid_object_at_block_stop() {

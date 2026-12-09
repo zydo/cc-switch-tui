@@ -450,6 +450,7 @@ impl ProxyServer {
             )
             .route("/v1beta/*path", post(handlers::handle_gemini))
             .route("/gemini/v1beta/*path", post(handlers::handle_gemini))
+            .layer(axum::middleware::from_fn(super::reasoning_scope::layer))
             .layer(DefaultBodyLimit::max(200 * 1024 * 1024))
             .layer(cors)
             .with_state(self.state.clone())
