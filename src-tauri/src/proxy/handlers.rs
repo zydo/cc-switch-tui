@@ -684,7 +684,9 @@ fn build_buffered_claude_transform_response<F>(
 where
     F: FnOnce(Value) -> Result<Value, ProxyError>,
 {
-    if aggregate_codex_oauth_responses_sse {
+    // Only a successful reply is an SSE stream; an error status carries a JSON
+    // error body that must keep its status and message.
+    if aggregate_codex_oauth_responses_sse && status.is_success() {
         let body = responses_sse_to_response_value(&String::from_utf8_lossy(&body))?;
         let body = serde_json::to_vec(&body).map_err(|error| {
             ProxyError::RequestFailed(format!("serialize aggregated upstream SSE failed: {error}"))

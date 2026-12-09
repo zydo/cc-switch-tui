@@ -1171,8 +1171,13 @@ where
     let response_bytes = Bytes::from(response_body);
     let estimated_output_tokens = estimate_tokens_from_bytes(&response_bytes);
 
+    // The rebuilt body is JSON whatever the upstream sent (an SSE stream is
+    // aggregated here for non-streaming clients), so its own content type must
+    // replace the upstream one rather than follow it as a second header.
+    let mut response_headers = headers.clone();
+    response_headers.remove(reqwest::header::CONTENT_TYPE);
     let mut builder = Response::builder().status(status);
-    copy_headers(&mut builder, headers, false, true);
+    copy_headers(&mut builder, &response_headers, false, true);
     builder = builder.header("content-type", "application/json");
 
     builder
