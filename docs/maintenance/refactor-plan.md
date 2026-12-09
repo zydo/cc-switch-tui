@@ -70,3 +70,9 @@ Branch `refactor/ir-hub`. Started 2026-12-09. This plan merges the provider/rout
 - Dead code, stale names and documentation drift across the repository.
 - Full acceptance: the full suite, the route matrix, `ir_cases` with no pending cases, and `tests/proxy_*.rs`. Coverage at least the phase 0 baseline.
 - A real end-to-end run of each app in the macOS test guest, then release. For macOS release slices, check `--version` on the arm64 slice.
+
+## Progress log
+
+Kept current so work can resume from here.
+
+- Phase 1: `src-tauri/src/domain/` holds the types and `resolve`. Provider templates move to the new types in phase 4, when the presets are rewritten against the new schema.

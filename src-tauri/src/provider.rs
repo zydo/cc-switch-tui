@@ -364,7 +364,7 @@ pub struct ProviderManager {
 }
 
 /// 用量查询脚本配置
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UsageScript {
     pub enabled: bool,
     pub language: String,
@@ -436,7 +436,7 @@ pub struct UsageResult {
 }
 
 /// 供应商单独的模型测试配置
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ProviderTestConfig {
     /// 是否启用单独配置（false 时使用全局配置）
     #[serde(default)]
@@ -462,7 +462,7 @@ pub struct ProviderTestConfig {
 }
 
 /// 供应商单独的代理配置
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct ProviderProxyConfig {
     /// 是否启用单独配置（false 时使用全局/系统代理）
     #[serde(default)]
@@ -533,7 +533,7 @@ pub struct CodexChatReasoningConfig {
 }
 
 /// Local proxy request overrides applied after route/protocol transforms.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct LocalProxyRequestOverrides {
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub headers: HashMap<String, String>,

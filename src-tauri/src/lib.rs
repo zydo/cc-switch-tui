@@ -18,6 +18,7 @@ mod config;
 pub mod daemon;
 mod database;
 mod deeplink;
+pub mod domain;
 mod error;
 mod gemini_config;
 mod gemini_mcp;
