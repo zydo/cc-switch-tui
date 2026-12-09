@@ -185,7 +185,11 @@ async fn non_copilot_claude_prepare_request_strips_one_m_suffix_after_mapping() 
 async fn deepseek_native_claude_prepare_request_normalizes_tool_thinking_history_before_send() {
     let (base_url, hits, bodies, server) =
         spawn_scripted_upstream(vec![(StatusCode::OK, json!({"ok": true}))]).await;
-    let provider = claude_provider("deepseek", &base_url, None);
+    let mut provider = claude_provider("deepseek", &base_url, None);
+    provider.meta = Some(crate::provider::ProviderMeta {
+        dialect: Some(crate::domain::Dialect::DeepSeek),
+        ..Default::default()
+    });
     let (_db, router) = test_router().await;
     let forwarder = RequestForwarder::new(router).expect("create forwarder");
 

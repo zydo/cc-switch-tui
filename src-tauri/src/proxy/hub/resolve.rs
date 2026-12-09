@@ -12,33 +12,6 @@ use crate::domain::{Dialect, DialectCaps, EffortParam, EffortValues, ThinkingPar
 use crate::provider::{CodexChatReasoningConfig, Provider};
 use crate::proxy::providers::gemini_shadow::GeminiShadowStore;
 
-const REASONING_VENDOR_HINTS: &[&str] = &["moonshot", "kimi", "deepseek", "mimo", "xiaomimimo"];
-
-fn base_urls(provider: &Provider) -> Vec<String> {
-    let settings = &provider.settings_config;
-    [
-        settings.pointer("/env/ANTHROPIC_BASE_URL"),
-        settings.get("base_url"),
-        settings.get("baseURL"),
-        settings.get("apiEndpoint"),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(Value::as_str)
-    .map(str::to_ascii_lowercase)
-    .collect()
-}
-
-fn is_reasoning_vendor(provider: &Provider, model: &str) -> bool {
-    let hit = |value: &str| {
-        let value = value.to_ascii_lowercase();
-        REASONING_VENDOR_HINTS
-            .iter()
-            .any(|hint| value.contains(hint))
-    };
-    hit(model) || base_urls(provider).iter().any(|url| hit(url))
-}
-
 fn caps_from_config(config: &CodexChatReasoningConfig, mut caps: DialectCaps) -> DialectCaps {
     let supports_effort = config.supports_effort.unwrap_or(false);
     let supports_thinking = config.supports_thinking.unwrap_or(false) || supports_effort;
@@ -87,16 +60,21 @@ fn caps_from_config(config: &CodexChatReasoningConfig, mut caps: DialectCaps) ->
 }
 
 /// The endpoint the app copy describes for `upstream`, as the pool reads it
-/// (`pool::split`): its dialect and capabilities. Until the presets name
-/// dialects, that is a subscription's dialect, OpenAI's own API or Standard.
-/// A copy with no such endpoint (a subscription with no URL) takes the
-/// dialect its credential implies.
-fn endpoint_of(app: &AppType, provider: &Provider, upstream: WireFormat) -> (Dialect, DialectCaps) {
+/// (`pool::split`): its dialect (chosen, or implied by the credential or the
+/// host) and capabilities. A copy with no such endpoint (a subscription with
+/// no URL) takes the dialect its credential implies, else the chosen one.
+pub fn endpoint_of(
+    app: &AppType,
+    provider: &Provider,
+    upstream: WireFormat,
+) -> (Dialect, DialectCaps) {
     let (pool, _) = crate::pool::split(app, provider, None);
     match pool.endpoint(upstream) {
         Some(endpoint) => (endpoint.dialect, endpoint.caps()),
         None => {
-            let dialect = crate::pool::credential_dialect(&pool.credential).unwrap_or_default();
+            let dialect = crate::pool::credential_dialect(&pool.credential)
+                .or_else(|| provider.meta.as_ref().and_then(|meta| meta.dialect))
+                .unwrap_or_default();
             (dialect, dialect.caps(upstream))
         }
     }
@@ -113,10 +91,6 @@ pub fn route(
     session_id: Option<&str>,
     gemini_shadow: Option<Arc<GeminiShadowStore>>,
 ) -> Route {
-    let model = body
-        .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
     let (dialect, mut caps) = endpoint_of(&app, provider, upstream);
     let mut effort_levels = None;
     let mut prompt_cache_key = None;
@@ -124,13 +98,14 @@ pub fn route(
     if upstream == WireFormat::OpenAiChat {
         // Codex history always carries the reasoning the proxy recorded, and
         // Chat upstreams that do not know the field ignore it.
-        caps.replay_reasoning_content |=
-            client == WireFormat::OpenAiResponses || is_reasoning_vendor(provider, model);
+        caps.replay_reasoning_content |= client == WireFormat::OpenAiResponses;
         if let Some(config) =
             crate::proxy::providers::resolve_codex_chat_reasoning_config(provider, body)
         {
             effort_levels = config.effort_levels.clone();
             caps = caps_from_config(&config, caps);
+        } else if caps.reasoning.values == EffortValues::Catalog {
+            effort_levels = crate::proxy::providers::zen_catalog_effort_levels(provider, body);
         }
         prompt_cache_key = provider
             .meta

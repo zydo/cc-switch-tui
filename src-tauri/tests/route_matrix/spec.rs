@@ -1,6 +1,7 @@
 //! App-neutral upstream descriptions and the one place that knows how each app
 //! stores a provider. When the provider schema changes, only this file should.
 
+use cc_switch_lib::domain::Dialect;
 use cc_switch_lib::{AppType, Provider, ProviderMeta};
 use serde_json::{json, Value};
 
@@ -33,6 +34,9 @@ pub struct Spec {
     pub api_key: String,
     /// Model the upstream should receive.
     pub model: String,
+    /// The dialect chosen for the provider; none leaves it to the host,
+    /// which for the mock upstream means Standard.
+    pub dialect: Option<Dialect>,
 }
 
 impl Spec {
@@ -43,7 +47,13 @@ impl Spec {
             base_url: base_url.into(),
             api_key: format!("sk-{id}-secret"),
             model: "upstream-model".into(),
+            dialect: None,
         }
+    }
+
+    pub fn dialect(mut self, dialect: Option<Dialect>) -> Self {
+        self.dialect = dialect;
+        self
     }
 
     pub fn model(mut self, model: &str) -> Self {
@@ -81,6 +91,12 @@ pub fn provider(app: AppType, spec: &Spec) -> Provider {
     };
     let mut provider = Provider::with_id(spec.id.clone(), spec.id.clone(), settings, None);
     provider.meta = meta;
+    if let Some(dialect) = spec.dialect {
+        provider
+            .meta
+            .get_or_insert_with(ProviderMeta::default)
+            .dialect = Some(dialect);
+    }
     provider.category = category;
     provider
 }

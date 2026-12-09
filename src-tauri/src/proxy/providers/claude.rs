@@ -12,7 +12,6 @@ pub struct ClaudeAdapter;
 
 const ANTHROPIC_THINKING_PLACEHOLDER: &str = "tool call";
 const ANTHROPIC_REDACTED_THINKING_PLACEHOLDER: &str = "[redacted thinking]";
-const REASONING_VENDOR_HINTS: &[&str] = &["moonshot", "kimi", "deepseek", "mimo", "xiaomimimo"];
 
 pub fn get_claude_api_format(provider: &Provider) -> &'static str {
     if let Some(meta) = provider.meta.as_ref() {
@@ -73,43 +72,17 @@ pub fn claude_api_format_needs_transform(api_format: &str) -> bool {
     )
 }
 
-fn is_reasoning_vendor_identifier(value: &str) -> bool {
-    let value = value.to_ascii_lowercase();
-    REASONING_VENDOR_HINTS
-        .iter()
-        .any(|hint| value.contains(hint))
-}
-
-fn should_normalize_anthropic_tool_thinking_history(
-    provider: &Provider,
-    body: &Value,
-    api_format: &str,
-) -> bool {
-    if api_format.trim() != "anthropic" {
-        return false;
-    }
-
-    if body
-        .get("model")
-        .and_then(|m| m.as_str())
-        .is_some_and(is_reasoning_vendor_identifier)
-    {
-        return true;
-    }
-
-    let settings = &provider.settings_config;
-    [
-        settings
-            .get("env")
-            .and_then(|env| env.get("ANTHROPIC_BASE_URL"))
-            .and_then(|v| v.as_str()),
-        settings.get("base_url").and_then(|v| v.as_str()),
-        settings.get("baseURL").and_then(|v| v.as_str()),
-        settings.get("apiEndpoint").and_then(|v| v.as_str()),
-    ]
-    .into_iter()
-    .flatten()
-    .any(is_reasoning_vendor_identifier)
+/// Anthropic-compatible vendors whose dialect needs a thinking block on
+/// every assistant tool-call turn (R8).
+fn should_normalize_anthropic_tool_thinking_history(provider: &Provider, api_format: &str) -> bool {
+    api_format.trim() == "anthropic"
+        && crate::proxy::hub::resolve::endpoint_of(
+            &crate::app_config::AppType::Claude,
+            provider,
+            crate::domain::WireFormat::Anthropic,
+        )
+        .1
+        .thinking_on_tool_history
 }
 
 pub fn normalize_anthropic_tool_thinking_history_for_provider(
@@ -117,7 +90,7 @@ pub fn normalize_anthropic_tool_thinking_history_for_provider(
     provider: &Provider,
     api_format: &str,
 ) -> bool {
-    if !should_normalize_anthropic_tool_thinking_history(provider, body, api_format) {
+    if !should_normalize_anthropic_tool_thinking_history(provider, api_format) {
         return false;
     }
 

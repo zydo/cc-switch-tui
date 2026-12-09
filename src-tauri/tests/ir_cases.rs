@@ -16,9 +16,7 @@
 //!   "upstream": "anthropic" | "openai_chat" | "openai_responses" | "gemini"
 //!             | "codex_oauth" | "xai_oauth" | "copilot",
 //!   "model": "upstream-model",                                  // optional
-//!   "dialect": "deepseek",   // optional: the provider's dialect. Until dialects are
-//!                            // declared, the runner maps it to what the old code
-//!                            // sniffs (DeepSeek: the model name).
+//!   "dialect": "deepseek",   // optional: the dialect chosen for the provider
 //!   "pending": "why the current proxy does not do this yet",    // optional
 //!   "turns": [ turn, ... ]          // or the turn's fields at the top level
 //! }
@@ -372,20 +370,20 @@ async fn run(case: Value) -> Vec<String> {
         .as_str()
         .unwrap_or_else(|| default_client(app_key));
     let upstream_kind = upstream_of(case["upstream"].as_str().expect("upstream"));
-    let model = case["model"]
-        .as_str()
-        .unwrap_or(match case["dialect"].as_str() {
-            Some("deepseek") => "deepseek-v4-flash",
-            Some(other) => panic!("unknown dialect {other}"),
-            None => "upstream-model",
-        });
+    let model = case["model"].as_str().unwrap_or("upstream-model");
+    let dialect = case["dialect"].as_str().map(|name| {
+        cc_switch_lib::domain::Dialect::parse(name)
+            .unwrap_or_else(|| panic!("unknown dialect {name}"))
+    });
     let turns: Vec<Value> = match case.get("turns") {
         Some(Value::Array(turns)) => turns.clone(),
         _ => vec![case.clone()],
     };
 
     let upstream = Upstream::start().await;
-    let spec = Spec::new("primary", upstream_kind, &upstream.base("primary")).model(model);
+    let spec = Spec::new("primary", upstream_kind, &upstream.base("primary"))
+        .model(model)
+        .dialect(dialect);
     let app = app_of(app_key);
     let proxy = Proxy::start(app.clone(), vec![spec::provider(app, &spec)]).await;
     wire_subscription(upstream_kind, &upstream.base("primary"));

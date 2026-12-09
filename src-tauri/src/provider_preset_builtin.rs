@@ -20,11 +20,36 @@ pub(crate) fn builtin_provider_preset_value(
     app_type: &AppType,
     preset: BuiltinProviderPresetId,
 ) -> Option<Value> {
-    match app_type {
+    let mut value = match app_type {
         AppType::Claude => Some(claude_provider_preset(preset)),
         AppType::Codex => Some(codex_provider_preset(preset)),
         AppType::Agy => agy_provider_preset(preset),
         _ => None,
+    }?;
+    if !value.get("meta").is_some_and(Value::is_object) {
+        value["meta"] = json!({});
+    }
+    value["meta"]["dialect"] = json!(preset_dialect(preset));
+    Some(value)
+}
+
+/// The dialect a preset's endpoints speak, so the proxy need not guess it
+/// from the URL.
+fn preset_dialect(preset: BuiltinProviderPresetId) -> crate::domain::Dialect {
+    use crate::domain::Dialect;
+    use BuiltinProviderPresetId::*;
+    match preset {
+        DeepSeek => Dialect::DeepSeek,
+        Kimi => Dialect::Kimi,
+        Qwen => Dialect::Qwen,
+        ZhipuGlm | ZhipuGlmEn => Dialect::Glm,
+        // A gateway to several vendors' models; its saved reasoning settings
+        // describe the default model.
+        ModelScope => Dialect::Standard,
+        MiniMax => Dialect::MiniMax,
+        XiaomiMimo | XiaomiMimoTokenPlan => Dialect::MiMo,
+        OpenCodeGo => Dialect::OpenCodeZen,
+        OpenRouter => Dialect::OpenRouter,
     }
 }
 
@@ -645,6 +670,46 @@ mod agy_tests {
                 projected.top["models"]["list"][0]["modelId"],
                 provider.settings_config["gateway"]["defaultModel"]
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod dialect_tests {
+    use super::*;
+
+    #[test]
+    fn presets_name_the_dialect_their_pool_endpoint_gets() {
+        use BuiltinProviderPresetId::*;
+        let presets = [
+            DeepSeek,
+            Kimi,
+            Qwen,
+            ZhipuGlm,
+            ZhipuGlmEn,
+            ModelScope,
+            MiniMax,
+            XiaomiMimo,
+            XiaomiMimoTokenPlan,
+            OpenCodeGo,
+            OpenRouter,
+        ];
+        for app in [AppType::Claude, AppType::Codex, AppType::Agy] {
+            for preset in presets {
+                let Some(value) = builtin_provider_preset_value(&app, preset) else {
+                    continue;
+                };
+                let provider: crate::Provider = serde_json::from_value(value).unwrap();
+                let (pool, _) = crate::pool::split(&app, &provider, None);
+                for endpoint in &pool.endpoints {
+                    assert_eq!(
+                        endpoint.dialect,
+                        preset_dialect(preset),
+                        "{app:?} {preset:?} {}",
+                        endpoint.base_url
+                    );
+                }
+            }
         }
     }
 }

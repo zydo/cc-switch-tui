@@ -434,6 +434,7 @@ fn template_default_meta(template: ProviderAddTemplate) -> Option<ProviderMeta> 
         }),
         ProviderAddTemplate::Deepseek => Some(ProviderMeta {
             api_format: Some("openai_responses".to_string()),
+            dialect: Some(crate::domain::Dialect::DeepSeek),
             ..Default::default()
         }),
         ProviderAddTemplate::XaiOauth => Some(ProviderMeta {

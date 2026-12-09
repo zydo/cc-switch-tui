@@ -555,6 +555,10 @@ pub struct ProviderMeta {
     /// copy made before another app's edit does not undo it.
     #[serde(rename = "poolBase", skip_serializing_if = "Option::is_none")]
     pub pool_base: Option<std::collections::BTreeMap<String, String>>,
+    /// The dialect chosen for this provider's endpoint (by a preset or the
+    /// user). Absent, the endpoint's host decides (`Dialect::infer`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialect: Option<crate::domain::Dialect>,
     /// 是否在写入 live 配置时合并通用配置片段
     #[serde(
         rename = "commonConfigEnabled",

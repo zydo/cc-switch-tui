@@ -17,6 +17,7 @@ mod proto;
 #[path = "route_matrix/spec.rs"]
 mod spec;
 
+use cc_switch_lib::domain::Dialect;
 use cc_switch_lib::test_hooks::{self, OAuthKind};
 use cc_switch_lib::AppType;
 use serde_json::Value;
@@ -262,12 +263,25 @@ async fn converse_with_model(
     stream: bool,
     failover: bool,
 ) -> Conversation {
+    converse_with_dialect(route, model, None, stream, failover).await
+}
+
+async fn converse_with_dialect(
+    route: Route,
+    model: &str,
+    dialect: Option<Dialect>,
+    stream: bool,
+    failover: bool,
+) -> Conversation {
     let upstream = Upstream::start().await;
-    let mut providers =
-        vec![Spec::new("primary", route.upstream, &upstream.base("primary")).model(model)];
+    let spec = |id: &str| {
+        Spec::new(id, route.upstream, &upstream.base(id))
+            .model(model)
+            .dialect(dialect)
+    };
+    let mut providers = vec![spec("primary")];
     if failover {
-        providers
-            .push(Spec::new("secondary", route.upstream, &upstream.base("secondary")).model(model));
+        providers.push(spec("secondary"));
     }
     let proxy = Proxy::start_with(
         route.app(),
@@ -1082,7 +1096,8 @@ route!(agy_to_xai_oauth, "agy", Format::Chat, Up::XaiOAuth);
 #[tokio::test]
 async fn claude_chat_replays_reasoning_for_reasoning_vendor() {
     let route = Route::new("claude", Format::Anthropic, Up::OpenAiChat);
-    let conversation = converse_with_model(route, "deepseek-v4", false, false).await;
+    let conversation =
+        converse_with_dialect(route, "deepseek-v4", Some(Dialect::DeepSeek), false, false).await;
     conversation.second.ok();
     let request = conversation.followup(&route);
     assert_eq!(request.history_reasoning, proto::REASONING, "{request:?}");

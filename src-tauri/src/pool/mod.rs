@@ -76,30 +76,17 @@ pub(crate) fn credential_dialect(credential: &Credential) -> Option<Dialect> {
     }
 }
 
-/// A subscription fixes the dialect; otherwise an endpoint keeps the one it
-/// has, and a new one is OpenAI's own API when its URL says so.
+/// An endpoint's dialect: the one its credential implies, else the one
+/// chosen for the provider, else the one its host implies.
 fn dialect_of(
     credential: &Credential,
-    existing: Option<&Endpoint>,
+    chosen: Option<Dialect>,
     format: WireFormat,
     url: &str,
 ) -> Dialect {
-    if let Some(dialect) = credential_dialect(credential) {
-        return dialect;
-    }
-    // OpenAI's own API is read from the URL each time; other dialects are
-    // chosen, not inferred, so they stay.
-    if let Some(endpoint) =
-        existing.filter(|endpoint| !matches!(endpoint.dialect, Dialect::Standard | Dialect::OpenAi))
-    {
-        return endpoint.dialect;
-    }
-    if format == WireFormat::OpenAiResponses && url.to_ascii_lowercase().contains("api.openai.com")
-    {
-        Dialect::OpenAi
-    } else {
-        Dialect::Standard
-    }
+    credential_dialect(credential)
+        .or(chosen)
+        .unwrap_or_else(|| Dialect::infer(format, url))
 }
 
 /// An app's provider as the pool provider (updating `existing`, the pool's
@@ -135,7 +122,7 @@ pub fn split(
             .position(|endpoint| endpoint.format == format);
         let dialect = dialect_of(
             &pool.credential,
-            position.map(|index| &pool.endpoints[index]),
+            meta.and_then(|meta| meta.dialect),
             format,
             &url,
         );
@@ -223,7 +210,8 @@ pub(crate) fn routing_requirement(app: &AppType, provider: &AppProvider) -> Opti
         .format
         .unwrap_or_else(|| domain::native_formats(app)[0]);
     let url = shared.base_url.unwrap_or_default();
-    let mut endpoint = Endpoint::new(format, dialect_of(&credential, None, format, &url), url);
+    let chosen = provider.meta.as_ref().and_then(|meta| meta.dialect);
+    let mut endpoint = Endpoint::new(format, dialect_of(&credential, chosen, format, &url), url);
     endpoint.full_url = matches!(credential, Credential::ApiKey { .. })
         && provider
             .meta
@@ -347,6 +335,11 @@ pub fn project(
         _ => None,
     };
     if let Some(endpoint) = &endpoint {
+        // Only a dialect that was chosen is written; an inferred one follows
+        // the URL.
+        meta.dialect = (credential_dialect(&pool.credential).is_none()
+            && endpoint.dialect != Dialect::infer(endpoint.format, &endpoint.base_url))
+        .then_some(endpoint.dialect);
         meta.is_full_url = endpoint.full_url.then_some(true);
         meta.endpoint_auto_select = endpoint.auto_select.then_some(true);
         meta.custom_endpoints

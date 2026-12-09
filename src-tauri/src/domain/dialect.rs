@@ -191,6 +191,63 @@ impl Dialect {
         }
     }
 
+    /// The dialect an endpoint's host implies, for endpoints whose dialect
+    /// nobody chose (a provider not made from a preset). Only the host is
+    /// read: a model name says nothing about the gateway that serves it.
+    pub fn infer(format: WireFormat, url: &str) -> Self {
+        let host = url
+            .split("://")
+            .nth(1)
+            .unwrap_or(url)
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default()
+            .rsplit('@')
+            .next()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let on = |domain: &str| host == domain || host.ends_with(&format!(".{domain}"));
+        let has = |token: &str| host.contains(token);
+        if on("api.openai.com") {
+            // OpenAI's Chat API is served as the standard format.
+            return if format == WireFormat::OpenAiResponses {
+                Dialect::OpenAi
+            } else {
+                Dialect::Standard
+            };
+        }
+        if on("x.ai") {
+            Dialect::Xai
+        } else if has("deepseek") {
+            Dialect::DeepSeek
+        } else if has("moonshot") || has("kimi") {
+            Dialect::Kimi
+        } else if has("bigmodel") || on("z.ai") || has("zhipu") {
+            Dialect::Glm
+        } else if has("dashscope") || has("bailian") {
+            Dialect::Qwen
+        } else if has("minimax") {
+            Dialect::MiniMax
+        } else if has("mimo") {
+            Dialect::MiMo
+        } else if has("stepfun") {
+            Dialect::StepFun
+        } else if has("openrouter") {
+            Dialect::OpenRouter
+        } else if has("siliconflow") {
+            Dialect::SiliconFlow
+        } else if on("opencode.ai") {
+            Dialect::OpenCodeZen
+        } else if has("bedrock") {
+            Dialect::Bedrock
+        } else {
+            Dialect::Standard
+        }
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         let value = value.trim().to_ascii_lowercase().replace(['-', ' '], "_");
         Self::ALL.into_iter().find(|dialect| {
@@ -215,7 +272,10 @@ impl Dialect {
         let mut caps = match (self, format) {
             (_, WireFormat::Anthropic) => DialectCaps {
                 reasoning: reasoning(T::Native, E::None, EffortValues::Standard),
-                thinking_on_tool_history: matches!(self, Dialect::DeepSeek | Dialect::Kimi),
+                thinking_on_tool_history: matches!(
+                    self,
+                    Dialect::DeepSeek | Dialect::Kimi | Dialect::MiMo
+                ),
                 ..DialectCaps::default()
             },
             // Gemini thinks by default; no control is forwarded to it.
@@ -348,6 +408,45 @@ mod tests {
                 .caps(WireFormat::OpenAiChat)
                 .replay_reasoning_content
         );
+    }
+
+    #[test]
+    fn hosts_imply_dialects() {
+        let chat = WireFormat::OpenAiChat;
+        assert_eq!(
+            Dialect::infer(chat, "https://api.deepseek.com/v1"),
+            Dialect::DeepSeek
+        );
+        assert_eq!(
+            Dialect::infer(WireFormat::Anthropic, "https://api.moonshot.cn/anthropic"),
+            Dialect::Kimi
+        );
+        assert_eq!(
+            Dialect::infer(chat, "https://open.bigmodel.cn/api/paas/v4"),
+            Dialect::Glm
+        );
+        assert_eq!(
+            Dialect::infer(chat, "https://openrouter.ai/api/v1"),
+            Dialect::OpenRouter
+        );
+        assert_eq!(
+            Dialect::infer(chat, "https://opencode.ai/zen/v1"),
+            Dialect::OpenCodeZen
+        );
+        assert_eq!(
+            Dialect::infer(WireFormat::OpenAiResponses, "https://api.openai.com/v1"),
+            Dialect::OpenAi
+        );
+        assert_eq!(
+            Dialect::infer(chat, "https://api.openai.com/v1"),
+            Dialect::Standard
+        );
+        // The path and the model are not read.
+        assert_eq!(
+            Dialect::infer(chat, "https://gateway.example.com/deepseek/v1"),
+            Dialect::Standard
+        );
+        assert_eq!(Dialect::infer(chat, "https://xyz.ai/v1"), Dialect::Standard);
     }
 
     #[test]

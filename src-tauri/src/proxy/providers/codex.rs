@@ -286,28 +286,24 @@ pub fn apply_codex_upstream_model(provider: &Provider, body: &mut JsonValue) -> 
     Some(upstream_model)
 }
 
+/// The reasoning settings saved on a Codex Chat provider, if any. Without
+/// them the endpoint's dialect decides (`hub::resolve`).
 pub fn resolve_codex_chat_reasoning_config(
     provider: &Provider,
     body: &JsonValue,
 ) -> Option<CodexChatReasoningConfig> {
-    let mut config = if let Some(config) = provider
-        .meta
-        .as_ref()
-        .and_then(|meta| meta.codex_chat_reasoning.clone())
-    {
-        normalize_codex_chat_reasoning_config(config)
-    } else {
-        infer_codex_chat_reasoning_config(provider, body)?
-    };
-
+    let mut config = normalize_codex_chat_reasoning_config(
+        provider.meta.as_ref()?.codex_chat_reasoning.clone()?,
+    );
     if config.effort_value_mode.as_deref() == Some("zen") {
         config.effort_levels = zen_catalog_effort_levels(provider, body);
     }
-
     Some(config)
 }
 
-fn zen_catalog_effort_levels(provider: &Provider, body: &JsonValue) -> Option<Vec<String>> {
+/// The reasoning levels the provider's model catalog lists for the
+/// request's model (OpenCode Zen).
+pub fn zen_catalog_effort_levels(provider: &Provider, body: &JsonValue) -> Option<Vec<String>> {
     let model = body.get("model")?.as_str()?.trim();
     if model.is_empty() {
         return None;
@@ -341,162 +337,6 @@ fn normalize_codex_chat_reasoning_config(
         config.supports_thinking = Some(true);
     }
     config
-}
-
-fn infer_codex_chat_reasoning_config(
-    provider: &Provider,
-    body: &JsonValue,
-) -> Option<CodexChatReasoningConfig> {
-    let model = body
-        .get("model")
-        .and_then(|value| value.as_str())
-        .map(ToString::to_string)
-        .or_else(|| codex_provider_upstream_model(provider))
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let base_url = codex_provider_base_url(provider)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let name = provider.name.to_ascii_lowercase();
-
-    if let Some(config) = infer_aggregator_platform_config(&name, &base_url) {
-        return Some(config);
-    }
-
-    let haystack = format!("{name} {base_url} {model}");
-
-    if haystack.contains("deepseek") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(true),
-            thinking_param: Some("thinking".to_string()),
-            effort_param: Some("reasoning_effort".to_string()),
-            effort_value_mode: Some("deepseek".to_string()),
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("stepfun") || haystack.contains("step-3.5-flash-2603") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(model.contains("2603")),
-            thinking_param: Some("none".to_string()),
-            effort_param: Some("reasoning_effort".to_string()),
-            effort_value_mode: Some("low_high".to_string()),
-            output_format: Some("reasoning".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("kimi") || haystack.contains("moonshot") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("thinking".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("glm") || haystack.contains("zhipu") || haystack.contains("z.ai") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("thinking".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("qwen") || haystack.contains("dashscope") || haystack.contains("bailian") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("enable_thinking".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("minimax") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("reasoning_split".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_details".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if haystack.contains("mimo") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("thinking".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    None
-}
-
-fn infer_aggregator_platform_config(
-    name: &str,
-    base_url: &str,
-) -> Option<CodexChatReasoningConfig> {
-    let platform = format!("{name} {base_url}");
-
-    if platform.contains("openrouter") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(false),
-            supports_effort: Some(true),
-            thinking_param: Some("none".to_string()),
-            effort_param: Some("reasoning.effort".to_string()),
-            effort_value_mode: Some("openrouter".to_string()),
-            output_format: Some("auto".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    if platform.contains("siliconflow") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(false),
-            thinking_param: Some("enable_thinking".to_string()),
-            effort_param: Some("none".to_string()),
-            effort_value_mode: None,
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    // Zen uses gateway-level reasoning_effort with each model's catalog levels,
-    // rather than the model vendor's native thinking parameters (upstream #6123).
-    if platform.contains("opencode.ai") {
-        return Some(CodexChatReasoningConfig {
-            supports_thinking: Some(true),
-            supports_effort: Some(true),
-            thinking_param: Some("none".to_string()),
-            effort_param: Some("reasoning_effort".to_string()),
-            effort_value_mode: Some("zen".to_string()),
-            output_format: Some("reasoning_content".to_string()),
-            effort_levels: None,
-        });
-    }
-
-    None
 }
 
 fn is_chat_wire_api(value: &str) -> bool {
@@ -1103,23 +943,53 @@ wire_api = "chat"
         assert_eq!(body["model"], "deepseek-reasoner");
     }
 
-    #[test]
-    fn test_resolve_codex_chat_reasoning_infers_deepseek_effort_support() {
-        let provider = create_provider(json!({
-            "base_url": "https://api.deepseek.com/v1",
-            "api_format": "openai_chat"
+    fn chat_provider(name: &str, base_url: &str) -> Provider {
+        let mut provider = create_provider(json!({
+            "auth": {"OPENAI_API_KEY": "sk-test"},
+            "config": format!(
+                "model_provider = \"custom\"\nmodel = \"m\"\n\n[model_providers.custom]\nname = \"custom\"\nbase_url = \"{base_url}\"\nwire_api = \"chat\"\n"
+            )
         }));
+        provider.name = name.to_string();
+        provider
+    }
 
-        let config =
-            resolve_codex_chat_reasoning_config(&provider, &json!({ "model": "deepseek-v4-pro" }))
-                .expect("infer deepseek reasoning");
+    fn chat_dialect(provider: &Provider) -> crate::domain::Dialect {
+        crate::proxy::hub::resolve::endpoint_of(
+            &crate::app_config::AppType::Codex,
+            provider,
+            crate::domain::WireFormat::OpenAiChat,
+        )
+        .0
+    }
 
-        assert_eq!(config.supports_thinking, Some(true));
-        assert_eq!(config.supports_effort, Some(true));
-        assert_eq!(config.thinking_param.as_deref(), Some("thinking"));
-        assert_eq!(config.effort_param.as_deref(), Some("reasoning_effort"));
-        assert_eq!(config.effort_value_mode.as_deref(), Some("deepseek"));
-        assert_eq!(config.output_format.as_deref(), Some("reasoning_content"));
+    #[test]
+    fn chat_reasoning_follows_the_hosts_dialect() {
+        use crate::domain::Dialect;
+        for (url, dialect) in [
+            ("https://api.deepseek.com/v1", Dialect::DeepSeek),
+            ("https://openrouter.ai/api/v1", Dialect::OpenRouter),
+            ("https://api.siliconflow.cn/v1", Dialect::SiliconFlow),
+            ("https://api.example.com/v1", Dialect::Standard),
+        ] {
+            let provider = chat_provider("Test", url);
+            assert_eq!(chat_dialect(&provider), dialect, "{url}");
+            // Without saved settings the dialect decides alone.
+            assert!(
+                resolve_codex_chat_reasoning_config(&provider, &json!({"model": "glm-5.2"}))
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn a_chosen_dialect_wins_over_the_host_and_the_name() {
+        let mut provider = chat_provider("OpenCode compatible", "https://api.example.com/v1");
+        provider.meta = Some(crate::provider::ProviderMeta {
+            dialect: Some(crate::domain::Dialect::Glm),
+            ..Default::default()
+        });
+        assert_eq!(chat_dialect(&provider), crate::domain::Dialect::Glm);
     }
 
     #[test]
@@ -1154,20 +1024,6 @@ wire_api = "chat"
     }
 
     #[test]
-    fn opencode_name_alone_does_not_override_vendor_reasoning() {
-        let mut provider = create_provider(json!({
-            "base_url": "https://api.example.com/v1",
-            "api_format": "openai_chat"
-        }));
-        provider.name = "OpenCode compatible".to_string();
-        let config = resolve_codex_chat_reasoning_config(&provider, &json!({"model": "glm-5.2"}))
-            .expect("infer model vendor reasoning");
-        assert_eq!(config.thinking_param.as_deref(), Some("thinking"));
-        assert_eq!(config.supports_effort, Some(false));
-        assert_ne!(config.effort_value_mode.as_deref(), Some("zen"));
-    }
-
-    #[test]
     fn opencode_go_preset_attaches_reasoning_levels_for_the_requested_model() {
         let value = crate::provider_preset_builtin::builtin_provider_preset_value(
             &crate::app_config::AppType::Codex,
@@ -1175,73 +1031,16 @@ wire_api = "chat"
         )
         .expect("OpenCode Go preset");
         let provider: Provider = serde_json::from_value(value).expect("valid provider preset");
+        assert_eq!(chat_dialect(&provider), crate::domain::Dialect::OpenCodeZen);
 
-        let glm = resolve_codex_chat_reasoning_config(&provider, &json!({ "model": "glm-5.3" }))
-            .expect("GLM reasoning config");
-        assert_eq!(
-            glm.effort_levels,
-            Some(vec![
-                "low".to_string(),
-                "high".to_string(),
-                "max".to_string()
-            ])
-        );
-
-        let flash = resolve_codex_chat_reasoning_config(
-            &provider,
-            &json!({ "model": "deepseek-v4.1-flash" }),
-        )
-        .expect("DeepSeek reasoning config");
-        assert_eq!(
-            flash.effort_levels,
-            Some(vec![
-                "low".to_string(),
-                "high".to_string(),
-                "max".to_string()
-            ])
-        );
-
-        let toggle =
-            resolve_codex_chat_reasoning_config(&provider, &json!({ "model": "mimo-v2.6-pro" }))
-                .expect("toggle-only reasoning config");
-        assert!(toggle.effort_levels.is_none());
-    }
-
-    #[test]
-    fn test_resolve_codex_chat_reasoning_openrouter_platform_overrides_model() {
-        let provider = create_provider(json!({
-            "base_url": "https://openrouter.ai/api/v1",
-            "api_format": "openai_chat"
-        }));
-
-        let config = resolve_codex_chat_reasoning_config(
-            &provider,
-            &json!({ "model": "deepseek/deepseek-r1" }),
-        )
-        .expect("infer openrouter reasoning");
-
-        assert_eq!(config.supports_thinking, Some(false));
-        assert_eq!(config.supports_effort, Some(true));
-        assert_eq!(config.thinking_param.as_deref(), Some("none"));
-        assert_eq!(config.effort_param.as_deref(), Some("reasoning.effort"));
-        assert_eq!(config.effort_value_mode.as_deref(), Some("openrouter"));
-    }
-
-    #[test]
-    fn test_resolve_codex_chat_reasoning_siliconflow_platform_overrides_minimax() {
-        let provider = create_provider(json!({
-            "base_url": "https://api.siliconflow.cn/v1",
-            "api_format": "openai_chat"
-        }));
-
-        let config =
-            resolve_codex_chat_reasoning_config(&provider, &json!({ "model": "MiniMax-M2" }))
-                .expect("infer siliconflow reasoning");
-
-        assert_eq!(config.supports_thinking, Some(true));
-        assert_eq!(config.supports_effort, Some(false));
-        assert_eq!(config.thinking_param.as_deref(), Some("enable_thinking"));
-        assert_eq!(config.effort_param.as_deref(), Some("none"));
-        assert_eq!(config.output_format.as_deref(), Some("reasoning_content"));
+        let levels = |model: &str| zen_catalog_effort_levels(&provider, &json!({ "model": model }));
+        let expected = Some(vec![
+            "low".to_string(),
+            "high".to_string(),
+            "max".to_string(),
+        ]);
+        assert_eq!(levels("glm-5.3"), expected);
+        assert_eq!(levels("deepseek-v4.1-flash"), expected);
+        assert!(levels("mimo-v2.6-pro").is_none());
     }
 }
