@@ -80,6 +80,24 @@ cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custo
 
 `stream-check` 只探测端点连通性；收到 HTTP 响应不代表 API Key 有效、模型可用或推理成功。
 
+### 供应商池与方言
+
+所有供应商都保存在同一个池中。每个应用只列出添加到它的供应商；添加到多个应用的供应商共享密钥和端点，在任一应用中编辑，其他应用会同步更新，正在使用它的应用的 live 配置也会一并更新。
+
+```bash
+cc-switch-tui provider pool list                         # 池中每个供应商及使用它的应用（✓ = 当前）
+cc-switch-tui --app codex provider pool unbound          # Codex 可用但尚未添加的池中供应商
+cc-switch-tui --app codex provider pool bind <pool-id>   # 添加到 Codex（加 --switch 立即切换）
+cc-switch-tui provider dialect <id>                      # 查看每个端点使用的方言
+cc-switch-tui provider dialect <id> kimi                 # 指定方言；`auto` 按端点主机推断
+```
+
+方言告诉代理：一个兼容 OpenAI 或 Anthropic 格式的厂商在标准格式之外还接受什么——如何开启推理、是否需要回传之前的推理内容、会拒绝哪些字段。内置预设会设置方言；其他供应商按端点主机推断（例如 `api.deepseek.com` 即 DeepSeek）。当网关用自己的主机提供某个厂商的模型时，请手动指定。订阅（ChatGPT、xAI、GitHub Copilot）的方言由登录方式决定。
+
+在 TUI 的供应商列表中，按 `b` 从池中添加供应商，按 `D` 为选中的供应商指定方言。额度与用量显示在主页，也可通过 `provider quota` 查询，无论来源是订阅的用量窗口、余额、编程套餐还是用量脚本。
+
+数据库第 28 版引入了供应商池。从更早版本升级后，池从空开始：各应用 live 配置中的供应商（每个应用的当前供应商，以及 OpenCode、OpenClaw、Hermes、Pi 列出的全部供应商）会重新导入，其他供应商需要重新添加。
+
 <a id="mcp-server-management"></a>
 
 ## MCP 服务器管理

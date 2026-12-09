@@ -136,6 +136,8 @@ pub fn split(
         };
         endpoint.base_url = url;
         endpoint.dialect = dialect;
+        endpoint.dialect_chosen = credential_dialect(&pool.credential).is_none()
+            && meta.and_then(|meta| meta.dialect).is_some();
         endpoint.full_url = meta.and_then(|meta| meta.is_full_url).unwrap_or(false);
         if let Some(meta) = meta {
             let mut alternates = meta
@@ -166,7 +168,7 @@ pub fn split(
         pool.test_config = meta.test_config.clone();
         pool.quota = match (&meta.usage_script, pool.credential.oauth_kind()) {
             (Some(script), _) => QuotaSource::Script {
-                script: script.clone(),
+                script: Box::new(script.clone()),
             },
             (None, Some(kind)) => QuotaSource::Subscription { kind },
             (None, None) => match pool.quota {
@@ -331,15 +333,13 @@ pub fn project(
     meta.local_proxy_request_overrides = pool.request_overrides.clone();
     meta.test_config = pool.test_config.clone();
     meta.usage_script = match &pool.quota {
-        QuotaSource::Script { script } => Some(script.clone()),
+        QuotaSource::Script { script } => Some(script.as_ref().clone()),
         _ => None,
     };
     if let Some(endpoint) = &endpoint {
         // Only a dialect that was chosen is written; an inferred one follows
         // the URL.
-        meta.dialect = (credential_dialect(&pool.credential).is_none()
-            && endpoint.dialect != Dialect::infer(endpoint.format, &endpoint.base_url))
-        .then_some(endpoint.dialect);
+        meta.dialect = endpoint.dialect_chosen.then_some(endpoint.dialect);
         meta.is_full_url = endpoint.full_url.then_some(true);
         meta.endpoint_auto_select = endpoint.auto_select.then_some(true);
         meta.custom_endpoints

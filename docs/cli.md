@@ -76,6 +76,24 @@ cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custo
 
 `stream-check` probes endpoint reachability; an HTTP response does not prove API-key validity, model availability or successful inference.
 
+### Provider pool and dialects
+
+Every provider lives in one pool. Each app lists the providers added to it; a provider added to several apps shares its key and endpoints, so editing it in one app updates the others, including their live configs where it is in use.
+
+```bash
+cc-switch-tui provider pool list                         # Every pool provider and the apps that use it (✓ = current)
+cc-switch-tui --app codex provider pool unbound          # Pool providers Codex can use but has not added
+cc-switch-tui --app codex provider pool bind <pool-id>   # Add one to Codex (add --switch to use it right away)
+cc-switch-tui provider dialect <id>                      # Show the dialect each endpoint speaks
+cc-switch-tui provider dialect <id> kimi                 # Choose a dialect; `auto` follows the endpoint's host
+```
+
+A dialect tells the proxy what an OpenAI- or Anthropic-compatible vendor accepts beyond the standard format: how reasoning is switched on, whether earlier reasoning must be sent back, and which fields it rejects. Built-in presets set it; for other providers it follows the endpoint's host (for example `api.deepseek.com` is DeepSeek). Choose one when a gateway serves a vendor under its own host. Subscriptions (ChatGPT, xAI, GitHub Copilot) take their dialect from the sign-in.
+
+In the TUI's provider list, `b` adds a provider from the pool and `D` chooses the selected provider's dialect. Quota and usage appear on the main page and through `provider quota`, whatever the source: a subscription's windows, a balance, a coding plan or a usage script.
+
+Database version 28 introduced the pool. Upgrading from an earlier version starts with an empty pool: providers found in the apps' live configs (each app's current one, and every provider listed by OpenCode, OpenClaw, Hermes and Pi) are imported again, and other providers need to be added again.
+
 ## MCP Server Management
 
 Manage Model Context Protocol servers across Claude, Codex, Antigravity, Gemini, Grok Build, OpenCode, and Hermes.

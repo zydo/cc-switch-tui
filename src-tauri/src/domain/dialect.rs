@@ -92,6 +92,17 @@ pub struct ReasoningControl {
     pub values: EffortValues,
 }
 
+/// Models from vendors that reject a tool turn whose reasoning is missing
+/// (DeepSeek, Kimi, MiMo), by name. Only the repairs that restore that
+/// reasoning use it, and only for a Standard endpoint: a gateway serving
+/// these models under its own host.
+pub fn reasoning_vendor_model(model: &str) -> bool {
+    let model = model.to_ascii_lowercase();
+    ["deepseek", "kimi", "moonshot", "mimo"]
+        .iter()
+        .any(|hint| model.contains(hint))
+}
+
 impl ReasoningControl {
     pub fn accepts_any(&self) -> bool {
         self.thinking != ThinkingParam::None || self.effort != EffortParam::None
@@ -223,7 +234,7 @@ impl Dialect {
             Dialect::Xai
         } else if has("deepseek") {
             Dialect::DeepSeek
-        } else if has("moonshot") || has("kimi") {
+        } else if has("moonshot") || on("kimi.com") {
             Dialect::Kimi
         } else if has("bigmodel") || on("z.ai") || has("zhipu") {
             Dialect::Glm
@@ -231,7 +242,7 @@ impl Dialect {
             Dialect::Qwen
         } else if has("minimax") {
             Dialect::MiniMax
-        } else if has("mimo") {
+        } else if has("xiaomimimo") {
             Dialect::MiMo
         } else if has("stepfun") {
             Dialect::StepFun
@@ -241,7 +252,7 @@ impl Dialect {
             Dialect::SiliconFlow
         } else if on("opencode.ai") {
             Dialect::OpenCodeZen
-        } else if has("bedrock") {
+        } else if has("bedrock-runtime") {
             Dialect::Bedrock
         } else {
             Dialect::Standard

@@ -101,11 +101,7 @@ pub fn from_effort(effort: Option<&str>, present: bool) -> Option<ReasoningReque
     }
 }
 
-fn map_effort<'a>(
-    effort: &str,
-    values: EffortValues,
-    levels: Option<&'a [String]>,
-) -> Option<String> {
+fn map_effort(effort: &str, values: EffortValues, levels: Option<&[String]>) -> Option<String> {
     let effort = effort.trim().to_ascii_lowercase();
     if is_off(&effort) {
         return None;
@@ -366,4 +362,204 @@ pub fn anthropic_forced_tool(result: &mut Value, model: &str) -> Result<(), Prox
         object.remove("output_config");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ReasoningControl;
+
+    fn caps(thinking: ThinkingParam, effort: EffortParam, values: EffortValues) -> DialectCaps {
+        DialectCaps {
+            reasoning: ReasoningControl {
+                thinking,
+                effort,
+                values,
+            },
+            ..DialectCaps::default()
+        }
+    }
+
+    fn request(effort: Option<&str>, disabled: bool) -> Request {
+        Request {
+            reasoning: Some(ReasoningRequest {
+                effort: effort.map(str::to_string),
+                disabled,
+                ..ReasoningRequest::default()
+            }),
+            ..Request::default()
+        }
+    }
+
+    #[test]
+    fn effort_maps_to_each_value_set() {
+        let levels = vec!["low".to_string(), "high".to_string()];
+        let cases = [
+            (EffortValues::DeepSeek, "xhigh", Some("max")),
+            (EffortValues::DeepSeek, "low", Some("high")),
+            (EffortValues::LowHigh, "minimal", Some("low")),
+            (EffortValues::LowHigh, "medium", Some("high")),
+            (EffortValues::OpenRouter, "max", Some("xhigh")),
+            (EffortValues::OpenRouter, "minimal", Some("minimal")),
+            (EffortValues::OpenRouter, "weird", None),
+            (EffortValues::Standard, "medium", Some("medium")),
+            (EffortValues::Standard, "weird", None),
+            (EffortValues::Standard, "off", None),
+            // The nearest catalog level at or above, else the highest.
+            (EffortValues::Catalog, "medium", Some("high")),
+            (EffortValues::Catalog, "minimal", Some("low")),
+            (EffortValues::Catalog, "max", Some("high")),
+            (EffortValues::Catalog, "weird", None),
+        ];
+        for (values, effort, expected) in cases {
+            assert_eq!(
+                map_effort(effort, values, Some(&levels)).as_deref(),
+                expected,
+                "{values:?} {effort}"
+            );
+        }
+        assert_eq!(map_effort("high", EffortValues::Catalog, None), None);
+    }
+
+    #[test]
+    fn budgets_and_efforts_convert_both_ways() {
+        assert_eq!(effort_from_budget(Some(1000)), "low");
+        assert_eq!(effort_from_budget(Some(8000)), "medium");
+        assert_eq!(effort_from_budget(None), "high");
+        for (effort, budget) in [
+            ("minimal", 2048),
+            ("medium", 8192),
+            ("high", 16384),
+            ("max", 24576),
+        ] {
+            assert_eq!(budget_from_effort(effort), Some(budget));
+        }
+        assert_eq!(budget_from_effort("weird"), None);
+        assert_eq!(adaptive_effort("xhigh"), Some("max"));
+        assert_eq!(adaptive_effort("low"), Some("low"));
+        assert_eq!(adaptive_effort("weird"), None);
+    }
+
+    #[test]
+    fn anthropic_and_effort_requests_read_their_controls() {
+        let read = |body: Value| from_anthropic(&body);
+        assert_eq!(
+            read(json!({"output_config": {"effort": "max"}}))
+                .unwrap()
+                .effort
+                .as_deref(),
+            Some("xhigh")
+        );
+        assert_eq!(
+            read(json!({"thinking": {"type": "adaptive"}}))
+                .unwrap()
+                .effort
+                .as_deref(),
+            Some("xhigh")
+        );
+        let enabled =
+            read(json!({"thinking": {"type": "enabled", "budget_tokens": 3000}})).unwrap();
+        assert_eq!(
+            (enabled.effort.as_deref(), enabled.budget_tokens),
+            (Some("low"), Some(3000))
+        );
+        assert!(
+            read(json!({"thinking": {"type": "disabled"}}))
+                .unwrap()
+                .disabled
+        );
+        assert!(read(json!({"thinking": {"type": "other"}})).is_none());
+        assert!(read(json!({})).is_none());
+
+        assert!(from_effort(Some(" Off "), true).unwrap().disabled);
+        assert_eq!(
+            from_effort(Some("HIGH"), true).unwrap().effort.as_deref(),
+            Some("high")
+        );
+        assert_eq!(from_effort(None, true), Some(ReasoningRequest::default()));
+        assert_eq!(from_effort(None, false), None);
+    }
+
+    #[test]
+    fn chat_bodies_get_the_dialects_parameters() {
+        let apply = |caps: &DialectCaps, request: &Request| {
+            let mut body = json!({});
+            apply_chat(&mut body, request, caps, None);
+            body
+        };
+        let on = request(Some("xhigh"), false);
+        let off = request(None, true);
+        let deepseek = caps(
+            ThinkingParam::ThinkingObject,
+            EffortParam::ReasoningEffort,
+            EffortValues::DeepSeek,
+        );
+        assert_eq!(
+            apply(&deepseek, &on),
+            json!({"thinking": {"type": "enabled"}, "reasoning_effort": "max"})
+        );
+        assert_eq!(
+            apply(&deepseek, &off),
+            json!({"thinking": {"type": "disabled"}})
+        );
+        let qwen = caps(
+            ThinkingParam::EnableThinking,
+            EffortParam::None,
+            EffortValues::Standard,
+        );
+        assert_eq!(apply(&qwen, &on), json!({"enable_thinking": true}));
+        let minimax = caps(
+            ThinkingParam::ReasoningSplit,
+            EffortParam::None,
+            EffortValues::Standard,
+        );
+        assert_eq!(apply(&minimax, &off), json!({"reasoning_split": false}));
+        let openrouter = caps(
+            ThinkingParam::None,
+            EffortParam::ReasoningObject,
+            EffortValues::OpenRouter,
+        );
+        assert_eq!(
+            apply(&openrouter, &on),
+            json!({"reasoning": {"effort": "xhigh"}})
+        );
+        assert_eq!(
+            apply(&openrouter, &off),
+            json!({"reasoning": {"effort": "none"}})
+        );
+        assert_eq!(apply(&openrouter, &request(None, false)), json!({}));
+        assert_eq!(apply(&openrouter, &Request::default()), json!({}));
+        let none = DialectCaps::default();
+        assert_eq!(apply(&none, &on), json!({}));
+    }
+
+    #[test]
+    fn responses_bodies_get_effort_and_summary() {
+        let native = caps(
+            ThinkingParam::None,
+            EffortParam::Native,
+            EffortValues::Standard,
+        );
+        let apply = |caps: &DialectCaps, request: &Request| {
+            let mut body = json!({});
+            apply_responses(&mut body, request, caps);
+            body
+        };
+        assert_eq!(
+            apply(&native, &request(None, true)),
+            json!({"reasoning": {"effort": "none"}})
+        );
+        let mut budget = request(None, false);
+        budget.reasoning.as_mut().unwrap().budget_tokens = Some(10_000);
+        budget.reasoning.as_mut().unwrap().summary = Some("auto".into());
+        assert_eq!(
+            apply(&native, &budget),
+            json!({"reasoning": {"effort": "medium", "summary": "auto"}})
+        );
+        assert_eq!(apply(&native, &request(Some("weird"), false)), json!({}));
+        assert_eq!(
+            apply(&DialectCaps::default(), &request(Some("high"), false)),
+            json!({})
+        );
+    }
 }

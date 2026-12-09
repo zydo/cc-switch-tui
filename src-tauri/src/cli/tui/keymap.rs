@@ -113,6 +113,10 @@ pub(crate) mod providers {
         LaunchTemp,
         Failover,
         SetDefault,
+        /// Add a provider from the pool.
+        Pool,
+        /// Choose the selected provider's dialect.
+        Dialect,
     }
 
     pub(crate) const BINDINGS: &[Binding<Intent>] = &[
@@ -193,7 +197,29 @@ pub(crate) mod providers {
             label: set_default_label,
             shown: set_default_shown,
         },
+        Binding {
+            display: "b",
+            keys: &[KeyCode::Char('b')],
+            intent: Intent::Pool,
+            label: |_, _| texts::tui_key_add_from_pool(),
+            shown: pool_shown,
+        },
+        Binding {
+            display: "D",
+            keys: &[KeyCode::Char('D')],
+            intent: Intent::Dialect,
+            label: |_, _| texts::tui_key_dialect(),
+            shown: dialect_shown,
+        },
     ];
+
+    fn pool_shown(app: &App, _data: &UiData) -> bool {
+        !matches!(app.app_type, AppType::Pi)
+    }
+
+    fn dialect_shown(app: &App, data: &UiData) -> bool {
+        pool_shown(app, data) && selected_editable(app, data)
+    }
 
     pub(crate) fn intent_for(key: KeyCode) -> Option<Intent> {
         super::intent_for(BINDINGS, key)

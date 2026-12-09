@@ -190,3 +190,158 @@ fn without_message_ids(items: &[super::ir::Item]) -> Vec<super::ir::Item> {
         })
         .collect()
 }
+
+const FORMATS: [WireFormat; 4] = [
+    WireFormat::Anthropic,
+    WireFormat::OpenAiChat,
+    WireFormat::OpenAiResponses,
+    WireFormat::Gemini,
+];
+
+/// Every corpus request converts for every upstream format, and the result
+/// is a body that format's own decoder accepts.
+#[test]
+fn requests_convert_to_every_upstream_format() {
+    let mut failures = Vec::new();
+    for case in corpus() {
+        let client = client_format(&case.app);
+        for upstream in FORMATS {
+            let route = Route::new(case.app.clone(), client, upstream);
+            let Ok((body, _)) = super::convert_request(route, case.value["request"].clone()) else {
+                continue; // Refusals are checked by the corpus.
+            };
+            if upstream == WireFormat::Gemini {
+                // No client speaks Gemini, so it has no request decoder.
+                if !body["contents"].is_array() {
+                    failures.push(format!("{} → Gemini: no contents\n{body:#}", case.name));
+                }
+                continue;
+            }
+            let back = Route::new(case.app.clone(), upstream, upstream);
+            if let Err(error) = decode_request(upstream, body.clone(), &back) {
+                failures.push(format!("{} → {upstream:?}: {error}\n{body:#}", case.name));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Every corpus reply converts for every client format, as JSON and as a
+/// stream, and a JSON reply and its SSE replay agree once aggregated.
+#[test]
+fn replies_convert_for_every_client_format() {
+    let mut failures = Vec::new();
+    for case in corpus() {
+        let upstream = upstream_format(&case.upstream);
+        let reply = &case.value["upstream_reply"];
+        for client in FORMATS {
+            let ex = Exchange {
+                route: Route::new(case.app.clone(), client, upstream),
+                tools: ToolRegistry::default(),
+                client_model: "model".to_string(),
+            };
+            let converted = if let Some(json) = reply.get("json") {
+                ex.convert_reply(json.clone())
+            } else if let Some(sse) = reply.get("sse").and_then(Value::as_str) {
+                let mut decoder = stream::decoder(&ex);
+                let mut encoder = stream::encoder(&ex);
+                let mut parser = events::SseParser::default();
+                let mut sink = Vec::new();
+                for event in parser
+                    .feed(sse.as_bytes())
+                    .into_iter()
+                    .chain(parser.finish())
+                {
+                    decoder.feed(&event, &mut sink);
+                }
+                decoder.finish(&mut sink);
+                // The stream edge encodes the same events without failing.
+                let mut text = String::new();
+                for event in &sink {
+                    encoder.encode(event, &mut text);
+                }
+                assert!(
+                    sink.is_empty() || !text.is_empty(),
+                    "{}: no stream",
+                    case.name
+                );
+                ex.aggregate(sse.as_bytes())
+            } else {
+                continue;
+            };
+            let Ok(converted) = converted else {
+                continue; // Failed replies become errors, checked by the corpus.
+            };
+            // The client can read what it was sent, and its replay as SSE
+            // aggregates back to the same reply.
+            let client_ex = Exchange {
+                route: Route::new(case.app.clone(), client, client),
+                tools: ToolRegistry::default(),
+                client_model: "model".to_string(),
+            };
+            let Ok(first) = decode_reply(client, converted.clone(), &client_ex) else {
+                failures.push(format!(
+                    "{} → {client:?}: unreadable\n{converted:#}",
+                    case.name
+                ));
+                continue;
+            };
+            let sse = match ex.reply_as_sse(&converted) {
+                Ok(sse) => sse,
+                Err(error) => {
+                    failures.push(format!("{} → {client:?}: replay {error}", case.name));
+                    continue;
+                }
+            };
+            let Ok(again) = client_ex.aggregate(sse.as_bytes()) else {
+                failures.push(format!(
+                    "{} → {client:?}: replay not aggregable\n{sse}",
+                    case.name
+                ));
+                continue;
+            };
+            let second = decode_reply(client, again.clone(), &client_ex).expect("decode replay");
+            if without_message_ids(&first.items) != without_message_ids(&second.items) {
+                failures.push(format!(
+                    "{} → {client:?}: replay changed the reply\n{converted:#}\n{again:#}",
+                    case.name
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// Upstream errors of every format convert for every client format.
+#[test]
+fn errors_convert_between_every_format_pair() {
+    let bodies: [&[u8]; 4] = [
+        br#"{"type":"error","error":{"type":"overloaded_error","message":"busy"}}"#,
+        br#"{"error":{"message":"bad key","type":"invalid_request_error","code":"invalid_api_key"}}"#,
+        br#"{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"#,
+        b"plain text failure",
+    ];
+    for upstream in FORMATS {
+        for client in FORMATS {
+            let ex = exchange(AppType::Claude, upstream, ToolRegistry::default());
+            let ex = Exchange {
+                route: Route::new(AppType::Claude, client, upstream),
+                ..ex
+            };
+            for (status, body) in [400u16, 401, 429, 500, 529]
+                .into_iter()
+                .zip(bodies.iter().cycle())
+            {
+                let value = ex.convert_error(status, body);
+                assert!(value.is_object(), "{upstream:?} → {client:?}: {value}");
+                let text = value.to_string();
+                assert!(
+                    ["busy", "bad key", "quota", "plain text failure"]
+                        .iter()
+                        .any(|message| text.contains(message)),
+                    "{upstream:?} → {client:?} lost the message: {text}"
+                );
+            }
+        }
+    }
+}

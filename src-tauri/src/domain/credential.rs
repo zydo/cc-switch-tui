@@ -94,7 +94,42 @@ pub enum Credential {
     },
 }
 
+impl OAuthKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            OAuthKind::ChatGpt => "ChatGPT",
+            OAuthKind::Xai => "xAI (Grok)",
+            OAuthKind::GithubCopilot => "GitHub Copilot",
+        }
+    }
+}
+
 impl Credential {
+    /// A one-line description that never shows the secret: an API key is
+    /// shown by its last four characters.
+    pub fn describe(&self) -> String {
+        match self {
+            Credential::AppLogin { app } => format!("{} sign-in", app.as_str()),
+            Credential::ApiKey { key, .. } if key.chars().count() > 8 => {
+                let tail: String = key
+                    .chars()
+                    .rev()
+                    .take(4)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
+                format!("API key …{tail}")
+            }
+            Credential::ApiKey { key, .. } if key.is_empty() => "API key (empty)".to_string(),
+            Credential::ApiKey { .. } => "API key".to_string(),
+            Credential::OAuth { kind, account_id } => match account_id {
+                Some(account) => format!("{} ({account})", kind.label()),
+                None => kind.label().to_string(),
+            },
+        }
+    }
+
     pub fn usable_by(&self, app: &AppType) -> bool {
         match self {
             Credential::AppLogin { app: owner } => owner == app,

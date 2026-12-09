@@ -53,6 +53,18 @@ pub(crate) fn render_overlay(
             provider_id,
             *selected,
         ),
+        Overlay::PoolBindPicker { rows, selected } => {
+            super::pickers::render_pool_bind_picker_overlay(
+                frame,
+                content_area,
+                theme,
+                rows,
+                *selected,
+            )
+        }
+        Overlay::DialectPicker { selected, .. } => {
+            super::pickers::render_dialect_picker_overlay(frame, content_area, theme, *selected)
+        }
         Overlay::FailoverQueueManager {
             selected_provider_id,
         } => super::pickers::render_failover_queue_manager_overlay(

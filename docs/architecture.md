@@ -8,6 +8,8 @@ English · [简体中文](zh-CN/architecture.md) · [日本語](ja/architecture.
 
 - **SQLite-backed state**: Core data lives in `~/.cc-switch-tui/cc-switch-tui.db` by default (or under `$CC_SWITCH_TUI_CONFIG_DIR/` when set); legacy `config.json` is kept only for older import and migration paths
 - **Skills SSOT**: Skill source files live in `~/.cc-switch-tui/skills/` by default (or under `$CC_SWITCH_TUI_CONFIG_DIR/skills/` when set), while install state and app enablement stay in the database
+- **Provider pool**: Providers live once in the database (`pool_providers`, `pool_endpoints`) with a credential, one endpoint per wire format and its dialect; `app_bindings` adds a provider to an app with that app's own settings. Each app's live config is generated from the pool and its binding (`src-tauri/src/pool/`), so a provider shared by several apps is edited once
+- **Conversion hub**: The local proxy converts between wire formats through one intermediate representation (`src-tauri/src/proxy/hub/`); the endpoint's dialect says what a vendor accepts beyond the standard format
 - **Safe Live Sync (Default)**: Skip writing live files for apps that haven't been initialized yet (prevents creating `~/.claude`, `~/.codex`, `~/.gemini`, `~/.grok`, `~/.config/opencode`, `~/.hermes`, or `~/.openclaw` unexpectedly)
 - **Atomic Writes**: Temp file + rename pattern prevents corruption
 - **Shared Services**: CLI and TUI workflows use the business logic in `src-tauri/src/services/`

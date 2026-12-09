@@ -613,6 +613,64 @@ pub(super) fn set_default_model(
     Ok(())
 }
 
+pub(super) fn open_pool(ctx: &mut RuntimeActionContext<'_>) -> Result<(), AppError> {
+    let state = load_state()?;
+    let unbound = ProviderService::unbound(&state, ctx.app.app_type.clone())?;
+    if unbound.is_empty() {
+        ctx.app
+            .push_toast(texts::tui_toast_pool_nothing_to_add(), ToastKind::Info);
+        return Ok(());
+    }
+    let pool = ProviderService::pool(&state)?;
+    let rows = unbound
+        .into_iter()
+        .map(|(id, provider)| {
+            let detail = pool
+                .iter()
+                .find(|entry| entry.provider.id == id)
+                .map(|entry| {
+                    let apps = entry
+                        .apps
+                        .iter()
+                        .map(|used| used.app_type.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("{} · {apps}", entry.provider.credential.describe())
+                })
+                .unwrap_or_default();
+            (id, provider.name, detail)
+        })
+        .collect();
+    ctx.app.overlay = Overlay::PoolBindPicker { rows, selected: 0 };
+    Ok(())
+}
+
+pub(super) fn bind(ctx: &mut RuntimeActionContext<'_>, pool_id: String) -> Result<(), AppError> {
+    let state = load_state()?;
+    let provider = ProviderService::bind(&state, ctx.app.app_type.clone(), &pool_id)?;
+    ctx.app.push_toast(
+        texts::tui_toast_pool_added(&provider.name),
+        ToastKind::Success,
+    );
+    refresh_provider_and_config_data_after_write(ctx, &state)?;
+    Ok(())
+}
+
+pub(super) fn set_dialect(
+    ctx: &mut RuntimeActionContext<'_>,
+    id: String,
+    dialect: Option<crate::domain::Dialect>,
+) -> Result<(), AppError> {
+    let state = load_state()?;
+    ProviderService::set_dialect(&state, ctx.app.app_type.clone(), &id, dialect)?;
+    ctx.app.push_toast(
+        texts::tui_toast_dialect_set(crate::cli::tui::app::dialect_choice_label(dialect)),
+        ToastKind::Success,
+    );
+    refresh_provider_and_config_data_after_write(ctx, &state)?;
+    Ok(())
+}
+
 pub(super) fn speedtest(ctx: &mut RuntimeActionContext<'_>, url: String) -> Result<(), AppError> {
     let Some(tx) = ctx.speedtest_req_tx else {
         if matches!(&ctx.app.overlay, Overlay::SpeedtestRunning { url: running_url } if running_url == &url)

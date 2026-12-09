@@ -894,14 +894,11 @@ pub fn encode_request(request: &Request, ex: &Exchange) -> Result<Value, ProxyEr
             if !has_follower {
                 input.remove(index);
             }
-        } else if matches!(
-            kind,
-            Some("function_call" | "custom_tool_call" | "tool_search_call" | "web_search_call")
-        ) || assistant
-        {
-            has_follower = true;
         } else {
-            has_follower = false;
+            has_follower = matches!(
+                kind,
+                Some("function_call" | "custom_tool_call" | "tool_search_call" | "web_search_call")
+            ) || assistant;
         }
     }
     let mut result = json!({"model": request.model, "input": input, "stream": request.stream});
@@ -919,7 +916,8 @@ pub fn encode_request(request: &Request, ex: &Exchange) -> Result<Value, ProxyEr
     }
     let caps = &ex.route.caps;
     if caps.reasoning.effort == EffortParam::None
-        && matches!(ex.route.dialect, Dialect::Standard)
+        && caps.reasoning.thinking == crate::domain::ThinkingParam::None
+        && !matches!(ex.route.dialect, Dialect::Copilot | Dialect::CodexOAuth)
         && super::chat::takes_reasoning_effort(&request.model)
     {
         if let Some(effort) = request.reasoning.as_ref().and_then(|r| {

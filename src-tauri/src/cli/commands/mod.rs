@@ -19,6 +19,7 @@ pub mod prompts;
 pub mod provider;
 pub mod provider_input;
 mod provider_inspect;
+pub mod provider_pool;
 pub mod provider_usage_query;
 pub mod proxy;
 mod quota_reset;

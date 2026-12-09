@@ -400,13 +400,22 @@ impl AppState {
                 continue;
             };
             for (id, provider) in manager.providers.iter_mut() {
-                let base = stored
-                    .get(id)
-                    .and_then(|stored| stored.meta.as_ref())
-                    .and_then(|meta| meta.pool_base.clone());
-                // A copy without meta stays without it (some callers read an
-                // absent meta as "never customised"); it then saves in full.
-                if let Some(meta) = provider.meta.as_mut() {
+                let Some(stored) = stored.get(id) else {
+                    continue;
+                };
+                let base = stored.meta.as_ref().and_then(|meta| meta.pool_base.clone());
+                let old = provider
+                    .meta
+                    .as_ref()
+                    .and_then(|meta| meta.pool_base.as_ref());
+                if old.is_some_and(|old| Some(old) != base.as_ref()) {
+                    // The pool changed under this copy (an edit here or in
+                    // another app): the stored copy is the current one.
+                    *provider = stored.clone();
+                } else if let Some(meta) = provider.meta.as_mut() {
+                    // A copy without meta stays without it (some callers read
+                    // an absent meta as "never customised"); it then saves in
+                    // full.
                     meta.pool_base = base;
                 }
             }

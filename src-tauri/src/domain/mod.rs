@@ -16,6 +16,7 @@ mod resolve;
 
 pub use binding::{AppBinding, ModelRole};
 pub use credential::{AuthHeader, Credential, OAuthKind};
+pub use dialect::reasoning_vendor_model;
 pub use dialect::{
     Dialect, DialectCaps, EffortParam, EffortValues, ReasoningControl, ThinkingParam,
 };

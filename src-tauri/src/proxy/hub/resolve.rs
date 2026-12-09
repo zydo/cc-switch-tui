@@ -98,7 +98,12 @@ pub fn route(
     if upstream == WireFormat::OpenAiChat {
         // Codex history always carries the reasoning the proxy recorded, and
         // Chat upstreams that do not know the field ignore it.
-        caps.replay_reasoning_content |= client == WireFormat::OpenAiResponses;
+        caps.replay_reasoning_content |= client == WireFormat::OpenAiResponses
+            || (dialect == Dialect::Standard
+                && body
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .is_some_and(crate::domain::reasoning_vendor_model));
         if let Some(config) =
             crate::proxy::providers::resolve_codex_chat_reasoning_config(provider, body)
         {
@@ -165,5 +170,56 @@ pub fn claude_upstream(api_format: &str) -> Option<WireFormat> {
         "openai_responses" => Some(WireFormat::OpenAiResponses),
         "gemini_native" => Some(WireFormat::Gemini),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config(json: serde_json::Value) -> CodexChatReasoningConfig {
+        serde_json::from_value(json).expect("reasoning config")
+    }
+
+    #[test]
+    fn saved_reasoning_settings_become_capabilities() {
+        let caps = |json| caps_from_config(&config(json), DialectCaps::default()).reasoning;
+        let deepseek = caps(serde_json::json!({
+            "supportsEffort": true, "effortValueMode": "deepseek"
+        }));
+        assert_eq!(deepseek.thinking, ThinkingParam::ThinkingObject);
+        assert_eq!(deepseek.effort, EffortParam::ReasoningEffort);
+        assert_eq!(deepseek.values, EffortValues::DeepSeek);
+
+        let qwen = caps(serde_json::json!({
+            "supportsThinking": true, "thinkingParam": "enable_thinking"
+        }));
+        assert_eq!(qwen.thinking, ThinkingParam::EnableThinking);
+        assert_eq!(qwen.effort, EffortParam::None);
+
+        let minimax = caps(serde_json::json!({
+            "supportsThinking": true, "thinkingParam": "reasoning_split",
+            "effortValueMode": "low_high"
+        }));
+        assert_eq!(minimax.thinking, ThinkingParam::ReasoningSplit);
+        assert_eq!(minimax.values, EffortValues::LowHigh);
+
+        // An effort object is sent even without declared effort support.
+        let openrouter = caps(serde_json::json!({
+            "effortParam": "reasoning.effort", "effortValueMode": "openrouter"
+        }));
+        assert_eq!(openrouter.thinking, ThinkingParam::None);
+        assert_eq!(openrouter.effort, EffortParam::ReasoningObject);
+        assert_eq!(openrouter.values, EffortValues::OpenRouter);
+
+        let zen = caps(serde_json::json!({
+            "supportsEffort": true, "thinkingParam": "unknown",
+            "effortParam": "unknown", "effortValueMode": "zen"
+        }));
+        assert_eq!(zen.thinking, ThinkingParam::None);
+        assert_eq!(zen.effort, EffortParam::None);
+        assert_eq!(zen.values, EffortValues::Catalog);
+
+        assert_eq!(caps(serde_json::json!({})), Default::default());
     }
 }

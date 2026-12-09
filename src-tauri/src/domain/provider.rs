@@ -10,6 +10,10 @@ pub struct Endpoint {
     pub format: WireFormat,
     #[serde(default)]
     pub dialect: Dialect,
+    /// The dialect was chosen (by a preset or the user), not inferred from
+    /// the host, so it stays when the URL changes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dialect_chosen: bool,
     pub base_url: String,
     /// `base_url` is the complete request URL; no path is appended.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -29,6 +33,7 @@ impl Endpoint {
         Self {
             format,
             dialect,
+            dialect_chosen: false,
             base_url: base_url.into(),
             full_url: false,
             caps: None,

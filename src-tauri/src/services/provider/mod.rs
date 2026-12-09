@@ -21,6 +21,7 @@ mod live;
 pub(crate) mod live_merge;
 mod models;
 mod pi;
+mod pool;
 #[cfg(test)]
 mod tests;
 mod usage;
@@ -2731,7 +2732,11 @@ impl ProviderService {
         app_type: AppType,
         provider: Provider,
     ) -> Result<bool, AppError> {
-        Self::update_with_live_sync(state, app_type, provider, true)
+        let id = provider.id.clone();
+        let before = Self::pool_base_of(state, &app_type, &id);
+        let changed = Self::update_with_live_sync(state, app_type.clone(), provider, true)?;
+        Self::refresh_shared_copies_if_changed(state, &app_type, &id, before);
+        Ok(changed)
     }
 
     fn update_with_live_sync(

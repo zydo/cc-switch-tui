@@ -2906,6 +2906,64 @@ mod tests {
     }
 
     #[test]
+    fn providers_b_and_shift_d_reach_the_pool_and_the_dialect_picker() {
+        let mut app = App::new(Some(AppType::Claude));
+        app.route = Route::Providers;
+        app.focus = Focus::Content;
+        let mut data = UiData::default();
+        let mut provider = crate::provider::Provider::with_id(
+            "relay".to_string(),
+            "Relay".to_string(),
+            json!({"env": {"ANTHROPIC_BASE_URL": "https://relay.example.com"}}),
+            None,
+        );
+        provider.meta = Some(crate::provider::ProviderMeta {
+            dialect: Some(crate::domain::Dialect::Kimi),
+            ..Default::default()
+        });
+        data.providers.rows.push(super::super::data::ProviderRow {
+            id: "relay".to_string(),
+            provider,
+            api_url: Some("https://relay.example.com".to_string()),
+            is_current: false,
+            is_in_config: true,
+            is_saved: true,
+            is_default_model: false,
+            primary_model_id: None,
+            default_model_id: None,
+        });
+
+        let action = app.on_key(key(KeyCode::Char('b')), &data);
+        assert!(matches!(action, Action::ProviderPoolOpen));
+
+        let action = app.on_key(key(KeyCode::Char('D')), &data);
+        assert!(matches!(action, Action::None));
+        let choices = dialect_choices();
+        let Overlay::DialectPicker { selected, .. } = &app.overlay else {
+            panic!("dialect picker should open");
+        };
+        // The current choice is preselected.
+        let kimi = *selected;
+        assert_eq!(choices[kimi], Some(crate::domain::Dialect::Kimi));
+
+        app.on_key(key(KeyCode::Up), &data);
+        let action = app.on_key(key(KeyCode::Enter), &data);
+        let expected = choices[kimi - 1];
+        assert!(matches!(
+            action,
+            Action::ProviderSetDialect { ref id, dialect } if id == "relay" && dialect == expected
+        ));
+        assert!(matches!(app.overlay, Overlay::None));
+
+        app.overlay = Overlay::PoolBindPicker {
+            rows: vec![("shared".into(), "Shared".into(), "API key".into())],
+            selected: 0,
+        };
+        let action = app.on_key(key(KeyCode::Enter), &data);
+        assert!(matches!(action, Action::ProviderBind { pool_id } if pool_id == "shared"));
+    }
+
+    #[test]
     fn providers_r_key_refreshes_official_quota() {
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Providers;

@@ -925,6 +925,74 @@ pub(super) fn render_provider_test_menu_overlay(
     frame.render_stateful_widget(list, body_area, &mut state);
 }
 
+pub(super) fn render_pool_bind_picker_overlay(
+    frame: &mut Frame<'_>,
+    content_area: Rect,
+    theme: &theme::Theme,
+    rows: &[(String, String, String)],
+    selected: usize,
+) {
+    let body_area = overlay_frame(
+        frame,
+        content_area,
+        theme,
+        texts::tui_pool_picker_title(),
+        &[
+            ("↑↓", texts::tui_key_select()),
+            ("Enter", texts::tui_key_apply()),
+            ("Esc", texts::tui_key_close()),
+        ],
+        OverlaySize::FitRows {
+            width: 90,
+            body_rows: rows.len() as u16,
+        },
+        overlay_border_style(theme, false),
+    );
+    let items = rows
+        .iter()
+        .map(|(id, name, detail)| ListItem::new(Line::raw(format!("{name}  [{id}]  {detail}"))));
+    let list = List::new(items)
+        .highlight_style(selection_style(theme))
+        .highlight_symbol(highlight_symbol(theme));
+    let mut state = ListState::default();
+    state.select(Some(selected.min(rows.len().saturating_sub(1))));
+    frame.render_stateful_widget(list, body_area, &mut state);
+}
+
+pub(super) fn render_dialect_picker_overlay(
+    frame: &mut Frame<'_>,
+    content_area: Rect,
+    theme: &theme::Theme,
+    selected: usize,
+) {
+    let choices = app::dialect_choices();
+    let body_area = overlay_frame(
+        frame,
+        content_area,
+        theme,
+        texts::tui_dialect_picker_title(),
+        &[
+            ("↑↓", texts::tui_key_select()),
+            ("Enter", texts::tui_key_apply()),
+            ("Esc", texts::tui_key_close()),
+        ],
+        OverlaySize::FitRows {
+            width: 50,
+            body_rows: choices.len() as u16,
+        },
+        overlay_border_style(theme, false),
+    );
+    let items = choices
+        .iter()
+        .map(|choice| ListItem::new(Line::raw(app::dialect_choice_label(*choice))));
+    let list = List::new(items)
+        .highlight_style(selection_style(theme))
+        .highlight_symbol(highlight_symbol(theme));
+    let mut state = ListState::default();
+    state.select(Some(selected.min(choices.len().saturating_sub(1))));
+    frame.render_stateful_widget(list, body_area, &mut state);
+}
+
 pub(super) fn render_hermes_models_picker_overlay(
     frame: &mut Frame<'_>,
     app: &App,

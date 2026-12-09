@@ -32,5 +32,5 @@ pub enum QuotaSource {
     /// A coding plan's credits or windows.
     CodingPlan { vendor: QuotaVendor },
     /// A user script.
-    Script { script: UsageScript },
+    Script { script: Box<UsageScript> },
 }

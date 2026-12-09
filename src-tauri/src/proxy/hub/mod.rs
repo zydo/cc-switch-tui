@@ -9,6 +9,8 @@
 pub mod anthropic;
 pub mod chat;
 pub mod common;
+#[cfg(test)]
+mod edges;
 pub mod envelope;
 pub mod events;
 pub mod gemini;

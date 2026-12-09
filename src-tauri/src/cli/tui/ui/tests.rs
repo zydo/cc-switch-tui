@@ -15081,3 +15081,44 @@ fn claude_fallback_one_m_uses_standard_toggle_row_and_key_hint() {
         );
     }
 }
+
+#[test]
+fn pool_and_dialect_pickers_render_their_choices() {
+    let _lang = crate::cli::i18n::use_test_language(crate::cli::i18n::Language::English);
+    let mut app = App::new(Some(AppType::Codex));
+    app.route = Route::Providers;
+    app.focus = Focus::Content;
+    app.overlay = Overlay::PoolBindPicker {
+        rows: vec![
+            (
+                "relay".to_string(),
+                "Relay".to_string(),
+                "API key …0001 · anthropic".to_string(),
+            ),
+            ("other".to_string(), "Other".to_string(), String::new()),
+        ],
+        selected: 1,
+    };
+    let text = all_text(&render(&app, &minimal_data(&app.app_type)));
+    assert!(text.contains("Add from the provider pool"), "{text}");
+    assert!(text.contains("Relay  [relay]  API key …0001"), "{text}");
+    assert!(text.contains("Other  [other]"), "{text}");
+
+    app.overlay = Overlay::PoolBindPicker {
+        rows: Vec::new(),
+        selected: 0,
+    };
+    let text = all_text(&render(&app, &minimal_data(&app.app_type)));
+    assert!(text.contains("Add from the provider pool"), "{text}");
+
+    app.overlay = Overlay::DialectPicker {
+        provider_id: "relay".to_string(),
+        selected: 2,
+    };
+    let text = all_text(&render(&app, &minimal_data(&app.app_type)));
+    assert!(text.contains("Endpoint dialect"), "{text}");
+    for choice in crate::cli::tui::app::dialect_choices().into_iter().take(3) {
+        let label = crate::cli::tui::app::dialect_choice_label(choice);
+        assert!(text.contains(label), "{label}: {text}");
+    }
+}

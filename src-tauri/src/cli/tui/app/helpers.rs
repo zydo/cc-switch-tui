@@ -1527,6 +1527,31 @@ pub(crate) enum ProviderTestMenuItem {
     StreamCheck,
 }
 
+/// The dialect picker's choices: `None` follows the endpoint's host. The
+/// subscription dialects come from a credential, so they are not offered.
+pub(crate) fn dialect_choices() -> Vec<Option<crate::domain::Dialect>> {
+    std::iter::once(None)
+        .chain(
+            crate::domain::Dialect::ALL
+                .into_iter()
+                .filter(|dialect| {
+                    !matches!(
+                        dialect,
+                        crate::domain::Dialect::CodexOAuth | crate::domain::Dialect::Copilot
+                    )
+                })
+                .map(Some),
+        )
+        .collect()
+}
+
+pub(crate) fn dialect_choice_label(choice: Option<crate::domain::Dialect>) -> &'static str {
+    match choice {
+        Some(dialect) => dialect.label(),
+        None => texts::tui_dialect_auto(),
+    }
+}
+
 pub(crate) fn provider_test_menu_items(app_type: &AppType) -> Vec<ProviderTestMenuItem> {
     let mut items = vec![ProviderTestMenuItem::Speedtest];
     if supports_provider_stream_check(app_type) {

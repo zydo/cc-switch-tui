@@ -133,6 +133,15 @@ pub enum Action {
     ProviderQuotaRefresh {
         id: String,
     },
+    /// Offer the pool providers this app has not added.
+    ProviderPoolOpen,
+    ProviderBind {
+        pool_id: String,
+    },
+    ProviderSetDialect {
+        id: String,
+        dialect: Option<crate::domain::Dialect>,
+    },
     ProviderModelFetch {
         base_url: String,
         is_full_url: bool,

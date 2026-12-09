@@ -877,6 +877,17 @@ pub enum ProviderCommand {
     /// Configure provider Usage Query
     #[command(subcommand)]
     UsageQuery(provider_usage_query::ProviderUsageQueryCommand),
+    /// Work with the provider pool every app draws from
+    #[command(subcommand)]
+    Pool(super::provider_pool::ProviderPoolCommand),
+    /// Show or choose the dialect a provider's endpoint speaks
+    Dialect {
+        /// Provider ID
+        id: String,
+        /// Dialect name (e.g. deep_seek, kimi, open_router), or `auto` to
+        /// follow the endpoint's host. Omit to show the current one.
+        dialect: Option<String>,
+    },
     /// Export a Claude provider to a standalone settings file
     Export {
         /// Provider ID to export
@@ -984,6 +995,10 @@ pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppErro
             confirm,
         } => provider_inspect::quota_provider(app_type, &id, json, reset, credit_id, confirm),
         ProviderCommand::UsageQuery(cmd) => provider_usage_query::execute(cmd, app_type),
+        ProviderCommand::Pool(cmd) => super::provider_pool::execute(cmd, app_type),
+        ProviderCommand::Dialect { id, dialect } => {
+            super::provider_pool::dialect(app_type, &id, dialect.as_deref())
+        }
         ProviderCommand::Export { id, output } => export_provider(app_type, &id, output),
     }
 }

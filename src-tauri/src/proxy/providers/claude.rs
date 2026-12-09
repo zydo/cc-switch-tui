@@ -74,15 +74,25 @@ pub fn claude_api_format_needs_transform(api_format: &str) -> bool {
 
 /// Anthropic-compatible vendors whose dialect needs a thinking block on
 /// every assistant tool-call turn (R8).
-fn should_normalize_anthropic_tool_thinking_history(provider: &Provider, api_format: &str) -> bool {
-    api_format.trim() == "anthropic"
-        && crate::proxy::hub::resolve::endpoint_of(
-            &crate::app_config::AppType::Claude,
-            provider,
-            crate::domain::WireFormat::Anthropic,
-        )
-        .1
-        .thinking_on_tool_history
+fn should_normalize_anthropic_tool_thinking_history(
+    provider: &Provider,
+    body: &Value,
+    api_format: &str,
+) -> bool {
+    if api_format.trim() != "anthropic" {
+        return false;
+    }
+    let (dialect, caps) = crate::proxy::hub::resolve::endpoint_of(
+        &crate::app_config::AppType::Claude,
+        provider,
+        crate::domain::WireFormat::Anthropic,
+    );
+    caps.thinking_on_tool_history
+        || (dialect == crate::domain::Dialect::Standard
+            && body
+                .get("model")
+                .and_then(Value::as_str)
+                .is_some_and(crate::domain::reasoning_vendor_model))
 }
 
 pub fn normalize_anthropic_tool_thinking_history_for_provider(
@@ -90,7 +100,7 @@ pub fn normalize_anthropic_tool_thinking_history_for_provider(
     provider: &Provider,
     api_format: &str,
 ) -> bool {
-    if !should_normalize_anthropic_tool_thinking_history(provider, api_format) {
+    if !should_normalize_anthropic_tool_thinking_history(provider, body, api_format) {
         return false;
     }
 

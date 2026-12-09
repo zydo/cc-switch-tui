@@ -184,6 +184,12 @@ impl App {
         if let Some(action) = self.handle_hermes_models_picker_key(key) {
             return Some(action);
         }
+        if let Some(action) = self.handle_pool_bind_picker_key(key) {
+            return Some(action);
+        }
+        if let Some(action) = self.handle_dialect_picker_key(key) {
+            return Some(action);
+        }
         if let Some(action) = self.handle_provider_test_menu_key(key, data) {
             return Some(action);
         }
@@ -827,6 +833,72 @@ impl App {
                         auth_provider,
                         account_id: Some(account_id),
                     },
+                };
+                self.overlay = Overlay::None;
+                action
+            }
+            _ => Action::None,
+        })
+    }
+
+    fn handle_pool_bind_picker_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let Overlay::PoolBindPicker { rows, selected } = &mut self.overlay else {
+            return None;
+        };
+        if rows.is_empty() {
+            self.overlay = Overlay::None;
+            return Some(Action::None);
+        }
+        *selected = (*selected).min(rows.len() - 1);
+        Some(match key.code {
+            KeyCode::Esc => {
+                self.overlay = Overlay::None;
+                Action::None
+            }
+            KeyCode::Up => {
+                *selected = selected.saturating_sub(1);
+                Action::None
+            }
+            KeyCode::Down => {
+                *selected = (*selected + 1).min(rows.len() - 1);
+                Action::None
+            }
+            KeyCode::Enter => {
+                let pool_id = rows[*selected].0.clone();
+                self.overlay = Overlay::None;
+                Action::ProviderBind { pool_id }
+            }
+            _ => Action::None,
+        })
+    }
+
+    fn handle_dialect_picker_key(&mut self, key: KeyEvent) -> Option<Action> {
+        let Overlay::DialectPicker {
+            provider_id,
+            selected,
+        } = &mut self.overlay
+        else {
+            return None;
+        };
+        let choices = dialect_choices();
+        *selected = (*selected).min(choices.len() - 1);
+        Some(match key.code {
+            KeyCode::Esc => {
+                self.overlay = Overlay::None;
+                Action::None
+            }
+            KeyCode::Up => {
+                *selected = selected.saturating_sub(1);
+                Action::None
+            }
+            KeyCode::Down => {
+                *selected = (*selected + 1).min(choices.len() - 1);
+                Action::None
+            }
+            KeyCode::Enter => {
+                let action = Action::ProviderSetDialect {
+                    id: provider_id.clone(),
+                    dialect: choices[*selected],
                 };
                 self.overlay = Overlay::None;
                 action

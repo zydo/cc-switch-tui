@@ -2294,16 +2294,27 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         | Action::ConfigWebDavMigrateV1ToV2
         | Action::ConfigS3Download => CacheInvalidation::AppStateRecreated,
 
-        Action::ProviderSwitch { .. }
+        Action::ProviderPoolOpen => CacheInvalidation::None,
+        // A pool provider can be bound to several apps, so an edit may change
+        // other apps' copies too.
+        // Switching reads edits back from the live config, and the queue
+        // order is the pool's sort order, so both can change other apps too.
+        Action::ProviderBind { .. }
+        | Action::ProviderSetDialect { .. }
+        | Action::ProviderSwitch { .. }
         | Action::ProviderRoutingChoice { .. }
-        | Action::ProviderRemoveFromConfig { .. }
+        | Action::ProviderMoveFailoverQueue { .. } => CacheInvalidation::DataReloaded,
+        Action::EditorSubmit {
+            submit: EditorSubmit::ProviderEdit { .. },
+            ..
+        } => CacheInvalidation::DataReloaded,
+        Action::ProviderRemoveFromConfig { .. }
         | Action::ProviderSetDefaultModel { .. }
         | Action::ProviderImportLiveConfig
         | Action::ProviderDelete { .. }
         | Action::ProviderSetFailoverQueue { .. }
-        | Action::ProviderMoveFailoverQueue { .. }
         | Action::EditorSubmit {
-            submit: EditorSubmit::ProviderAdd | EditorSubmit::ProviderEdit { .. },
+            submit: EditorSubmit::ProviderAdd,
             ..
         } => CacheInvalidation::CurrentAppDataChanged,
 

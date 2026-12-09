@@ -366,7 +366,7 @@ fn encode_content(parts: &[Part], separator: &str) -> Value {
         parts
             .iter()
             .filter_map(|part| match part.as_text() {
-                Some(text) if text.is_empty() => None,
+                Some("") => None,
                 Some(text) => Some(json!({"type": "text", "text": text})),
                 None => media_part(part),
             })
@@ -686,7 +686,10 @@ pub fn encode_request(request: &Request, ex: &Exchange) -> Result<Value, ProxyEr
     result["stream"] = json!(request.stream);
     if caps.reasoning.effort == EffortParam::None
         && caps.reasoning.thinking == crate::domain::ThinkingParam::None
-        && matches!(ex.route.dialect, Dialect::Standard)
+        // A dialect with no reasoning control of its own (Standard, or a
+        // vendor reached through its Chat API without one) passes effort
+        // to the OpenAI models that take it.
+        && !matches!(ex.route.dialect, Dialect::Copilot | Dialect::CodexOAuth)
         && takes_reasoning_effort(&request.model)
     {
         if let Some(effort) = request.reasoning.as_ref().and_then(|r| {

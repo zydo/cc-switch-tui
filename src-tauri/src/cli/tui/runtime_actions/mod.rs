@@ -930,6 +930,9 @@ pub(crate) fn handle_action(
             providers::move_failover_queue(&mut ctx, id, direction)
         }
         Action::ProviderQuotaRefresh { .. } => Ok(()),
+        Action::ProviderPoolOpen => providers::open_pool(&mut ctx),
+        Action::ProviderBind { pool_id } => providers::bind(&mut ctx, pool_id),
+        Action::ProviderSetDialect { id, dialect } => providers::set_dialect(&mut ctx, id, dialect),
         Action::ProviderModelFetch {
             base_url,
             is_full_url,

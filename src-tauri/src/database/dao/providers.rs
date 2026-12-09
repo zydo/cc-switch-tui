@@ -11,6 +11,23 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+/// One app's use of a pool provider.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolUse {
+    pub app_type: String,
+    pub provider_id: String,
+    pub is_current: bool,
+}
+
+/// A pool provider and the apps that use it.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolEntry {
+    pub provider: crate::domain::Provider,
+    pub apps: Vec<PoolUse>,
+}
+
 impl Database {
     pub(crate) fn unbind_codex_managed_accounts(
         &self,
@@ -133,6 +150,67 @@ impl Database {
             providers.insert(pool.id.clone(), app_view(&app, &pool, &pool.id, None));
         }
         Ok(providers)
+    }
+
+    /// Every pool provider with the apps bound to it, in pool order.
+    pub fn list_pool(&self) -> Result<Vec<PoolEntry>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let mut stmt = conn
+            .prepare(
+                "SELECT pool_id, app_type, provider_id, is_current FROM app_bindings
+                 ORDER BY app_type, provider_id",
+            )
+            .map_err(db_error)?;
+        let mut bindings: HashMap<String, Vec<PoolUse>> = HashMap::new();
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    PoolUse {
+                        app_type: row.get(1)?,
+                        provider_id: row.get(2)?,
+                        is_current: row.get(3)?,
+                    },
+                ))
+            })
+            .map_err(db_error)?;
+        for row in rows {
+            let (pool_id, used) = row.map_err(db_error)?;
+            bindings.entry(pool_id).or_default().push(used);
+        }
+        Ok(load_pools(&conn)?
+            .into_iter()
+            .map(|provider| PoolEntry {
+                apps: bindings.remove(&provider.id).unwrap_or_default(),
+                provider,
+            })
+            .collect())
+    }
+
+    /// The other apps' bindings of the pool provider behind `app_type`'s
+    /// provider `id`.
+    pub fn get_shared_bindings(&self, app_type: &str, id: &str) -> Result<Vec<PoolUse>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let mut stmt = conn
+            .prepare(
+                "SELECT other.app_type, other.provider_id, other.is_current
+                 FROM app_bindings own
+                 JOIN app_bindings other ON other.pool_id = own.pool_id
+                 WHERE own.app_type = ?1 AND own.provider_id = ?2
+                   AND other.app_type <> own.app_type
+                 ORDER BY other.app_type",
+            )
+            .map_err(db_error)?;
+        let rows = stmt
+            .query_map(params![app_type, id], |row| {
+                Ok(PoolUse {
+                    app_type: row.get(0)?,
+                    provider_id: row.get(1)?,
+                    is_current: row.get(2)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
     }
 
     /// Bind pool provider `pool_id` to `app_type`. The app's id for it is the
@@ -674,8 +752,8 @@ fn db_error(error: impl std::fmt::Display) -> AppError {
     AppError::Database(error.to_string())
 }
 
-fn row_to_pool(
-    conn: &rusqlite::Connection,
+/// A `pool_providers` row as selected by `POOL_COLUMNS`.
+struct PoolRow {
     id: String,
     name: String,
     credential: String,
@@ -683,7 +761,35 @@ fn row_to_pool(
     data: String,
     sort_index: Option<i64>,
     created_at: Option<i64>,
+}
+
+impl PoolRow {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            credential: row.get(2)?,
+            quota: row.get(3)?,
+            data: row.get(4)?,
+            sort_index: row.get(5)?,
+            created_at: row.get(6)?,
+        })
+    }
+}
+
+fn row_to_pool(
+    conn: &rusqlite::Connection,
+    row: PoolRow,
 ) -> Result<crate::domain::Provider, AppError> {
+    let PoolRow {
+        id,
+        name,
+        credential,
+        quota,
+        data,
+        sort_index,
+        created_at,
+    } = row;
     let mut value: serde_json::Value = serde_json::from_str(&data).map_err(db_error)?;
     let object = value
         .as_object_mut()
@@ -725,29 +831,11 @@ fn load_pools(conn: &rusqlite::Connection) -> Result<Vec<crate::domain::Provider
         ))
         .map_err(db_error)?;
     let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get(5)?,
-                row.get(6)?,
-            ))
-        })
+        .query_map([], PoolRow::read)
         .map_err(db_error)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(db_error)?;
-    rows.into_iter()
-        .map(
-            |(id, name, credential, quota, data, sort_index, created_at)| {
-                row_to_pool(
-                    conn, id, name, credential, quota, data, sort_index, created_at,
-                )
-            },
-        )
-        .collect()
+    rows.into_iter().map(|row| row_to_pool(conn, row)).collect()
 }
 
 pub(crate) fn load_pool(
@@ -757,22 +845,10 @@ pub(crate) fn load_pool(
     let row = conn.query_row(
         &format!("SELECT {POOL_COLUMNS} FROM pool_providers WHERE id = ?1"),
         params![id],
-        |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get(5)?,
-                row.get(6)?,
-            ))
-        },
+        PoolRow::read,
     );
     match row {
-        Ok((id, name, credential, quota, data, sort_index, created_at)) => Ok(Some(row_to_pool(
-            conn, id, name, credential, quota, data, sort_index, created_at,
-        )?)),
+        Ok(row) => Ok(Some(row_to_pool(conn, row)?)),
         Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
         Err(error) => Err(db_error(error)),
     }
@@ -938,6 +1014,44 @@ mod tests {
 
         db.delete_provider("codex", "default")?;
         assert!(db.get_provider_by_id("default", "claude")?.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn the_pool_lists_each_provider_with_the_apps_that_use_it() -> Result<(), AppError> {
+        let db = Database::memory()?;
+        let mut claude = provider("shared");
+        claude.settings_config = json!({"env": {"ANTHROPIC_AUTH_TOKEN": "k", "ANTHROPIC_BASE_URL": "https://api.example.com"}});
+        db.save_provider("claude", &claude)?;
+        db.set_current_provider("claude", "shared")?;
+        db.bind_provider("codex", "shared")?;
+
+        let pool = db.list_pool()?;
+        assert_eq!(pool.len(), 1);
+        assert_eq!(
+            pool[0].apps,
+            vec![
+                PoolUse {
+                    app_type: "claude".into(),
+                    provider_id: "shared".into(),
+                    is_current: true
+                },
+                PoolUse {
+                    app_type: "codex".into(),
+                    provider_id: "shared".into(),
+                    is_current: false
+                },
+            ]
+        );
+        assert_eq!(
+            db.get_shared_bindings("claude", "shared")?,
+            vec![PoolUse {
+                app_type: "codex".into(),
+                provider_id: "shared".into(),
+                is_current: false
+            }]
+        );
+        assert!(db.get_unbound_providers("codex")?.is_empty());
         Ok(())
     }
 }

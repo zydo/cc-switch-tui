@@ -4690,6 +4690,15 @@ pub enum Overlay {
         provider_id: String,
         selected: usize,
     },
+    /// Pool providers the app can add: (pool id, name, detail).
+    PoolBindPicker {
+        rows: Vec<(String, String, String)>,
+        selected: usize,
+    },
+    DialectPicker {
+        provider_id: String,
+        selected: usize,
+    },
     FailoverQueueManager {
         selected_provider_id: Option<String>,
     },
@@ -4954,6 +4963,8 @@ impl Overlay {
                 | Overlay::TextView(_)
                 | Overlay::CommonSnippetPicker { .. }
                 | Overlay::ProviderTestMenu { .. }
+                | Overlay::PoolBindPicker { .. }
+                | Overlay::DialectPicker { .. }
                 | Overlay::FailoverQueueManager { .. }
                 | Overlay::ClaudeApiFormatPicker { .. }
                 | Overlay::CodexReasoningLevelsPicker { .. }
@@ -5003,6 +5014,8 @@ impl Overlay {
             | Overlay::TextView(_)
             | Overlay::CommonSnippetPicker { .. }
             | Overlay::ProviderTestMenu { .. }
+            | Overlay::PoolBindPicker { .. }
+            | Overlay::DialectPicker { .. }
             | Overlay::FailoverQueueManager { .. }
             | Overlay::ClaudeApiFormatPicker { .. }
             | Overlay::CodexReasoningLevelsPicker { .. }

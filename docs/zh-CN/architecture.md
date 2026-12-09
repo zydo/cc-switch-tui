@@ -10,6 +10,8 @@
 
 - **SQLite 持久化**：核心数据默认存放在 `~/.cc-switch-tui/cc-switch-tui.db`（若设置 `CC_SWITCH_TUI_CONFIG_DIR` 则改为 `$CC_SWITCH_TUI_CONFIG_DIR/` 下）；旧版 `config.json` 仅保留给兼容与迁移路径使用
 - **Skills SSOT**：技能源文件默认保存在 `~/.cc-switch-tui/skills/`（若设置 `CC_SWITCH_TUI_CONFIG_DIR` 则改为 `$CC_SWITCH_TUI_CONFIG_DIR/skills/`），安装状态和启用状态由数据库统一记录
+- **供应商池**：供应商在数据库中只保存一份（`pool_providers`、`pool_endpoints`），包含凭据、每种线路格式一个端点及其方言；`app_bindings` 将供应商添加到应用，并保存该应用自己的设置。各应用的 live 配置由池和绑定生成（`src-tauri/src/pool/`），因此多个应用共用的供应商只需编辑一次
+- **转换中枢**：本地代理通过同一个中间表示在各线路格式之间转换（`src-tauri/src/proxy/hub/`）；端点的方言说明厂商在标准格式之外还接受什么
 - **安全 Live 同步（默认）**：若目标应用尚未初始化，将跳过写入 live 文件（避免意外创建 `~/.claude`、`~/.codex`、`~/.gemini`、`~/.grok`、`~/.config/opencode`、`~/.hermes` 或 `~/.openclaw`）
 - **原子写入**：临时文件 + 重命名模式防止损坏
 - **共享服务**：CLI 和 TUI 工作流共用 `src-tauri/src/services/` 中的业务逻辑

@@ -88,10 +88,7 @@ impl SseParser {
     pub fn feed(&mut self, bytes: &[u8]) -> Vec<Sse> {
         self.buffer.extend_from_slice(bytes);
         let mut events = Vec::new();
-        loop {
-            let Some((end, skip)) = find_boundary(&self.buffer) else {
-                break;
-            };
+        while let Some((end, skip)) = find_boundary(&self.buffer) {
             let block: Vec<u8> = self.buffer.drain(..end + skip).take(end).collect();
             if let Some(event) = parse_block(&String::from_utf8_lossy(&block)) {
                 events.push(event);

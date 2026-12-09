@@ -547,6 +547,16 @@ impl LocalProxyRequestOverrides {
     }
 }
 
+/// A dialect name in any spelling `Dialect::parse` knows; an unknown name
+/// reads as none (the host decides) rather than failing the whole provider.
+fn deserialize_dialect<'de, D>(deserializer: D) -> Result<Option<crate::domain::Dialect>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Option::<String>::deserialize(deserializer)?;
+    Ok(value.as_deref().and_then(crate::domain::Dialect::parse))
+}
+
 /// 供应商元数据
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderMeta {
@@ -557,7 +567,11 @@ pub struct ProviderMeta {
     pub pool_base: Option<std::collections::BTreeMap<String, String>>,
     /// The dialect chosen for this provider's endpoint (by a preset or the
     /// user). Absent, the endpoint's host decides (`Dialect::infer`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_dialect"
+    )]
     pub dialect: Option<crate::domain::Dialect>,
     /// 是否在写入 live 配置时合并通用配置片段
     #[serde(

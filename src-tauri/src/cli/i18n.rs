@@ -4121,6 +4121,70 @@ pub mod texts {
         }
     }
 
+    pub fn tui_key_add_from_pool() -> &'static str {
+        if is_chinese() {
+            "从池添加"
+        } else {
+            "from pool"
+        }
+    }
+
+    pub fn tui_key_dialect() -> &'static str {
+        if is_chinese() {
+            "方言"
+        } else {
+            "dialect"
+        }
+    }
+
+    pub fn tui_pool_picker_title() -> &'static str {
+        if is_chinese() {
+            "从供应商池添加"
+        } else {
+            "Add from the provider pool"
+        }
+    }
+
+    pub fn tui_dialect_picker_title() -> &'static str {
+        if is_chinese() {
+            "端点方言"
+        } else {
+            "Endpoint dialect"
+        }
+    }
+
+    pub fn tui_dialect_auto() -> &'static str {
+        if is_chinese() {
+            "自动（按主机推断）"
+        } else {
+            "Auto (from the host)"
+        }
+    }
+
+    pub fn tui_toast_pool_nothing_to_add() -> &'static str {
+        if is_chinese() {
+            "池中没有此应用可添加的其他供应商。"
+        } else {
+            "The pool has no other provider this app can use."
+        }
+    }
+
+    pub fn tui_toast_pool_added(name: &str) -> String {
+        if is_chinese() {
+            format!("已添加 {name}，它与其他应用共享密钥和端点。")
+        } else {
+            format!("Added {name}. It shares its key and endpoints with the other apps.")
+        }
+    }
+
+    pub fn tui_toast_dialect_set(label: &str) -> String {
+        if is_chinese() {
+            format!("方言：{label}")
+        } else {
+            format!("Dialect: {label}")
+        }
+    }
+
     pub fn tui_key_test() -> &'static str {
         if is_chinese() {
             "测试"

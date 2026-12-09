@@ -362,6 +362,30 @@ impl App {
                 };
                 Action::None
             }
+            Intent::Pool => {
+                if matches!(self.app_type, AppType::Pi) {
+                    return Action::None;
+                }
+                Action::ProviderPoolOpen
+            }
+            Intent::Dialect => {
+                let Some(row) = visible.get(self.provider_idx) else {
+                    return Action::None;
+                };
+                if matches!(self.app_type, AppType::Pi) || self.is_provider_read_only(row) {
+                    return Action::None;
+                }
+                let current = row.provider.meta.as_ref().and_then(|meta| meta.dialect);
+                let selected = dialect_choices()
+                    .iter()
+                    .position(|choice| *choice == current)
+                    .unwrap_or(0);
+                self.overlay = Overlay::DialectPicker {
+                    provider_id: row.id.clone(),
+                    selected,
+                };
+                Action::None
+            }
             Intent::RefreshQuota => {
                 let Some(row) = visible.get(self.provider_idx) else {
                     return Action::None;
