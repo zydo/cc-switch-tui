@@ -5,6 +5,7 @@
 // Core modules
 pub mod agy_config;
 mod app_config;
+mod blocking;
 mod claude_mcp;
 mod claude_model_config;
 mod claude_plugin;

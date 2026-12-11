@@ -268,19 +268,19 @@ fn sync_provider_to_live_respecting_takeover(
     }
 
     if ownership.takeover_active {
-        futures::executor::block_on(
+        crate::blocking::run_async(
             state
                 .proxy_service
                 .update_live_backup_from_provider(app_type.as_str(), provider),
         )
         .map_err(|err| AppError::Message(format!("更新 Live 备份失败: {err}")))?;
 
-        if futures::executor::block_on(state.proxy_service.is_running()) {
+        if crate::blocking::run_async(state.proxy_service.is_running()) {
             // An edit can bind the route to another account. Publish that
             // account's peers instead of falling back to the stored template.
             crate::services::proxy::ensure_codex_peer_catalog_blocking(provider);
             let result = match app_type {
-                AppType::Claude => futures::executor::block_on(
+                AppType::Claude => crate::blocking::run_async(
                     state
                         .proxy_service
                         .sync_claude_live_from_provider_while_proxy_active(
@@ -288,22 +288,22 @@ fn sync_provider_to_live_respecting_takeover(
                             Some(provider),
                         ),
                 ),
-                AppType::Gemini => futures::executor::block_on(
+                AppType::Gemini => crate::blocking::run_async(
                     state
                         .proxy_service
                         .sync_gemini_live_from_provider_while_proxy_active(provider),
                 ),
-                AppType::Codex if ownership.live_taken_over => futures::executor::block_on(
+                AppType::Codex if ownership.live_taken_over => crate::blocking::run_async(
                     state
                         .proxy_service
                         .sync_codex_live_from_provider_while_proxy_active(provider),
                 ),
-                AppType::GrokBuild => futures::executor::block_on(
+                AppType::GrokBuild => crate::blocking::run_async(
                     state
                         .proxy_service
                         .sync_grok_live_from_provider_while_proxy_active(provider),
                 ),
-                AppType::Agy => futures::executor::block_on(
+                AppType::Agy => crate::blocking::run_async(
                     state
                         .proxy_service
                         .sync_agy_live_from_provider_while_proxy_active(provider),
@@ -3631,7 +3631,8 @@ impl ProviderService {
             let should_hot_switch = live_taken_over || running_takeover_active;
 
             if should_hot_switch {
-                futures::executor::block_on(
+                // Grok official validates its xAI account, which needs Tokio.
+                crate::blocking::run_async(
                     state
                         .proxy_service
                         .hot_switch_provider(app_type.as_str(), provider_id),
