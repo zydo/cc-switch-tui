@@ -2248,6 +2248,10 @@ impl Database {
             // https://developers.openai.com/api/docs/models/gpt-6.2-astra
             ("gpt-6.2-sol", "GPT-6.2 Sol", "2", "10", "0.10", "2.50"),
             ("gpt-6.2-astra", "GPT-6.2 Astra", "8", "40", "0.40", "10"),
+            // GPT-6.3 Astra（2026-12-11 发布）：与 6.2 Astra 同价；超过 272K 输入按
+            // 长上下文价（16 / 0.80 / 60），不入表。
+            // https://developers.openai.com/api/docs/models/gpt-6.3-astra
+            ("gpt-6.3-astra", "GPT-6.3 Astra", "8", "40", "0.40", "10"),
             // GPT-6 Astra 标准价（USD / 1M tokens），与上游一致；不含长上下文和服务档位倍率。
             // https://developers.openai.com/api/docs/models/gpt-6-astra
             ("gpt-6-astra", "GPT-6 Astra", "10", "50", "1", "12.5"),

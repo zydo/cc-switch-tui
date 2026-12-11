@@ -3654,6 +3654,7 @@ fn model_pricing_seeds_synced_upstream_catalog() {
     let expected = [
         ("gpt-6.2-sol", "2", "10", "0.10", "2.50"),
         ("gpt-6.2-astra", "8", "40", "0.40", "10"),
+        ("gpt-6.3-astra", "8", "40", "0.40", "10"),
         ("gpt-6-astra", "10", "50", "1", "12.5"),
         ("gpt-6.1-sol", "2", "10", "0.10", "2.50"),
         ("gpt-6.1-terra", "1", "5", "0.05", "1.25"),

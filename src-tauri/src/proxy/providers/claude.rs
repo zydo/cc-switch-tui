@@ -4,8 +4,7 @@ use serde_json::{json, Value};
 use crate::{provider::Provider, proxy::error::ProxyError};
 
 use super::{
-    codex_oauth_auth::{CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR},
-    AuthInfo, AuthStrategy, ProviderAdapter, ProviderType,
+    codex_oauth_auth::CODEX_OAUTH_ORIGINATOR, AuthInfo, AuthStrategy, ProviderAdapter, ProviderType,
 };
 
 pub struct ClaudeAdapter;
@@ -536,7 +535,10 @@ impl ProviderAdapter for ClaudeAdapter {
             AuthStrategy::CodexOAuth => request
                 .header("Authorization", format!("Bearer {}", auth.api_key))
                 .header("originator", CODEX_OAUTH_ORIGINATOR)
-                .header("version", CODEX_OAUTH_CLIENT_VERSION),
+                .header(
+                    "version",
+                    crate::proxy::providers::codex_oauth_auth::codex_client_version(),
+                ),
             AuthStrategy::Google => request.header("x-goog-api-key", &auth.api_key),
             AuthStrategy::GoogleOAuth => {
                 let token = auth.access_token.as_ref().unwrap_or(&auth.api_key);

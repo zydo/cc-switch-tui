@@ -1673,7 +1673,7 @@ pub fn build_codex_third_party_config_toml(
 ) -> String {
     let context = matches!(
         model.trim().strip_prefix("openai/").unwrap_or(model.trim()),
-        "gpt-6.2-sol" | "gpt-6.2-astra"
+        "gpt-6.2-sol" | "gpt-6.2-astra" | "gpt-6.3-astra"
     )
     .then_some("model_context_window = 1000000\n")
     .unwrap_or("");

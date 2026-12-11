@@ -86,10 +86,44 @@ const CODEX_USER_AGENT: &str = "cc-switch-tui-codex-oauth";
 // Shared by model discovery and generation: ChatGPT gates models by this
 // client identity. GPT-6.1 Sol entered the ChatGPT-account catalog at 0.159.0;
 // GPT-6.2 rejects older clients with model_not_in_accessible_catalog, and
-// Codex CLI 0.174.0 serves it. Bump together when a new model raises its
-// minimal_client_version or catalog gate.
+// Codex CLI 0.174.0 serves it. GPT-6.3 Astra (2026-12-11) is listed to
+// Codex CLI 0.177.1 and hidden from older clients. Bump together when a new
+// model raises its minimal_client_version or catalog gate.
 pub(crate) const CODEX_OAUTH_ORIGINATOR: &str = "codex_cli_rs";
-pub(crate) const CODEX_OAUTH_CLIENT_VERSION: &str = "0.174.0";
+/// The minimum version claimed; see [`codex_client_version`].
+pub(crate) const CODEX_OAUTH_CLIENT_VERSION: &str = "0.177.1";
+
+/// The Codex client version to claim: the installed Codex CLI's (from the
+/// catalog cache it keeps) when it is newer than the built-in minimum, so
+/// models gated on a newer client appear once Codex itself is updated.
+pub(crate) fn codex_client_version() -> &'static str {
+    static VERSION: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    VERSION.get_or_init(|| {
+        let installed =
+            std::fs::read(crate::codex_config::get_codex_config_dir().join("models_cache.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|cache| cache.get("client_version")?.as_str().map(str::to_owned))
+                .filter(|version| parse_version(version).is_some());
+        match installed {
+            Some(version)
+                if parse_version(&version) > parse_version(CODEX_OAUTH_CLIENT_VERSION) =>
+            {
+                Box::leak(version.into_boxed_str())
+            }
+            _ => CODEX_OAUTH_CLIENT_VERSION,
+        }
+    })
+}
+
+fn parse_version(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version
+        .trim()
+        .split('.')
+        .map(|part| part.parse::<u64>().ok());
+    let version = (parts.next()??, parts.next()??, parts.next()??);
+    parts.next().is_none().then_some(version)
+}
 
 /// Codex OAuth 错误
 #[derive(Debug, thiserror::Error)]
@@ -2428,6 +2462,19 @@ fn extract_account_metadata_from_tokens(
     }
 
     (account_id, email)
+}
+
+#[cfg(test)]
+mod client_version_tests {
+    use super::parse_version;
+
+    #[test]
+    fn versions_compare_numerically() {
+        assert!(parse_version("0.177.1") > parse_version("0.99.0"));
+        assert!(parse_version("0.180.0") > parse_version("0.177.1"));
+        assert_eq!(parse_version("0.177"), None);
+        assert_eq!(parse_version("0.177.1-beta"), None);
+    }
 }
 
 #[cfg(test)]

@@ -989,16 +989,16 @@ async fn build_request(
     // its own identity headers. Appending ours would leave both values on the
     // wire and ChatGPT gates model access on the one it reads first.
     if codex_oauth_managed {
-        use crate::proxy::providers::codex_oauth_auth::{
-            CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR,
-        };
+        use crate::proxy::providers::codex_oauth_auth::CODEX_OAUTH_ORIGINATOR;
         replacements.insert(
             "originator",
             reqwest::header::HeaderValue::from_static(CODEX_OAUTH_ORIGINATOR),
         );
         replacements.insert(
             "version",
-            reqwest::header::HeaderValue::from_static(CODEX_OAUTH_CLIENT_VERSION),
+            reqwest::header::HeaderValue::from_static(
+                crate::proxy::providers::codex_oauth_auth::codex_client_version(),
+            ),
         );
     }
     request = request.headers(replacements);

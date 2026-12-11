@@ -337,7 +337,7 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
 fn codex_config(provider_name: &str, base_url: &str, model: &str) -> String {
     let context = if matches!(
         model.strip_prefix("openai/").unwrap_or(model),
-        "gpt-6.2-sol" | "gpt-6.2-astra"
+        "gpt-6.2-sol" | "gpt-6.2-astra" | "gpt-6.3-astra"
     ) {
         "model_context_window = 1000000\n"
     } else {

@@ -4,9 +4,7 @@
 //! which is not an OpenAI-compatible `/v1/models` endpoint.
 
 use crate::provider_preset_models::CodexCatalogModel;
-use crate::proxy::providers::codex_oauth_auth::{
-    CODEX_OAUTH_CLIENT_VERSION, CODEX_OAUTH_ORIGINATOR,
-};
+use crate::proxy::providers::codex_oauth_auth::{codex_client_version, CODEX_OAUTH_ORIGINATOR};
 #[cfg(test)]
 use crate::services::model_fetch::FetchedModel;
 use serde::{Deserialize, Serialize};
@@ -260,10 +258,10 @@ fn build_models_request(
 ) -> reqwest::RequestBuilder {
     client
         .get(CODEX_OAUTH_MODELS_URL)
-        .query(&[("client_version", CODEX_OAUTH_CLIENT_VERSION)])
+        .query(&[("client_version", codex_client_version())])
         .header("Authorization", format!("Bearer {token}"))
         .header("originator", CODEX_OAUTH_ORIGINATOR)
-        .header("version", CODEX_OAUTH_CLIENT_VERSION)
+        .header("version", codex_client_version())
         .header("chatgpt-account-id", account_id)
         .timeout(Duration::from_secs(CODEX_OAUTH_FETCH_TIMEOUT_SECS))
 }

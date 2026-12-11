@@ -812,7 +812,7 @@ async fn codex_oauth_prepare_request_ignores_stale_full_url_and_injects_bound_ac
     assert_eq!(header_value(&request, "originator"), Some("codex_cli_rs"));
     assert_eq!(
         header_value(&request, "version"),
-        Some(crate::proxy::providers::codex_oauth_auth::CODEX_OAUTH_CLIENT_VERSION)
+        Some(crate::proxy::providers::codex_oauth_auth::codex_client_version())
     );
     assert_eq!(header_value(&request, "anthropic-beta"), None);
     assert_eq!(header_value(&request, "anthropic-version"), None);
@@ -854,7 +854,7 @@ async fn codex_oauth_prepare_request_replaces_incoming_client_identity_headers()
         .collect::<Vec<_>>();
     assert_eq!(
         version,
-        vec![crate::proxy::providers::codex_oauth_auth::CODEX_OAUTH_CLIENT_VERSION]
+        vec![crate::proxy::providers::codex_oauth_auth::codex_client_version()]
     );
 }
 
