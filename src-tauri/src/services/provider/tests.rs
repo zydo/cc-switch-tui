@@ -8165,6 +8165,40 @@ fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
         crate::test_hooks::card_worker_requests().last(),
         Some(&true)
     );
+    // Put back in Pi's config, the card names its address, not the
+    // subscription's own endpoint.
+    let pi_path = crate::pi_config::get_pi_models_path().expect("pi models path");
+    let pi_text = std::fs::read_to_string(&pi_path).expect("read pi models");
+    let pi_address = format!("http://127.0.0.1:15826/p/pi/{pi_card}/v1");
+    assert!(pi_text.contains(&pi_address), "{pi_text}");
+    // Rewriting an older address keeps it a card, in Pi and in every other
+    // app sharing it.
+    std::fs::write(&pi_path, pi_text.replace(":15826/p/pi/", ":15821/p/pi/"))
+        .expect("write old address");
+    // Startup reads Pi's config first: the card's entry is not taken back
+    // into the card.
+    ProviderService::import_pi_providers_from_live(&state).expect("import pi");
+    let card = state
+        .db
+        .get_provider_by_id(&pi_card, "pi")
+        .expect("read card")
+        .expect("card");
+    assert!(
+        !card.settings_config.to_string().contains("127.0.0.1"),
+        "{}",
+        card.settings_config
+    );
+    ProviderService::sync_card_worker(&state);
+    let pi_text = std::fs::read_to_string(&pi_path).expect("read pi models");
+    assert!(pi_text.contains(&pi_address), "{pi_text}");
+    for app in [AppType::Pi, AppType::OpenCode, AppType::Claude] {
+        let provider = state
+            .db
+            .get_provider_by_id(&pi_card, app.as_str())
+            .expect("read card")
+            .expect("card");
+        assert!(provider.is_codex_oauth(), "{app:?}");
+    }
     // Once no app lists a subscription card, the card worker is stopped.
     for app in [
         AppType::Hermes,

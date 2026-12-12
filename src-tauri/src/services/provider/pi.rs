@@ -70,7 +70,7 @@ pub(super) fn add(
         if native_inserted {
             if let Err(rollback) = crate::pi_config::remove_pi_provider_if_matches(
                 &provider.id,
-                &provider.settings_config,
+                &live_settings(&provider),
             ) {
                 return Err(AppError::Config(format!(
                     "failed to save Pi provider: {error}; native rollback failed: {rollback}"
@@ -152,7 +152,7 @@ pub(super) fn update(
         if let Some(previous_native) = previous_native.as_ref() {
             if let Err(rollback) = crate::pi_config::replace_pi_provider(
                 &original_id,
-                &provider.settings_config,
+                &live_settings(&provider),
                 previous_native,
             ) {
                 return Err(AppError::Config(format!(
@@ -201,6 +201,9 @@ pub(super) fn remove(state: &AppState, id: &str) -> Result<(), AppError> {
     let Some(removed) = crate::pi_config::remove_pi_provider(id)? else {
         return Ok(());
     };
+    if is_subscription_card(&provider) {
+        return Ok(());
+    }
     let mut synced = provider;
     merge_native_config(&mut synced, removed.clone());
     if let Err(error) = state.db.save_provider(app_type.as_str(), &synced) {
@@ -223,7 +226,9 @@ pub(super) fn enable(state: &AppState, id: &str) -> Result<SwitchResult, AppErro
         .get_provider_by_id(id, app_type.as_str())?
         .ok_or_else(|| AppError::InvalidInput(format!("Pi provider '{id}' not found")))?;
 
-    if let Some(native) = crate::pi_config::read_pi_native_provider(id)? {
+    let native =
+        crate::pi_config::read_pi_native_provider(id)?.filter(|_| !is_subscription_card(&provider));
+    if let Some(native) = native {
         let mut synced = provider;
         merge_native_config(&mut synced, native);
         state.db.save_provider(app_type.as_str(), &synced)?;
@@ -231,7 +236,7 @@ pub(super) fn enable(state: &AppState, id: &str) -> Result<SwitchResult, AppErro
     }
 
     ProviderService::validate_provider_settings(&app_type, &provider)?;
-    crate::pi_config::insert_pi_provider(id, &provider.settings_config)?;
+    crate::pi_config::insert_pi_provider(id, &live_settings(&provider))?;
     Ok(SwitchResult::default())
 }
 
@@ -255,6 +260,9 @@ fn sync_native_locked(
         if is_new && ProviderService::import_is_known(state, &AppType::Pi, &provider) {
             continue;
         }
+        if !is_new && is_subscription_card(&provider) {
+            continue;
+        }
         let previous_name = provider.name.clone();
         // A subscription's entry names the proxy's address for it.
         let previous_config = live_settings(&provider);
@@ -269,6 +277,13 @@ fn sync_native_locked(
     }
 
     Ok(changed)
+}
+
+/// A subscription card's entry in models.json (its address at the proxy and
+/// a placeholder key) is derived from the card: it is never taken back into
+/// the card.
+fn is_subscription_card(provider: &Provider) -> bool {
+    super::subscription_at_proxy(&AppType::Pi, provider).is_some()
 }
 
 fn merge_native_config(provider: &mut Provider, config: Value) {
@@ -299,8 +314,14 @@ fn strip_unsupported_pi_metadata(provider: &mut Provider) {
     let Some(meta) = provider.meta.take() else {
         return;
     };
+    // Kept: what makes a row a subscription card (its kind and sign-in) and
+    // the pool fingerprints a save is compared with. Without them an edit
+    // turns a card into a plain entry in every app sharing it.
     provider.meta = Some(ProviderMeta {
         usage_script: meta.usage_script,
+        provider_type: meta.provider_type,
+        auth_binding: meta.auth_binding,
+        pool_base: meta.pool_base,
         ..ProviderMeta::default()
     });
 }
