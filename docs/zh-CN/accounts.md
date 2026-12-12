@@ -39,7 +39,7 @@ cc-switch-tui auth xai logout            # Remove managed xAI auth data
 
 ## 在 Grok Build 或 Antigravity 中使用其它订阅
 
-订阅卡片无需手动添加，订阅登录后会自动出现。每个登录的账号都是一张独立的卡片，按登录命名（**Codex Sign On**、**Grok Sign On**），在其他卡片显示 URL 的位置显示它的账号。登录 ChatGPT 后（`cc-switch-tui auth codex login`，或在 Codex CLI 中 `codex login`），Claude Code、Grok Build、Antigravity、OpenCode、Hermes、OpenClaw 和 Pi 会为每个账号列出一张 **Codex Sign On** 卡片；登录 xAI 后（`cc-switch-tui auth xai login`，或 `grok login`），Claude Code、Codex、Antigravity、OpenCode、Hermes、OpenClaw 和 Pi 会为每个账号列出一张 **Grok Sign On** 卡片。订阅所属的应用自己登录：它的 **Sign On** 卡片就是它自己的登录（Codex 中的 Codex Sign On，Grok Build 中的 Grok Sign On）。其他账号在那里也是卡片：在 Codex 中，它用该账号登录 Codex；在 Grok Build 中，它经代理使用。Claude Code 和 Antigravity 的登录只用于它们自己。在 cc-switch-tui 保存任何账号之前，应用自己的登录会作为一张跟随默认账号的卡片提供。经代理的卡片显示“需要路由”；选中时会提示开启代理。在 OpenCode、Hermes、OpenClaw 和 Pi 中，订阅卡片写的是它在本地代理上的地址，因此它们使用订阅时代理需要保持运行（[架构](architecture.md#providers-sign-ins-and-apps)）。如需按 API 用量使用 OpenAI 或 xAI 模型，请用对应的 key 添加自定义供应商。
+订阅卡片无需手动添加，订阅登录后会自动出现。每个登录的账号都是一张独立的卡片，按登录命名（**Codex Sign On**、**Grok Sign On**），在其他卡片显示 URL 的位置显示它的账号。登录 ChatGPT 后（`cc-switch-tui auth codex login`，或在 Codex CLI 中 `codex login`），Claude Code、Grok Build、Antigravity、OpenCode、Hermes、OpenClaw 和 Pi 会为每个账号列出一张 **Codex Sign On** 卡片；登录 xAI 后（`cc-switch-tui auth xai login`，或 `grok login`），Claude Code、Codex、Antigravity、OpenCode、Hermes、OpenClaw 和 Pi 会为每个账号列出一张 **Grok Sign On** 卡片。订阅所属的应用自己登录：它的 **Sign On** 卡片就是它自己的登录（Codex 中的 Codex Sign On，Grok Build 中的 Grok Sign On）。其他账号在那里也是卡片：在 Codex 中，它用该账号登录 Codex；在 Grok Build 中，它经代理使用。Claude Code 和 Antigravity 的登录只用于它们自己。在 cc-switch-tui 保存任何账号之前，应用自己的登录会作为一张跟随默认账号的卡片提供。经代理的卡片显示“需要路由”；选中时会提示开启代理。在 OpenCode、Hermes、OpenClaw 和 Pi 中，订阅卡片写的是它在本地代理上的地址，因此它们使用订阅时，本地代理需要在主端口上监听：默认 15821，也是 Claude 路由使用的端口，所以请开启 Claude 的代理路由，或运行 `cc-switch-tui proxy serve`（[架构](architecture.md#providers-sign-ins-and-apps)）。如需按 API 用量使用 OpenAI 或 xAI 模型，请用对应的 key 添加自定义供应商。
 
 ```bash
 cc-switch-tui auth codex login
@@ -143,4 +143,4 @@ cc-switch-tui --app agy provider quota agy-official
 
 用量从原生会话日志导入。原生桌面端／ACP 会话可读取；仅对支持的 CLI 会话来源提供删除和 CLI 恢复。不自动扫描上游管理器的私有 profile 目录。
 
-Antigravity 官方供应商无需配置用量脚本即可查询额度。查询使用原生 `agy --print /usage --output-format json`：Gemini 与 Claude/GPT 共享组分别保留五小时和周额度（若返回 Gemini Argon 的独立窗口，也单独显示）。CLI 和 TUI 显示已用百分比及重置时间；全满且没有计划重置时间的额度不显示倒计时。查询保留显式账号绑定：非当前账号使用最近缓存的额度，不会切换原生登录。API 网关启用期间不实时查询官方额度。参见[官方模型额度文档](https://antigravity.google/docs/cli/commands/usage)。
+Antigravity CLI Sign On 卡片无需配置用量脚本即可查询额度。查询使用原生 `agy --print /usage --output-format json`：Gemini 与 Claude/GPT 共享组分别保留五小时和周额度（若返回 Gemini Argon 的独立窗口，也单独显示）。CLI 和 TUI 显示已用百分比及重置时间；全满且没有计划重置时间的额度不显示倒计时。查询保留显式账号绑定：非当前账号使用最近缓存的额度，不会切换原生登录。API 网关启用期间不实时查询官方额度。参见[官方模型额度文档](https://antigravity.google/docs/cli/commands/usage)。

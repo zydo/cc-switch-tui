@@ -52,7 +52,7 @@ Gemini CLI 暂不使用其他订阅。
 
 **多个账号。**ChatGPT 和 xAI 可以在 cc-switch-tui 里保存任意多个账号，每个账号在它能服务的每个应用里都是一张独立的卡片。GitHub Copilot 卡片在它的账号中选一个。应用自己的登录就是它的 "Sign On" 卡片。在 Codex 里，另一个 ChatGPT 账号是一张用该账号登录 Codex 的卡片（写入 `auth.json`）；在 Grok Build 里，另一个 xAI 账号经代理使用。Antigravity CLI 保存多个 Google 账号，在它的登录卡片里切换。Claude Code 和 Gemini CLI 显示它们当前登录的那一个账号。
 
-**代理不接管的应用。**OpenCode、Hermes、OpenClaw 和 Pi 从它们自己的配置文件读取供应商。订阅卡片在这些应用里写的是它在本地代理上的地址 `http://127.0.0.1:<端口>/p/<应用>/<卡片 ID>/v1` 和一个占位 Key；代理在这个地址上用该卡片的订阅应答。这些应用使用订阅时，代理需要保持运行。
+**代理不接管的应用。**OpenCode、Hermes、OpenClaw 和 Pi 从它们自己的配置文件读取供应商。订阅卡片在这些应用里写的是它在本地代理上的地址 `http://127.0.0.1:<端口>/p/<应用>/<卡片 ID>/v1` 和一个占位 Key；代理在这个地址上用该卡片的订阅应答。这个地址是代理的主端口（默认 15821），Claude 路由的工作进程也监听这个端口；守护进程模式下没有其他进程提供它，所以只有在开启 Claude 代理路由或运行 `cc-switch-tui proxy serve` 时，这些应用才能使用订阅。卡片地址只应答来自本机的连接。
 
 <a id="configuration-files"></a>
 

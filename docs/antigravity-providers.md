@@ -7,7 +7,7 @@ English · [简体中文](zh-CN/antigravity-providers.md) · [日本語](ja/anti
 This guide covers API providers in Antigravity CLI. For native Google subscription accounts and their Gemini/Claude model quotas, see [managed accounts](accounts.md#antigravity-official-accounts).
 
 
-Managed Codex and xAI subscriptions are also available through the local proxy: see [managed accounts](accounts.md). Antigravity Chat requests, tool calls and streaming responses are translated to the subscription provider’s Responses API. Arbitrary Responses-only API endpoints are not enabled by this option. Provider permission for this connection is not verified; see [subscription compatibility](subscription-compatibility.md).
+Managed Codex and xAI subscriptions are also available through the local proxy: see [managed accounts](accounts.md). Antigravity Chat requests, tool calls and streaming responses are translated to the subscription provider’s Responses API. A provider that serves only the Responses or Anthropic API is reached the same way, through the proxy (the card shows **Needs Proxy**). Provider permission for this connection is not verified; see [subscription compatibility](subscription-compatibility.md).
 
 ## Choose a provider
 
@@ -49,7 +49,7 @@ For a custom OpenAI-compatible provider, use `--api-format openai` and its Chat 
 - A candidate keeps a requested model listed in its configured catalog. If it does not list that model, its configured default is used; configure each candidate's models/default before enabling failover.
 - Configure a provider's model before starting agy, and restart the native client after changing live settings. Native Google subscription quota is unavailable while a gateway is active; managed Codex/xAI provider quota remains available; native session Usage remains separate from subscription quota.
 - Managed Proxy uses macOS/Linux. Windows can use foreground `proxy serve --takeover agy`; see [proxy management](proxy.md).
-- OpenAI Responses-only endpoints are not Chat Completions endpoints. This integration does not infer a protocol from the provider name or turn an arbitrary API into a compatible coding model. Service-specific thinking parameters, model availability and tool support still depend on the upstream service.
+- An endpoint keeps the format it was added with: a Responses-only endpoint is reached through the proxy, never written into agy as a Chat Completions URL. This integration does not infer a protocol from the provider name or turn an arbitrary API into a compatible coding model. Service-specific thinking parameters, model availability and tool support still depend on the upstream service.
 
 ## Compatibility evidence
 

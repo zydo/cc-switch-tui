@@ -48,7 +48,7 @@ Gemini CLI does not use other subscriptions yet.
 
 **Several accounts.** ChatGPT and xAI keep any number of accounts in cc-switch-tui; each is its own card in every app it serves. A GitHub Copilot card picks one of its accounts. An app's own login is its "Sign On" card. In Codex, another ChatGPT account is a card that signs Codex in with that account (written into `auth.json`); in Grok Build another xAI account goes through the proxy. Antigravity CLI keeps several Google accounts and switches between them inside its sign-in card. Claude Code and Gemini CLI show the one account they are signed in with.
 
-**Apps the proxy does not take over.** OpenCode, Hermes, OpenClaw and Pi read their providers from their own config files. A subscription card there names its address at the local proxy, `http://127.0.0.1:<port>/p/<app>/<card id>/v1`, with a placeholder key; the proxy answers that address with the card's subscription. The proxy has to be running while these apps use a subscription.
+**Apps the proxy does not take over.** OpenCode, Hermes, OpenClaw and Pi read their providers from their own config files. A subscription card there names its address at the local proxy, `http://127.0.0.1:<port>/p/<app>/<card id>/v1`, with a placeholder key; the proxy answers that address with the card's subscription. The address is the proxy's main port (15821 by default), which the Claude route's worker also listens on; nothing else serves it in daemon mode, so these apps can use a subscription while the Claude proxy route is enabled or `cc-switch-tui proxy serve` runs. Card addresses answer only connections from this machine.
 
 ## Configuration Files
 

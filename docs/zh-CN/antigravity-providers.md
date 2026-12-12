@@ -7,7 +7,7 @@
 本指南介绍 Antigravity CLI 的 API 供应商配置。Google 原生订阅账号及其 Gemini／Claude 模型额度见[托管账号](accounts.md#antigravity-official-accounts)。
 
 
-Antigravity 也可通过本地代理使用托管的 Codex 和 xAI 订阅，详见[账号管理](accounts.md)。代理会转换 Chat 请求、工具调用和流式响应。此选项仅用于这些订阅，不适用于任意 Responses-only API 地址。该连接的供应商许可尚未核实，参见[订阅兼容性](subscription-compatibility.md)。
+Antigravity 也可通过本地代理使用托管的 Codex 和 xAI 订阅，详见[账号管理](accounts.md)。代理会转换 Chat 请求、工具调用和流式响应。只提供 Responses 或 Anthropic API 的供应商也以同样方式经代理使用（卡片显示“需要路由”）。该连接的供应商许可尚未核实，参见[订阅兼容性](subscription-compatibility.md)。
 
 ## 选择供应商
 
@@ -49,7 +49,7 @@ agy
 - 请求模型在候选的模型目录中时保持不变；不在目录中时使用该候选配置的默认模型。启用故障转移前，请配置各候选的模型和默认值。
 - 启动 agy 前先配置供应商模型；修改实时配置后重启原生客户端。启用网关时无法查询 Google 原生订阅额度；托管 Codex/xAI 供应商仍可查询其绑定账号的额度；原生会话 Usage 与订阅额度分开。
 - 托管代理支持 macOS/Linux。Windows 可使用前台 `proxy serve --takeover agy`，见[代理管理](proxy.md)。
-- 仅提供 OpenAI Responses 的端点不是 Chat Completions 端点。本功能不会根据厂商名称猜测协议，也不会将任意 API 变成兼容的编码模型。服务专属的思考参数、模型可用性和工具支持仍由上游决定。
+- 端点保持添加时的格式：仅提供 Responses 的端点经代理使用，不会作为 Chat Completions 地址写入 agy。本功能不会根据厂商名称猜测协议，也不会将任意 API 变成兼容的编码模型。服务专属的思考参数、模型可用性和工具支持仍由上游决定。
 
 ## 兼容性验证
 
