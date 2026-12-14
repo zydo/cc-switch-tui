@@ -82,8 +82,16 @@ pub(super) fn set_proxy_listen_address(
     address: String,
 ) -> Result<(), AppError> {
     update_proxy_config(ctx, |config| {
-        config.listen_address = address;
-    })
+        config.listen_address = address.clone();
+    })?;
+    let saved = ctx.data.proxy.configured_listen_address == address;
+    if saved && !crate::cli::proxy_settings::proxy_listen_address_is_local(&address) {
+        ctx.app.push_toast(
+            crate::cli::proxy_settings::proxy_lan_exposure_warning(&address),
+            super::super::app::ToastKind::Warning,
+        );
+    }
+    Ok(())
 }
 
 pub(super) fn set_proxy_listen_port(

@@ -23,6 +23,8 @@ cc-switch-tui --app codex proxy config --listen-port 15822
 cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
 ```
 
+**待ち受けアドレス。**プロキシは既定で `127.0.0.1` で待ち受けます。受け取ったすべてのリクエストに保存済みの API キーとサインイン済みのサブスクリプションを付け、クライアントにキーを求めないため、`proxy config --listen-address 0.0.0.0`（またはローカル以外のアドレス）にすると、このマシンに到達できるすべての端末がそれらを使えます。サブスクリプションカードのアドレス（`/p/…`）はどの場合もこのマシンにだけ応答します。
+
 通常の CLI/TUI からのプロキシの有効化・無効化は、デーモンを通じて実行されます。最初のアプリのプロキシルートを有効にするとデーモンが自動起動し、有効な対応アプリ（Claude、Codex、Gemini、Grok Build、Antigravity）ごとに 1 つのワーカーを実行します。有効なプロキシルートがなくなると、自動的に終了します。
 
 > **対応プラットフォーム：** デーモン管理のプロキシは Unix ドメインソケットを使うスーパーバイザーに依存しており、**macOS と Linux でのみ利用可能**です。Windows CLI には `daemon` サブコマンドが含まれず、`proxy enable` は `managed sessions are only supported on unix` を返します。Windows でローカルプロキシを動かすには、スーパーバイザーなしで中継を開始するフォアグラウンドモードを使用してください。

@@ -2594,6 +2594,7 @@ fn handle_tui_action(
                     .is_empty();
                 if added || crate::services::ProviderService::sign_ins_changed() {
                     data_cache.clear();
+                    crate::services::ProviderService::sync_card_worker_in_background(&state);
                 }
             }
             data_cache.switch_to(app, data, app_data_req_tx, next)?;
@@ -3098,11 +3099,12 @@ pub fn run(app_override: Option<AppType>) -> Result<(), AppError> {
     let _hangup_guard =
         terminal_hangup::HangupGuard::start().map_err(|e| AppError::Message(e.to_string()))?;
     let _panic_hook = PanicRestoreHookGuard::install();
-    // Sign On cards follow the sign-ins.
-    if let Err(err) = data::load_state()
-        .and_then(|state| crate::services::ProviderService::reconcile_sign_on_cards(&state))
-    {
-        log::warn!("reconcile Sign On cards: {err}");
+    // Sign On cards follow the sign-ins, and the card worker follows them.
+    match data::load_state().and_then(|state| {
+        crate::services::ProviderService::reconcile_sign_on_cards(&state).map(|()| state)
+    }) {
+        Ok(state) => crate::services::ProviderService::sync_card_worker_in_background(&state),
+        Err(err) => log::warn!("reconcile Sign On cards: {err}"),
     }
     let mut terminal = TuiTerminal::new()?;
     let (mut app, mut data) =

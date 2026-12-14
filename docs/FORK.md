@@ -34,7 +34,7 @@ fork.
 | Daemon runtime directory | `$XDG_RUNTIME_DIR/cc-switch-tui` |
 | Daemon state/log directory | `$XDG_STATE_HOME/cc-switch-tui`, or `~/.local/state/cc-switch-tui` |
 | Runtime environment variables | `CC_SWITCH_TUI_*` |
-| Default proxy ports | Claude 15821; Codex 15822; Gemini 15823; other apps 15824 |
+| Default proxy ports | Claude 15821; Codex 15822; Gemini 15823; Grok Build 15824; Antigravity 15825; subscription card addresses 15826 |
 | Default remote sync root | `cc-switch-tui-sync` |
 | Explicit-import deep-link scheme | `ccswitch-tui://` |
 

@@ -14,7 +14,7 @@ The name `cc-switch-tui` primarily gives this independently maintained distribut
 
 ## Independent installation and state
 
-The command is `cc-switch-tui`; its own data lives in `~/.cc-switch-tui/`, overridden only by `CC_SWITCH_TUI_CONFIG_DIR`. It does not automatically read or migrate `~/.cc-switch`, or fall back to `CC_SWITCH_CONFIG_DIR`. Daemon resources, default proxy ports (15821–15824), and the default remote sync root (`cc-switch-tui-sync`) are separate.
+The command is `cc-switch-tui`; its own data lives in `~/.cc-switch-tui/`, overridden only by `CC_SWITCH_TUI_CONFIG_DIR`. It does not automatically read or migrate `~/.cc-switch`, or fall back to `CC_SWITCH_CONFIG_DIR`. Daemon resources, default proxy ports (15821–15826), and the default remote sync root (`cc-switch-tui-sync`) are separate.
 
 **The managed assistants' live configuration files can still be shared. Do not concurrently switch or take over the same assistant with both managers.** Explicit imports remain subject to data-format compatibility; separate storage is not automatic migration.
 

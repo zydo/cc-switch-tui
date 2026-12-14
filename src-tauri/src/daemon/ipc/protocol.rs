@@ -26,6 +26,12 @@ pub enum Request {
     /// Foreground asks the daemon to disable takeover for the named app. The
     /// daemon stops that app's worker and may exit if no workers remain.
     DropTakeover { app_type: String },
+    /// Foreground asks the daemon to run the worker that answers subscription
+    /// card addresses for the apps the proxy does not take over.
+    EnsureCardWorker,
+    /// Foreground asks the daemon to stop the card worker (no app uses a
+    /// subscription card any more).
+    DropCardWorker,
     /// Foreground asks for current daemon + worker state.
     Status,
     /// Worker → daemon, sent once on worker startup. Identifies the bound

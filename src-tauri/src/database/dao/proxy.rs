@@ -17,6 +17,8 @@ fn default_app_preferred_port(app_type: &str) -> u16 {
         "codex" => 15822,
         "gemini" => 15823,
         "agy" => 15825,
+        // The worker that answers subscription card addresses.
+        "cards" => 15826,
         _ => 15824,
     }
 }

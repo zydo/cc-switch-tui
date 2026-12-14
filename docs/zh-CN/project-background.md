@@ -18,7 +18,7 @@
 
 ## 独立安装与数据目录
 
-命令为 `cc-switch-tui`，自身数据默认存放在 `~/.cc-switch-tui/`，仅通过 `CC_SWITCH_TUI_CONFIG_DIR` 覆盖。不会自动读取或迁移 `~/.cc-switch`，也不会回退使用 `CC_SWITCH_CONFIG_DIR`。daemon 运行资源、默认代理端口（15821–15824）及默认远端同步根目录（`cc-switch-tui-sync`）均独立。
+命令为 `cc-switch-tui`，自身数据默认存放在 `~/.cc-switch-tui/`，仅通过 `CC_SWITCH_TUI_CONFIG_DIR` 覆盖。不会自动读取或迁移 `~/.cc-switch`，也不会回退使用 `CC_SWITCH_CONFIG_DIR`。daemon 运行资源、默认代理端口（15821–15826）及默认远端同步根目录（`cc-switch-tui-sync`）均独立。
 
 **两版仍可能修改同一套编码工具的实际配置文件，不要同时对同一个工具执行切换或代理接管。** 显式导入仍需满足数据格式兼容要求；独立存储不等于自动迁移。
 

@@ -8020,7 +8020,14 @@ fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
         Some(i64::MAX),
     ))
     .expect("seed second account");
+    crate::test_hooks::reset();
     ProviderService::add_subscription_cards(&state, OAuthKind::ChatGpt).expect("cards");
+    // OpenCode, Hermes, OpenClaw and Pi now reach the cards at the card
+    // worker, so it is asked to run.
+    assert_eq!(
+        crate::test_hooks::card_worker_requests().last(),
+        Some(&true)
+    );
 
     let mut accounts: Vec<Option<String>> = ProviderService::pool(&state)
         .expect("pool")
@@ -8076,9 +8083,15 @@ fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
         let routed = super::subscription_at_proxy(&app, &cards[0]).expect("routed");
         let shared = crate::pool::apps::extract(&app, &routed);
         let url = shared.base_url.expect("url");
-        assert!(
-            url.contains(&format!("/p/{}/{}/v1", app.as_str(), cards[0].id)),
-            "{app:?}: {url}"
+        // The card worker's own port, on loopback.
+        assert_eq!(
+            url,
+            format!(
+                "http://127.0.0.1:15826/p/{}/{}/v1",
+                app.as_str(),
+                cards[0].id
+            ),
+            "{app:?}"
         );
         assert!(crate::pool::is_proxy_card_address(&url), "{url}");
         if app == AppType::Hermes {
@@ -8102,12 +8115,77 @@ fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
                     .contains(&format!("/p/hermes/{}/v1", cards[0].id)),
                 "{entry}"
             );
+            // An entry written for the proxy's main port (an older release)
+            // is rewritten to the card worker's address.
+            let path = crate::hermes_config::get_hermes_config_path();
+            let text = std::fs::read_to_string(&path).expect("read hermes config");
+            assert!(text.contains("127.0.0.1:15826/p/hermes/"), "{text}");
+            std::fs::write(
+                &path,
+                text.replace("127.0.0.1:15826/p/", "127.0.0.1:15821/p/"),
+            )
+            .expect("write old address");
+            ProviderService::sync_card_worker(&state);
+            let text = std::fs::read_to_string(&path).expect("read hermes config");
+            assert!(text.contains("127.0.0.1:15826/p/hermes/"), "{text}");
+            assert!(!text.contains("127.0.0.1:15821/p/"), "{text}");
         }
         // The stored copy keeps the subscription's own address.
         assert!(!crate::pool::apps::extract(&app, &cards[0])
             .base_url
             .is_some_and(|url| crate::pool::is_proxy_card_address(&url)));
     }
+    // A card taken out of every app's config needs no worker; put back in
+    // one, it does again.
+    let card_ids = |app: &AppType| -> Vec<String> {
+        ProviderService::list(&state, app.clone())
+            .expect("list")
+            .into_iter()
+            .filter(|(_, provider)| provider.is_codex_oauth())
+            .map(|(id, _)| id)
+            .collect()
+    };
+    // (Hermes keeps its current provider in its config, so its cards go.)
+    for id in card_ids(&AppType::Hermes) {
+        ProviderService::delete(&state, AppType::Hermes, &id).expect("delete card");
+    }
+    for app in [AppType::OpenCode, AppType::OpenClaw, AppType::Pi] {
+        for id in card_ids(&app) {
+            ProviderService::remove_from_live_config(&state, app.clone(), &id)
+                .expect("remove card from config");
+        }
+    }
+    assert_eq!(
+        crate::test_hooks::card_worker_requests().last(),
+        Some(&false)
+    );
+    let pi_card = card_ids(&AppType::Pi).remove(0);
+    ProviderService::switch(&state, AppType::Pi, &pi_card).expect("add card to config");
+    assert_eq!(
+        crate::test_hooks::card_worker_requests().last(),
+        Some(&true)
+    );
+    // Once no app lists a subscription card, the card worker is stopped.
+    for app in [
+        AppType::Hermes,
+        AppType::OpenCode,
+        AppType::OpenClaw,
+        AppType::Pi,
+    ] {
+        let ids: Vec<String> = ProviderService::list(&state, app.clone())
+            .expect("list")
+            .into_iter()
+            .filter(|(_, provider)| provider.is_codex_oauth())
+            .map(|(id, _)| id)
+            .collect();
+        for id in ids {
+            ProviderService::delete(&state, app.clone(), &id).expect("delete card");
+        }
+    }
+    assert_eq!(
+        crate::test_hooks::card_worker_requests().last(),
+        Some(&false)
+    );
     crate::services::CodexOAuthService::reset_for_tests();
 }
 

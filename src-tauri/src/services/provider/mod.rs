@@ -3243,6 +3243,20 @@ impl ProviderService {
         app_type: AppType,
         provider_id: &str,
     ) -> Result<(), AppError> {
+        let additive = app_type.is_additive_mode();
+        Self::remove_from_app_config(state, app_type, provider_id)?;
+        if additive {
+            // The last subscription card at the card worker may be gone.
+            Self::sync_card_worker(state);
+        }
+        Ok(())
+    }
+
+    fn remove_from_app_config(
+        state: &AppState,
+        app_type: AppType,
+        provider_id: &str,
+    ) -> Result<(), AppError> {
         if matches!(app_type, AppType::Pi) {
             return pi::remove(state, provider_id);
         }
@@ -3662,6 +3676,21 @@ impl ProviderService {
 
     /// 切换指定应用的供应商
     pub fn switch(state: &AppState, app_type: AppType, provider_id: &str) -> Result<(), AppError> {
+        let additive = app_type.is_additive_mode();
+        Self::switch_in_app(state, app_type, provider_id)?;
+        if additive {
+            // A subscription card added to the app's config needs the card
+            // worker.
+            Self::sync_card_worker(state);
+        }
+        Ok(())
+    }
+
+    fn switch_in_app(
+        state: &AppState,
+        app_type: AppType,
+        provider_id: &str,
+    ) -> Result<(), AppError> {
         if !app_type.is_additive_mode()
             && crate::mode::operation::settle(&state.db, app_type.as_str())?.is_some()
         {
@@ -4418,6 +4447,20 @@ impl ProviderService {
     }
 
     pub fn delete(state: &AppState, app_type: AppType, provider_id: &str) -> Result<(), AppError> {
+        let additive = app_type.is_additive_mode();
+        Self::delete_from_app(state, app_type, provider_id)?;
+        if additive {
+            // The last subscription card at the card worker may be gone.
+            Self::sync_card_worker(state);
+        }
+        Ok(())
+    }
+
+    fn delete_from_app(
+        state: &AppState,
+        app_type: AppType,
+        provider_id: &str,
+    ) -> Result<(), AppError> {
         if matches!(app_type, AppType::Pi) {
             return pi::delete(state, provider_id);
         }
@@ -4648,17 +4691,12 @@ pub(crate) fn subscription_at_proxy(app: &AppType, provider: &Provider) -> Optio
 /// The key apps the proxy does not take over present at a card's address.
 pub(crate) const PROXY_CARD_KEY: &str = "cc-switch-tui";
 
-/// Where the local proxy listens, as a URL origin.
-fn local_proxy_origin() -> String {
-    let config = crate::Database::open_readonly_current_schema()
+/// Where card addresses are answered, as a URL origin: the daemon's card
+/// worker, on loopback at the card port (15826).
+pub(crate) fn local_proxy_origin() -> String {
+    let port = crate::Database::open_readonly_current_schema()
         .ok()
-        .and_then(|db| crate::blocking::run_async(db.get_proxy_config()).ok())
-        .unwrap_or_default();
-    let host = match config.listen_address.trim() {
-        "" | "0.0.0.0" => "127.0.0.1".to_string(),
-        "::" => "[::1]".to_string(),
-        host if host.contains(':') && !host.starts_with('[') => format!("[{host}]"),
-        host => host.to_string(),
-    };
-    format!("http://{host}:{}", config.listen_port)
+        .and_then(|db| db.get_app_proxy_preferred_port("cards").ok())
+        .unwrap_or(15826);
+    format!("http://127.0.0.1:{port}")
 }

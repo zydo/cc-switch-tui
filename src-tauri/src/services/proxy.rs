@@ -812,6 +812,49 @@ impl ProxyService {
         }
     }
 
+    /// Run or stop the daemon's card worker, which answers subscription card
+    /// addresses for the apps the proxy does not take over. Stopping never
+    /// starts a daemon that is not running. Blocking: call it off the async
+    /// runtime.
+    pub fn set_card_worker_blocking(wanted: bool) -> Result<(), String> {
+        #[cfg(unix)]
+        {
+            use crate::daemon::ipc::client;
+            use crate::daemon::ipc::protocol::{Request, Response};
+            let socket_path = crate::daemon::paths::socket_path();
+            let response = if wanted {
+                let mut stream = client::connect_or_spawn(&socket_path, || {
+                    Self::resolve_managed_proxy_executable().map_err(client::ClientError::NoDaemon)
+                })
+                .map_err(|err| err.to_string())?;
+                client::exchange(&mut stream, &Request::EnsureCardWorker)
+                    .map_err(|err| err.to_string())?
+            } else {
+                if !socket_path.exists() {
+                    return Ok(());
+                }
+                let Ok(mut stream) = client::connect(&socket_path) else {
+                    // Nothing listens on a leftover socket: no worker runs.
+                    return Ok(());
+                };
+                client::exchange(&mut stream, &Request::DropCardWorker)
+                    .map_err(|err| err.to_string())?
+            };
+            match response {
+                Response::Ok | Response::Worker { .. } => Ok(()),
+                Response::Error { message } => Err(message),
+                other => Err(format!("unexpected daemon response: {other:?}")),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            // Windows has no daemon: `proxy serve --listen-port <card port>`
+            // answers card addresses in the foreground.
+            let _ = wanted;
+            Ok(())
+        }
+    }
+
     async fn should_drop_takeover_via_daemon(&self, app_type: &AppType) -> Result<bool, String> {
         // The daemon owns its workers even when the persisted runtime marker
         // is missing or stale. Let DropTakeover resolve authoritative state;
@@ -1561,6 +1604,13 @@ impl ProxyService {
         let mut active_targets = Vec::new();
         let mut scoped_workers = Vec::new();
 
+        // The daemon's card worker answers card addresses only; it is no
+        // proxy route.
+        let workers: Vec<_> = workers
+            .into_iter()
+            .filter(|worker| worker.app_type != crate::daemon::supervisor::CARD_WORKER_NAME)
+            .collect();
+        let running = running && !workers.is_empty();
         for worker in workers.into_iter().filter(|worker| worker.running) {
             let runtime_status = worker.runtime_status;
             let matches_scope = app_type
@@ -6525,6 +6575,39 @@ experimental_bearer_token = "PROXY_MANAGED_CC_SWITCH_TUI"
             status.uptime_seconds > 0,
             "daemon worker started_at should drive uptime"
         );
+    }
+
+    /// The daemon's card worker answers card addresses only: with no route
+    /// worker, the proxy is not running and lists no worker.
+    #[cfg(unix)]
+    #[test]
+    fn the_card_worker_alone_is_not_a_running_proxy() {
+        use crate::daemon::ipc::protocol::{Response, TakeoverFlags, WorkerState};
+
+        let status = ProxyService::proxy_status_from_daemon_response_for_app(
+            Response::Status {
+                running: true,
+                address: "127.0.0.1".to_string(),
+                port: 15826,
+                worker_pid: Some(4242),
+                takeovers: TakeoverFlags::default(),
+                restart_count: 0,
+                last_restart_at: None,
+                workers: vec![WorkerState {
+                    app_type: crate::daemon::supervisor::CARD_WORKER_NAME.to_string(),
+                    running: true,
+                    address: "127.0.0.1".to_string(),
+                    port: 15826,
+                    pid: Some(4242),
+                    started_at: Some("2026-03-10T00:00:00Z".to_string()),
+                    runtime_status: None,
+                }],
+            },
+            None,
+        )
+        .expect("status");
+        assert!(!status.running);
+        assert!(status.active_workers.is_empty());
     }
 
     #[cfg(unix)]

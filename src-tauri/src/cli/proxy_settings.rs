@@ -21,6 +21,29 @@ pub(crate) fn is_valid_proxy_listen_address(value: &str) -> bool {
         .all(|part| !part.is_empty() && part.parse::<u8>().is_ok())
 }
 
+/// Whether only this machine can reach a proxy listening on `address`.
+pub(crate) fn proxy_listen_address_is_local(address: &str) -> bool {
+    let address = address.trim();
+    address.eq_ignore_ascii_case("localhost")
+        || address
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// The proxy injects the stored keys and sign-ins into whatever reaches it,
+/// so a non-local listen address shares them with the network.
+pub(crate) fn proxy_lan_exposure_warning(address: &str) -> String {
+    crate::t!(
+        format!(
+            "Listening on {address}: other devices that can reach this machine can use your providers and signed-in subscriptions through the proxy, without a key. Use 127.0.0.1 unless you mean to share them."
+        ),
+        format!(
+            "监听 {address}：能访问这台机器的其他设备无需密钥即可通过代理使用你的供应商和已登录的订阅。除非有意共享，请使用 127.0.0.1。"
+        )
+    )
+    .into()
+}
+
 pub(crate) fn validate_proxy_listen_address(address: &str) -> Result<(), AppError> {
     if is_valid_proxy_listen_address(address) {
         return Ok(());
@@ -59,6 +82,21 @@ mod tests {
                 !is_valid_proxy_listen_address(value),
                 "{value} should be invalid"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod exposure_tests {
+    use super::proxy_listen_address_is_local;
+
+    #[test]
+    fn only_loopback_addresses_are_local() {
+        for local in ["127.0.0.1", "127.0.0.2", "localhost", " LOCALHOST "] {
+            assert!(proxy_listen_address_is_local(local), "{local}");
+        }
+        for shared in ["0.0.0.0", "192.168.1.10", "10.0.0.1"] {
+            assert!(!proxy_listen_address_is_local(shared), "{shared}");
         }
     }
 }

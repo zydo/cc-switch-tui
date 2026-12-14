@@ -28,6 +28,9 @@ use super::ipc::server::Handler;
 use super::restart::{Decision, RestartPolicy};
 
 const PROXY_RUNTIME_SESSION_KEY: &str = "proxy_runtime_session";
+/// The card worker's identity, kept apart from the routes' session so a
+/// daemon that restarts can adopt (or stop) a card worker that outlived it.
+const CARD_WORKER_SESSION_KEY: &str = "proxy_card_worker_session";
 pub const DAEMON_SOCKET_ENV: &str = "CC_SWITCH_TUI_DAEMON_SOCKET";
 pub const SESSION_TOKEN_ENV: &str = "CC_SWITCH_TUI_PROXY_SESSION_TOKEN";
 pub const RESTORE_GUARD_BYPASS_ENV: &str = "CC_SWITCH_TUI_RESTORE_GUARD_BYPASS";
@@ -38,6 +41,19 @@ pub const RUNTIME_KIND_ENV: &str = "CC_SWITCH_TUI_PROXY_RUNTIME_KIND";
 pub const RUNTIME_KIND_MANAGED_EXTERNAL: &str = "managed_external";
 
 const WORKER_HELLO_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The worker that answers subscription card addresses (`/p/<app>/<id>/v1`)
+/// for the apps the proxy does not take over (OpenCode, Hermes, OpenClaw,
+/// Pi). It is keyed under OpenCode, takes over no app, listens on loopback
+/// at the card port, and is not part of the persisted proxy session: the
+/// routes' status and settings never see it.
+pub(crate) const CARD_WORKER: AppType = AppType::OpenCode;
+/// The name the card worker is shown and its port is configured under.
+pub(crate) const CARD_WORKER_NAME: &str = "cards";
+
+fn is_card_worker(app: &AppType) -> bool {
+    *app == CARD_WORKER
+}
 
 #[derive(Debug, Clone)]
 struct WorkerInfo {
@@ -129,6 +145,7 @@ impl Supervisor {
     }
 
     async fn adopt_persisted_workers_on_startup(&self) -> Result<(), String> {
+        self.adopt_card_worker_on_startup().await;
         let sessions = self
             .proxy
             .load_live_managed_runtime_sessions_for_recovery()
@@ -171,6 +188,51 @@ impl Supervisor {
             );
         }
         self.persist_runtime_session().await
+    }
+
+    /// A card worker that outlived its daemon still holds the card port:
+    /// adopt it when it answers with its session token, so it can be stopped
+    /// and is not started twice.
+    async fn adopt_card_worker_on_startup(&self) {
+        let Ok(Some(raw)) = self.db.get_setting(CARD_WORKER_SESSION_KEY) else {
+            return;
+        };
+        let Ok(saved) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            return;
+        };
+        let (Some(pid), Some(address), Some(port), Some(token)) = (
+            saved["pid"]
+                .as_u64()
+                .and_then(|pid| u32::try_from(pid).ok()),
+            saved["address"].as_str(),
+            saved["port"]
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok()),
+            saved["session_token"].as_str(),
+        ) else {
+            return;
+        };
+        let info = WorkerInfo {
+            app_type: CARD_WORKER,
+            pid,
+            address: address.to_string(),
+            port,
+            session_token: token.to_string(),
+            started_at: saved["started_at"]
+                .as_str()
+                .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+                .map(|value| value.with_timezone(&chrono::Utc))
+                .unwrap_or_else(chrono::Utc::now),
+            adopted: true,
+        };
+        if self.probe_worker_runtime_status(&info).await.is_none() {
+            return;
+        }
+        let mut inner = self.inner.lock().await;
+        inner.workers.insert(CARD_WORKER, info);
+        inner.cancelled_apps.remove(&CARD_WORKER);
+        inner.shutdown_requested = false;
+        log::info!("[daemon] adopted existing card worker pid={pid}");
     }
 
     async fn ensure_worker_locked(&self, app: AppType) -> Result<WorkerInfo, String> {
@@ -222,7 +284,19 @@ impl Supervisor {
                 ));
             }
         };
-        let listen_port = match self.db.get_app_proxy_preferred_port(&app_key) {
+        let port_key = if is_card_worker(&app) {
+            CARD_WORKER_NAME
+        } else {
+            app_key.as_str()
+        };
+        // Card addresses answer only this machine, so their worker never
+        // listens beyond it.
+        let listen_address = if is_card_worker(&app) {
+            "127.0.0.1".to_string()
+        } else {
+            global_config.listen_address
+        };
+        let listen_port = match self.db.get_app_proxy_preferred_port(port_key) {
             Ok(port) => port,
             Err(err) => {
                 self.clear_pending_worker_registration(&app).await;
@@ -237,7 +311,7 @@ impl Supervisor {
         cmd.arg("proxy")
             .arg("serve")
             .arg("--listen-address")
-            .arg(global_config.listen_address)
+            .arg(listen_address)
             .arg("--listen-port")
             .arg(listen_port.to_string())
             .env(DAEMON_SOCKET_ENV, &self.socket_path)
@@ -736,6 +810,60 @@ impl Supervisor {
         }
     }
 
+    /// Start the card worker if it is not running.
+    async fn handle_ensure_card_worker(&self) -> Response {
+        let _spawn_guard = self.spawn_lock.lock().await;
+        // An adopted card worker has no watcher: forget it once it no longer
+        // answers, so a fresh one is started.
+        let adopted = {
+            let inner = self.inner.lock().await;
+            inner
+                .workers
+                .get(&CARD_WORKER)
+                .filter(|info| info.adopted)
+                .cloned()
+        };
+        if let Some(info) = adopted {
+            if self.probe_worker_runtime_status(&info).await.is_none() {
+                self.inner.lock().await.workers.remove(&CARD_WORKER);
+                log::info!("[daemon] adopted card worker pid={} is gone", info.pid);
+            }
+        }
+        match self.ensure_worker_locked(CARD_WORKER).await {
+            Ok(info) => Response::Worker {
+                address: info.address,
+                port: info.port,
+                session_token: info.session_token,
+                pid: info.pid,
+                started_at: Some(info.started_at.to_rfc3339()),
+            },
+            Err(message) => Response::Error { message },
+        }
+    }
+
+    /// Stop the card worker; the daemon exits if no other worker remains.
+    async fn handle_drop_card_worker(&self) -> Response {
+        let _spawn_guard = self.spawn_lock.lock().await;
+        let stop_plan = self.plan_stop_for_app(CARD_WORKER).await;
+        self.stop_planned_workers(&stop_plan.pids, &stop_plan.adopted_pids)
+            .await;
+        let has_spawned_worker = stop_plan
+            .pids
+            .iter()
+            .any(|pid| !stop_plan.adopted_pids.contains(pid));
+        if has_spawned_worker {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        } else {
+            if let Err(error) = self.persist_runtime_session().await {
+                log::warn!("[daemon] persist after card worker stop: {error}");
+            }
+            if stop_plan.should_shutdown {
+                self.shutdown_notify.notify_waiters();
+            }
+        }
+        Response::Ok
+    }
+
     async fn handle_drop_takeover(&self, app_type: &str) -> Response {
         let app = match parse_app_type(app_type) {
             Some(a) => a,
@@ -816,7 +944,9 @@ impl Supervisor {
                 message: crate::t!("session token mismatch", "会话令牌不匹配").to_string(),
             };
         };
-        let Some(app_type) = parse_app_type(&app_key) else {
+        let Some(app_type) = parse_app_type(&app_key)
+            .or_else(|| (app_key == CARD_WORKER.as_str()).then_some(CARD_WORKER))
+        else {
             return Response::Error {
                 message: crate::t!(
                     format!("proxy takeover not supported for app: {app_key}"),
@@ -962,7 +1092,11 @@ impl Supervisor {
         for info in worker_infos {
             let runtime_status = self.probe_worker_runtime_status(&info).await;
             workers.push(WorkerState {
-                app_type: info.app_type.as_str().to_string(),
+                app_type: if is_card_worker(&info.app_type) {
+                    CARD_WORKER_NAME.to_string()
+                } else {
+                    info.app_type.as_str().to_string()
+                },
                 running: true,
                 address: info.address.clone(),
                 port: info.port,
@@ -972,9 +1106,13 @@ impl Supervisor {
             });
         }
         workers.sort_by(|left, right| left.app_type.cmp(&right.app_type));
-        let primary = workers.first();
+        // The card worker serves no route: "running" and the primary address
+        // describe the route workers only.
+        let primary = workers
+            .iter()
+            .find(|worker| worker.app_type != CARD_WORKER_NAME);
         Response::Status {
-            running: !workers.is_empty(),
+            running: primary.is_some(),
             address: primary.map(|w| w.address.clone()).unwrap_or_default(),
             port: primary.map(|w| w.port).unwrap_or_default(),
             worker_pid: primary.and_then(|w| w.pid),
@@ -1202,7 +1340,7 @@ impl Supervisor {
             return;
         }
 
-        if !self.proxy.detect_takeover_in_live_config_for_app(&app) {
+        if !self.worker_still_wanted(&app) {
             self.clear_after_crash(&app).await;
             if !has_remaining_workers && !teardown_in_progress {
                 self.shutdown_notify.notify_waiters();
@@ -1310,6 +1448,12 @@ impl Supervisor {
         )
     }
 
+    /// Whether a worker that exited should come back: a route worker while
+    /// its app's config still points at the proxy, the card worker always.
+    fn worker_still_wanted(&self, app: &AppType) -> bool {
+        is_card_worker(app) || self.proxy.detect_takeover_in_live_config_for_app(app)
+    }
+
     async fn should_restart_after_crash(&self, app: &AppType) -> bool {
         let inner = self.inner.lock().await;
         !inner.shutdown_requested
@@ -1318,6 +1462,9 @@ impl Supervisor {
     }
 
     async fn clear_after_crash(&self, app: &AppType) {
+        if is_card_worker(app) {
+            return;
+        }
         if let Err(error) = self
             .proxy
             .clear_daemon_takeover_for_app(app.as_str(), false)
@@ -1348,7 +1495,7 @@ impl Supervisor {
                     format!("{} 代理工作进程重启已取消", app.as_str())
                 ));
             }
-            if !self.proxy.detect_takeover_in_live_config_for_app(&app) {
+            if !self.worker_still_wanted(&app) {
                 self.clear_after_crash(&app).await;
                 return Err(crate::t!(
                     "Proxy ownership changed before restarting the worker.",
@@ -1372,6 +1519,9 @@ impl Supervisor {
                     );
                 }
             }
+            if is_card_worker(&app) {
+                return Ok(());
+            }
             if let Err(error) = self.proxy.resume_daemon_takeover(&app).await {
                 self.stop_worker_after_enable_failure(app, true).await;
                 return Err(error);
@@ -1381,11 +1531,30 @@ impl Supervisor {
     }
 
     async fn persist_runtime_session(&self) -> Result<(), String> {
+        let card = self.inner.lock().await.workers.get(&CARD_WORKER).cloned();
+        let card_result = match card {
+            Some(info) => self.db.set_setting(
+                CARD_WORKER_SESSION_KEY,
+                &json!({
+                    "pid": info.pid,
+                    "address": info.address,
+                    "port": info.port,
+                    "session_token": info.session_token,
+                    "started_at": info.started_at.to_rfc3339(),
+                })
+                .to_string(),
+            ),
+            None => self.db.delete_setting(CARD_WORKER_SESSION_KEY),
+        };
+        if let Err(error) = card_result {
+            log::warn!("[daemon] card worker session: {error}");
+        }
         let workers = {
             let inner = self.inner.lock().await;
             inner
                 .workers
                 .iter()
+                .filter(|(app, _)| !is_card_worker(app))
                 .map(|(app, info)| {
                     (
                         app.as_str().to_string(),
@@ -1457,6 +1626,8 @@ impl Handler for Supervisor {
                     .await
             }
             Request::DropTakeover { app_type } => self.handle_drop_takeover(&app_type).await,
+            Request::EnsureCardWorker => self.handle_ensure_card_worker().await,
+            Request::DropCardWorker => self.handle_drop_card_worker().await,
             Request::Status => self.handle_status().await,
             Request::WorkerHello {
                 pid,
@@ -1876,6 +2047,51 @@ mod tests {
         );
     }
 
+    /// The card worker shows in the daemon's status under its own name and
+    /// stays out of the persisted proxy session, so the routes' status (and
+    /// the settings it guards) never count it.
+    #[tokio::test]
+    async fn card_worker_is_reported_but_not_persisted_as_a_route() {
+        let db = Arc::new(Database::memory().expect("create database"));
+        let supervisor = supervisor_for_test(db.clone(), Path::new("/tmp"));
+        {
+            let mut inner = supervisor.inner.lock().await;
+            inner
+                .workers
+                .insert(AppType::Claude, worker_info_for_test(AppType::Claude, 1001));
+            inner
+                .workers
+                .insert(CARD_WORKER, worker_info_for_test(CARD_WORKER, 1002));
+        }
+        match supervisor.handle_status().await {
+            Response::Status { workers, .. } => {
+                let mut names: Vec<_> = workers.iter().map(|w| w.app_type.as_str()).collect();
+                names.sort_unstable();
+                assert_eq!(names, vec!["cards", "claude"]);
+            }
+            other => panic!("expected status response, got {other:?}"),
+        }
+        supervisor
+            .persist_runtime_session()
+            .await
+            .expect("persist runtime session");
+        let session = db
+            .get_setting(PROXY_RUNTIME_SESSION_KEY)
+            .expect("read runtime session")
+            .expect("runtime session");
+        let payload: serde_json::Value = serde_json::from_str(&session).expect("parse session");
+        let persisted: Vec<_> = payload["workers"]
+            .as_object()
+            .expect("workers")
+            .keys()
+            .cloned()
+            .collect();
+        assert_eq!(persisted, vec!["claude".to_string()]);
+        // It comes back after a crash however the apps' configs look, and a
+        // crash clears no app's takeover.
+        assert!(supervisor.worker_still_wanted(&CARD_WORKER));
+    }
+
     #[tokio::test]
     async fn daemon_status_includes_live_worker_runtime_totals() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
@@ -1950,6 +2166,95 @@ mod tests {
             other => panic!("expected status response, got {other:?}"),
         }
         server.await.expect("fake status server should finish");
+    }
+
+    /// A card worker that outlived its daemon is adopted by the next one
+    /// when it answers with its session token, so it can still be stopped.
+    #[tokio::test]
+    async fn a_card_worker_that_outlived_its_daemon_is_adopted() {
+        let (status_server, port) = spawn_status_server_for_test("card-token").await;
+        let db = Arc::new(Database::memory().expect("create database"));
+        let supervisor = supervisor_for_test(db.clone(), Path::new("/tmp"));
+        db.set_setting(
+            CARD_WORKER_SESSION_KEY,
+            &json!({
+                "pid": std::process::id(),
+                "address": "127.0.0.1",
+                "port": port,
+                "session_token": "card-token",
+                "started_at": "2026-03-10T00:00:00+00:00",
+            })
+            .to_string(),
+        )
+        .expect("write card worker session");
+
+        supervisor
+            .adopt_persisted_workers_on_startup()
+            .await
+            .expect("adopt workers");
+
+        let adopted = supervisor
+            .inner
+            .lock()
+            .await
+            .workers
+            .get(&CARD_WORKER)
+            .cloned();
+        let adopted = adopted.expect("card worker adopted");
+        assert!(adopted.adopted);
+        assert_eq!(adopted.port, port);
+        status_server
+            .await
+            .expect("fake status server should finish");
+        // A saved card worker that does not answer is not adopted.
+        let db = Arc::new(Database::memory().expect("create database"));
+        let supervisor = supervisor_for_test(db.clone(), Path::new("/tmp"));
+        db.set_setting(
+            CARD_WORKER_SESSION_KEY,
+            &json!({"pid": 1, "address": "127.0.0.1", "port": 9, "session_token": "x"}).to_string(),
+        )
+        .expect("write card worker session");
+        supervisor
+            .adopt_persisted_workers_on_startup()
+            .await
+            .expect("adopt workers");
+        assert!(!supervisor
+            .inner
+            .lock()
+            .await
+            .workers
+            .contains_key(&CARD_WORKER));
+    }
+
+    /// An adopted card worker that has died is forgotten when the card
+    /// worker is asked for, instead of being handed back as running.
+    #[tokio::test]
+    async fn ensuring_the_card_worker_forgets_a_dead_adopted_one() {
+        let db = Arc::new(Database::memory().expect("create database"));
+        let supervisor = supervisor_for_test(db, Path::new("/tmp"));
+        let mut dead = worker_info_for_test(CARD_WORKER, 1);
+        dead.port = 9;
+        dead.adopted = true;
+        supervisor
+            .inner
+            .lock()
+            .await
+            .workers
+            .insert(CARD_WORKER, dead);
+
+        // The test binary path does not exist, so starting a new one fails;
+        // what matters is that the dead worker is not handed back.
+        let response = supervisor.handle_ensure_card_worker().await;
+        assert!(
+            !matches!(response, Response::Worker { pid: 1, .. }),
+            "{response:?}"
+        );
+        assert!(!supervisor
+            .inner
+            .lock()
+            .await
+            .workers
+            .contains_key(&CARD_WORKER));
     }
 
     #[tokio::test]

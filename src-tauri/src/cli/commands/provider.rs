@@ -910,11 +910,12 @@ pub enum ProviderCommand {
 
 pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppError> {
     let app_type = app.unwrap_or(AppType::Claude);
-    // Sign On cards follow the sign-ins.
-    if let Err(error) =
-        AppState::try_new().and_then(|state| ProviderService::reconcile_sign_on_cards(&state))
+    // Sign On cards follow the sign-ins, and the card worker follows them.
+    match AppState::try_new()
+        .and_then(|state| ProviderService::reconcile_sign_on_cards(&state).map(|()| state))
     {
-        log::warn!("reconcile Sign On cards: {error}");
+        Ok(state) => ProviderService::sync_card_worker(&state),
+        Err(error) => log::warn!("reconcile Sign On cards: {error}"),
     }
 
     match cmd {

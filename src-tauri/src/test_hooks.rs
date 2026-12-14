@@ -7,6 +7,8 @@
 //!   xAI, GitHub Copilot) to a mock server at the single forwarding send site.
 //! - OAuth token overrides stand in for managed-account token resolution, so
 //!   tests never reach a real token endpoint.
+//! - The daemon's card worker is not started unless a test asks for it, so
+//!   tests that show subscription cards never spawn a daemon.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -22,11 +24,14 @@ pub enum OAuthKind {
 struct Hooks {
     rewrites: Vec<(String, String)>,
     tokens: Vec<(OAuthKind, String, Option<String>)>,
+    /// What the last card-worker sync asked for, when tests allow none.
+    card_worker_requests: Vec<bool>,
 }
 
 static HOOKS: Mutex<Hooks> = Mutex::new(Hooks {
     rewrites: Vec::new(),
     tokens: Vec::new(),
+    card_worker_requests: Vec::new(),
 });
 
 fn hooks() -> MutexGuard<'static, Hooks> {
@@ -72,4 +77,14 @@ pub(crate) fn oauth_token(kind: OAuthKind) -> Option<(String, Option<String>)> {
         .iter()
         .find(|(existing, _, _)| *existing == kind)
         .map(|(_, token, workspace)| (token.clone(), workspace.clone()))
+}
+
+/// Record a card-worker request instead of reaching a daemon.
+pub(crate) fn record_card_worker_request(wanted: bool) {
+    hooks().card_worker_requests.push(wanted);
+}
+
+/// The card-worker requests made since the last [`reset`], oldest first.
+pub fn card_worker_requests() -> Vec<bool> {
+    hooks().card_worker_requests.clone()
 }

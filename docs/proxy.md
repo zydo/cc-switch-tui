@@ -23,6 +23,8 @@ cc-switch-tui --app codex proxy config --listen-port 15822
 cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
 ```
 
+**Listen address.** The proxy listens on `127.0.0.1` by default. It adds your stored API keys and signed-in subscriptions to every request it receives and asks clients for no key, so `proxy config --listen-address 0.0.0.0` (or another non-local address) lets every device that can reach this machine use them. Subscription card addresses (`/p/…`) answer only this machine either way.
+
 Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The daemon auto-starts when the first app proxy route is activated, runs one worker per active supported app (Claude, Codex, Gemini, Grok Build, Antigravity), and exits automatically when no proxy routes remain active.
 
 > **Platform support:** The daemon-managed proxy relies on a Unix-domain-socket supervisor and is available **only on macOS and Linux**. On Windows, the CLI omits the `daemon` subcommand, and `proxy enable` reports `managed sessions are only supported on unix`. To run the local proxy on Windows, use the foreground mode instead, which starts the relay without the supervisor:

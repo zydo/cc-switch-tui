@@ -1,8 +1,11 @@
 use clap::Subcommand;
 
 use crate::app_config::AppType;
-use crate::cli::proxy_settings::{validate_proxy_listen_address, validate_proxy_listen_port};
-use crate::cli::ui::{highlight, info, success};
+use crate::cli::proxy_settings::{
+    proxy_lan_exposure_warning, proxy_listen_address_is_local, validate_proxy_listen_address,
+    validate_proxy_listen_port,
+};
+use crate::cli::ui::{highlight, info, success, warning};
 use crate::error::AppError;
 use crate::{AppState, ProxyConfig};
 
@@ -214,6 +217,9 @@ fn configure_proxy(
                 address
             ))
         );
+        if !proxy_listen_address_is_local(&address) {
+            println!("{}", warning(&proxy_lan_exposure_warning(&address)));
+        }
     }
 
     if let Some(port) = listen_port {
@@ -254,6 +260,12 @@ fn serve_proxy(
         }
         let base_config = service.get_config().await?;
         let effective_config = apply_overrides(&base_config, listen_address, listen_port)?;
+        if !proxy_listen_address_is_local(&effective_config.listen_address) {
+            eprintln!(
+                "{}",
+                warning(&proxy_lan_exposure_warning(&effective_config.listen_address))
+            );
+        }
 
         let result = async {
             let server_info = service

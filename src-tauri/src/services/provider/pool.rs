@@ -474,6 +474,107 @@ impl ProviderService {
         }
     }
 
+    /// Whether an app the proxy does not take over uses a subscription card:
+    /// its own config names the card's address, which the daemon's card
+    /// worker answers. A card only listed here, not in the config, needs no
+    /// worker.
+    pub(crate) fn card_worker_wanted(state: &AppState) -> bool {
+        AppType::all()
+            .filter(|app| app.is_additive_mode())
+            .any(|app| {
+                // Only a card the app's own config names is in use there.
+                let Some(text) = additive_config_text(&app) else {
+                    return false;
+                };
+                let Ok(providers) = state.db.get_all_providers(app.as_str()) else {
+                    return false;
+                };
+                let hidden = Self::signed_out_cards(&app, &providers);
+                providers.iter().any(|(id, provider)| {
+                    !hidden.contains(id)
+                        && super::subscription_at_proxy(&app, provider).is_some()
+                        && text.contains(&crate::pool::proxy_card_path(&app, id))
+                })
+            })
+    }
+
+    /// Run the card worker while some app uses a subscription card at its
+    /// address, and stop it once none does. Card entries written for an
+    /// older address are rewritten first. The daemon is asked only when the
+    /// card port does not already match, so a steady state costs one local
+    /// connection attempt.
+    pub(crate) fn sync_card_worker(state: &AppState) {
+        if let Some(wanted) = Self::card_worker_change(state) {
+            Self::request_card_worker(wanted);
+        }
+    }
+
+    /// [`Self::sync_card_worker`] with the daemon request on its own thread,
+    /// for the TUI's event loop.
+    pub(crate) fn sync_card_worker_in_background(state: &AppState) {
+        if let Some(wanted) = Self::card_worker_change(state) {
+            #[cfg(feature = "test-hooks")]
+            Self::request_card_worker(wanted);
+            #[cfg(not(feature = "test-hooks"))]
+            std::thread::spawn(move || Self::request_card_worker(wanted));
+        }
+    }
+
+    /// Whether the card worker should start (`Some(true)`) or stop
+    /// (`Some(false)`); `None` when the card port already matches.
+    fn card_worker_change(state: &AppState) -> Option<bool> {
+        let wanted = Self::card_worker_wanted(state);
+        if wanted {
+            Self::refresh_card_addresses(state);
+        }
+        #[cfg(feature = "test-hooks")]
+        {
+            Some(wanted)
+        }
+        #[cfg(not(feature = "test-hooks"))]
+        {
+            (wanted != card_port_listening()).then_some(wanted)
+        }
+    }
+
+    fn request_card_worker(wanted: bool) {
+        #[cfg(feature = "test-hooks")]
+        crate::test_hooks::record_card_worker_request(wanted);
+        #[cfg(not(feature = "test-hooks"))]
+        if let Err(error) = crate::services::ProxyService::set_card_worker_blocking(wanted) {
+            log::warn!("card worker: {error}");
+        }
+    }
+
+    /// Rewrite the card entries an app's config still holds at another
+    /// address (a release that used the proxy's main port, or a changed card
+    /// port), so they reach the card worker.
+    fn refresh_card_addresses(state: &AppState) {
+        let origin = super::local_proxy_origin();
+        for app in AppType::all().filter(|app| app.is_additive_mode()) {
+            let Some(text) = additive_config_text(&app) else {
+                continue;
+            };
+            let Ok(providers) = state.db.get_all_providers(app.as_str()) else {
+                continue;
+            };
+            let hidden = Self::signed_out_cards(&app, &providers);
+            for (id, provider) in providers {
+                if hidden.contains(&id) || super::subscription_at_proxy(&app, &provider).is_none() {
+                    continue;
+                }
+                let path = crate::pool::proxy_card_path(&app, &id);
+                if text.contains(&path) && !text.contains(&format!("{origin}{path}")) {
+                    if let Err(error) =
+                        Self::update_with_live_sync(state, app.clone(), provider, true)
+                    {
+                        log::warn!("rewrite card address {}/{id}: {error}", app.as_str());
+                    }
+                }
+            }
+        }
+    }
+
     /// At start-up: subscription cards follow the sign-ins, hiding the
     /// cards of a sign-in that is gone and showing those that are signed in.
     pub fn reconcile_sign_on_cards(state: &AppState) -> Result<(), AppError> {
@@ -495,7 +596,7 @@ impl ProviderService {
             if !subscription_signed_in(kind) {
                 continue;
             }
-            match Self::add_subscription_cards(state, kind) {
+            match Self::add_subscription_cards_to_apps(state, kind) {
                 Ok(apps) => added.extend(apps),
                 Err(error) => log::warn!("{kind:?} subscription cards: {error}"),
             }
@@ -643,6 +744,18 @@ impl ProviderService {
     /// default account (it is taken over on first use). Returns the apps
     /// that got a card.
     pub fn add_subscription_cards(
+        state: &AppState,
+        kind: crate::domain::OAuthKind,
+    ) -> Result<Vec<AppType>, AppError> {
+        let added = Self::add_subscription_cards_to_apps(state, kind)?;
+        if added.iter().any(AppType::is_additive_mode) {
+            // Those apps reach the new cards at the card worker.
+            Self::sync_card_worker(state);
+        }
+        Ok(added)
+    }
+
+    fn add_subscription_cards_to_apps(
         state: &AppState,
         kind: crate::domain::OAuthKind,
     ) -> Result<Vec<AppType>, AppError> {
@@ -1264,4 +1377,30 @@ fn subscription_signed_in(kind: crate::domain::OAuthKind) -> bool {
         }
         OAuthKind::GithubCopilot => false,
     }
+}
+
+/// The config file an app the proxy does not take over reads its providers
+/// from, as text.
+fn additive_config_text(app: &AppType) -> Option<String> {
+    let path = match app {
+        AppType::OpenCode => crate::opencode_config::get_opencode_config_path(),
+        AppType::Hermes => crate::hermes_config::get_hermes_config_path(),
+        AppType::OpenClaw => crate::openclaw_config::get_openclaw_config_path(),
+        AppType::Pi => crate::pi_config::get_pi_models_path().ok()?,
+        _ => return None,
+    };
+    std::fs::read_to_string(path).ok()
+}
+
+/// Whether something listens on the card port on this machine.
+#[cfg(not(feature = "test-hooks"))]
+fn card_port_listening() -> bool {
+    let origin = super::local_proxy_origin();
+    let Some(address) = origin
+        .strip_prefix("http://")
+        .and_then(|address| address.parse::<std::net::SocketAddr>().ok())
+    else {
+        return false;
+    };
+    std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(200)).is_ok()
 }
