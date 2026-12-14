@@ -7035,3 +7035,18 @@ fn agy_needs_an_endpoint_it_can_use_and_full_url_follows_its_endpoint() {
     claude.sync_app_fields_from_endpoints();
     assert!(!claude.is_full_url, "a full URL stays with its endpoint");
 }
+
+/// Both OpenCode Go addresses query the coding plan's quota.
+#[test]
+fn both_opencode_go_addresses_query_the_coding_plan() {
+    for url in [
+        "https://opencode.ai/zen/go/v1",
+        "https://opencode.ai/inference/go/v1",
+    ] {
+        assert_eq!(
+            detect_coding_plan_provider_for_usage_query(url),
+            Some("opencode_go"),
+            "{url}"
+        );
+    }
+}

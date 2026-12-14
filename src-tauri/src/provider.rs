@@ -97,6 +97,13 @@ pub struct Provider {
     pub in_failover_queue: bool,
 }
 
+/// An OpenCode Go subscription address: the current `/inference/go` one or
+/// the older `/zen/go`.
+pub(crate) fn is_opencode_go_url(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    url.contains("opencode.ai/zen/go") || url.contains("opencode.ai/inference/go")
+}
+
 impl Provider {
     /// Whether the provider form's "auth field" was explicitly set to
     /// ANTHROPIC_API_KEY. The form only persists `meta.apiKeyField` for the
@@ -319,7 +326,7 @@ impl Provider {
                     .get("config")
                     .and_then(Value::as_str)
                     .and_then(crate::codex_config::extract_codex_base_url)
-                    .is_some_and(|url| url.to_lowercase().contains("opencode.ai/zen/go"));
+                    .is_some_and(|url| is_opencode_go_url(&url));
                 let api_key_missing = self
                     .settings_config
                     .pointer("/auth/OPENAI_API_KEY")
@@ -854,6 +861,19 @@ mod tests {
     };
     use crate::app_config::AppType;
     use std::collections::HashMap;
+
+    /// OpenCode Go moved its address to `/inference/go`; both are OpenCode Go.
+    #[test]
+    fn both_opencode_go_addresses_are_recognised() {
+        for url in [
+            "https://opencode.ai/zen/go/v1",
+            "https://opencode.ai/inference/go/v1",
+            "HTTPS://OPENCODE.AI/INFERENCE/GO",
+        ] {
+            assert!(super::is_opencode_go_url(url), "{url}");
+        }
+        assert!(!super::is_opencode_go_url("https://opencode.ai/zen/v1"));
+    }
 
     #[test]
     fn configured_api_key_uses_each_apps_canonical_field() {

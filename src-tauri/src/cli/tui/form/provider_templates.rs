@@ -603,7 +603,7 @@ impl ProviderAddFormState {
         if settings
             .get("baseUrl")
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|url| url.to_lowercase().contains("opencode.ai/zen/go"))
+            .is_some_and(crate::provider::is_opencode_go_url)
         {
             extra = with_opencode_go_usage_script(extra);
         }
