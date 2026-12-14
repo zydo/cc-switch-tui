@@ -1,0 +1,35 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "Arguments that are not a JSON object are an error, never silently replaced (D-5).",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "go"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "t",
+        "arguments": "{broken"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "ok"
+      }
+    ],
+    "stream": false
+  },
+  "upstream_calls": 0,
+  "reply": {
+    "/status": 400
+  }
+}

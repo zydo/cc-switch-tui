@@ -1,0 +1,71 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "A schema using oneOf or additionalProperties goes in parametersJsonSchema.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "t",
+        "input_schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "a": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "done"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools/0/functionDeclarations/0/parametersJsonSchema/properties/a/oneOf": {
+      "$len": 2
+    },
+    "/body/tools/0/functionDeclarations/0/parameters": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

@@ -46,6 +46,8 @@ mod session_manager;
 mod settings;
 mod store;
 mod sync_policy;
+#[cfg(feature = "test-hooks")]
+pub mod test_hooks;
 mod usage_events;
 mod usage_script;
 

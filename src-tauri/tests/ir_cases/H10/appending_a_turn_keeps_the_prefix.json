@@ -1,0 +1,113 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "Converting a history and the same history with one more turn gives the same prefix (prompt caches depend on it).",
+  "turns": [
+    {
+      "request": {
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 1024,
+        "messages": [
+          {
+            "role": "user",
+            "content": "one"
+          }
+        ],
+        "system": "rule"
+      },
+      "upstream_reply": {
+        "json": {
+          "id": "chatcmpl-up",
+          "object": "chat.completion",
+          "created": 1,
+          "model": "upstream-model",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "done"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5
+          }
+        }
+      },
+      "sent": {
+        "/body/messages": [
+          {
+            "role": "system",
+            "content": "rule"
+          },
+          {
+            "role": "user",
+            "content": "one"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "model": "claude-sonnet-4-5",
+        "max_tokens": 1024,
+        "messages": [
+          {
+            "role": "user",
+            "content": "one"
+          },
+          {
+            "role": "assistant",
+            "content": "done"
+          },
+          {
+            "role": "user",
+            "content": "two"
+          }
+        ],
+        "system": "rule"
+      },
+      "upstream_reply": {
+        "json": {
+          "id": "chatcmpl-up",
+          "object": "chat.completion",
+          "created": 1,
+          "model": "upstream-model",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "done"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "completion_tokens": 2,
+            "total_tokens": 5
+          }
+        }
+      },
+      "sent": {
+        "/body/messages/0": {
+          "$exact": {
+            "role": "system",
+            "content": "rule"
+          }
+        },
+        "/body/messages/1": {
+          "$exact": {
+            "role": "user",
+            "content": "one"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A call emitted only once named; arguments routed by index across fragments and empty deltas; a never-named call is dropped.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "go"
+          }
+        ]
+      }
+    ],
+    "stream": true,
+    "tools": [
+      {
+        "type": "function",
+        "name": "t",
+        "parameters": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "stream": true,
+  "upstream_reply": {
+    "sse": "data: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"call_a\",\"type\":\"function\",\"function\":{\"arguments\":\"\"}},{\"index\":2,\"id\":\"call_z\",\"type\":\"function\",\"function\":{\"arguments\":\"{}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"a\\\":\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"t\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"1}\"}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n"
+  },
+  "reply": {
+    "/status": 200,
+    "/events": {
+      "$contains": {
+        "data": {
+          "type": "response.completed",
+          "response": {
+            "output": [
+              {
+                "type": "function_call",
+                "call_id": "call_a",
+                "name": "t",
+                "arguments": "{\"a\":1}"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

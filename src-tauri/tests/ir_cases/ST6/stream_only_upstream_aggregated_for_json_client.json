@@ -1,0 +1,43 @@
+{
+  "app": "grokbuild",
+  "upstream": "codex_oauth",
+  "doc": "A non-streaming client of a stream-only upstream gets one aggregated JSON reply.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "sse": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"model\":\"upstream-model\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"item_id\":\"m\",\"content_index\":0,\"delta\":\"do\"}\n\nevent: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"output_index\":0,\"item_id\":\"m\",\"content_index\":0,\"delta\":\"ne\"}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"model\":\"upstream-model\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"m\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\n\n"
+  },
+  "sent": {
+    "/body/stream": true
+  },
+  "reply": {
+    "/status": 200,
+    "/content_type": {
+      "$contains": "json"
+    },
+    "/body/status": "completed",
+    "/body/output": {
+      "$contains": {
+        "type": "message",
+        "content": [
+          {
+            "text": "done"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "Cache control on a user text block is removed and a single block becomes a string.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "hi",
+            "cache_control": {
+              "type": "ephemeral"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/0/content": "hi"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

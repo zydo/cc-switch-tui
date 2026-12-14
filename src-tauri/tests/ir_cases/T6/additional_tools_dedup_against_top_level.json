@@ -1,0 +1,74 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A carried tool already declared at the top level is sent once.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "type": "additional_tools",
+        "id": "at_1",
+        "role": "developer",
+        "tools": [
+          {
+            "type": "function",
+            "name": "wait",
+            "parameters": {
+              "type": "object"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "function",
+        "name": "wait",
+        "parameters": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools": {
+      "$len": 1
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

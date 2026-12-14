@@ -1,0 +1,57 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A trailing call without a result is dropped before an Anthropic upstream sees it.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": "run it"
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "t",
+        "arguments": "{}"
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "sent": {
+    "/body/messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "run it"
+          }
+        ]
+      }
+    ]
+  },
+  "reply": {
+    "/status": 200
+  }
+}

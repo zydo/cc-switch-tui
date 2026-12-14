@@ -1,0 +1,76 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A namespace tool becomes a flat function named <namespace>__<tool> for Chat.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "find"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "namespace",
+        "name": "mcp__docs",
+        "description": "Docs.",
+        "tools": [
+          {
+            "type": "function",
+            "name": "search",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools": {
+      "$contains": {
+        "function": {
+          "name": "mcp__docs__search"
+        }
+      }
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "app": "claude",
+  "upstream": "openai_responses",
+  "doc": "URL images and documents become input_image and input_file, keeping the filename.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "image",
+            "source": {
+              "type": "url",
+              "url": "https://example.com/a.png"
+            }
+          },
+          {
+            "type": "document",
+            "title": "manual.pdf",
+            "source": {
+              "type": "url",
+              "url": "https://example.com/manual.pdf"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/input/0/content/0": {
+      "type": "input_image",
+      "image_url": "https://example.com/a.png"
+    },
+    "/body/input/0/content/1": {
+      "type": "input_file",
+      "file_url": "https://example.com/manual.pdf",
+      "filename": "manual.pdf"
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

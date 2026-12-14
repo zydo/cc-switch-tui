@@ -1,0 +1,39 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "An upstream error event becomes response.failed with no completed event.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": true
+  },
+  "stream": true,
+  "upstream_reply": {
+    "sse": "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"upstream-model\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":3,\"output_tokens\":0}}}\n\nevent: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}\n\n"
+  },
+  "reply": {
+    "/status": 200,
+    "/types": {
+      "$contains": "response.failed"
+    },
+    "/events": {
+      "$not": {
+        "$contains": {
+          "data": {
+            "type": "response.completed"
+          }
+        }
+      }
+    }
+  }
+}

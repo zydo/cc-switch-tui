@@ -143,6 +143,8 @@ panic = "abort"
 strip = "symbols"
 
 [dev-dependencies]
+# Enables the test-only proxy seams (src/test_hooks.rs) for this crate's own tests.
+cc-switch-tui = { path = ".", default-features = false, features = ["test-hooks"] }
 minisign = "0.9.1"
 serial_test = "3"
 tempfile = "3"

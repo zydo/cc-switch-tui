@@ -1,0 +1,59 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "Signed Anthropic thinking reaches Codex as a reasoning item with a summary and a provider-bound envelope.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "think"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "plan",
+          "signature": "sig-native"
+        },
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output/0": {
+      "type": "reasoning",
+      "summary": [
+        {
+          "text": "plan"
+        }
+      ],
+      "encrypted_content": {
+        "$contains": "ccswitch-anthropic-thinking-v1@"
+      }
+    }
+  }
+}

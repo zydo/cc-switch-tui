@@ -1,0 +1,77 @@
+{
+  "app": "claude",
+  "upstream": "openai_responses",
+  "doc": "An envelope bound to another provider is dropped from history instead of being sent to this one.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "go"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "thinking",
+            "thinking": "plan",
+            "signature": "ccswitch-openai-reasoning-v1@0000000000000000:eyJ0eXBlIjoicmVhc29uaW5nIn0="
+          },
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": "more"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/input": {
+      "$not": {
+        "$contains": {
+          "type": "reasoning"
+        }
+      }
+    },
+    "/body/input/1": {
+      "role": "assistant"
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "pending": "D-1: Codex to Chat merges mid-conversation system messages into the head",
+  "doc": "Codex to Chat keeps a mid-conversation developer message in place (D-1).",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "one"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "output_text",
+            "text": "ok"
+          }
+        ]
+      },
+      {
+        "role": "developer",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "late rule"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "two"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "instructions": "head rule"
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/0": {
+      "role": "system",
+      "content": {
+        "$not": {
+          "$contains": "late rule"
+        }
+      }
+    },
+    "/body/messages/3": {
+      "role": "system",
+      "content": {
+        "$contains": "late rule"
+      }
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

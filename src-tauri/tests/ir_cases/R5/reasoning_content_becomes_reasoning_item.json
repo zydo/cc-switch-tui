@@ -1,0 +1,58 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "Chat reasoning_content becomes a Responses reasoning item before the message.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "think"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done",
+            "reasoning_content": "plan"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output/0": {
+      "type": "reasoning",
+      "summary": [
+        {
+          "text": "plan"
+        }
+      ]
+    },
+    "/body/output/1": {
+      "type": "message"
+    }
+  }
+}

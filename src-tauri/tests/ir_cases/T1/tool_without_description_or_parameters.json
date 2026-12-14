@@ -1,0 +1,53 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A function without description or parameters is valid and gets an object schema.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "function",
+        "name": "bare"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "sent": {
+    "/body/tools/0/name": "bare",
+    "/body/tools/0/input_schema/type": "object"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

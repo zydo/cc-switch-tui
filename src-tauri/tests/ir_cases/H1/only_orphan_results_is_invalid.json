@@ -1,0 +1,25 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "When dropping orphans leaves nothing to send, the request is rejected without reaching the upstream.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "A"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c2",
+        "output": "B"
+      }
+    ],
+    "stream": false
+  },
+  "upstream_calls": 0,
+  "reply": {
+    "/status": 400
+  }
+}

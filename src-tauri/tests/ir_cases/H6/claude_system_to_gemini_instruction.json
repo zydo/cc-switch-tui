@@ -1,0 +1,62 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "Anthropic system blocks become Gemini systemInstruction.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "system": [
+      {
+        "type": "text",
+        "text": "rule one"
+      },
+      {
+        "type": "text",
+        "text": "rule two"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "done"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/systemInstruction/parts": {
+      "$contains": {
+        "text": {
+          "$contains": "rule one"
+        }
+      }
+    },
+    "/body/contents/0/role": "user"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

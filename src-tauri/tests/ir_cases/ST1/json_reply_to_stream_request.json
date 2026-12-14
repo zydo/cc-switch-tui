@@ -1,0 +1,53 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "pending": "Chat to Claude passes the converted JSON message to a streaming client instead of a stream",
+  "doc": "An upstream answering a stream request with one JSON document still gives the client a valid reply.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "stream": true
+  },
+  "stream": true,
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/events": {
+      "$contains": {
+        "data": {
+          "delta": {
+            "text": "done"
+          }
+        }
+      }
+    }
+  }
+}

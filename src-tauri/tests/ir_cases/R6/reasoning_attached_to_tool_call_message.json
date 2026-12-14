@@ -1,0 +1,88 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "dialect": "deepseek",
+  "doc": "For a dialect that requires it, reasoning goes back on the assistant message that made the calls.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "go"
+          }
+        ]
+      },
+      {
+        "type": "reasoning",
+        "id": "rs_1",
+        "summary": [
+          {
+            "type": "summary_text",
+            "text": "plan"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "t",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "ok"
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "function",
+        "name": "t",
+        "parameters": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/1": {
+      "role": "assistant",
+      "reasoning_content": "plan",
+      "tool_calls": [
+        {
+          "id": "c1"
+        }
+      ]
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

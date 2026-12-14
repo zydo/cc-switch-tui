@@ -611,6 +611,7 @@ dependencies = [
  "base64",
  "brotli",
  "bytes",
+ "cc-switch-tui",
  "chrono",
  "clap",
  "clap_complete",

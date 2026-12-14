@@ -1,0 +1,69 @@
+{
+  "app": "claude",
+  "upstream": "openai_responses",
+  "doc": "An empty pages argument to Read from a non-Anthropic model is removed.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "Read",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "file_path": {
+              "type": "string"
+            },
+            "pages": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "function_call",
+          "id": "fc_1",
+          "call_id": "call_1",
+          "name": "Read",
+          "status": "completed",
+          "arguments": "{\"file_path\":\"/tmp/x\",\"pages\":\"\"}"
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content": {
+      "$contains": {
+        "type": "tool_use",
+        "name": "Read",
+        "input": {
+          "$exact": {
+            "file_path": "/tmp/x"
+          }
+        }
+      }
+    }
+  }
+}

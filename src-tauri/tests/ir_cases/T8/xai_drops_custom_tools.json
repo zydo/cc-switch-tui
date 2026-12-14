@@ -1,0 +1,85 @@
+{
+  "app": "codex",
+  "upstream": "xai_oauth",
+  "doc": "xAI accepts function, tool_search and mcp tools; custom tools are filtered.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "function",
+        "name": "f",
+        "parameters": {
+          "type": "object"
+        }
+      },
+      {
+        "type": "tool_search"
+      },
+      {
+        "type": "custom",
+        "name": "c"
+      },
+      {
+        "type": "mcp",
+        "server_label": "s"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools": [
+      {
+        "type": "function"
+      },
+      {
+        "type": "tool_search"
+      },
+      {
+        "type": "mcp"
+      }
+    ]
+  },
+  "reply": {
+    "/status": 200
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "A MiniMax base_resp error inside a 200 is an error, not an empty reply.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "base_resp": {
+        "status_code": 1004,
+        "status_msg": "login fail"
+      }
+    }
+  },
+  "reply": {
+    "/status": {
+      "$not": 200
+    }
+  }
+}

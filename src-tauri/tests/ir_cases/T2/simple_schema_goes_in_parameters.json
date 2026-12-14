@@ -1,0 +1,65 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "A schema inside the OpenAPI subset goes in functionDeclarations[].parameters.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "t",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "done"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools/0/functionDeclarations/0/parameters/properties/a": {
+      "type": {
+        "$contains": ""
+      }
+    },
+    "/body/tools/0/functionDeclarations/0/parametersJsonSchema": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

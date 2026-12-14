@@ -1,0 +1,78 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "Gemini call arguments wrapped in a nested parameters object are fitted to the tool schema.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "Skill",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "skill": {
+              "type": "string"
+            },
+            "args": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "skill"
+          ]
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "id": "call_1",
+                  "name": "Skill",
+                  "args": {
+                    "name": "git-commit",
+                    "parameters": {
+                      "args": [
+                        "split commits"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content/0/input": {
+      "$exact": {
+        "skill": "git-commit",
+        "args": "split commits"
+      }
+    }
+  }
+}

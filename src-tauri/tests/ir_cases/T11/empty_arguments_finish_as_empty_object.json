@@ -1,0 +1,45 @@
+{
+  "app": "claude",
+  "upstream": "openai_responses",
+  "pending": "Responses to Claude streams a tool_use block with no input and no input_json_delta",
+  "doc": "A call with no arguments still ends as a valid empty object: input {} at block start or a {} delta, as Anthropic itself sends.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_weather",
+        "input_schema": {
+          "type": "object"
+        }
+      }
+    ],
+    "stream": true
+  },
+  "stream": true,
+  "upstream_reply": {
+    "sse": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_1\",\"model\":\"upstream-model\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.output_item.added\ndata: {\"type\":\"response.output_item.added\",\"output_index\":0,\"item\":{\"id\":\"fc_1\",\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"get_weather\",\"arguments\":\"\"}}\n\nevent: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"id\":\"fc_1\",\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"get_weather\",\"arguments\":\"\"}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"model\":\"upstream-model\",\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":1,\"output_tokens\":1,\"total_tokens\":2}}}\n\n"
+  },
+  "reply": {
+    "/status": 200,
+    "/events": {
+      "$contains": {
+        "data": {
+          "type": "content_block_start",
+          "content_block": {
+            "type": "tool_use",
+            "input": {
+              "$exact": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

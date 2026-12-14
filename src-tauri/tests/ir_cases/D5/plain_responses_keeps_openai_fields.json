@@ -1,0 +1,58 @@
+{
+  "app": "codex",
+  "upstream": "openai_responses",
+  "doc": "A non-subscription Responses upstream keeps OpenAI fields.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "store": true,
+    "service_tier": "priority"
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/store": true,
+    "/body/service_tier": "priority"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

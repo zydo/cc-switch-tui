@@ -1,0 +1,62 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "A legacy function_call with a name is decoded as a call.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_weather",
+        "input_schema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "function_call": {
+              "name": "get_weather",
+              "arguments": "{\"city\":\"Paris\"}"
+            }
+          },
+          "finish_reason": "function_call"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content": {
+      "$contains": {
+        "type": "tool_use",
+        "name": "get_weather",
+        "input": {
+          "city": "Paris"
+        }
+      }
+    }
+  }
+}

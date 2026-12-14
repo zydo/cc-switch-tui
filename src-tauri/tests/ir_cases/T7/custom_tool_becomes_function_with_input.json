@@ -1,0 +1,71 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A freeform tool becomes a function taking one string input; its choice and history follow.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "type": "custom_tool_call",
+        "id": "ctc_1",
+        "call_id": "call_p",
+        "name": "apply_patch",
+        "input": "*** Begin Patch\n*** End Patch"
+      },
+      {
+        "type": "custom_tool_call_output",
+        "call_id": "call_p",
+        "output": "ok"
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "custom",
+        "name": "apply_patch",
+        "description": "Apply a patch."
+      }
+    ],
+    "tool_choice": {
+      "type": "custom",
+      "name": "apply_patch"
+    }
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tools/0/function/name": "apply_patch",
+    "/body/tools/0/function/parameters/required": [
+      "input"
+    ],
+    "/body/tools/0/function/description": {
+      "$contains": "Apply a patch."
+    },
+    "/body/tool_choice/function/name": "apply_patch",
+    "/body/messages/0/tool_calls/0/function/arguments": "{\"input\":\"*** Begin Patch\\n*** End Patch\"}"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

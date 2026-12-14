@@ -1,0 +1,65 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "Image metadata without a payload is not media.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "look"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "inspect",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "{\"type\": \"image\", \"width\": 10, \"height\": 10}"
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/2/content": {
+      "$contains": "width"
+    },
+    "/body/messages/3": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

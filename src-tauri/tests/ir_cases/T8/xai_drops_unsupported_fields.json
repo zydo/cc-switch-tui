@@ -1,0 +1,62 @@
+{
+  "app": "codex",
+  "upstream": "xai_oauth",
+  "doc": "xAI rejects prompt_cache_retention and safety_identifier, so they are not sent.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "prompt_cache_retention": "24h",
+    "safety_identifier": "abc"
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/prompt_cache_retention": {
+      "$absent": true
+    },
+    "/body/safety_identifier": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

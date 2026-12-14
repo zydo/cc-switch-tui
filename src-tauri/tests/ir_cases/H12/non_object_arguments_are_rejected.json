@@ -1,0 +1,35 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A JSON array as arguments is an error (D-5).",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "go"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "t",
+        "arguments": "[1,2]"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "ok"
+      }
+    ],
+    "stream": false
+  },
+  "upstream_calls": 0,
+  "reply": {
+    "/status": 400
+  }
+}

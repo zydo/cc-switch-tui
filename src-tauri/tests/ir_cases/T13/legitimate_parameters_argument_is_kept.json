@@ -1,0 +1,70 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "A tool that really has a parameters argument keeps it.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "Run",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "functionCall": {
+                  "id": "call_1",
+                  "name": "Run",
+                  "args": {
+                    "parameters": {
+                      "k": 1
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content/0/input": {
+      "$exact": {
+        "parameters": {
+          "k": 1
+        }
+      }
+    }
+  }
+}

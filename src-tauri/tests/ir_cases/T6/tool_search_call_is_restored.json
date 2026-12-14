@@ -1,0 +1,67 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A tool_search call in the reply becomes a tool_search_call item.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "search mail"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "tool_search"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_ts",
+                "type": "function",
+                "function": {
+                  "name": "tool_search",
+                  "arguments": "{\"query\":\"mail\"}"
+                }
+              }
+            ]
+          },
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output": {
+      "$contains": {
+        "type": "tool_search_call",
+        "call_id": "call_ts"
+      }
+    }
+  }
+}

@@ -36,6 +36,8 @@ Examples:
   scripts/sandbox.sh
   scripts/sandbox.sh -- cargo test --test provider_commands
   scripts/sandbox.sh -- cargo run -- provider list
+  scripts/sandbox.sh --target-volume cc-switch-tui-sandbox-cov \
+    -- cargo llvm-cov --locked --no-fail-fast --tests --summary-only -- --test-threads=1
   scripts/sandbox.sh --ref main --target-volume cc-switch-tui-sandbox-base \
     -- cargo test --lib -- --test-threads=1
 EOF
@@ -154,7 +156,9 @@ RUN apt-get update \\
  && apt-get install -y --no-install-recommends zsh passwd \\
  && rm -rf /var/lib/apt/lists/* \\
  && useradd --create-home --uid 1000 --shell /bin/bash tester \\
- && rustup component add rustfmt clippy
+ && rustup component add rustfmt clippy llvm-tools-preview \\
+ && cargo install --locked cargo-llvm-cov \\
+ && rm -rf /usr/local/cargo/registry
 "
 IMAGE="cc-switch-tui-sandbox:${RUST_VERSION}-$(printf '%s' "$DOCKERFILE" | shasum -a 256 | cut -c1-12)"
 if ! docker image inspect "$IMAGE" > /dev/null 2>&1; then

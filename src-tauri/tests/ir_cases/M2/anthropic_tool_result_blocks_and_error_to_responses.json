@@ -1,0 +1,118 @@
+{
+  "app": "claude",
+  "upstream": "openai_responses",
+  "doc": "An Anthropic tool_result keeps its error flag, text, image and document in Responses.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "go"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_1",
+            "name": "run",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "is_error": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "command failed"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "url",
+                  "url": "https://example.com/error.png"
+                }
+              },
+              {
+                "type": "document",
+                "title": "trace.pdf",
+                "source": {
+                  "type": "base64",
+                  "media_type": "application/pdf",
+                  "data": "JVBERi0="
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/input": {
+      "$contains": {
+        "type": "function_call_output",
+        "call_id": "call_1",
+        "output": [
+          {
+            "type": "input_text",
+            "text": {
+              "$contains": "error"
+            }
+          },
+          {
+            "type": "input_text",
+            "text": "command failed"
+          },
+          {
+            "type": "input_image",
+            "image_url": "https://example.com/error.png"
+          },
+          {
+            "type": "input_file",
+            "filename": "trace.pdf"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

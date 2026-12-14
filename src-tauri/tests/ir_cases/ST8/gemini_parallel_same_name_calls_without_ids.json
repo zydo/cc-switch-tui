@@ -1,0 +1,48 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "doc": "Parallel Gemini calls to the same function without ids stay two calls with distinct ids.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "tools": [
+      {
+        "name": "t",
+        "input_schema": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "stream": true
+  },
+  "stream": true,
+  "upstream_reply": {
+    "sse": "data: {\"candidates\":[{\"index\":0,\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"t\",\"args\":{\"a\":\"1\"}}},{\"functionCall\":{\"name\":\"t\",\"args\":{\"a\":\"2\"}}}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":2,\"totalTokenCount\":5}}\n\n"
+  },
+  "reply": {
+    "/status": 200,
+    "/events": {
+      "$contains": {
+        "data": {
+          "type": "content_block_start",
+          "index": 1,
+          "content_block": {
+            "type": "tool_use",
+            "name": "t"
+          }
+        }
+      }
+    }
+  }
+}

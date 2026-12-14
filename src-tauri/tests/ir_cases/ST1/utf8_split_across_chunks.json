@@ -1,0 +1,73 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "A UTF-8 character split across reads arrives intact.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "stream": true
+  },
+  "stream": true,
+  "upstream_reply": {
+    "chunks": [
+      "data: {\"id\":\"c\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"",
+      [
+        228,
+        189
+      ],
+      [
+        160,
+        229,
+        165,
+        189,
+        34,
+        125,
+        44,
+        34,
+        102,
+        105,
+        110,
+        105,
+        115,
+        104,
+        95,
+        114,
+        101,
+        97,
+        115,
+        111,
+        110,
+        34,
+        58,
+        110,
+        117,
+        108,
+        108,
+        125,
+        93,
+        125,
+        10,
+        10
+      ],
+      "data: {\"id\":\"chatcmpl-up\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"upstream-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\ndata: [DONE]\n\n"
+    ]
+  },
+  "reply": {
+    "/status": 200,
+    "/events": {
+      "$contains": {
+        "data": {
+          "delta": {
+            "text": "你好"
+          }
+        }
+      }
+    }
+  }
+}

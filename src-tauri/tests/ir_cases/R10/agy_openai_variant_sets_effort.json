@@ -1,0 +1,44 @@
+{
+  "app": "agy",
+  "upstream": "openai_chat",
+  "doc": "An Antigravity model@level variant becomes reasoning_effort, with the marker removed.",
+  "request": {
+    "model": "upstream-model@high",
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/model": "upstream-model",
+    "/body/reasoning_effort": "high"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

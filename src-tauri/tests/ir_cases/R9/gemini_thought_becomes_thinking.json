@@ -1,0 +1,53 @@
+{
+  "app": "claude",
+  "upstream": "gemini",
+  "pending": "Gemini to Claude drops thought text from a reply that has no shadow session yet",
+  "doc": "Gemini thought parts become Claude thinking.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "candidates": [
+        {
+          "index": 0,
+          "content": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "plan",
+                "thought": true
+              },
+              {
+                "text": "done"
+              }
+            ]
+          },
+          "finishReason": "STOP"
+        }
+      ],
+      "modelVersion": "upstream-model",
+      "usageMetadata": {
+        "promptTokenCount": 3,
+        "candidatesTokenCount": 2,
+        "totalTokenCount": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content": {
+      "$contains": {
+        "type": "thinking",
+        "thinking": "plan"
+      }
+    }
+  }
+}

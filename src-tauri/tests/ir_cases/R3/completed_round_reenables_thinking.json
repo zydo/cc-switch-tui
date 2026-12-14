@@ -1,0 +1,89 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "model": "claude-sonnet-4-5",
+  "doc": "After the tool round ends with an assistant answer and a new user message, thinking is allowed again.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "go"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "t",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "ok"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "output_text",
+            "text": "done"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "next"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "reasoning": {
+      "effort": "high"
+    },
+    "max_output_tokens": 32000,
+    "tools": [
+      {
+        "type": "function",
+        "name": "t",
+        "parameters": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "sent": {
+    "/body/thinking/type": "enabled"
+  },
+  "reply": {
+    "/status": 200
+  }
+}

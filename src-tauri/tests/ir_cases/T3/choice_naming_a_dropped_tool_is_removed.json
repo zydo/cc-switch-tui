@@ -1,0 +1,66 @@
+{
+  "app": "codex",
+  "upstream": "xai_oauth",
+  "doc": "A function choice naming a tool that is not sent is removed.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "tool_search"
+      }
+    ],
+    "tool_choice": {
+      "type": "function",
+      "name": "gone"
+    }
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "resp_up",
+      "object": "response",
+      "created_at": 1,
+      "status": "completed",
+      "model": "upstream-model",
+      "output": [
+        {
+          "type": "message",
+          "id": "msg_up",
+          "role": "assistant",
+          "status": "completed",
+          "content": [
+            {
+              "type": "output_text",
+              "text": "done",
+              "annotations": []
+            }
+          ]
+        }
+      ],
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/tool_choice": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

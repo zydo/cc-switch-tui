@@ -1,0 +1,103 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "Chat tool messages are text-only: the image moves to a user message after the tool output, with no Anthropic cache fields.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "go"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_image",
+            "name": "shot",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_image",
+            "content": [
+              {
+                "type": "text",
+                "text": "caption"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "media_type": "image/png",
+                  "data": "CLAUDE_CHAT_IMAGE_SENTINEL"
+                },
+                "cache_control": {
+                  "type": "ephemeral"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/2": {
+      "role": "tool",
+      "tool_call_id": "call_image",
+      "content": {
+        "$not": {
+          "$contains": "SENTINEL"
+        }
+      }
+    },
+    "/body/messages/3": {
+      "role": "user",
+      "content": {
+        "$contains": {
+          "type": "image_url",
+          "image_url": {
+            "url": "data:image/png;base64,CLAUDE_CHAT_IMAGE_SENTINEL"
+          },
+          "cache_control": {
+            "$absent": true
+          }
+        }
+      }
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

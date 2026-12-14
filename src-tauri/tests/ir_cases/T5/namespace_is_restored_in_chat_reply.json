@@ -1,0 +1,85 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A flat call in the reply is restored with its namespace.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "find"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "namespace",
+        "name": "mcp__docs",
+        "description": "Docs.",
+        "tools": [
+          {
+            "type": "function",
+            "name": "search",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_ns",
+                "type": "function",
+                "function": {
+                  "name": "mcp__docs__search",
+                  "arguments": "{\"q\":\"x\"}"
+                }
+              }
+            ]
+          },
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output": {
+      "$contains": {
+        "type": "function_call",
+        "namespace": "mcp__docs",
+        "name": "search",
+        "call_id": "call_ns"
+      }
+    }
+  }
+}

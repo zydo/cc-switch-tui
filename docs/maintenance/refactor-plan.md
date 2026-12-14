@@ -1,0 +1,72 @@
+# Provider, routing and proxy refactor plan
+
+Branch `refactor/ir-hub`. Started 2026-12-09. This plan merges the provider/routing refactor planned on `main` (steps 0–5) with the proxy IR rewrite. The acceptance criteria for format conversion are in [ir-hub-acceptance.md](ir-hub-acceptance.md).
+
+## Ground rules
+
+- v0.x: no data migration and no backward compatibility. Old tables and settings may be wiped; the user re-adds providers.
+- Big-bang rewrite: old and new code do not coexist, and the branch may stay broken between phases. Nothing is released until phase 6 passes.
+- Data written by upstream cc-switch is never imported. Links and SQL backups are already refused (`a25fda37`).
+- The co-installation goal still holds: this manager keeps its own state beside the upstream CLI and GUI and never writes theirs.
+- Tests run only in `scripts/sandbox.sh`. Schema and live-config changes get an independent review (AGENTS.md).
+
+## Target model
+
+| Layer | Holds |
+|---|---|
+| Credential | An API key, or an OAuth kind with the apps allowed to use it. Claude OAuth stays Claude Code only. |
+| Endpoint | One per wire format plus dialect (Anthropic Messages, OpenAI Chat, OpenAI Responses, Gemini; dialects xAI, Codex OAuth, Copilot, DeepSeek, Kimi, MiMo, OpenRouter, Zen, SiliconFlow, MiniMax, Antigravity…). A dialect declares its capabilities: reasoning control, `reasoning_content` replay, `cache_control`, non-leading system messages, accepted fields. |
+| Provider | One global pool, shown in every app. Credential, endpoints, default models, `quota_source`. |
+| AppBinding | Per-app overrides: model mapping, failover queue, app options. |
+| ResolvedRoute | `resolve(app, provider, binding)` gives Direct, Routed (a node path through the hub) or Unavailable. It is the only thing the proxy reads, and it carries the provider scope that `reasoning_scope.rs` passes through a task-local today. |
+| Conversion hub | Formats and dialects are nodes, conversions are paired edges (request, reply, stream). The fixed path is client dialect → client format → IR → upstream format → upstream dialect. The IR is modelled on Open Responses with vendor-prefixed extensions and is skipped when the formats match. |
+| Usage and quota | Token usage is parsed by the wire format of the body, not the app. Balance and quota come from the provider's `quota_source` (subscription OAuth, vendor balance, coding plan, script, none) with one result model for time windows, prepaid balance and plan credits. |
+
+## Phases
+
+### 0. Baseline (done)
+
+- Route matrix over every app and upstream format, plus a coverage baseline of 76.61% lines.
+- Reasoning envelopes are bound to the serving provider; Antigravity effort reaches Anthropic.
+- Upstream cc-switch import is removed.
+- Acceptance inventory with decisions D-1 to D-7.
+- `tests/ir_cases`: 158 cases, 7 marked pending.
+
+### 1. Domain types
+
+- `WireFormat`, `Dialect` with its capability set, `Credential`, `Endpoint`, `Provider`, `AppBinding`, `QuotaSource`, plus the provider templates that preset dialect capabilities and quota sources. Templates replace model-name and base-URL sniffing (`supports_reasoning_effort`, `reasoning_content` replay, vendor detection for R7/R8, balance URLs).
+- Pure types and unit tests, no persistence.
+
+### 2. Conversion hub
+
+- IR types: check the Open Responses fields, then fix the core field list and the rule for promoting an extension field into the core. Review this with the user before writing codecs.
+- One codec per format (Anthropic, Chat, Responses, Gemini), each with a round-trip property test.
+- Dialect edges and node capabilities, client edges (Claude Code, Codex, Antigravity), transport hooks (auth, headers, stream-only aggregation).
+- Stateful edges: the Gemini shadow store (D-2: full parts on both paths), the Codex→Chat history store, and a new signed-thinking store keyed by tool-call id for Chat clients routed to Anthropic. That store closes the open gap where Antigravity tool loops lose thinking.
+- The 7 pending cases are fixed here.
+
+### 3. Routing and proxy wiring
+
+- The routing registry builds `ResolvedRoute`. The forwarder and handlers depend only on it. The provider scope moves into it, and the task-local and middleware in `reasoning_scope.rs` go away.
+- Failover across providers of the same format: drop native reasoning tokens that belong to the previous provider (open gap from phase 0). The thinking rectifiers stay only on same-format passthrough (D-7).
+- Delete the pairwise converters and `provider_routing.rs`.
+- Recommended order: first build `ResolvedRoute` from the current stored providers through a temporary resolver. Then `ir_cases`, the route matrix and `tests/proxy_*.rs` check the hub before the schema changes, and a failure can only come from the hub. The temporary resolver is deleted in phase 4. It converts no formats, so it does not count as coexisting code.
+
+### 4. Schema and services
+
+- New tables for credentials, providers, endpoints, app bindings and quota; the old provider tables are dropped. Independent review before merging.
+- Services: switching, failover per binding, and the live-config writers for each app, generated from the pool and the binding instead of an app-shaped `settings_config`.
+- The usage parser is keyed by wire format. The quota sources (`subscription.rs`, `balance.rs`, `coding_plan.rs`, `usage_script.rs`) share one result model.
+- Deep-link and SQL export formats follow the new schema. The legacy v1 config error path and other migration leftovers are removed.
+- `tests/route_matrix/spec.rs` is the one test file that changes, as designed.
+
+### 5. TUI and CLI
+
+- One provider pool visible in every app, per-app binding overrides, credential management, dialect and capability editing for custom providers, and quota display.
+- User docs in English with zh-CN and ja translations.
+
+### 6. Sweep, acceptance and release
+
+- Dead code, stale names and documentation drift across the repository.
+- Full acceptance: the full suite, the route matrix, `ir_cases` with no pending cases, and `tests/proxy_*.rs`. Coverage at least the phase 0 baseline.
+- A real end-to-end run of each app in the macOS test guest, then release. For macOS release slices, check `--version` on the arm64 slice.

@@ -1,0 +1,86 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "A call to a tool loaded by tool_search is restored with its namespace.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "type": "tool_search_output",
+        "call_id": "call_ts",
+        "status": "completed",
+        "execution": "client",
+        "tools": [
+          {
+            "type": "namespace",
+            "name": "mcp__gmail",
+            "description": "Mail.",
+            "tools": [
+              {
+                "type": "function",
+                "name": "_search",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "tool_search"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_m",
+                "type": "function",
+                "function": {
+                  "name": "mcp__gmail___search",
+                  "arguments": "{\"q\":\"x\"}"
+                }
+              }
+            ]
+          },
+          "finish_reason": "tool_calls"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output": {
+      "$contains": {
+        "type": "function_call",
+        "namespace": "mcp__gmail",
+        "name": "_search"
+      }
+    }
+  }
+}

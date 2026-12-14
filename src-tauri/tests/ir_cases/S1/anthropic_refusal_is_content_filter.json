@@ -1,0 +1,45 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A refusal is incomplete with reason content_filter.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "refusal",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/status": "incomplete",
+    "/body/incomplete_details/reason": "content_filter"
+  }
+}

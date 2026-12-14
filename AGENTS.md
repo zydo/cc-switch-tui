@@ -56,7 +56,7 @@ cargo run -- proxy show                    # Inspect proxy state
 cargo run -- env tools                     # Check local CLI tools
 cargo test provider_switch                 # Tests whose names contain provider_switch
 cargo test --test provider_commands        # A single integration test target
-cargo test --features test-hooks           # Tests with the test-hooks feature enabled
+cargo test --test route_matrix             # End-to-end proxy route matrix
 ```
 
 The repository pins Rust through `src-tauri/rust-toolchain.toml` to Rust 1.91.1 with `rustfmt` and `clippy`. Ordinary CI runs formatting, unit and integration tests, and Linux/Windows compilation checks. The separate `Release validation` workflow runs unsigned packaging and installer checks on manual dispatch. Only the tag-triggered `Release` workflow signs and publishes.
@@ -82,7 +82,7 @@ Module boundaries that are not obvious from the tree (paths under `src-tauri/src
 - `database/` owns a mutex-wrapped rusqlite connection, schema creation and migration, backups and the DAO modules.
 - `app_config.rs`, `provider.rs` and the per-app modules (`claude_*`, `codex_config.rs`, `gemini_*`, `grok_config.rs`, `agy_config.rs`, `hermes_config.rs`, `opencode_config.rs`, `openclaw_config.rs`, `pi_config/`) define the shared model and the live-file adapters.
 - `store.rs` defines `AppState`: database, in-memory `MultiAppConfig` snapshot, startup imports/recovery and `ProxyService`.
-- `deeplink/` implements `ccswitch://v1/import?...`; `daemon/` the Unix supervisor; `proxy/` the local multi-app proxy.
+- `deeplink/` implements `ccswitch-tui://v1/import?...`; `daemon/` the Unix supervisor; `proxy/` the local multi-app proxy.
 
 ## State and configuration model
 
@@ -126,7 +126,7 @@ OpenClaw workspace helpers (`src/commands/workspace.rs`) restrict file access to
 
 ## Proxy architecture
 
-The proxy command surface is `src/cli/commands/proxy.rs`, orchestration is `src/services/proxy.rs`, and the HTTP server is `src/proxy/server.rs` and `src/proxy/handlers.rs`. Requests flow through `HandlerContext`, `ProviderRouter`, `RequestForwarder`, provider adapters in `src/proxy/providers/`, and response handlers in `src/proxy/response*.rs`. Claude `/v1/messages` traffic may be transformed between Anthropic and OpenAI-compatible formats; Codex/OpenAI, Gemini, Copilot and streaming-response routes use provider-specific adapters. Proxy tests are the focused integration targets `src-tauri/tests/proxy_*.rs`.
+The proxy command surface is `src/cli/commands/proxy.rs`, orchestration is `src/services/proxy.rs`, and the HTTP server is `src/proxy/server.rs` and `src/proxy/handlers.rs`. Requests flow through `HandlerContext`, `ProviderRouter`, `RequestForwarder`, provider adapters in `src/proxy/providers/`, and response handlers in `src/proxy/response*.rs`. Claude `/v1/messages` traffic may be transformed between Anthropic and OpenAI-compatible formats; Codex/OpenAI, Gemini, Copilot and streaming-response routes use provider-specific adapters. Proxy tests are the focused integration targets `src-tauri/tests/proxy_*.rs`. `src-tauri/tests/route_matrix.rs` drives every app-format × upstream-format/dialect route over HTTP against a mock upstream (text, tool calls, MCP namespaces, reasoning, images, errors, failover, request logs); its expectations are per-format summaries in `route_matrix/proto.rs`, and `route_matrix/spec.rs` is the only part that knows how providers are stored. Keep it green across routing changes and add a `route!` line for each new route. Reasoning that crosses formats travels in envelopes inside the client's opaque fields; `src/proxy/reasoning_scope.rs` binds each envelope to the provider that served it and strips the others from requests, so reasoning never reaches a different provider after a failover or switch. A new envelope prefix must be added there. Subscription origins and OAuth tokens are stubbed through `src/test_hooks.rs`, compiled only with the `test-hooks` feature, which the crate's self dev-dependency enables for its own tests.
 
 ## Antigravity and managed subscriptions
 

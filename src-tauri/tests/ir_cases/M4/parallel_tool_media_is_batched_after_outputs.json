@@ -1,0 +1,93 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "doc": "Media from parallel results go into one user message after all tool outputs.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "look"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "name": "inspect",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call",
+        "call_id": "c2",
+        "name": "inspect",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": [
+          {
+            "type": "input_image",
+            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+          }
+        ]
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c2",
+        "output": [
+          {
+            "type": "input_image",
+            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/2/role": "tool",
+    "/body/messages/3/role": "tool",
+    "/body/messages/4": {
+      "role": "user",
+      "content": {
+        "$contains": {
+          "type": "image_url"
+        }
+      }
+    },
+    "/body/messages/5": {
+      "$absent": true
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A flat tool_use from Anthropic is restored with its namespace.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "find"
+          }
+        ]
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "namespace",
+        "name": "mcp__docs",
+        "description": "Docs.",
+        "tools": [
+          {
+            "type": "function",
+            "name": "search",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_1",
+          "name": "mcp__docs__search",
+          "input": {
+            "q": "x"
+          }
+        }
+      ],
+      "stop_reason": "tool_use",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/output": {
+      "$contains": {
+        "type": "function_call",
+        "namespace": "mcp__docs",
+        "name": "search"
+      }
+    }
+  }
+}

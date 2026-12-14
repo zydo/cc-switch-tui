@@ -1,0 +1,37 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "An Anthropic error envelope in a 200 does not become a completed response.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "hi"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "type": "error",
+      "error": {
+        "type": "overloaded_error",
+        "message": "busy"
+      }
+    }
+  },
+  "reply": {
+    "/status": {
+      "$not": 200
+    },
+    "/body/error/message": {
+      "$contains": "busy"
+    }
+  }
+}

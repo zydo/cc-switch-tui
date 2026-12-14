@@ -1,0 +1,40 @@
+{
+  "app": "claude",
+  "upstream": "codex_oauth",
+  "doc": "The ChatGPT backend gets system text as instructions, streaming, no storage and encrypted reasoning.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ],
+    "system": "rule"
+  },
+  "upstream_reply": {
+    "sse": "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"model\":\"upstream-model\",\"status\":\"in_progress\",\"output\":[]}}\n\nevent: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"model\":\"upstream-model\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"id\":\"m\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"done\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":3,\"output_tokens\":2,\"total_tokens\":5}}}\n\n"
+  },
+  "sent": {
+    "/body/instructions": {
+      "$contains": "rule"
+    },
+    "/body/stream": true,
+    "/body/store": false,
+    "/body/include": {
+      "$contains": "reasoning.encrypted_content"
+    },
+    "/body/input": {
+      "$not": {
+        "$contains": {
+          "role": "system"
+        }
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content/0/text": "done"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "app": "codex",
+  "upstream": "openai_chat",
+  "pending": "Codex to Chat drops detail on user-message images (kept only for tool media)",
+  "doc": "Image detail survives Responses to Chat.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "look"
+          },
+          {
+            "type": "input_image",
+            "image_url": "https://example.com/y.png",
+            "detail": "high"
+          }
+        ]
+      }
+    ],
+    "stream": false
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/0/content/1/image_url": {
+      "url": "https://example.com/y.png",
+      "detail": "high"
+    }
+  },
+  "reply": {
+    "/status": 200
+  }
+}

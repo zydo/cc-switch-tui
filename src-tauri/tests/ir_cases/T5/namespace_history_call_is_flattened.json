@@ -1,0 +1,79 @@
+{
+  "app": "codex",
+  "upstream": "anthropic",
+  "doc": "A namespaced call in history is sent under its flat name.",
+  "request": {
+    "model": "upstream-model",
+    "input": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "find"
+          }
+        ]
+      },
+      {
+        "type": "function_call",
+        "call_id": "c1",
+        "namespace": "mcp__docs",
+        "name": "search",
+        "arguments": "{}"
+      },
+      {
+        "type": "function_call_output",
+        "call_id": "c1",
+        "output": "ok"
+      }
+    ],
+    "stream": false,
+    "tools": [
+      {
+        "type": "namespace",
+        "name": "mcp__docs",
+        "description": "Docs.",
+        "tools": [
+          {
+            "type": "function",
+            "name": "search",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "q": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "msg_up",
+      "type": "message",
+      "role": "assistant",
+      "model": "upstream-model",
+      "content": [
+        {
+          "type": "text",
+          "text": "done"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "stop_sequence": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 2
+      }
+    }
+  },
+  "sent": {
+    "/body/messages/1/content/0/name": "mcp__docs__search"
+  },
+  "reply": {
+    "/status": 200
+  }
+}
