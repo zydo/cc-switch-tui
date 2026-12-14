@@ -860,7 +860,7 @@ pub fn body_error(body: &Value) -> Option<IrError> {
 
 /// Reasoning text from any of the fields Chat vendors use, in priority
 /// order: `reasoning_content`, `reasoning` (string or object),
-/// `reasoning_details`.
+/// `reasoning_text` (GitHub Copilot), `reasoning_details`.
 pub fn reasoning_text(value: &Value) -> String {
     for key in ["reasoning_content", "reasoning"] {
         if let Some(text) = value
@@ -881,6 +881,13 @@ pub fn reasoning_text(value: &Value) -> String {
                 return text.to_string();
             }
         }
+    }
+    if let Some(text) = value
+        .get("reasoning_text")
+        .and_then(Value::as_str)
+        .filter(|t| !t.is_empty())
+    {
+        return text.to_string();
     }
     value
         .get("reasoning_details")

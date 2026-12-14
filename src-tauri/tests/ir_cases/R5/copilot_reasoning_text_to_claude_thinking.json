@@ -1,0 +1,46 @@
+{
+  "app": "claude",
+  "upstream": "openai_chat",
+  "doc": "GitHub Copilot's reasoning_text in a Chat reply becomes a Claude thinking block.",
+  "request": {
+    "model": "claude-sonnet-4-5",
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "hi"
+      }
+    ]
+  },
+  "upstream_reply": {
+    "json": {
+      "id": "chatcmpl-up",
+      "object": "chat.completion",
+      "created": 1,
+      "model": "upstream-model",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "done",
+            "reasoning_text": "plan"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3,
+        "completion_tokens": 2,
+        "total_tokens": 5
+      }
+    }
+  },
+  "reply": {
+    "/status": 200,
+    "/body/content/0": {
+      "type": "thinking",
+      "thinking": "plan"
+    }
+  }
+}
