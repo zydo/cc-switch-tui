@@ -4380,13 +4380,17 @@ impl ProviderService {
                 .transpose()?
                 .flatten()
                 .map(|provider| ClaudeProjection::of(&provider.settings_config));
-            return project_onto(
+            let mut settings = project_onto(
                 &path,
                 &live,
                 previous.as_ref(),
                 &ClaudeProjection::of(&provider.settings_config),
             )
-            .map_err(AppError::from);
+            .map_err(AppError::from)?;
+            // Only temporary launches use this snapshot, as a `--settings`
+            // overlay on the live file.
+            crate::live::project::claude::mask_removed_for_overlay(&live, &mut settings);
+            return Ok(settings);
         }
         let common_config_snippet = {
             let config = state.config.read().map_err(AppError::from)?;

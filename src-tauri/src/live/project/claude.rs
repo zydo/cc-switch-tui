@@ -86,6 +86,41 @@ impl ClaudeProjection {
 /// - 残留清理：删掉旧版下发过的有害窗口值，`target` 自己要写的键除外。
 ///
 /// `prev` 是 live 当前对应的供应商（直连指针指向的那家）；没有就只做残留清理。
+/// Prepares a projection for `claude --settings <temporary file>`.
+///
+/// Claude Code lays that file over the user's `settings.json` key by key, so
+/// a key the projection removed would fall back to the live value: the
+/// previous provider's credential, model or `apiKeyHelper`. Such keys are
+/// written as `""`: every `env` key the live file has and the projection
+/// lacks, and the provider's top-level keys whose live value is a string.
+/// Other top-level values (objects such as `modelOverrides`) merge key by
+/// key and cannot be blanked this way. Only for the temporary file; a
+/// switch writes the whole file and never needs these blanks.
+pub fn mask_removed_for_overlay(live: &Value, projected: &mut Value) {
+    let Some(projected) = projected.as_object_mut() else {
+        return;
+    };
+    if let Some(live_env) = live.get("env").and_then(Value::as_object) {
+        let env = projected
+            .entry("env")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Some(env) = env.as_object_mut() {
+            for key in live_env.keys() {
+                if !env.contains_key(key) {
+                    env.insert(key.clone(), Value::String(String::new()));
+                }
+            }
+        }
+    }
+    if let Some(live_top) = live.as_object() {
+        for (key, value) in live_top {
+            if floor::claude_floor_top(key) && value.is_string() && !projected.contains_key(key) {
+                projected.insert(key.clone(), Value::String(String::new()));
+            }
+        }
+    }
+}
+
 pub fn direct_patch(prev: Option<&ClaudeProjection>, target: &ClaudeProjection) -> JsonPatch {
     let env = KeyPath::new(&["env"]);
     let outgoing = prev

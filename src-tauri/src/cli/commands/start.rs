@@ -732,6 +732,66 @@ mod tests {
         assert_eq!(std::fs::read(&live_path).unwrap(), live_before);
     }
 
+    /// Claude Code lays `--settings` over the live `settings.json` key by key,
+    /// so the globally active provider's credential, model and helper must be
+    /// blanked in the temporary file, not left to fall through.
+    #[test]
+    #[serial_test::serial]
+    fn prepare_claude_launch_blanks_the_global_providers_keys() {
+        let home = TempDir::new().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(home.path());
+        let live_path = crate::config::get_claude_settings_path();
+        let live = json!({
+            "env": {
+                "ANTHROPIC_AUTH_TOKEN": "sk-global",
+                "ANTHROPIC_BASE_URL": "https://global.example",
+                "ANTHROPIC_MODEL": "global-model",
+                "USER_ENV": "keep"
+            },
+            "model": "global-model",
+            "apiKeyHelper": "/usr/local/bin/global-key",
+            "permissions": {"allow": ["Read"]}
+        });
+        crate::config::write_json_file(&live_path, &live).unwrap();
+        let live_before = std::fs::read(&live_path).unwrap();
+        let temp_dir = TempDir::new().expect("create temp dir");
+        let mut config = crate::app_config::MultiAppConfig::default();
+        config.ensure_app(&AppType::Claude);
+        let state = state_from_config(config);
+        let provider = Provider::with_id(
+            "demo".to_string(),
+            "Claude Demo".to_string(),
+            json!({
+                "env": {
+                    "ANTHROPIC_API_KEY": "sk-demo",
+                    "ANTHROPIC_BASE_URL": "https://provider.example"
+                }
+            }),
+            None,
+        );
+
+        let prepared = prepare_claude_launch_with(&state, &provider, temp_dir.path(), || {
+            Ok(std::path::PathBuf::from("/usr/bin/claude"))
+        })
+        .expect("prepare launch");
+        let written: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(&prepared.settings_path).expect("read temp settings"),
+        )
+        .expect("parse temp settings");
+        assert_eq!(written["env"]["ANTHROPIC_API_KEY"], "sk-demo");
+        assert_eq!(
+            written["env"]["ANTHROPIC_BASE_URL"],
+            "https://provider.example"
+        );
+        assert_eq!(written["env"]["ANTHROPIC_AUTH_TOKEN"], "");
+        assert_eq!(written["env"]["ANTHROPIC_MODEL"], "");
+        assert_eq!(written["model"], "");
+        assert_eq!(written["apiKeyHelper"], "");
+        assert_eq!(written["env"]["USER_ENV"], "keep");
+        assert_eq!(written["permissions"], live["permissions"]);
+        assert_eq!(std::fs::read(&live_path).unwrap(), live_before);
+    }
+
     #[test]
     fn dry_run_command_preview_quotes_space_and_single_quote_args() {
         let preview = format_command_preview(
