@@ -3027,7 +3027,8 @@ fn load_usage_top_providers(
             COALESCE(SUM(CAST(l.total_cost_usd AS REAL)), 0.0),
             AVG(CASE WHEN l.latency_ms > 0 THEN l.latency_ms END)
          FROM proxy_request_logs l
-         LEFT JOIN providers p ON p.id = l.provider_id AND p.app_type = l.app_type
+         LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+         LEFT JOIN pool_providers p ON p.id = lb.pool_id
          WHERE l.app_type = ?1 AND l.created_at >= ?2 AND l.created_at <= ?3
            AND {effective_filter}
          GROUP BY l.provider_id, p.name
@@ -3290,7 +3291,8 @@ fn build_usage_log_page_query(
             l.rowid,
             {text_truncation_mask}
          FROM proxy_request_logs l
-         LEFT JOIN providers p ON p.id = l.provider_id AND p.app_type = l.app_type
+         LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+         LEFT JOIN pool_providers p ON p.id = lb.pool_id
          WHERE {filters}
          ORDER BY {order}
          LIMIT ?",
@@ -3355,7 +3357,8 @@ fn load_usage_log_detail(
             l.rowid,
             {text_truncation_mask}
          FROM proxy_request_logs l
-         LEFT JOIN providers p ON p.id = l.provider_id AND p.app_type = l.app_type
+         LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+         LEFT JOIN pool_providers p ON p.id = lb.pool_id
          WHERE {filters}
          LIMIT 1",
         filters = filters.join(" AND "),

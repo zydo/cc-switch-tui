@@ -336,6 +336,7 @@ pub(crate) fn apply_snapshot(db_sql: &[u8], skills_zip: &[u8]) -> Result<(), App
         )
     })?;
     validate_sql_user_version_for_import(sql)?;
+    reject_pre_pool_snapshot(sql)?;
 
     // Exclude local Skills mutations while both the SSOT and its database rows
     // are replaced. The outer sync/restore guards are acquired before this lock.
@@ -420,6 +421,28 @@ pub(crate) fn validate_sql_user_version_for_import(sql: &str) -> Result<(), AppE
     }
     Ok(())
 }
+
+/// Schema 28 replaced the per-app provider tables with the provider pool and
+/// drops the old rows. A snapshot from a device still before it would wipe
+/// the providers on this one, so sync waits until both devices are upgraded.
+/// (A manual backup import may still drop them; the user chose that file.)
+fn reject_pre_pool_snapshot(sql: &str) -> Result<(), AppError> {
+    match extract_sql_user_version(sql) {
+        // 0 is an unversioned dump, which carries no provider tables.
+        Some(version) if (1..POOL_SCHEMA_VERSION).contains(&version) => Err(localized(
+            "sync.db_schema_before_pool",
+            format!(
+                "远端数据库版本较旧（{version}），同步会清空本机供应商；请先在另一台设备上升级应用"
+            ),
+            format!(
+                "The remote database schema ({version}) predates the provider pool; syncing it would remove this device's providers. Upgrade the app on the other device first."
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+const POOL_SCHEMA_VERSION: i32 = 28;
 
 pub(crate) fn extract_sql_user_version(sql: &str) -> Option<i32> {
     sql.lines().find_map(|line| {

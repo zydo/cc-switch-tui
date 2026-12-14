@@ -48,216 +48,140 @@ impl Database {
         if account_ids.is_some_and(|ids| ids.is_empty()) {
             return Ok(Vec::new());
         }
-        let mut conn = lock_conn!(self.conn);
-        let tx = conn
-            .transaction()
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        let rows = {
-            let mut stmt = tx
-                .prepare(
-                    "SELECT app_type, id, meta, settings_config, category,
-                        trim(json_extract(meta, '$.authBinding.accountId')) FROM providers
-                 WHERE json_extract(meta, '$.authBinding.source') = 'managed_account'
-                   AND json_extract(meta, '$.authBinding.authProvider') = ?1
-                 ORDER BY app_type, id",
-                )
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            let rows = stmt
-                .query_map(params![auth_provider], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, Option<String>>(4)?,
-                        row.get::<_, Option<String>>(5)?,
-                    ))
-                })
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            rows.collect::<Result<Vec<_>, _>>()
-                .map_err(|e| AppError::Database(e.to_string()))?
-        };
         let mut affected = Vec::new();
-        for (app_type, id, meta_text, settings_text, category, bound) in rows {
-            if let Some(account_ids) = account_ids {
-                if !bound.is_some_and(|bound| account_ids.iter().any(|id| id.trim() == bound)) {
+        for app in crate::app_config::AppType::all() {
+            let app_type = app.as_str();
+            for (id, mut provider) in self.get_all_providers(app_type)? {
+                let Some(meta) = provider.meta.as_mut() else {
+                    continue;
+                };
+                let Some(binding) = meta.auth_binding.as_ref() else {
+                    continue;
+                };
+                if binding.source != crate::provider::AuthBindingSource::ManagedAccount
+                    || binding.auth_provider.as_deref() != Some(auth_provider)
+                {
                     continue;
                 }
-            }
-            let parse_error = |error: serde_json::Error| {
-                AppError::Database(crate::t!(
-                    format!("Invalid configuration for provider {id}: {error}"),
-                    format!("供应商 {id} 配置无效: {error}")
-                ))
-            };
-            let mut meta: serde_json::Value =
-                serde_json::from_str(&meta_text).map_err(parse_error)?;
-            let mut settings: serde_json::Value =
-                serde_json::from_str(&settings_text).map_err(parse_error)?;
-            let mut provider = Provider::with_id(id.clone(), String::new(), settings.clone(), None);
-            provider.category = category;
-            provider.meta = Some(serde_json::from_value(meta.clone()).map_err(parse_error)?);
-            if provider.category.is_none() && provider.is_codex_official() {
-                provider.category = Some("official".to_string());
-            }
-            meta.as_object_mut()
-                .ok_or_else(|| {
-                    AppError::Config(crate::t!(
-                        format!("Provider {id} meta must be an object"),
-                        format!("供应商 {id} 的 meta 必须是对象")
-                    ))
-                })?
-                .remove("authBinding");
-            if app_type == "codex" {
-                // The CLI uses providerType to opt into managed quota queries.
-                // An unbound official row must not start querying the default
-                // account.
-                if meta.get("providerType").and_then(serde_json::Value::as_str)
-                    == Some("codex_oauth")
-                {
-                    meta.as_object_mut()
-                        .expect("validated metadata")
-                        .remove("providerType");
+                if let Some(account_ids) = account_ids {
+                    let bound = binding.account_id.as_deref().map(str::trim);
+                    if !bound.is_some_and(|bound| account_ids.iter().any(|id| id.trim() == bound)) {
+                        continue;
+                    }
                 }
-                settings
-                    .as_object_mut()
-                    .ok_or_else(|| {
-                        AppError::Config(crate::t!(
-                            format!("Provider {id} settings_config must be an object"),
-                            format!("供应商 {id} 的 settings_config 必须是对象")
-                        ))
-                    })?
-                    .insert("auth".to_string(), serde_json::json!({}));
+                meta.auth_binding = None;
+                if matches!(app, crate::app_config::AppType::Codex) {
+                    // The CLI uses providerType to opt into managed quota
+                    // queries. An unbound official row must not start
+                    // querying the default account.
+                    if meta.provider_type.as_deref() == Some("codex_oauth") {
+                        meta.provider_type = None;
+                    }
+                    if let Some(settings) = provider.settings_config.as_object_mut() {
+                        settings.insert("auth".to_string(), serde_json::json!({}));
+                    }
+                }
+                if provider.category.is_none() && provider.is_codex_official() {
+                    provider.category = Some("official".to_string());
+                }
+                self.save_provider(app_type, &provider)?;
+                if !affected.contains(&id) {
+                    affected.push(id);
+                }
             }
-            tx.execute(
-                "UPDATE providers SET meta = ?1, settings_config = ?2, category = ?3
-                 WHERE app_type = ?4 AND id = ?5",
-                params![
-                    meta.to_string(),
-                    settings.to_string(),
-                    provider.category,
-                    app_type,
-                    id
-                ],
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-            affected.push(id);
         }
-        tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
         Ok(affected)
     }
 
-    /// 获取指定应用类型的所有供应商
+    /// The providers bound to `app_type`, in pool order. The rest of the pool
+    /// is offered by `get_unbound_providers`.
     pub fn get_all_providers(
         &self,
         app_type: &str,
     ) -> Result<IndexMap<String, Provider>, AppError> {
+        let app = parse_app(app_type)?;
         let conn = lock_conn!(self.conn);
-        let mut stmt = conn.prepare(
-            "SELECT id, name, settings_config, website_url, category, created_at, sort_index, notes, icon, icon_color, meta, in_failover_queue
-             FROM providers WHERE app_type = ?1
-             ORDER BY COALESCE(sort_index, 999999), created_at ASC, id ASC"
-        ).map_err(|e| AppError::Database(e.to_string()))?;
-
-        let provider_iter = stmt
-            .query_map(params![app_type], |row| {
-                let id: String = row.get(0)?;
-                let name: String = row.get(1)?;
-                let settings_config_str: String = row.get(2)?;
-                let website_url: Option<String> = row.get(3)?;
-                let category: Option<String> = row.get(4)?;
-                let created_at: Option<i64> = row.get(5)?;
-                let sort_index: Option<usize> = row.get(6)?;
-                let notes: Option<String> = row.get(7)?;
-                let icon: Option<String> = row.get(8)?;
-                let icon_color: Option<String> = row.get(9)?;
-                let meta_str: String = row.get(10)?;
-                let in_failover_queue: bool = row.get(11)?;
-
-                let settings_config =
-                    serde_json::from_str(&settings_config_str).unwrap_or(serde_json::Value::Null);
-                let meta: ProviderMeta = serde_json::from_str(&meta_str).unwrap_or_default();
-
-                Ok((
-                    id,
-                    Provider {
-                        id: "".to_string(), // Placeholder, set below
-                        name,
-                        settings_config,
-                        website_url,
-                        category,
-                        created_at,
-                        sort_index,
-                        notes,
-                        meta: Some(meta),
-                        icon,
-                        icon_color,
-                        in_failover_queue,
-                    },
-                ))
-            })
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
+        let mut by_pool: HashMap<String, (String, BindingRow)> = load_bindings(&conn, app_type)?
+            .into_iter()
+            .map(|(id, binding)| (binding.pool_id.clone(), (id, binding)))
+            .collect();
         let mut providers = IndexMap::new();
-        for provider_res in provider_iter {
-            let (id, mut provider) = provider_res.map_err(|e| AppError::Database(e.to_string()))?;
-            provider.id = id.clone();
-
-            // 加载 endpoints
-            let mut stmt_endpoints = conn.prepare(
-                "SELECT url, added_at FROM provider_endpoints WHERE provider_id = ?1 AND app_type = ?2 ORDER BY added_at ASC, url ASC"
-            ).map_err(|e| AppError::Database(e.to_string()))?;
-
-            let endpoints_iter = stmt_endpoints
-                .query_map(params![id, app_type], |row| {
-                    let url: String = row.get(0)?;
-                    let added_at: Option<i64> = row.get(1)?;
-                    Ok((
-                        url,
-                        crate::settings::CustomEndpoint {
-                            url: "".to_string(),
-                            added_at: added_at.unwrap_or(0),
-                            last_used: None,
-                        },
-                    ))
-                })
-                .map_err(|e| AppError::Database(e.to_string()))?;
-
-            let mut custom_endpoints = HashMap::new();
-            for ep_res in endpoints_iter {
-                let (url, mut ep) = ep_res.map_err(|e| AppError::Database(e.to_string()))?;
-                ep.url = url.clone();
-                custom_endpoints.insert(url, ep);
+        for pool in load_pools(&conn)? {
+            if let Some((id, binding)) = by_pool.remove(&pool.id) {
+                providers.insert(id.clone(), app_view(&app, &pool, &id, Some(&binding)));
             }
-
-            if let Some(meta) = &mut provider.meta {
-                meta.custom_endpoints = custom_endpoints;
-            }
-
-            providers.insert(id, provider);
         }
-
         Ok(providers)
+    }
+
+    /// Pool providers `app_type` could use but has not bound, by pool id.
+    pub fn get_unbound_providers(
+        &self,
+        app_type: &str,
+    ) -> Result<IndexMap<String, Provider>, AppError> {
+        let app = parse_app(app_type)?;
+        let conn = lock_conn!(self.conn);
+        let bound: HashSet<String> = load_bindings(&conn, app_type)?
+            .into_values()
+            .map(|binding| binding.pool_id)
+            .collect();
+        let mut providers = IndexMap::new();
+        for pool in load_pools(&conn)? {
+            if bound.contains(&pool.id) || !crate::pool::visible_in(&app, &pool) {
+                continue;
+            }
+            providers.insert(pool.id.clone(), app_view(&app, &pool, &pool.id, None));
+        }
+        Ok(providers)
+    }
+
+    /// Bind pool provider `pool_id` to `app_type`. The app's id for it is the
+    /// pool id unless the app already uses that id.
+    pub fn bind_provider(&self, app_type: &str, pool_id: &str) -> Result<Provider, AppError> {
+        let app = parse_app(app_type)?;
+        let mut conn = lock_conn!(self.conn);
+        let tx = conn.transaction().map_err(db_error)?;
+        let pool = load_pool(&tx, pool_id)?
+            .filter(|pool| crate::pool::visible_in(&app, pool))
+            .ok_or_else(|| {
+                AppError::InvalidInput(
+                    crate::t!(
+                        format!("Provider {pool_id} cannot be used by {app_type}."),
+                        format!("供应商 {pool_id} 不能用于 {app_type}。")
+                    )
+                    .to_string(),
+                )
+            })?;
+        let taken = load_bindings(&tx, app_type)?;
+        if taken.values().any(|binding| binding.pool_id == pool_id) {
+            return Err(AppError::InvalidInput(
+                crate::t!(
+                    format!("{app_type} already uses provider {pool_id}."),
+                    format!("{app_type} 已在使用供应商 {pool_id}。")
+                )
+                .to_string(),
+            ));
+        }
+        let id = unique_id(pool_id, |candidate| taken.contains_key(candidate));
+        let provider = app_view(&app, &pool, &id, None);
+        insert_binding(&tx, app_type, &id, pool_id, &provider)?;
+        tx.commit().map_err(db_error)?;
+        Ok(provider)
     }
 
     /// 获取当前激活的供应商 ID
     pub fn get_current_provider(&self, app_type: &str) -> Result<Option<String>, AppError> {
         let conn = lock_conn!(self.conn);
-        let mut stmt = conn
-            .prepare("SELECT id FROM providers WHERE app_type = ?1 AND is_current = 1 LIMIT 1")
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        let mut rows = stmt
-            .query(params![app_type])
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        if let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
-            Ok(Some(
-                row.get(0).map_err(|e| AppError::Database(e.to_string()))?,
-            ))
-        } else {
-            Ok(None)
-        }
+        conn.query_row(
+            "SELECT provider_id FROM app_bindings WHERE app_type = ?1 AND is_current = 1 LIMIT 1",
+            params![app_type],
+            |row| row.get(0),
+        )
+        .map(Some)
+        .or_else(|error| match error {
+            rusqlite::Error::QueryReturnedNoRows => Ok(None),
+            error => Err(AppError::Database(error.to_string())),
+        })
     }
 
     /// 根据 ID 获取单个供应商
@@ -267,92 +191,29 @@ impl Database {
         app_type: &str,
     ) -> Result<Option<Provider>, AppError> {
         let conn = lock_conn!(self.conn);
-        let result = conn.query_row(
-            "SELECT name, settings_config, website_url, category, created_at, sort_index, notes, icon, icon_color, meta, in_failover_queue
-             FROM providers WHERE id = ?1 AND app_type = ?2",
-            params![id, app_type],
-            |row| {
-                let name: String = row.get(0)?;
-                let settings_config_str: String = row.get(1)?;
-                let website_url: Option<String> = row.get(2)?;
-                let category: Option<String> = row.get(3)?;
-                let created_at: Option<i64> = row.get(4)?;
-                let sort_index: Option<usize> = row.get(5)?;
-                let notes: Option<String> = row.get(6)?;
-                let icon: Option<String> = row.get(7)?;
-                let icon_color: Option<String> = row.get(8)?;
-                let meta_str: String = row.get(9)?;
-                let in_failover_queue: bool = row.get(10)?;
-
-                let settings_config = serde_json::from_str(&settings_config_str).unwrap_or(serde_json::Value::Null);
-                let meta: ProviderMeta = serde_json::from_str(&meta_str).unwrap_or_default();
-
-                Ok(Provider {
-                    id: id.to_string(),
-                    name,
-                    settings_config,
-                    website_url,
-                    category,
-                    created_at,
-                    sort_index,
-                    notes,
-                    meta: Some(meta),
-                    icon,
-                    icon_color,
-                    in_failover_queue,
-                })
-            },
-        );
-
-        match result {
-            Ok(provider) => Ok(Some(provider)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(AppError::Database(e.to_string())),
-        }
+        load_app_provider(&conn, app_type, id)
     }
 
-    /// 仅获取指定 app 下所有 provider 的 id 集合。
+    /// The ids `app_type` uses for its providers.
     pub fn get_provider_ids(&self, app_type: &str) -> Result<HashSet<String>, AppError> {
         let conn = lock_conn!(self.conn);
-        let mut stmt = conn
-            .prepare("SELECT id FROM providers WHERE app_type = ?1")
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        let rows = stmt
-            .query_map(params![app_type], |row| row.get::<_, String>(0))
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        let mut ids = HashSet::new();
-        for row in rows {
-            ids.insert(row.map_err(|e| AppError::Database(e.to_string()))?);
-        }
-        Ok(ids)
+        Ok(load_bindings(&conn, app_type)?.into_keys().collect())
     }
 
     /// 判断指定 app 下是否存在非官方种子的供应商。
     pub fn has_non_official_seed_provider(&self, app_type: &str) -> Result<bool, AppError> {
-        let conn = lock_conn!(self.conn);
-        let mut stmt = conn
-            .prepare("SELECT id FROM providers WHERE app_type = ?1")
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        let mut rows = stmt
-            .query(params![app_type])
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        while let Some(row) = rows.next().map_err(|e| AppError::Database(e.to_string()))? {
-            let id: String = row.get(0).map_err(|e| AppError::Database(e.to_string()))?;
-            if !is_official_seed_id(&id) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
+        Ok(self
+            .get_all_providers(app_type)?
+            .keys()
+            .any(|id| !is_official_seed_id(id)))
     }
 
-    fn next_sort_index_for_app(&self, app_type: &str) -> Result<usize, AppError> {
+    fn next_sort_index(&self) -> Result<usize, AppError> {
         let conn = lock_conn!(self.conn);
         let max: Option<i64> = conn
-            .query_row(
-                "SELECT MAX(sort_index) FROM providers WHERE app_type = ?1",
-                params![app_type],
-                |row| row.get(0),
-            )
+            .query_row("SELECT MAX(sort_index) FROM pool_providers", [], |row| {
+                row.get(0)
+            })
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(max.map(|value| (value + 1) as usize).unwrap_or(0))
     }
@@ -405,7 +266,7 @@ impl Database {
             provider.category = Some("official".to_string());
             provider.icon = Some(seed.icon.to_string());
             provider.icon_color = Some(seed.icon_color.to_string());
-            provider.sort_index = Some(self.next_sort_index_for_app(app_type)?);
+            provider.sort_index = Some(self.next_sort_index()?);
             provider.created_at = Some(now_ms);
 
             self.save_provider(app_type, &provider)?;
@@ -421,182 +282,103 @@ impl Database {
 
     /// 保存供应商（新增或更新）
     ///
-    /// 注意：更新模式下不同步 endpoints，因为编辑模式下端点通过单独的 API 管理
-    /// （add_custom_endpoint / remove_custom_endpoint），避免覆盖用户的修改。
+    /// The app's copy becomes the app's binding, and its shared fields update
+    /// the pool provider every app sees. Alternate endpoint URLs change only
+    /// through `add_custom_endpoint` / `remove_custom_endpoint` once the
+    /// provider exists.
     pub fn save_provider(&self, app_type: &str, provider: &Provider) -> Result<(), AppError> {
-        let mut conn = lock_conn!(self.conn);
-        let tx = conn
-            .transaction()
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        // 处理 meta：取出 endpoints 以便单独处理
-        let mut meta_clone = provider.meta.clone().unwrap_or_default();
-        let endpoints = std::mem::take(&mut meta_clone.custom_endpoints);
-
-        // 检查是否存在（用于判断新增/更新，以及保留 is_current 和 in_failover_queue）
-        let existing: Option<(bool, bool)> = tx
-            .query_row(
-                "SELECT is_current, in_failover_queue FROM providers WHERE id = ?1 AND app_type = ?2",
-                params![provider.id, app_type],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .ok();
-
-        let is_update = existing.is_some();
-        let (is_current, in_failover_queue) =
-            existing.unwrap_or((false, provider.in_failover_queue));
-
-        if is_update {
-            // 更新模式：使用 UPDATE 避免触发 ON DELETE CASCADE
-            tx.execute(
-                "UPDATE providers SET
-                    name = ?1,
-                    settings_config = ?2,
-                    website_url = ?3,
-                    category = ?4,
-                    created_at = ?5,
-                    sort_index = ?6,
-                    notes = ?7,
-                    icon = ?8,
-                    icon_color = ?9,
-                    meta = ?10,
-                    is_current = ?11,
-                    in_failover_queue = ?12
-                WHERE id = ?13 AND app_type = ?14",
-                params![
-                    provider.name,
-                    serde_json::to_string(&provider.settings_config).map_err(|e| {
-                        AppError::Database(crate::t!(
-                            format!("Failed to serialize settings_config: {e}"),
-                            format!("序列化 settings_config 失败: {e}")
-                        ))
-                    })?,
-                    provider.website_url,
-                    provider.category,
-                    provider.created_at,
-                    provider.sort_index,
-                    provider.notes,
-                    provider.icon,
-                    provider.icon_color,
-                    serde_json::to_string(&meta_clone).map_err(|e| AppError::Database(
-                        crate::t!(
-                            format!("Failed to serialize meta: {e}"),
-                            format!("序列化 meta 失败: {e}")
-                        )
-                    ))?,
-                    is_current,
-                    in_failover_queue,
-                    provider.id,
-                    app_type,
-                ],
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-        } else {
-            // 新增模式：使用 INSERT
-            tx.execute(
-                "INSERT INTO providers (
-                    id, app_type, name, settings_config, website_url, category,
-                    created_at, sort_index, notes, icon, icon_color, meta, is_current, in_failover_queue
-                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
-                params![
-                    provider.id,
-                    app_type,
-                    provider.name,
-                    serde_json::to_string(&provider.settings_config)
-                        .map_err(|e| AppError::Database(crate::t!(format!("Failed to serialize settings_config: {e}"), format!("序列化 settings_config 失败: {e}"))))?,
-                    provider.website_url,
-                    provider.category,
-                    provider.created_at,
-                    provider.sort_index,
-                    provider.notes,
-                    provider.icon,
-                    provider.icon_color,
-                    serde_json::to_string(&meta_clone)
-                        .map_err(|e| AppError::Database(crate::t!(format!("Failed to serialize meta: {e}"), format!("序列化 meta 失败: {e}"))))?,
-                    is_current,
-                    in_failover_queue,
-                ],
-            )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-            // 只有新增时才同步 endpoints
-            for (url, endpoint) in endpoints {
-                tx.execute(
-                    "INSERT INTO provider_endpoints (provider_id, app_type, url, added_at)
-                     VALUES (?1, ?2, ?3, ?4)",
-                    params![provider.id, app_type, url, endpoint.added_at],
-                )
-                .map_err(|e| AppError::Database(e.to_string()))?;
-            }
-        }
-
-        tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(())
+        self.store(app_type, provider, Save::Replace)
     }
 
-    /// 删除供应商
+    /// Save an app copy that may predate another app's change: only the
+    /// shared fields it changed since it was projected reach the pool. The
+    /// whole-config persist uses this, so untouched copies of a provider in
+    /// other apps cannot undo an edit.
+    pub(crate) fn save_provider_changes(
+        &self,
+        app_type: &str,
+        provider: &Provider,
+    ) -> Result<(), AppError> {
+        self.store(app_type, provider, Save::Changes)
+    }
+
+    fn store(&self, app_type: &str, provider: &Provider, save: Save) -> Result<(), AppError> {
+        let mut conn = lock_conn!(self.conn);
+        let tx = conn.transaction().map_err(db_error)?;
+        store_app_provider(&tx, app_type, provider, None, save)?;
+        tx.commit().map_err(db_error)
+    }
+
+    /// Delete a provider from the pool, and so from every app. A provider an
+    /// app is using cannot go.
     pub fn delete_provider(&self, app_type: &str, id: &str) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        let (takeover_enabled, auto_failover_enabled, queued_count, deleting_queued): (
-            bool,
-            bool,
-            i64,
-            bool,
-        ) = conn
+        let mut conn = lock_conn!(self.conn);
+        let (takeover, failover, queued, this_queued): (bool, bool, i64, bool) = conn
             .query_row(
                 "SELECT
-                     COALESCE((SELECT enabled FROM proxy_config WHERE app_type = ?1), 0),
-                     COALESCE((SELECT auto_failover_enabled FROM proxy_config WHERE app_type = ?1), 0),
-                     (SELECT COUNT(*) FROM providers WHERE app_type = ?1 AND in_failover_queue = 1),
-                     COALESCE((SELECT in_failover_queue FROM providers WHERE app_type = ?1 AND id = ?2), 0)",
+                    COALESCE((SELECT enabled FROM proxy_config WHERE app_type = ?1), 0),
+                    COALESCE((SELECT auto_failover_enabled FROM proxy_config WHERE app_type = ?1), 0),
+                    (SELECT COUNT(*) FROM app_bindings WHERE app_type = ?1 AND in_failover_queue = 1),
+                    COALESCE((SELECT in_failover_queue FROM app_bindings
+                              WHERE app_type = ?1 AND provider_id = ?2), 0)",
                 params![app_type, id],
-                |row| {
-                    Ok((
-                        row.get::<_, i32>(0)? != 0,
-                        row.get::<_, i32>(1)? != 0,
-                        row.get::<_, i64>(2)?,
-                        row.get::<_, i32>(3)? != 0,
-                    ))
-                },
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        if takeover_enabled && auto_failover_enabled && queued_count == 1 && deleting_queued {
+            .map_err(db_error)?;
+        if takeover && failover && this_queued && queued == 1 {
             return Err(AppError::InvalidInput(
                 crate::t!("At least one provider must remain in the failover queue while proxy failover is active.", "代理故障转移启用时，队列中必须至少保留一个供应商。").to_string(),
             ));
         }
 
-        conn.execute(
-            "DELETE FROM providers WHERE id = ?1 AND app_type = ?2",
-            params![id, app_type],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
+        // Remove the app's binding; the pool provider goes with its last one.
+        let tx = conn.transaction().map_err(db_error)?;
+        let Some(binding) = load_binding(&tx, app_type, id)? else {
+            return Ok(());
+        };
+        for statement in [
+            "DELETE FROM app_bindings WHERE app_type = ?1 AND provider_id = ?2",
+            "DELETE FROM provider_health WHERE app_type = ?1 AND provider_id = ?2",
+            "DELETE FROM proxy_failover_live_snapshots WHERE app_type = ?1 AND provider_id = ?2",
+        ] {
+            tx.execute(statement, params![app_type, id])
+                .map_err(db_error)?;
+        }
+        let bound: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_bindings WHERE pool_id = ?1)",
+                params![binding.pool_id],
+                |row| row.get(0),
+            )
+            .map_err(db_error)?;
+        if !bound {
+            for statement in [
+                "DELETE FROM pool_endpoints WHERE provider_id = ?1",
+                "DELETE FROM pool_providers WHERE id = ?1",
+            ] {
+                tx.execute(statement, params![binding.pool_id])
+                    .map_err(db_error)?;
+            }
+        }
+        tx.commit().map_err(db_error)?;
         Ok(())
     }
 
     /// 设置当前供应商
     pub fn set_current_provider(&self, app_type: &str, id: &str) -> Result<(), AppError> {
         let mut conn = lock_conn!(self.conn);
-        let tx = conn
-            .transaction()
-            .map_err(|e| AppError::Database(e.to_string()))?;
-
-        // 重置所有为 0
+        let tx = conn.transaction().map_err(db_error)?;
         tx.execute(
-            "UPDATE providers SET is_current = 0 WHERE app_type = ?1",
+            "UPDATE app_bindings SET is_current = 0 WHERE app_type = ?1",
             params![app_type],
         )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-
-        // 设置新的当前供应商
+        .map_err(db_error)?;
         tx.execute(
-            "UPDATE providers SET is_current = 1 WHERE id = ?1 AND app_type = ?2",
-            params![id, app_type],
+            "UPDATE app_bindings SET is_current = 1 WHERE app_type = ?1 AND provider_id = ?2",
+            params![app_type, id],
         )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-
-        tx.commit().map_err(|e| AppError::Database(e.to_string()))?;
+        .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
         Ok(())
     }
 
@@ -607,22 +389,11 @@ impl Database {
         provider_id: &str,
         settings_config: &serde_json::Value,
     ) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        conn.execute(
-            "UPDATE providers SET settings_config = ?1 WHERE id = ?2 AND app_type = ?3",
-            params![
-                serde_json::to_string(settings_config).map_err(|e| AppError::Database(
-                    crate::t!(
-                        format!("Failed to serialize settings_config: {e}"),
-                        format!("序列化 settings_config 失败: {e}")
-                    )
-                ))?,
-                provider_id,
-                app_type
-            ],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(())
+        let Some(mut provider) = self.get_provider_by_id(provider_id, app_type)? else {
+            return Ok(());
+        };
+        provider.settings_config = settings_config.clone();
+        self.save_provider(app_type, &provider)
     }
 
     /// Shared Codex launches must not overwrite configuration edits or another
@@ -636,17 +407,14 @@ impl Database {
         let mut conn = lock_conn!(self.conn);
         let tx = conn
             .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-            .map_err(|err| AppError::Database(err.to_string()))?;
-        let settings: String = tx
-            .query_row(
-                "SELECT settings_config FROM providers WHERE id = ?1 AND app_type = 'codex'",
-                [provider_id],
-                |row| row.get(0),
-            )
-            .map_err(|err| AppError::Database(err.to_string()))?;
-        let settings: serde_json::Value =
-            serde_json::from_str(&settings).map_err(|err| AppError::Database(err.to_string()))?;
-        let current_auth = settings
+            .map_err(db_error)?;
+        let Some(mut provider) = load_app_provider(&tx, "codex", provider_id)? else {
+            return Err(AppError::Database(
+                rusqlite::Error::QueryReturnedNoRows.to_string(),
+            ));
+        };
+        let current_auth = provider
+            .settings_config
             .get("auth")
             .filter(|auth| auth.is_object())
             .cloned()
@@ -656,14 +424,13 @@ impl Database {
         {
             return Ok(());
         }
-        tx.execute(
-            "UPDATE providers SET settings_config = json_set(settings_config, '$.auth', json(?1))
-                 WHERE id = ?2 AND app_type = 'codex'",
-            params![auth.to_string(), provider_id],
-        )
-        .map_err(|err| AppError::Database(err.to_string()))?;
-        tx.commit()
-            .map_err(|err| AppError::Database(err.to_string()))
+        if let Some(settings) = provider.settings_config.as_object_mut() {
+            settings.insert("auth".to_string(), auth.clone());
+        } else {
+            provider.settings_config = serde_json::json!({ "auth": auth });
+        }
+        store_app_provider(&tx, "codex", &provider, None, Save::Changes)?;
+        tx.commit().map_err(db_error)
     }
 
     /// 添加自定义端点
@@ -673,13 +440,11 @@ impl Database {
         provider_id: &str,
         url: &str,
     ) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        let added_at = chrono::Utc::now().timestamp_millis();
-        conn.execute(
-            "INSERT INTO provider_endpoints (provider_id, app_type, url, added_at) VALUES (?1, ?2, ?3, ?4)",
-            params![provider_id, app_type, url, added_at],
-        ).map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(())
+        self.edit_alternates(app_type, provider_id, |alternates| {
+            if !alternates.iter().any(|existing| existing == url) {
+                alternates.push(url.to_string());
+            }
+        })
     }
 
     /// 移除自定义端点
@@ -689,14 +454,426 @@ impl Database {
         provider_id: &str,
         url: &str,
     ) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        conn.execute(
-            "DELETE FROM provider_endpoints WHERE provider_id = ?1 AND app_type = ?2 AND url = ?3",
-            params![provider_id, app_type, url],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-        Ok(())
+        self.edit_alternates(app_type, provider_id, |alternates| {
+            alternates.retain(|existing| existing != url)
+        })
     }
+
+    /// Alternate URLs belong to the endpoint the app reaches.
+    fn edit_alternates(
+        &self,
+        app_type: &str,
+        provider_id: &str,
+        edit: impl FnOnce(&mut Vec<String>),
+    ) -> Result<(), AppError> {
+        let app = parse_app(app_type)?;
+        let mut conn = lock_conn!(self.conn);
+        let tx = conn
+            .transaction()
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        let Some(binding) = load_binding(&tx, app_type, provider_id)? else {
+            return Ok(());
+        };
+        let Some(mut pool) = load_pool(&tx, &binding.pool_id)? else {
+            return Ok(());
+        };
+        let view = app_view(&app, &pool, provider_id, Some(&binding));
+        let format = crate::pool::apps::extract(&app, &view).format;
+        let Some(endpoint) = pool
+            .endpoints
+            .iter_mut()
+            .find(|endpoint| Some(endpoint.format) == format)
+        else {
+            return Ok(());
+        };
+        edit(&mut endpoint.alternates);
+        store_pool(&tx, &pool)?;
+        tx.commit().map_err(|e| AppError::Database(e.to_string()))
+    }
+}
+
+/// Store an app's provider: its shared fields in the pool, its copy in the
+/// app's binding. `current` also sets or clears the app's current flag.
+///
+/// Only the shared fields the copy changed since it was projected reach the
+/// pool (see `pool::merge`).
+pub(crate) fn store_app_provider(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+    provider: &Provider,
+    current: Option<bool>,
+    save: Save,
+) -> Result<(), AppError> {
+    let app = parse_app(app_type)?;
+    let mut provider = std::borrow::Cow::Borrowed(provider);
+    let pool_id = match load_binding(conn, app_type, &provider.id)? {
+        Some(binding) => binding.pool_id,
+        None => {
+            // A new binding starts a pool provider: whatever pool the copy
+            // came from (a duplicate's source) is not this one.
+            forget_base(provider.to_mut());
+            let pool_id = unique_id(&provider.id, |candidate| {
+                load_pool(conn, candidate).map_or(true, |pool| pool.is_some())
+            });
+            insert_binding(conn, app_type, &provider.id, &pool_id, &provider)?;
+            pool_id
+        }
+    };
+    if save == Save::Replace {
+        forget_base(provider.to_mut());
+    }
+    let provider = provider.as_ref();
+    let existing = load_pool(conn, &pool_id)?;
+    let mut pool = crate::pool::merge(&app, provider, existing.as_ref());
+    pool.id = pool_id;
+    store_pool(conn, &pool)?;
+    let mut copy = provider.clone();
+    forget_base(&mut copy);
+    conn.execute(
+        "UPDATE app_bindings SET settings = ?3, in_failover_queue = in_failover_queue
+         WHERE app_type = ?1 AND provider_id = ?2",
+        params![app_type, provider.id, settings_text(&copy)?],
+    )
+    .map_err(db_error)?;
+    if let Some(current) = current {
+        if current {
+            conn.execute(
+                "UPDATE app_bindings SET is_current = 0 WHERE app_type = ?1",
+                params![app_type],
+            )
+            .map_err(db_error)?;
+        }
+        conn.execute(
+            "UPDATE app_bindings SET is_current = ?3 WHERE app_type = ?1 AND provider_id = ?2",
+            params![app_type, provider.id, current],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
+/// How a save treats the shared fields of the copy.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Save {
+    /// The copy is authoritative: every shared field it holds is stored.
+    Replace,
+    /// Only shared fields changed since the copy was projected are stored.
+    Changes,
+}
+
+fn forget_base(provider: &mut Provider) {
+    if let Some(meta) = provider.meta.as_mut() {
+        meta.pool_base = None;
+    }
+}
+
+fn settings_text(provider: &Provider) -> Result<String, AppError> {
+    serde_json::to_string(provider).map_err(|e| {
+        AppError::Database(crate::t!(
+            format!("Failed to serialize settings_config: {e}"),
+            format!("序列化 settings_config 失败: {e}")
+        ))
+    })
+}
+
+/// A new binding for `id`; the pool row it names is stored right after.
+fn insert_binding(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+    id: &str,
+    pool_id: &str,
+    provider: &Provider,
+) -> Result<(), AppError> {
+    // The pool row must exist first for the foreign key.
+    if load_pool(conn, pool_id)?.is_none() {
+        let placeholder = crate::domain::Provider::new(
+            pool_id,
+            provider.name.clone(),
+            crate::domain::Credential::ApiKey {
+                key: String::new(),
+                header: Default::default(),
+            },
+        );
+        store_pool(conn, &placeholder)?;
+    }
+    conn.execute(
+        "INSERT INTO app_bindings (app_type, provider_id, pool_id, settings, in_failover_queue)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            app_type,
+            id,
+            pool_id,
+            settings_text(provider)?,
+            provider.in_failover_queue
+        ],
+    )
+    .map_err(db_error)?;
+    Ok(())
+}
+
+/// `base` if `taken` says it is free, else the first free `base-N`.
+fn unique_id(base: &str, mut taken: impl FnMut(&str) -> bool) -> String {
+    if !taken(base) {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|candidate| !taken(candidate))
+        .expect("an unused id")
+}
+
+fn load_app_provider(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+    id: &str,
+) -> Result<Option<Provider>, AppError> {
+    let app = parse_app(app_type)?;
+    let Some(binding) = load_binding(conn, app_type, id)? else {
+        return Ok(None);
+    };
+    let Some(pool) = load_pool(conn, &binding.pool_id)? else {
+        return Ok(None);
+    };
+    Ok(Some(app_view(&app, &pool, id, Some(&binding))))
+}
+
+fn parse_app(app_type: &str) -> Result<crate::app_config::AppType, AppError> {
+    app_type.parse()
+}
+
+/// What the database keeps of an app's binding.
+pub(crate) struct BindingRow {
+    pub pool_id: String,
+    pub settings: serde_json::Value,
+    pub in_failover_queue: bool,
+}
+
+fn app_view(
+    app: &crate::app_config::AppType,
+    pool: &crate::domain::Provider,
+    id: &str,
+    binding: Option<&BindingRow>,
+) -> Provider {
+    let stored = binding
+        .filter(|binding| !binding.settings.is_null())
+        .map(|binding| {
+            let mut stored = crate::domain::AppBinding::new(app.clone(), pool.id.clone());
+            stored.settings = binding.settings.clone();
+            stored
+        });
+    let mut provider = crate::pool::project(app, pool, stored.as_ref());
+    provider.id = id.to_string();
+    provider.in_failover_queue = binding.is_some_and(|binding| binding.in_failover_queue);
+    if provider.meta.is_none() {
+        provider.meta = Some(ProviderMeta::default());
+    }
+    provider
+}
+
+fn db_error(error: impl std::fmt::Display) -> AppError {
+    AppError::Database(error.to_string())
+}
+
+fn row_to_pool(
+    conn: &rusqlite::Connection,
+    id: String,
+    name: String,
+    credential: String,
+    quota: String,
+    data: String,
+    sort_index: Option<i64>,
+    created_at: Option<i64>,
+) -> Result<crate::domain::Provider, AppError> {
+    let mut value: serde_json::Value = serde_json::from_str(&data).map_err(db_error)?;
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| db_error(format!("pool provider {id} data is not an object")))?;
+    object.insert("id".into(), serde_json::Value::String(id.clone()));
+    object.insert("name".into(), serde_json::Value::String(name));
+    object.insert(
+        "credential".into(),
+        serde_json::from_str(&credential).map_err(db_error)?,
+    );
+    object.insert(
+        "quota".into(),
+        serde_json::from_str(&quota).map_err(db_error)?,
+    );
+    object.insert("sortIndex".into(), serde_json::json!(sort_index));
+    object.insert("createdAt".into(), serde_json::json!(created_at));
+    let mut stmt = conn
+        .prepare("SELECT data FROM pool_endpoints WHERE provider_id = ?1 ORDER BY position")
+        .map_err(db_error)?;
+    let endpoints = stmt
+        .query_map(params![id], |row| row.get::<_, String>(0))
+        .map_err(db_error)?
+        .map(|row| {
+            row.map_err(db_error)
+                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).map_err(db_error))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    object.insert("endpoints".into(), serde_json::Value::Array(endpoints));
+    serde_json::from_value(value).map_err(db_error)
+}
+
+const POOL_COLUMNS: &str = "id, name, credential, quota, data, sort_index, created_at";
+
+fn load_pools(conn: &rusqlite::Connection) -> Result<Vec<crate::domain::Provider>, AppError> {
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {POOL_COLUMNS} FROM pool_providers
+             ORDER BY COALESCE(sort_index, 999999), created_at ASC, id ASC"
+        ))
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
+            ))
+        })
+        .map_err(db_error)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(db_error)?;
+    rows.into_iter()
+        .map(
+            |(id, name, credential, quota, data, sort_index, created_at)| {
+                row_to_pool(
+                    conn, id, name, credential, quota, data, sort_index, created_at,
+                )
+            },
+        )
+        .collect()
+}
+
+pub(crate) fn load_pool(
+    conn: &rusqlite::Connection,
+    id: &str,
+) -> Result<Option<crate::domain::Provider>, AppError> {
+    let row = conn.query_row(
+        &format!("SELECT {POOL_COLUMNS} FROM pool_providers WHERE id = ?1"),
+        params![id],
+        |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
+            ))
+        },
+    );
+    match row {
+        Ok((id, name, credential, quota, data, sort_index, created_at)) => Ok(Some(row_to_pool(
+            conn, id, name, credential, quota, data, sort_index, created_at,
+        )?)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(error) => Err(db_error(error)),
+    }
+}
+
+pub(crate) fn store_pool(
+    conn: &rusqlite::Connection,
+    pool: &crate::domain::Provider,
+) -> Result<(), AppError> {
+    let mut data = serde_json::to_value(pool).map_err(db_error)?;
+    let object = data
+        .as_object_mut()
+        .expect("provider serializes to an object");
+    let credential = object.remove("credential").unwrap_or_default();
+    let quota = object
+        .remove("quota")
+        .unwrap_or_else(|| serde_json::json!({"type": "none"}));
+    for key in ["id", "name", "endpoints", "sortIndex", "createdAt"] {
+        object.remove(key);
+    }
+    conn.execute(
+        "INSERT INTO pool_providers (id, name, credential, quota, data, sort_index, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, credential = excluded.credential,
+             quota = excluded.quota, data = excluded.data, sort_index = excluded.sort_index,
+             created_at = excluded.created_at",
+        params![
+            pool.id,
+            pool.name,
+            credential.to_string(),
+            quota.to_string(),
+            data.to_string(),
+            pool.sort_index.map(|index| index as i64),
+            pool.created_at,
+        ],
+    )
+    .map_err(db_error)?;
+    conn.execute(
+        "DELETE FROM pool_endpoints WHERE provider_id = ?1",
+        params![pool.id],
+    )
+    .map_err(db_error)?;
+    for (position, endpoint) in pool.endpoints.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO pool_endpoints (provider_id, position, format, data) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                pool.id,
+                position as i64,
+                endpoint.format.as_str(),
+                serde_json::to_string(endpoint).map_err(db_error)?,
+            ],
+        )
+        .map_err(db_error)?;
+    }
+    Ok(())
+}
+
+fn binding_from_row(pool_id: String, settings: String, in_failover_queue: bool) -> BindingRow {
+    BindingRow {
+        pool_id,
+        settings: serde_json::from_str(&settings).unwrap_or(serde_json::Value::Null),
+        in_failover_queue,
+    }
+}
+
+pub(crate) fn load_binding(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+    id: &str,
+) -> Result<Option<BindingRow>, AppError> {
+    match conn.query_row(
+        "SELECT pool_id, settings, in_failover_queue FROM app_bindings
+         WHERE app_type = ?1 AND provider_id = ?2",
+        params![app_type, id],
+        |row| Ok(binding_from_row(row.get(0)?, row.get(1)?, row.get(2)?)),
+    ) {
+        Ok(binding) => Ok(Some(binding)),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(error) => Err(db_error(error)),
+    }
+}
+
+fn load_bindings(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+) -> Result<HashMap<String, BindingRow>, AppError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT provider_id, pool_id, settings, in_failover_queue FROM app_bindings
+             WHERE app_type = ?1",
+        )
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map(params![app_type], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                binding_from_row(row.get(1)?, row.get(2)?, row.get(3)?),
+            ))
+        })
+        .map_err(db_error)?;
+    rows.collect::<Result<HashMap<_, _>, _>>().map_err(db_error)
 }
 
 #[cfg(test)]
@@ -727,6 +904,40 @@ mod tests {
 
         assert!(matches!(err, AppError::InvalidInput(_)));
         assert!(db.get_provider_by_id("queued", "claude")?.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn apps_with_the_same_id_keep_separate_providers() -> Result<(), AppError> {
+        let db = Database::memory()?;
+        let mut claude = provider("default");
+        claude.settings_config = json!({"env": {"ANTHROPIC_AUTH_TOKEN": "claude-key"}});
+        db.save_provider("claude", &claude)?;
+        let mut codex = provider("default");
+        codex.settings_config = json!({"auth": {"OPENAI_API_KEY": "codex-key"}, "config": ""});
+        db.save_provider("codex", &codex)?;
+
+        let claude = db.get_provider_by_id("default", "claude")?.expect("claude");
+        let codex = db.get_provider_by_id("default", "codex")?.expect("codex");
+        assert_eq!(
+            claude.settings_config["env"]["ANTHROPIC_AUTH_TOKEN"],
+            "claude-key"
+        );
+        assert_eq!(codex.settings_config["auth"]["OPENAI_API_KEY"], "codex-key");
+
+        // The queue speaks the app's ids even though Codex's pool id differs.
+        db.add_to_failover_queue("codex", "default")?;
+        let queue = db.get_failover_queue("codex")?;
+        assert_eq!(
+            queue
+                .iter()
+                .map(|item| item.provider_id.as_str())
+                .collect::<Vec<_>>(),
+            ["default"]
+        );
+
+        db.delete_provider("codex", "default")?;
+        assert!(db.get_provider_by_id("default", "claude")?.is_some());
         Ok(())
     }
 }

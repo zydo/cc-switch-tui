@@ -148,7 +148,7 @@ pub(super) fn routing_choice_overlay(
 pub(super) fn switch(ctx: &mut RuntimeActionContext<'_>, id: String) -> Result<(), AppError> {
     let state = load_state()?;
     let provider = ProviderService::get_provider(&state, ctx.app.app_type.clone(), &id)?;
-    if crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider)
+    if crate::pool::requires_routing(&ctx.app.app_type, &provider)
         && !routing_ready(&state, &ctx.app.app_type)?
     {
         ctx.app.overlay = routing_choice_overlay(&ctx.app.app_type, &provider, false);
@@ -179,7 +179,7 @@ pub(super) fn launch_temporary(
             return Ok(());
         }
     };
-    if crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider) {
+    if crate::pool::requires_routing(&ctx.app.app_type, &provider) {
         ctx.app.overlay = routing_choice_overlay(&ctx.app.app_type, &provider, true);
         return Ok(());
     }
@@ -404,7 +404,7 @@ fn provider_switch_proxy_notice_overlay(
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> Option<Overlay> {
-    if proxy_ready || !crate::cli::provider_routing::provider_requires_routing(app_type, provider) {
+    if proxy_ready || !crate::pool::requires_routing(app_type, provider) {
         return None;
     }
     let message = texts::tui_provider_requires_routing_message().to_string();
@@ -422,9 +422,7 @@ fn provider_switch_full_url_requires_proxy(
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> bool {
-    !proxy_ready
-        && crate::cli::provider_routing::provider_routing_requirement(app_type, provider)
-            == Some("full_url")
+    !proxy_ready && crate::pool::routing_requirement(app_type, provider) == Some("full_url")
 }
 
 #[cfg(test)]
@@ -433,8 +431,7 @@ fn provider_switch_proxy_notice_api_format(
     provider: &crate::provider::Provider,
     proxy_ready: bool,
 ) -> Option<&'static str> {
-    crate::cli::provider_routing::provider_routing_requirement(app_type, provider)
-        .filter(|_| !proxy_ready)
+    crate::pool::routing_requirement(app_type, provider).filter(|_| !proxy_ready)
 }
 
 pub(super) fn set_failover_queue(

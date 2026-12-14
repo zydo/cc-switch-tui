@@ -82,6 +82,22 @@ fn route_preference(client: WireFormat) -> [WireFormat; 4] {
     }
 }
 
+/// Whether the app's own settings can express `endpoint`. Claude Code and
+/// Codex append their own request path, so a complete URL needs the proxy;
+/// Antigravity's OpenAI gateway only takes a bare or `/v1` base.
+fn directly_reachable(app: &AppType, endpoint: &Endpoint) -> bool {
+    match app {
+        AppType::Claude | AppType::Codex => !endpoint.full_url,
+        AppType::Agy if endpoint.format == WireFormat::OpenAiChat => {
+            reqwest::Url::parse(endpoint.base_url.trim()).map_or(true, |url| {
+                let path = url.path().trim_end_matches('/');
+                path.is_empty() || path.ends_with("/v1")
+            })
+        }
+        _ => true,
+    }
+}
+
 pub fn resolve(app: &AppType, provider: &Provider, _binding: Option<&AppBinding>) -> Resolution {
     if !provider.credential.usable_by(app) {
         return Resolution::Unavailable(Unavailable::CredentialNotAllowed);
@@ -89,10 +105,12 @@ pub fn resolve(app: &AppType, provider: &Provider, _binding: Option<&AppBinding>
     if provider.endpoints.is_empty() {
         return Resolution::Unavailable(Unavailable::NoEndpoint);
     }
-    let needs_proxy = provider.credential.needs_proxy();
-    if !needs_proxy {
+    if !provider.credential.needs_proxy_for(app) {
         for format in native_formats(app) {
-            if let Some(endpoint) = provider.endpoint(*format) {
+            if let Some(endpoint) = provider
+                .endpoint(*format)
+                .filter(|endpoint| directly_reachable(app, endpoint))
+            {
                 return Resolution::Direct(endpoint.clone());
             }
         }
@@ -181,8 +199,13 @@ mod tests {
             Dialect::CodexOAuth,
             "https://chatgpt.com/backend-api/codex",
         ));
+        // Codex signs in with ChatGPT itself.
         assert!(matches!(
             resolve(&AppType::Codex, &provider, None),
+            Resolution::Direct(_)
+        ));
+        assert!(matches!(
+            resolve(&AppType::Claude, &provider, None),
             Resolution::Routed(_)
         ));
         assert_eq!(

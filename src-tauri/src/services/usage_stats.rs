@@ -1146,7 +1146,8 @@ impl Database {
                     COALESCE(SUM(CASE WHEN l.status_code >= 200 AND l.status_code < 300 THEN 1 ELSE 0 END), 0) as success_count,
                     COALESCE(SUM(l.latency_ms), 0) as latency_sum
                 FROM proxy_request_logs l
-                LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+                LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+                LEFT JOIN pool_providers p ON p.id = lb.pool_id
                 {detail_where}
                 GROUP BY l.provider_id, l.app_type
                 UNION ALL
@@ -1158,7 +1159,8 @@ impl Database {
                     COALESCE(SUM(r.success_count), 0),
                     COALESCE(SUM(r.avg_latency_ms * r.request_count), 0)
                 FROM usage_daily_rollups r
-                LEFT JOIN providers p2 ON r.provider_id = p2.id AND r.app_type = p2.app_type
+                LEFT JOIN app_bindings rb ON rb.app_type = r.app_type AND rb.provider_id = r.provider_id
+                LEFT JOIN pool_providers p2 ON p2.id = rb.pool_id
                 {rollup_where}
                 GROUP BY r.provider_id, r.app_type
             )
@@ -1356,7 +1358,8 @@ impl Database {
         // 获取总数
         let count_sql = format!(
             "SELECT COUNT(*) FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+                LEFT JOIN pool_providers p ON p.id = lb.pool_id
              {where_clause}"
         );
         let count_params: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
@@ -1379,7 +1382,8 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source,
                     l.input_token_semantics
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+                LEFT JOIN pool_providers p ON p.id = lb.pool_id
              {where_clause}
              ORDER BY l.created_at DESC
              LIMIT ? OFFSET ?"
@@ -1423,7 +1427,8 @@ impl Database {
                     l.status_code, l.error_message, l.created_at, l.data_source,
                     l.input_token_semantics
              FROM proxy_request_logs l
-             LEFT JOIN providers p ON l.provider_id = p.id AND l.app_type = p.app_type
+             LEFT JOIN app_bindings lb ON lb.app_type = l.app_type AND lb.provider_id = l.provider_id
+                LEFT JOIN pool_providers p ON p.id = lb.pool_id
              WHERE l.request_id = ?"
         );
         let result = conn.query_row(&detail_sql, [request_id], row_to_request_log_detail);
@@ -1450,7 +1455,10 @@ impl Database {
         // 获取 provider 的限额设置
         let (limit_daily, limit_monthly) = conn
             .query_row(
-                "SELECT meta FROM providers WHERE id = ? AND app_type = ?",
+                // Limits belong to the pool provider (its billing).
+                "SELECT COALESCE(json_extract(p.data, '$.billing'), '{}')
+                 FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+                 WHERE b.provider_id = ? AND b.app_type = ?",
                 params![provider_id, app_type],
                 |row| {
                     let meta_str: String = row.get(0)?;

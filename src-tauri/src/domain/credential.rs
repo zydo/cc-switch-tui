@@ -38,6 +38,15 @@ impl OAuthKind {
             .find(|kind| kind.legacy_provider_type() == value)
     }
 
+    /// The app that signs in with this subscription itself.
+    pub fn native_app(self) -> Option<AppType> {
+        match self {
+            OAuthKind::ChatGpt => Some(AppType::Codex),
+            OAuthKind::Xai => Some(AppType::GrokBuild),
+            OAuthKind::GithubCopilot => None,
+        }
+    }
+
     /// Apps that may use this subscription. Tokens are injected by the local
     /// proxy, so only apps it serves can use them.
     pub fn allowed_apps(self) -> &'static [AppType] {
@@ -94,9 +103,13 @@ impl Credential {
         }
     }
 
-    /// Whether the local proxy must inject the credential.
-    pub fn needs_proxy(&self) -> bool {
-        matches!(self, Credential::OAuth { .. })
+    /// Whether `app` needs the local proxy to inject the credential. A
+    /// subscription's own app signs in with it natively.
+    pub fn needs_proxy_for(&self, app: &AppType) -> bool {
+        match self {
+            Credential::OAuth { kind, .. } => kind.native_app() != Some(app.clone()),
+            _ => false,
+        }
     }
 
     pub fn oauth_kind(&self) -> Option<OAuthKind> {

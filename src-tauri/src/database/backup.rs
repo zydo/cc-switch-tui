@@ -435,6 +435,10 @@ impl Database {
                 format!("开启恢复事务失败: {e}")
             ))
         })?;
+        // Local rows can name an app binding the imported data lacks; they
+        // are dropped below, before the foreign keys are checked at commit.
+        tx.execute_batch("PRAGMA defer_foreign_keys = ON;")
+            .map_err(|e| AppError::Database(e.to_string()))?;
 
         for table in tables {
             if !Self::table_exists(source_conn, table)? || !Self::table_exists(&tx, table)? {
@@ -510,6 +514,23 @@ impl Database {
         }
 
         Self::restore_sqlite_sequences(source_conn, &tx, tables)?;
+        for table in ["proxy_failover_live_snapshots", "provider_health"] {
+            if tables.contains(&table)
+                && Self::table_exists(&tx, table)?
+                && Self::table_exists(&tx, "app_bindings")?
+            {
+                tx.execute(
+                    &format!(
+                        "DELETE FROM {table} WHERE NOT EXISTS (
+                             SELECT 1 FROM app_bindings b
+                             WHERE b.app_type = {table}.app_type
+                               AND b.provider_id = {table}.provider_id)"
+                    ),
+                    [],
+                )
+                .map_err(|e| AppError::Database(e.to_string()))?;
+            }
+        }
 
         tx.commit().map_err(|e| {
             AppError::Database(crate::t!(
@@ -1142,8 +1163,6 @@ impl Database {
     /// fill missing tables. Empty but genuine backups remain valid.
     fn validate_imported_schema(conn: &Connection) -> Result<(), AppError> {
         const REQUIRED_TABLES: &[&str] = &[
-            "providers",
-            "provider_endpoints",
             "mcp_servers",
             "prompts",
             "skills",
@@ -1152,6 +1171,15 @@ impl Database {
         ];
 
         let mut missing = Vec::new();
+        // A backup made before v28 has the per-app provider tables, which
+        // its migration replaces with the (empty) provider pool.
+        if !Self::table_exists(conn, "providers")? {
+            for table in ["pool_providers", "pool_endpoints", "app_bindings"] {
+                if !Self::table_exists(conn, table)? {
+                    missing.push(table);
+                }
+            }
+        }
         for table in REQUIRED_TABLES {
             if !Self::table_exists(conn, table)? {
                 missing.push(*table);
@@ -1174,29 +1202,34 @@ impl Database {
     fn validate_imported_schema_contract(conn: &Connection) -> Result<(), AppError> {
         const CONTRACTS: &[(&str, &[&str], &[&str])] = &[
             (
-                "providers",
+                "pool_providers",
                 &[
                     "id",
-                    "app_type",
                     "name",
-                    "settings_config",
-                    "website_url",
-                    "category",
-                    "created_at",
+                    "credential",
+                    "quota",
+                    "data",
                     "sort_index",
-                    "notes",
-                    "icon",
-                    "icon_color",
-                    "meta",
+                    "created_at",
+                ],
+                &["id"],
+            ),
+            (
+                "pool_endpoints",
+                &["provider_id", "position", "format", "data"],
+                &["provider_id", "format"],
+            ),
+            (
+                "app_bindings",
+                &[
+                    "app_type",
+                    "provider_id",
+                    "pool_id",
+                    "settings",
                     "is_current",
                     "in_failover_queue",
                 ],
-                &["id", "app_type"],
-            ),
-            (
-                "provider_endpoints",
-                &["id", "provider_id", "app_type", "url", "added_at"],
-                &["id"],
+                &["app_type", "provider_id"],
             ),
             (
                 "mcp_servers",
@@ -1790,8 +1823,8 @@ mod tests {
 
     fn seed_provider(conn: &Connection, id: &str) -> Result<(), AppError> {
         conn.execute(
-            "INSERT INTO providers (id, app_type, name, settings_config, meta)
-             VALUES (?1, 'claude', ?2, '{}', '{}')",
+            "INSERT INTO pool_providers (id, name, credential)
+             VALUES (?1, ?2, '{\"type\":\"api_key\",\"key\":\"\"}')",
             rusqlite::params![id, format!("Provider {id}")],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -2099,8 +2132,8 @@ mod tests {
         {
             let conn = crate::database::lock_conn!(remote_db.conn);
             conn.execute(
-                "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+                "INSERT INTO pool_providers (id, name, credential)
+                 VALUES ('remote-provider', 'Remote Provider', '{\"type\":\"api_key\",\"key\":\"\"}')",
                 [],
             )?;
             conn.execute(
@@ -2127,8 +2160,8 @@ mod tests {
         {
             let conn = crate::database::lock_conn!(local_db.conn);
             conn.execute(
-                "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('local-provider', 'claude', 'Local Provider', '{}', '{}')",
+                "INSERT INTO pool_providers (id, name, credential)
+                 VALUES ('local-provider', 'Local Provider', '{\"type\":\"api_key\",\"key\":\"\"}')",
                 [],
             )?;
             conn.execute(
@@ -2168,7 +2201,7 @@ mod tests {
         let remote_provider_exists: i64 = {
             let conn = crate::database::lock_conn!(local_db.conn);
             conn.query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'remote-provider' AND app_type = 'claude'",
+                "SELECT COUNT(*) FROM pool_providers WHERE id = 'remote-provider'",
                 [],
                 |row| row.get(0),
             )?
@@ -2639,9 +2672,9 @@ mod tests {
         local_db.import_sql_string(&sql)?;
 
         let conn = crate::database::lock_conn!(local_db.conn);
-        assert!(Database::table_exists(&conn, "providers")?);
+        assert!(Database::table_exists(&conn, "pool_providers")?);
         assert_eq!(
-            conn.query_row("SELECT COUNT(*) FROM providers", [], |row| row
+            conn.query_row("SELECT COUNT(*) FROM pool_providers", [], |row| row
                 .get::<_, i64>(0))?,
             0
         );
@@ -2676,7 +2709,7 @@ mod tests {
         let conn = crate::database::lock_conn!(local_db.conn);
         assert_eq!(
             conn.query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'local-provider'",
+                "SELECT COUNT(*) FROM pool_providers WHERE id = 'local-provider'",
                 [],
                 |row| row.get::<_, i64>(0),
             )?,
@@ -2690,7 +2723,7 @@ mod tests {
     {
         let remote_db = Database::memory()?;
         let valid_sql = remote_db.export_sql_string()?;
-        let malformed_sql = valid_sql.replacen("settings_config TEXT NOT NULL,", "", 1);
+        let malformed_sql = valid_sql.replacen("credential TEXT NOT NULL,", "", 1);
         assert_ne!(
             malformed_sql, valid_sql,
             "test must remove the target column"
@@ -2705,12 +2738,12 @@ mod tests {
         let error = local_db
             .import_sql_string(&malformed_sql)
             .expect_err("a v17 table missing a canonical column must be rejected");
-        assert!(error.to_string().contains("providers.settings_config"));
+        assert!(error.to_string().contains("pool_providers.credential"));
 
         let conn = crate::database::lock_conn!(local_db.conn);
         assert_eq!(
             conn.query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'local-provider'",
+                "SELECT COUNT(*) FROM pool_providers WHERE id = 'local-provider'",
                 [],
                 |row| row.get::<_, i64>(0),
             )?,
@@ -2768,7 +2801,7 @@ mod tests {
         let conn = crate::database::lock_conn!(local_db.conn);
         assert_eq!(
             conn.query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'local-provider'",
+                "SELECT COUNT(*) FROM pool_providers WHERE id = 'local-provider'",
                 [],
                 |row| row.get::<_, i64>(0),
             )?,

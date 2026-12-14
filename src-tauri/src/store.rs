@@ -378,12 +378,40 @@ impl AppState {
 
     /// 将内存中的 config 快照持久化到 SQLite（SSOT）。
     pub fn save(&self) -> Result<(), AppError> {
-        let config = self.config.read().map_err(AppError::from)?;
-        persist_multi_app_config_to_db(&self.db, &config)
+        {
+            let config = self.config.read().map_err(AppError::from)?;
+            persist_multi_app_config_to_db(&self.db, &config)?;
+        }
+        self.refresh_pool_bases()
     }
 
     pub(crate) fn save_config_snapshot(&self, config: &MultiAppConfig) -> Result<(), AppError> {
-        persist_multi_app_config_to_db(&self.db, config)
+        persist_multi_app_config_to_db(&self.db, config)?;
+        self.refresh_pool_bases()
+    }
+
+    /// After a persist, each in-memory copy's pool fingerprints describe the
+    /// pool as it now is, so a copy saved again later counts as unchanged
+    /// unless it is edited again.
+    fn refresh_pool_bases(&self) -> Result<(), AppError> {
+        let mut guard = self.config.write().map_err(AppError::from)?;
+        for (app_key, manager) in guard.apps.iter_mut() {
+            let Ok(stored) = self.db.get_all_providers(app_key) else {
+                continue;
+            };
+            for (id, provider) in manager.providers.iter_mut() {
+                let base = stored
+                    .get(id)
+                    .and_then(|stored| stored.meta.as_ref())
+                    .and_then(|meta| meta.pool_base.clone());
+                // A copy without meta stays without it (some callers read an
+                // absent meta as "never customised"); it then saves in full.
+                if let Some(meta) = provider.meta.as_mut() {
+                    meta.pool_base = base;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// 将内存中的 config 快照持久化到 SQLite，但保留指定应用当前供应商的 DB 选择。
@@ -391,8 +419,13 @@ impl AppState {
         &self,
         app_types: &[crate::app_config::AppType],
     ) -> Result<(), AppError> {
-        let config = self.config.read().map_err(AppError::from)?;
-        persist_multi_app_config_to_db_preserving_current_providers(&self.db, &config, app_types)
+        {
+            let config = self.config.read().map_err(AppError::from)?;
+            persist_multi_app_config_to_db_preserving_current_providers(
+                &self.db, &config, app_types,
+            )?;
+        }
+        self.refresh_pool_bases()
     }
 
     pub(crate) fn save_config_snapshot_preserving_current_providers(
@@ -400,7 +433,8 @@ impl AppState {
         config: &MultiAppConfig,
         app_types: &[crate::app_config::AppType],
     ) -> Result<(), AppError> {
-        persist_multi_app_config_to_db_preserving_current_providers(&self.db, config, app_types)
+        persist_multi_app_config_to_db_preserving_current_providers(&self.db, config, app_types)?;
+        self.refresh_pool_bases()
     }
 
     /// 用数据库中的最新快照重建内存配置，供导入/恢复后的 live 同步流程复用。
@@ -613,8 +647,10 @@ fn persist_multi_app_config_to_db_preserving_current_providers(
 
         // Upsert desired
         if let Some(m) = manager {
+            // The snapshot holds every app's copy of a shared provider; only
+            // what a copy changed reaches the pool.
             for provider in m.providers.values() {
-                db.save_provider(app_key, provider)?;
+                db.save_provider_changes(app_key, provider)?;
             }
 
             if !preserved_current_apps.contains(app_key) && !m.current.trim().is_empty() {

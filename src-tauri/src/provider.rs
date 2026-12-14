@@ -550,6 +550,11 @@ impl LocalProxyRequestOverrides {
 /// 供应商元数据
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderMeta {
+    /// Fingerprints of the pool fields this app copy was projected from.
+    /// Saving the copy changes only the fields that differ from them, so a
+    /// copy made before another app's edit does not undo it.
+    #[serde(rename = "poolBase", skip_serializing_if = "Option::is_none")]
+    pub pool_base: Option<std::collections::BTreeMap<String, String>>,
     /// 是否在写入 live 配置时合并通用配置片段
     #[serde(
         rename = "commonConfigEnabled",

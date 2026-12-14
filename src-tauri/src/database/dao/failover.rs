@@ -1,6 +1,6 @@
 //! 故障转移队列 DAO
 //!
-//! 管理代理模式下的故障转移队列（基于 providers 表的 in_failover_queue 字段）
+//! 管理代理模式下的故障转移队列（based on app_bindings.in_failover_queue）
 
 use crate::database::{lock_conn, Database};
 use crate::error::AppError;
@@ -36,7 +36,7 @@ impl Database {
         let queued_count: i64 = conn
             .query_row(
                 "SELECT COUNT(*)
-                 FROM providers
+                 FROM app_bindings
                  WHERE app_type = ?1 AND in_failover_queue = 1",
                 [app_type],
                 |row| row.get(0),
@@ -44,7 +44,7 @@ impl Database {
             .map_err(|e| AppError::Database(e.to_string()))?;
         let removes_queued_provider = if let Some(provider_id) = provider_id {
             conn.query_row(
-                "SELECT in_failover_queue FROM providers WHERE id = ?1 AND app_type = ?2",
+                "SELECT in_failover_queue FROM app_bindings WHERE provider_id = ?1 AND app_type = ?2",
                 rusqlite::params![provider_id, app_type],
                 |row| row.get::<_, bool>(0),
             )
@@ -74,10 +74,10 @@ impl Database {
 
         let mut stmt = conn
             .prepare(
-                "SELECT id, name, sort_index
-                 FROM providers
-                 WHERE app_type = ?1 AND in_failover_queue = 1
-                 ORDER BY COALESCE(sort_index, 999999), id ASC",
+                "SELECT b.provider_id, p.name, p.sort_index
+                 FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+                 WHERE b.app_type = ?1 AND b.in_failover_queue = 1
+                 ORDER BY COALESCE(p.sort_index, 999999), b.provider_id ASC",
             )
             .map_err(|e| AppError::Database(e.to_string()))?;
 
@@ -112,12 +112,18 @@ impl Database {
     pub fn add_to_failover_queue(&self, app_type: &str, provider_id: &str) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
 
-        conn.execute(
-            "UPDATE providers SET in_failover_queue = 1 WHERE id = ?1 AND app_type = ?2",
-            rusqlite::params![provider_id, app_type],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-
+        let updated = conn
+            .execute(
+                "UPDATE app_bindings SET in_failover_queue = 1
+                 WHERE provider_id = ?1 AND app_type = ?2",
+                rusqlite::params![provider_id, app_type],
+            )
+            .map_err(|e| AppError::Database(e.to_string()))?;
+        if updated == 0 {
+            return Err(AppError::InvalidInput(format!(
+                "Provider not found: {provider_id}"
+            )));
+        }
         Ok(())
     }
 
@@ -132,7 +138,7 @@ impl Database {
 
         // 1. 从队列中移除
         conn.execute(
-            "UPDATE providers SET in_failover_queue = 0 WHERE id = ?1 AND app_type = ?2",
+            "UPDATE app_bindings SET in_failover_queue = 0 WHERE provider_id = ?1 AND app_type = ?2",
             rusqlite::params![provider_id, app_type],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -155,7 +161,7 @@ impl Database {
         Self::reject_emptying_active_failover_queue(&conn, app_type, None)?;
 
         conn.execute(
-            "UPDATE providers SET in_failover_queue = 0 WHERE app_type = ?1",
+            "UPDATE app_bindings SET in_failover_queue = 0 WHERE app_type = ?1",
             [app_type],
         )
         .map_err(|e| AppError::Database(e.to_string()))?;
@@ -173,7 +179,7 @@ impl Database {
 
         let in_queue: bool = conn
             .query_row(
-                "SELECT in_failover_queue FROM providers WHERE id = ?1 AND app_type = ?2",
+                "SELECT in_failover_queue FROM app_bindings WHERE provider_id = ?1 AND app_type = ?2",
                 rusqlite::params![provider_id, app_type],
                 |row| row.get(0),
             )

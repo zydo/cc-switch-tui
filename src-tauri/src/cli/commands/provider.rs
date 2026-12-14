@@ -1062,7 +1062,7 @@ fn provider_routing_notice_required(
     route_enabled: bool,
     status: &crate::proxy::types::ProxyStatus,
 ) -> bool {
-    crate::cli::provider_routing::provider_requires_routing(app_type, provider)
+    crate::pool::requires_routing(app_type, provider)
         && !(route_enabled
             && status.running
             && (status.active_workers.is_empty()
@@ -1073,7 +1073,7 @@ fn provider_routing_notice_required(
 }
 
 fn print_provider_routing_notice(state: &AppState, app_type: &AppType, provider: &Provider) {
-    if !crate::cli::provider_routing::provider_requires_routing(app_type, provider) {
+    if !crate::pool::requires_routing(app_type, provider) {
         return;
     }
     let ready = tokio::runtime::Builder::new_current_thread()
@@ -1944,7 +1944,7 @@ fn add_provider(app_type: AppType, args: AddProviderArgs) -> Result<(), AppError
     // 4. 显示摘要并写入
     display_provider_summary(&provider, &app_type);
     let provider_id = provider.id.clone();
-    if crate::cli::provider_routing::provider_requires_routing(&app_type, &provider) {
+    if crate::pool::requires_routing(&app_type, &provider) {
         ProviderService::save_record_only(&state, app_type.clone(), provider.clone(), true)?;
     } else {
         ProviderService::add(&state, app_type.clone(), provider.clone())?;

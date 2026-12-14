@@ -372,7 +372,7 @@ impl RequestForwarder {
         } else if is_claude_request && needs_transform {
             claude_api_format
                 .as_deref()
-                .and_then(hub::legacy::claude_upstream)
+                .and_then(hub::resolve::claude_upstream)
                 .map(|upstream| (WireFormat::Anthropic, upstream))
         } else if agy_anthropic {
             Some((WireFormat::OpenAiChat, WireFormat::Anthropic))
@@ -397,7 +397,7 @@ impl RequestForwarder {
             } else if codex_responses_to_anthropic {
                 apply_codex_upstream_model(provider, &mut mapped_body);
             }
-            let route = hub::legacy::route(
+            let route = hub::resolve::route(
                 app_type.clone(),
                 provider,
                 client_format,

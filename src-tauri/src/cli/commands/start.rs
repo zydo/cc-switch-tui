@@ -104,7 +104,7 @@ fn get_state() -> Result<AppState, AppError> {
 }
 
 fn ensure_temporary_provider_supported(app: &AppType, provider: &Provider) -> Result<(), AppError> {
-    if !crate::cli::provider_routing::provider_requires_routing(app, provider) {
+    if !crate::pool::requires_routing(app, provider) {
         return Ok(());
     }
     let app = app.as_str();

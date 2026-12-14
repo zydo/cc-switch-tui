@@ -2616,7 +2616,7 @@ impl ProxyService {
             )
         })?;
         conn.execute(
-            "UPDATE providers SET is_current = 0 WHERE app_type = ?1",
+            "UPDATE app_bindings SET is_current = 0 WHERE app_type = ?1",
             rusqlite::params![app_type],
         )
         .map_err(|error| {

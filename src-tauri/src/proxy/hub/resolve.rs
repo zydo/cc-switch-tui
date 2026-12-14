@@ -1,5 +1,6 @@
-//! Temporary resolver: derives a hub [`Route`] from the current provider
-//! settings. Phase 4 replaces it with routes resolved from the provider pool.
+//! Builds the hub [`Route`] for a request to a provider: the dialect and
+//! capabilities come from the pool endpoint for the upstream format, and the
+//! app's copy adds per-model reasoning settings and the prompt cache key.
 
 use std::sync::Arc;
 
@@ -85,21 +86,19 @@ fn caps_from_config(config: &CodexChatReasoningConfig, mut caps: DialectCaps) ->
     caps
 }
 
-fn dialect_of(provider: &Provider, upstream: WireFormat) -> Dialect {
-    if provider.is_codex_oauth() {
-        Dialect::CodexOAuth
-    } else if provider.is_xai_oauth() {
-        Dialect::Xai
-    } else if provider.is_github_copilot() {
-        Dialect::Copilot
-    } else if upstream == WireFormat::OpenAiResponses
-        && base_urls(provider)
-            .iter()
-            .any(|url| url.contains("api.openai.com"))
-    {
-        Dialect::OpenAi
-    } else {
-        Dialect::Standard
+/// The endpoint the app copy describes for `upstream`, as the pool reads it
+/// (`pool::split`): its dialect and capabilities. Until the presets name
+/// dialects, that is a subscription's dialect, OpenAI's own API or Standard.
+/// A copy with no such endpoint (a subscription with no URL) takes the
+/// dialect its credential implies.
+fn endpoint_of(app: &AppType, provider: &Provider, upstream: WireFormat) -> (Dialect, DialectCaps) {
+    let (pool, _) = crate::pool::split(app, provider, None);
+    match pool.endpoint(upstream) {
+        Some(endpoint) => (endpoint.dialect, endpoint.caps()),
+        None => {
+            let dialect = crate::pool::credential_dialect(&pool.credential).unwrap_or_default();
+            (dialect, dialect.caps(upstream))
+        }
     }
 }
 
@@ -118,15 +117,14 @@ pub fn route(
         .get("model")
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let dialect = dialect_of(provider, upstream);
-    let mut caps = dialect.caps(upstream);
+    let (dialect, mut caps) = endpoint_of(&app, provider, upstream);
     let mut effort_levels = None;
     let mut prompt_cache_key = None;
     let session = session_id.map(str::trim).filter(|id| !id.is_empty());
     if upstream == WireFormat::OpenAiChat {
         // Codex history always carries the reasoning the proxy recorded, and
         // Chat upstreams that do not know the field ignore it.
-        caps.replay_reasoning_content =
+        caps.replay_reasoning_content |=
             client == WireFormat::OpenAiResponses || is_reasoning_vendor(provider, model);
         if let Some(config) =
             crate::proxy::providers::resolve_codex_chat_reasoning_config(provider, body)

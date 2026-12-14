@@ -557,6 +557,35 @@ pub mod scenarios {
         assert_logged(&route, &trip, 200, true);
     }
 
+    /// The upstream body arrives in small pieces that split events and
+    /// lines across reads; the client still gets the whole answer.
+    pub async fn split_body(route: Route) {
+        let ask = Ask {
+            stream: true,
+            ..Ask::default()
+        };
+        let trip = trip(route, ask, |upstream, format| {
+            let (json, sse) = proto::upstream_reply(format, MODEL, Answer::Text, ask.tool());
+            let (content_type, body) = if route.upstream_streams(true) {
+                ("text/event-stream", sse)
+            } else {
+                ("application/json", json.to_string())
+            };
+            let chunks = body.as_bytes().chunks(7).map(<[u8]>::to_vec).collect();
+            upstream.reply(Script::Chunks(content_type.into(), chunks));
+        })
+        .await;
+        trip.reply.ok();
+        let reply = trip.client(&route);
+        assert_eq!(
+            reply.text,
+            proto::REPLY_TEXT,
+            "{route:?}: {}",
+            trip.reply.body
+        );
+        assert_eq!(reply.stop, Some(Stop::End), "{route:?}");
+    }
+
     pub async fn tool_call(route: Route, stream: bool) {
         tool_calls(route, stream, proto::TOOL, Answer::ToolCall).await
     }
@@ -901,6 +930,10 @@ macro_rules! route {
             #[tokio::test]
             async fn text_stream() {
                 scenarios::text(ROUTE, true).await
+            }
+            #[tokio::test]
+            async fn split_body() {
+                scenarios::split_body(ROUTE).await
             }
             #[tokio::test]
             async fn tool_call() {

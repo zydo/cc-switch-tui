@@ -15,42 +15,8 @@ impl Database {
 
     /// 在指定连接上创建表（供迁移和测试使用）
     pub(crate) fn create_tables_on_conn(conn: &Connection) -> Result<(), AppError> {
-        // 1. Providers 表
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS providers (
-                id TEXT NOT NULL,
-                app_type TEXT NOT NULL,
-                name TEXT NOT NULL,
-                settings_config TEXT NOT NULL,
-                website_url TEXT,
-                category TEXT,
-                created_at INTEGER,
-                sort_index INTEGER,
-                notes TEXT,
-                icon TEXT,
-                icon_color TEXT,
-                meta TEXT NOT NULL DEFAULT '{}',
-                is_current BOOLEAN NOT NULL DEFAULT 0,
-                in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
-                PRIMARY KEY (id, app_type)
-            )",
-            [],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-
-        // 2. Provider Endpoints 表
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS provider_endpoints (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                provider_id TEXT NOT NULL,
-                app_type TEXT NOT NULL,
-                url TEXT NOT NULL,
-                added_at INTEGER,
-                FOREIGN KEY (provider_id, app_type) REFERENCES providers(id, app_type) ON DELETE CASCADE
-            )",
-            [],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
+        // 1. Provider pool: providers, their endpoints, and each app's binding.
+        Self::create_pool_tables(conn)?;
 
         // 3. MCP Servers 表
         conn.execute(
@@ -189,14 +155,7 @@ impl Database {
             .map_err(|e| AppError::Database(e.to_string()))?;
         }
 
-        // 9. Provider Health 表
-        conn.execute("CREATE TABLE IF NOT EXISTS provider_health (
-            provider_id TEXT NOT NULL, app_type TEXT NOT NULL, is_healthy INTEGER NOT NULL DEFAULT 1,
-            consecutive_failures INTEGER NOT NULL DEFAULT 0, last_success_at TEXT, last_failure_at TEXT,
-            last_error TEXT, updated_at TEXT NOT NULL,
-            PRIMARY KEY (provider_id, app_type),
-            FOREIGN KEY (provider_id, app_type) REFERENCES providers(id, app_type) ON DELETE CASCADE
-        )", []).map_err(|e| AppError::Database(e.to_string()))?;
+        Self::create_provider_cache_tables(conn)?;
 
         // 10. Proxy Request Logs 表
         // pricing_model = 写入时实际用于计价的模型名；NULL 表示 v11 之前的历史行，
@@ -252,20 +211,6 @@ impl Database {
         conn.execute(
             "CREATE TABLE IF NOT EXISTS proxy_live_backup (
             app_type TEXT PRIMARY KEY, original_config TEXT NOT NULL, backed_up_at TEXT NOT NULL
-        )",
-            [],
-        )
-        .map_err(|e| AppError::Database(e.to_string()))?;
-
-        // 17. Proxy Failover Live Snapshots 表 (按供应商生成的故障转移 Live 配置)
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS proxy_failover_live_snapshots (
-            app_type TEXT NOT NULL,
-            provider_id TEXT NOT NULL,
-            config_json TEXT NOT NULL,
-            generated_at TEXT NOT NULL,
-            PRIMARY KEY (app_type, provider_id),
-            FOREIGN KEY (provider_id, app_type) REFERENCES providers(id, app_type) ON DELETE CASCADE
         )",
             [],
         )
@@ -410,24 +355,134 @@ impl Database {
             Self::migrate_proxy_config_to_per_app(conn)?;
         }
 
-        // 确保 in_failover_queue 列存在（对于已存在的 v2 数据库）
-        Self::add_column_if_missing(
-            conn,
-            "providers",
-            "in_failover_queue",
-            "BOOLEAN NOT NULL DEFAULT 0",
-        )?;
+        // Databases older than v28 still have the per-app provider table
+        // until their migration drops it.
+        if Self::table_exists(conn, "providers")? {
+            Self::add_column_if_missing(
+                conn,
+                "providers",
+                "in_failover_queue",
+                "BOOLEAN NOT NULL DEFAULT 0",
+            )?;
+        }
 
         // 删除旧的 failover_queue 表（如果存在）
         let _ = conn.execute("DROP INDEX IF EXISTS idx_failover_queue_order", []);
         let _ = conn.execute("DROP TABLE IF EXISTS failover_queue", []);
 
-        // 为故障转移队列创建索引（基于 providers 表）
-        let _ = conn.execute(
-            "CREATE INDEX IF NOT EXISTS idx_providers_failover
-             ON providers(app_type, in_failover_queue, sort_index)",
+        Ok(())
+    }
+
+    /// The provider pool (refactor phase 4). `data` holds the rest of a
+    /// `domain::Provider` as JSON; credential, quota and endpoints have their
+    /// own columns and rows.
+    pub(crate) fn create_pool_tables(conn: &Connection) -> Result<(), AppError> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS pool_providers (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                credential TEXT NOT NULL,
+                quota TEXT NOT NULL DEFAULT '{\"type\":\"none\"}',
+                data TEXT NOT NULL DEFAULT '{}',
+                sort_index INTEGER,
+                created_at INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS pool_endpoints (
+                provider_id TEXT NOT NULL REFERENCES pool_providers(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                format TEXT NOT NULL,
+                data TEXT NOT NULL,
+                PRIMARY KEY (provider_id, format)
+            );
+            CREATE TABLE IF NOT EXISTS app_bindings (
+                app_type TEXT NOT NULL,
+                provider_id TEXT NOT NULL,
+                pool_id TEXT NOT NULL REFERENCES pool_providers(id) ON DELETE CASCADE,
+                settings TEXT NOT NULL DEFAULT 'null',
+                is_current BOOLEAN NOT NULL DEFAULT 0,
+                in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
+                PRIMARY KEY (app_type, provider_id),
+                UNIQUE (app_type, pool_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_app_bindings_pool ON app_bindings(pool_id);
+            CREATE INDEX IF NOT EXISTS idx_app_bindings_failover
+                ON app_bindings(app_type, in_failover_queue);",
+        )
+        .map_err(|e| AppError::Database(e.to_string()))
+    }
+
+    fn ensure_legacy_provider_tables(conn: &Connection) -> Result<(), AppError> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS providers (
+                id TEXT NOT NULL,
+                app_type TEXT NOT NULL,
+                name TEXT NOT NULL,
+                settings_config TEXT NOT NULL,
+                website_url TEXT,
+                category TEXT,
+                created_at INTEGER,
+                sort_index INTEGER,
+                notes TEXT,
+                icon TEXT,
+                icon_color TEXT,
+                meta TEXT NOT NULL DEFAULT '{}',
+                is_current BOOLEAN NOT NULL DEFAULT 0,
+                in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
+                PRIMARY KEY (id, app_type)
+            );
+            CREATE TABLE IF NOT EXISTS provider_endpoints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider_id TEXT NOT NULL,
+                app_type TEXT NOT NULL,
+                url TEXT NOT NULL,
+                added_at INTEGER
+            );",
+        )
+        .map_err(|e| AppError::Database(e.to_string()))
+    }
+
+    /// v27 -> v28: the per-app provider tables give way to the provider pool.
+    /// Nothing is carried over (v0.x has no data migration): providers are
+    /// added again.
+    fn migrate_v27_to_v28(conn: &Connection) -> Result<(), AppError> {
+        // Health and failover snapshots are caches keyed by the old tables;
+        // they are dropped and recreated against the pool.
+        conn.execute_batch(
+            "DROP TABLE IF EXISTS provider_health;
+             DROP TABLE IF EXISTS proxy_failover_live_snapshots;
+             DROP INDEX IF EXISTS idx_providers_failover;
+             DROP TABLE IF EXISTS provider_endpoints;
+             DROP TABLE IF EXISTS providers;",
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
+        Self::create_pool_tables(conn)?;
+        Self::create_provider_cache_tables(conn)
+    }
+
+    /// Per-app caches keyed by an app's binding: health and failover snapshots.
+    fn create_provider_cache_tables(conn: &Connection) -> Result<(), AppError> {
+        // 9. Provider Health 表
+        conn.execute("CREATE TABLE IF NOT EXISTS provider_health (
+            provider_id TEXT NOT NULL, app_type TEXT NOT NULL, is_healthy INTEGER NOT NULL DEFAULT 1,
+            consecutive_failures INTEGER NOT NULL DEFAULT 0, last_success_at TEXT, last_failure_at TEXT,
+            last_error TEXT, updated_at TEXT NOT NULL,
+            PRIMARY KEY (provider_id, app_type),
+            FOREIGN KEY (app_type, provider_id) REFERENCES app_bindings(app_type, provider_id) ON DELETE CASCADE
+        )", []).map_err(|e| AppError::Database(e.to_string()))?;
+
+        // 17. Proxy Failover Live Snapshots 表 (按供应商生成的故障转移 Live 配置)
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS proxy_failover_live_snapshots (
+            app_type TEXT NOT NULL,
+            provider_id TEXT NOT NULL,
+            config_json TEXT NOT NULL,
+            generated_at TEXT NOT NULL,
+            PRIMARY KEY (app_type, provider_id),
+            FOREIGN KEY (app_type, provider_id) REFERENCES app_bindings(app_type, provider_id) ON DELETE CASCADE
+        )",
             [],
-        );
+        )
+        .map_err(|e| AppError::Database(e.to_string()))?;
 
         Ok(())
     }
@@ -457,6 +512,11 @@ impl Database {
         }
 
         let result = (|| {
+            if version < 28 {
+                // Migrations before v28 alter the per-app provider tables;
+                // v28 drops them again.
+                Self::ensure_legacy_provider_tables(conn)?;
+            }
             while version < SCHEMA_VERSION {
                 match version {
                     0 => {
@@ -684,6 +744,10 @@ impl Database {
                     26 => {
                         Self::migrate_v26_to_v27(conn)?;
                         Self::set_user_version(conn, 27)?;
+                    }
+                    27 => {
+                        Self::migrate_v27_to_v28(conn)?;
+                        Self::set_user_version(conn, 28)?;
                     }
                     _ => {
                         return Err(AppError::Database(crate::t!(format!("Unknown database version {version}; cannot migrate to {SCHEMA_VERSION}"

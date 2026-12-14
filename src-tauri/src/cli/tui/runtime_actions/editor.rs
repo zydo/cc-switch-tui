@@ -1073,8 +1073,7 @@ fn submit_provider_add(
     };
     // Saving a routing-dependent card is not an activation request, even when
     // another provider is already being routed. Selection owns that decision.
-    let record_only =
-        crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider);
+    let record_only = crate::pool::requires_routing(&ctx.app.app_type, &provider);
     let result = if let Some(editor) = editor {
         if record_only {
             ProviderService::save_claude_editor_record_only(
@@ -1167,9 +1166,8 @@ fn submit_provider_edit(
     }
 
     let state = load_state()?;
-    let record_only =
-        crate::cli::provider_routing::provider_requires_routing(&ctx.app.app_type, &provider)
-            && !super::providers::routing_ready(&state, &ctx.app.app_type)?;
+    let record_only = crate::pool::requires_routing(&ctx.app.app_type, &provider)
+        && !super::providers::routing_ready(&state, &ctx.app.app_type)?;
     let editor = match ctx.app.form.as_mut() {
         Some(FormState::ProviderAdd(form)) => form.claude_editor.as_mut().map(|editor| {
             let save = editor.clone();
@@ -2323,10 +2321,7 @@ mod tests {
                 .iter()
                 .find(|row| row.id == "routing-card")
                 .expect("saved routing card");
-            assert!(crate::cli::provider_routing::provider_requires_routing(
-                &app_type,
-                &row.provider
-            ));
+            assert!(crate::pool::requires_routing(&app_type, &row.provider));
             assert_eq!(
                 state.db.get_current_provider(app_type.as_str()).unwrap(),
                 current

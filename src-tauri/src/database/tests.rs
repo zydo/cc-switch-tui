@@ -896,10 +896,17 @@ fn schema_migration_adds_missing_columns_for_providers() {
     Database::apply_schema_migrations_on_conn(&conn).expect("apply migrations");
 
     // 验证关键新增列已补齐
+    // v28 replaces the per-app provider tables with the pool.
+    for table in ["providers", "provider_endpoints"] {
+        assert!(
+            !Database::table_exists(&conn, table).expect("check table"),
+            "{table} should be dropped"
+        );
+    }
     for (table, column) in [
-        ("providers", "meta"),
-        ("providers", "is_current"),
-        ("provider_endpoints", "added_at"),
+        ("pool_providers", "data"),
+        ("pool_endpoints", "format"),
+        ("app_bindings", "is_current"),
         ("mcp_servers", "enabled_gemini"),
         ("prompts", "updated_at"),
         ("skills", "installed_at"),
@@ -910,15 +917,6 @@ fn schema_migration_adds_missing_columns_for_providers() {
             "{table}.{column} should exist after migration"
         );
     }
-
-    // 验证 meta 列约束保持一致
-    let meta = get_column_info(&conn, "providers", "meta");
-    assert_eq!(meta.notnull, 1, "meta should be NOT NULL");
-    assert_eq!(
-        normalize_default(&meta.default).as_deref(),
-        Some("{}"),
-        "meta default should be '{{}}'"
-    );
 
     assert_eq!(
         Database::get_user_version(&conn).expect("version after migration"),
@@ -934,7 +932,7 @@ fn schema_migration_aligns_column_defaults_and_types() {
 
     Database::apply_schema_migrations_on_conn(&conn).expect("apply migrations");
 
-    let is_current = get_column_info(&conn, "providers", "is_current");
+    let is_current = get_column_info(&conn, "app_bindings", "is_current");
     assert_eq!(is_current.r#type, "BOOLEAN");
     assert_eq!(is_current.notnull, 1);
     assert_eq!(normalize_default(&is_current.default).as_deref(), Some("0"));
@@ -2743,38 +2741,12 @@ fn migration_from_v3_8_schema_v1_to_current_schema_v3() {
         SCHEMA_VERSION
     );
 
-    // v1 -> v2：providers 新增字段必须补齐
-    for column in [
-        "cost_multiplier",
-        "limit_daily_usd",
-        "limit_monthly_usd",
-        "provider_type",
-        "in_failover_queue",
-    ] {
-        assert!(
-            Database::has_column(&conn, "providers", column).expect("check column"),
-            "providers.{column} should exist after migration"
-        );
-    }
-
-    // 旧 provider 不应丢失，且新增字段应有默认值
+    // v28 drops the per-app provider rows without migrating them.
+    assert!(!Database::table_exists(&conn, "providers").expect("check providers"));
     let provider_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM providers WHERE id = 'p1' AND app_type = 'claude'",
-            [],
-            |r| r.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM pool_providers", [], |r| r.get(0))
         .expect("count providers");
-    assert_eq!(provider_count, 1);
-
-    let cost_multiplier: String = conn
-        .query_row(
-            "SELECT cost_multiplier FROM providers WHERE id = 'p1' AND app_type = 'claude'",
-            [],
-            |r| r.get(0),
-        )
-        .expect("read cost_multiplier");
-    assert_eq!(cost_multiplier, "1.0");
+    assert_eq!(provider_count, 0);
 
     // v2 -> v3：skills 表重建为统一结构，并设置 pending 标记（后续由启动时扫描文件系统重建数据）
     assert!(

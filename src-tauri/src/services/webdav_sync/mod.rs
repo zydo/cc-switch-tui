@@ -817,8 +817,8 @@ mod tests {
             Database::set_user_version(&conn, SCHEMA_VERSION)
                 .expect("mark remote snapshot as current schema");
             conn.execute(
-                "INSERT INTO providers (id, app_type, name, settings_config, meta)
-                 VALUES ('remote-provider', 'claude', 'Remote Provider', '{}', '{}')",
+                "INSERT INTO pool_providers (id, name, credential)
+                 VALUES ('remote-provider', 'Remote Provider', '{\"type\":\"api_key\",\"key\":\"\"}')",
                 [],
             )
             .expect("insert remote provider");
@@ -849,7 +849,7 @@ mod tests {
         let conn = crate::database::lock_conn!(local_db.conn);
         let provider_count: i64 = conn
             .query_row(
-                "SELECT COUNT(*) FROM providers WHERE id = 'remote-provider'",
+                "SELECT COUNT(*) FROM pool_providers WHERE id = 'remote-provider'",
                 [],
                 |row| row.get(0),
             )

@@ -15,7 +15,6 @@ mod localized_help;
 pub use localized_help::{exit_clap_error, localize_clap_command};
 pub(crate) mod openclaw_form_normalization;
 pub(crate) mod provider_quota;
-pub(crate) mod provider_routing;
 pub(crate) mod proxy_settings;
 pub mod terminal;
 pub mod tui;

@@ -113,7 +113,7 @@ impl ProviderService {
         let current = crate::settings::get_effective_current_provider(&state.db, &app)?;
         let ownership = live_projection_ownership(state, &app)?;
         let sync_live = sync_live
-            && (!crate::provider_routing::provider_requires_routing(&app, &provider)
+            && (!crate::pool::requires_routing(&app, &provider)
                 || (!add
                     && copy_source.is_none()
                     && ownership.takeover_active

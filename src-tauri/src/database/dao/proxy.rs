@@ -63,7 +63,7 @@ impl Database {
         let queued_count: i64 = conn
             .query_row(
                 "SELECT COUNT(*)
-                 FROM providers
+                 FROM app_bindings
                  WHERE app_type = ?1 AND in_failover_queue = 1",
                 [app_type],
                 |row| row.get(0),
@@ -82,7 +82,7 @@ impl Database {
         let mut conn = lock_conn!(self.conn);
         let tx = conn.transaction()?;
         let ready: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM proxy_config WHERE app_type = ?1 AND enabled = 1) AND EXISTS(SELECT 1 FROM providers WHERE app_type = ?1 AND id = ?2 AND is_current = 1)",
+            "SELECT EXISTS(SELECT 1 FROM proxy_config WHERE app_type = ?1 AND enabled = 1) AND EXISTS(SELECT 1 FROM app_bindings WHERE app_type = ?1 AND provider_id = ?2 AND is_current = 1)",
             rusqlite::params![app_type, provider_id], |row| row.get(0))?;
         if !ready {
             return Err(AppError::Message(
@@ -116,8 +116,9 @@ impl Database {
         let updated = tx.execute(
             "UPDATE proxy_config SET auto_failover_enabled = 1, updated_at = datetime('now')
              WHERE app_type = ?1 AND enabled = 1 AND ?2 = (
-                 SELECT id FROM providers WHERE app_type = ?1 AND in_failover_queue = 1
-                 ORDER BY COALESCE(sort_index, 999999), id ASC LIMIT 1
+                 SELECT b.provider_id FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+                 WHERE b.app_type = ?1 AND b.in_failover_queue = 1
+                 ORDER BY COALESCE(p.sort_index, 999999), p.id ASC LIMIT 1
              )",
             rusqlite::params![app_type, provider_id],
         )?;

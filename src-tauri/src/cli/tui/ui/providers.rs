@@ -35,36 +35,35 @@ fn provider_name_with_quota_line(
     theme: &super::theme::Theme,
 ) -> Line<'static> {
     let mut spans = vec![Span::raw(data::provider_display_name(&app.app_type, row))];
-    let badge =
-        if crate::cli::provider_routing::provider_requires_routing(&app.app_type, &row.provider) {
-            Some((
-                texts::tui_provider_needs_proxy_label(),
-                if theme.no_color {
-                    Style::default().add_modifier(Modifier::BOLD)
-                } else {
-                    Style::default()
-                        .fg(theme.accent)
-                        .add_modifier(Modifier::BOLD)
-                },
-            ))
-        } else if matches!(app.app_type, AppType::Claude | AppType::Codex)
-            && row
-                .provider
-                .category
-                .as_deref()
-                .is_some_and(|category| category.eq_ignore_ascii_case("official"))
-        {
-            Some((
-                crate::t!("No Proxy Support", "不支持代理"),
-                if theme.no_color {
-                    Style::default()
-                } else {
-                    Style::default().fg(theme.comment)
-                },
-            ))
-        } else {
-            None
-        };
+    let badge = if crate::pool::requires_routing(&app.app_type, &row.provider) {
+        Some((
+            texts::tui_provider_needs_proxy_label(),
+            if theme.no_color {
+                Style::default().add_modifier(Modifier::BOLD)
+            } else {
+                Style::default()
+                    .fg(theme.accent)
+                    .add_modifier(Modifier::BOLD)
+            },
+        ))
+    } else if matches!(app.app_type, AppType::Claude | AppType::Codex)
+        && row
+            .provider
+            .category
+            .as_deref()
+            .is_some_and(|category| category.eq_ignore_ascii_case("official"))
+    {
+        Some((
+            crate::t!("No Proxy Support", "不支持代理"),
+            if theme.no_color {
+                Style::default()
+            } else {
+                Style::default().fg(theme.comment)
+            },
+        ))
+    } else {
+        None
+    };
     if let Some((label, style)) = badge {
         spans.push(Span::raw("  "));
         spans.push(Span::styled(format!("[{label}]"), style));

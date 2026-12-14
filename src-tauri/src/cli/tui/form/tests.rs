@@ -7057,7 +7057,7 @@ fn agy_vendor_templates_match_cli_and_keep_upstream_protocol_after_editing() {
         let provider: Provider = serde_json::from_value(value).unwrap();
         crate::agy_config::projection(&provider).unwrap();
         assert_eq!(
-            crate::cli::provider_routing::provider_requires_routing(&AppType::Agy, &provider),
+            crate::pool::requires_routing(&AppType::Agy, &provider),
             protocol == "anthropic"
         );
     }
@@ -7098,9 +7098,7 @@ fn cross_subscription_templates_bind_accounts_and_preserve_context_on_edit() {
         form.set_managed_account_id(Some("account-fixture".into()));
         let provider: Provider = serde_json::from_value(form.to_provider_json_value()).unwrap();
         assert_eq!(provider.settings_config, cli.settings_config, "{app:?}");
-        assert!(crate::cli::provider_routing::provider_requires_routing(
-            &app, &provider
-        ));
+        assert!(crate::pool::requires_routing(&app, &provider));
         let quota =
             crate::cli::provider_quota::quota_target_for_provider(&app, &provider.id, &provider)
                 .unwrap();

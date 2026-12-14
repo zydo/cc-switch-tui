@@ -78,32 +78,12 @@ impl Database {
             let current_id = &manager.current;
 
             for (id, provider) in &manager.providers {
-                let is_current = if id == current_id { 1 } else { 0 };
-
-                // 处理 meta 和 endpoints
-                let mut meta_clone = provider.meta.clone().unwrap_or_default();
-                let endpoints = std::mem::take(&mut meta_clone.custom_endpoints);
-
-                tx.execute(
-                    "INSERT OR REPLACE INTO providers (
-                        id, app_type, name, settings_config, website_url, category,
-                        created_at, sort_index, notes, icon, icon_color, meta, is_current
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                    params![
-                        id,
-                        app_type,
-                        provider.name,
-                        to_json_string(&provider.settings_config)?,
-                        provider.website_url,
-                        provider.category,
-                        provider.created_at,
-                        provider.sort_index,
-                        provider.notes,
-                        provider.icon,
-                        provider.icon_color,
-                        to_json_string(&meta_clone)?,
-                        is_current,
-                    ],
+                crate::database::dao::providers::store_app_provider(
+                    tx,
+                    app_type,
+                    provider,
+                    Some(id == current_id),
+                    crate::database::dao::providers::Save::Replace,
                 )
                 .map_err(|e| {
                     AppError::Database(crate::t!(
@@ -111,21 +91,6 @@ impl Database {
                         format!("迁移供应商失败: {e}")
                     ))
                 })?;
-
-                // 迁移 Endpoints
-                for (url, endpoint) in endpoints {
-                    tx.execute(
-                        "INSERT INTO provider_endpoints (provider_id, app_type, url, added_at)
-                         VALUES (?1, ?2, ?3, ?4)",
-                        params![id, app_type, url, endpoint.added_at],
-                    )
-                    .map_err(|e| {
-                        AppError::Database(crate::t!(
-                            format!("Migrate endpoint failed: {e}"),
-                            format!("迁移端点失败: {e}")
-                        ))
-                    })?;
-                }
             }
         }
         Ok(())

@@ -137,6 +137,19 @@ fn detect_coding_plan_provider_id(base_url: &str) -> Option<&'static str> {
     }
 }
 
+/// A snapshot restored after a failed write puts every shared field back,
+/// including ones the failed write changed in the pool.
+fn authoritative(mut snapshot: MultiAppConfig) -> MultiAppConfig {
+    for manager in snapshot.apps.values_mut() {
+        for provider in manager.providers.values_mut() {
+            if let Some(meta) = provider.meta.as_mut() {
+                meta.pool_base = None;
+            }
+        }
+    }
+    snapshot
+}
+
 #[cfg(test)]
 fn state_from_config(config: MultiAppConfig) -> AppState {
     let db = std::sync::Arc::new(crate::Database::memory().expect("create memory database"));
@@ -257,7 +270,7 @@ fn sync_provider_to_live_respecting_takeover(
         futures::executor::block_on(state.proxy_service.lock_switch_for_app(app_type.as_str()));
     let ownership = live_projection_ownership(state, &app_type)?;
 
-    if crate::provider_routing::provider_requires_routing(&app_type, provider)
+    if crate::pool::requires_routing(&app_type, provider)
         && (!ownership.takeover_active || !route_ready_for_provider_save(state, &app_type)?)
     {
         return Ok(false);
@@ -675,9 +688,7 @@ impl ProviderService {
             || provider_override
                 .as_ref()
                 .or(source.as_ref())
-                .is_some_and(|provider| {
-                    crate::provider_routing::provider_requires_routing(&app_type, provider)
-                });
+                .is_some_and(|provider| crate::pool::requires_routing(&app_type, provider));
         let preserved = preserve_current.then(|| std::slice::from_ref(&app_type));
         Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
@@ -1083,7 +1094,7 @@ impl ProviderService {
     fn restore_config_only(state: &AppState, snapshot: MultiAppConfig) -> Result<(), AppError> {
         {
             let mut guard = state.config.write().map_err(AppError::from)?;
-            *guard = snapshot;
+            *guard = authoritative(snapshot);
         }
         state.save()
     }
@@ -1095,7 +1106,7 @@ impl ProviderService {
     ) -> Result<(), AppError> {
         {
             let mut guard = state.config.write().map_err(AppError::from)?;
-            *guard = snapshot;
+            *guard = authoritative(snapshot);
         }
         state.save_preserving_current_providers(preserved_current_apps)
     }
@@ -2622,8 +2633,7 @@ impl ProviderService {
         }
         // Adding a routing-dependent provider never activates or publishes it,
         // regardless of whether the caller is a UI, import, or direct service user.
-        let sync_live =
-            sync_live && !crate::provider_routing::provider_requires_routing(&app_type, &provider);
+        let sync_live = sync_live && !crate::pool::requires_routing(&app_type, &provider);
         let mut provider = provider;
         // 归一化 Claude 模型键
         Self::normalize_provider_if_claude(&app_type, &mut provider);
@@ -2876,7 +2886,7 @@ impl ProviderService {
             Self::validate_provider_settings(&app_type_clone, &merged)?;
             let sync_live = sync_live
                 && should_write_live
-                && (!crate::provider_routing::provider_requires_routing(&app_type_clone, &merged)
+                && (!crate::pool::requires_routing(&app_type_clone, &merged)
                     || (ownership.takeover_active
                         && route_ready_for_provider_save(state, &app_type_clone)?));
             // The live client already speaks this route. An edit that changes its
@@ -3651,7 +3661,7 @@ impl ProviderService {
             // A taken-over client was handled by the hot switch above, so an
             // owned route cannot publish from here; record the selection and
             // let route enable publish it.
-            if crate::provider_routing::provider_requires_routing(&app_type, provider) {
+            if crate::pool::requires_routing(&app_type, provider) {
                 let app_type_clone = app_type.clone();
                 let provider_id_owned = provider_id.to_string();
                 Self::run_transaction(state, move |config| {

@@ -13,8 +13,8 @@ pub mod envelope;
 pub mod events;
 pub mod gemini;
 pub mod ir;
-pub mod legacy;
 pub mod reasoning;
+pub mod resolve;
 pub mod responses;
 #[cfg(test)]
 mod round_trip;
