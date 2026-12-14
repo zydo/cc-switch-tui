@@ -5,6 +5,18 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-13
+
+- Convert every pair of wire formats (Anthropic Messages, OpenAI Chat, OpenAI Responses, Gemini) through one intermediate representation modelled on Open Responses, replacing the pairwise converters.
+- Describe vendor behaviour (reasoning switch and effort, reasoning replay, cache markers, hosted tools, rejected fields) as declared dialects taken from presets or the endpoint's host instead of model names; choose one with `provider dialect` or `D` in the TUI.
+- Store providers once in a shared pool (schema v28) with one to four endpoints per credential and per-app bindings; a provider added in one app is offered to every app that can use it. v0.1.3 databases are backed up and migrated on first start.
+- Show one Sign On card per signed-in account; ChatGPT and xAI subscriptions now also serve OpenCode, Hermes, OpenClaw and Pi through card addresses answered by a daemon worker on `127.0.0.1:15826`.
+- Recognise vendors by address, keep one provider per account, and route the Fable role to GPT-6.3 Astra.
+- Warn when the proxy listens beyond this machine; card addresses answer only local connections.
+- Refuse proxy requests from web pages (an `Origin` header, or a non-local `Host` from this machine) on every route, refuse provider URLs that point back at the proxy, and keep usage scripts off the proxy's ports with responses capped at 2 MiB.
+- Fix proxy hot switches that panicked without a Tokio runtime, Codex OAuth replies that lost JSON types and upstream errors reasoning replayed to the wrong provider, temporary Claude launches that inherited the global provider's credential, model or `apiKeyHelper`, GitHub Copilot reasoning that was dropped, and OpenCode Go at its `/inference/go` address going unrecognised; forward Antigravity's reasoning effort.
+- Stop importing upstream cc-switch `ccswitch://` links, its SQL backups and v1 `config.json` files.
+
 ## 0.1.3 — 2026-12-07
 
 - Keep Antigravity sign-in on the in-app `agy acp --login` flow and remove unused alternative login paths and other dead code.
