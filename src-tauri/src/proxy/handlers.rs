@@ -747,7 +747,7 @@ async fn handle_passthrough_request(
 pub async fn handle_pinned_responses(
     State(state): State<ProxyServerState>,
     axum::extract::Path((app, id)): axum::extract::Path<(String, String)>,
-    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<super::browser_guard::PeerAddrs>,
     uri: Uri,
     mut headers: HeaderMap,
     body_bytes: Bytes,
@@ -758,7 +758,7 @@ pub async fn handle_pinned_responses(
     // The placeholder key is public: a card address serves the sign-in only
     // to apps on this machine, even when the proxy listens on every
     // interface.
-    if !peer.ip().to_canonical().is_loopback() {
+    if !peer.remote.ip().to_canonical().is_loopback() {
         return refuse(
             StatusCode::FORBIDDEN,
             crate::t!(

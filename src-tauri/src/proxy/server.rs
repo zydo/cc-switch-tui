@@ -9,7 +9,6 @@ use tokio::{
     sync::{oneshot, RwLock},
     task::JoinHandle,
 };
-use tower_http::cors::{Any, CorsLayer};
 
 use crate::{
     app_config::AppType, database::Database, provider::Provider, services::proxy::ProxyService,
@@ -327,8 +326,8 @@ impl ProxyServer {
         let app = self.build_router();
         let state = self.state.clone();
         let handle = tokio::spawn(async move {
-            // Card routes check the peer's address.
-            let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
+            // The browser guard and card routes check the peer's address.
+            let app = app.into_make_service_with_connect_info::<super::browser_guard::PeerAddrs>();
             let _ = axum::serve(listener, app)
                 .with_graceful_shutdown(async {
                     let _ = shutdown_rx.await;
@@ -391,11 +390,6 @@ impl ProxyServer {
     }
 
     fn build_router(&self) -> Router {
-        let cors = CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods(Any)
-            .allow_headers(Any);
-
         Router::new()
             .route("/health", get(handlers::health_check))
             .route("/status", get(handlers::get_status))
@@ -463,7 +457,7 @@ impl ProxyServer {
             .route("/v1beta/*path", post(handlers::handle_gemini))
             .route("/gemini/v1beta/*path", post(handlers::handle_gemini))
             .layer(DefaultBodyLimit::max(200 * 1024 * 1024))
-            .layer(cors)
+            .layer(axum::middleware::from_fn(super::browser_guard::guard))
             .with_state(self.state.clone())
     }
 }

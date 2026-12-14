@@ -1358,3 +1358,35 @@ async fn a_card_address_refuses_other_machines() {
     );
     proxy.stop().await;
 }
+
+/// The proxy adds stored keys and sign-ins to whatever reaches it, so a web
+/// page may not use it: a request with `Origin`, or one from this machine
+/// that names another host (DNS rebinding), is refused before it goes
+/// upstream. Agents send neither.
+#[tokio::test]
+async fn web_pages_cannot_use_the_proxy() {
+    let upstream = Upstream::start().await;
+    let spec = Spec::new("primary", Up::OpenAiResponses, &upstream.base("primary")).model(MODEL);
+    let proxy = Proxy::start(AppType::Codex, vec![spec::provider(AppType::Codex, &spec)]).await;
+    let body = proto::client_request(Format::Responses, MODEL, Ask::default());
+    for headers in [
+        vec![("origin", "https://example.com")],
+        vec![("origin", "null")],
+        vec![("host", "rebind.example.com")],
+    ] {
+        let refused = proxy.post("/v1/responses", &headers, &body).await;
+        assert_eq!(refused.status, 403, "{headers:?}: {}", refused.body);
+    }
+    assert!(
+        upstream.seen().is_empty(),
+        "a refused request reached upstream"
+    );
+    let (json, sse) = proto::upstream_reply(Format::Responses, MODEL, Answer::Text, proto::TOOL);
+    upstream.reply(Script::ByStream(json, sse));
+    proxy
+        .post("/v1/responses", &[("host", "localhost")], &body)
+        .await
+        .ok();
+    assert_eq!(upstream.seen().len(), 1);
+    proxy.stop().await;
+}

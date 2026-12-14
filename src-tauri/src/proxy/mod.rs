@@ -1,4 +1,5 @@
 pub mod body_filter;
+pub mod browser_guard;
 pub mod cache_injector;
 pub mod circuit_breaker;
 pub(crate) mod content_encoding;
