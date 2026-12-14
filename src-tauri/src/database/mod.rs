@@ -35,7 +35,7 @@ mod tests;
 pub(crate) use backup::run_sqlite_backup_to_completion;
 #[cfg(any(feature = "cli", test))]
 pub(crate) use dao::model_pricing::ModelPricingUpdate;
-pub use dao::providers::PoolEntry;
+pub use dao::providers::{PoolEntry, PoolUse};
 pub(crate) use dao::providers_seed::is_official_seed_id;
 pub use dao::FailoverQueueItem;
 

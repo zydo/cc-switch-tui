@@ -599,6 +599,23 @@ impl App {
                     force: false,
                 }
             }
+            TextSubmit::ProviderAddEndpoint { provider_id } => {
+                let mut parts = raw.split_whitespace();
+                let (Some(format), Some(url), None) = (parts.next(), parts.next(), parts.next())
+                else {
+                    self.push_toast(texts::tui_add_endpoint_prompt(), ToastKind::Warning);
+                    return Action::None;
+                };
+                let Some(format) = crate::domain::WireFormat::parse(format) else {
+                    self.push_toast(texts::tui_add_endpoint_prompt(), ToastKind::Warning);
+                    return Action::None;
+                };
+                Action::ProviderAddEndpoint {
+                    id: provider_id,
+                    format,
+                    url: url.to_string(),
+                }
+            }
             TextSubmit::SkillsRepoAdd => {
                 if raw.is_empty() {
                     self.push_toast(texts::tui_toast_repo_spec_empty(), ToastKind::Warning);

@@ -204,6 +204,19 @@ impl AgyAccountManager {
         manager
     }
 
+    /// Whether agy is signed in right now; `None` when that cannot be read.
+    pub fn has_login(&self) -> Option<bool> {
+        // Over SSH agy keeps its sign-in in a file instead of the keyring,
+        // and removes the file on logout.
+        if crate::agy_config::cli_token_path().is_file() {
+            return Some(true);
+        }
+        if std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some() {
+            return Some(false);
+        }
+        self.login.read().ok().map(|login| login.is_some())
+    }
+
     pub fn new(data_dir: PathBuf) -> Self {
         let standalone_token = crate::config::get_home_dir()
             .join(".gemini")

@@ -4544,6 +4544,9 @@ pub enum TextSubmit {
     },
     WebDavJianguoyunUsername,
     WebDavJianguoyunPassword,
+    ProviderAddEndpoint {
+        provider_id: String,
+    },
 }
 
 #[derive(Clone)]

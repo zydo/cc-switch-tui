@@ -142,6 +142,11 @@ pub enum Action {
         id: String,
         dialect: Option<crate::domain::Dialect>,
     },
+    ProviderAddEndpoint {
+        id: String,
+        format: crate::domain::WireFormat,
+        url: String,
+    },
     ProviderModelFetch {
         base_url: String,
         is_full_url: bool,

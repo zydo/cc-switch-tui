@@ -129,14 +129,13 @@ mod tests {
     }
 
     fn claude_codex_oauth_form() -> ProviderAddFormState {
-        let mut form = ProviderAddFormState::new(AppType::Claude);
-        let idx = form
-            .template_labels()
-            .iter()
-            .position(|label| *label == "Codex")
-            .expect("Codex template should exist");
-        form.apply_template(idx, &[]);
-        form
+        let card = crate::cli::commands::provider_input::build_provider_from_add_template(
+            &AppType::Claude,
+            crate::cli::commands::provider_input::ProviderAddTemplate::CodexOauth,
+            &[],
+        )
+        .expect("Codex card");
+        ProviderAddFormState::from_provider(AppType::Claude, &card)
     }
 
     #[test]
@@ -2973,7 +2972,7 @@ mod tests {
         data.providers.current_id = "official".to_string();
         let mut provider = crate::provider::Provider::with_id(
             "official".to_string(),
-            "Claude Official".to_string(),
+            "Claude Code Sign On".to_string(),
             json!({"env": {}}),
             None,
         );
@@ -12978,6 +12977,7 @@ mod tests {
             form.focus = super::super::form::FormFocus::Fields;
             form.name.set("Provider One");
             form.id.set("");
+            form.endpoint_urls[2].set("https://relay.example");
         } else {
             panic!("expected ProviderAdd form");
         }
@@ -13065,14 +13065,14 @@ mod tests {
                 kind: ToastKind::Warning,
                 message,
                 ..
-            }) if message == texts::base_url_empty_error()
+            }) if message == texts::tui_endpoints_required()
         ));
         assert!(matches!(
             app.form,
             Some(FormState::ProviderAdd(ref form))
                 if form.focus == FormFocus::Fields
-                    && form.fields().get(form.field_idx) == Some(&ProviderAddField::CodexBaseUrl)
-                    && form.main_field_error(ProviderAddField::CodexBaseUrl).is_some()
+                    && form.fields().get(form.field_idx) == Some(&ProviderAddField::EndpointOpenAiChat)
+                    && form.main_field_error(ProviderAddField::EndpointOpenAiChat).is_some()
         ));
     }
 
@@ -13380,7 +13380,7 @@ mod tests {
         app.on_key(key(KeyCode::Enter), &data);
         assert_eq!(provider_template_picker_selection(&app), 0);
 
-        // Move onto "Claude Official" and apply it.
+        // Move onto "Claude Code Sign On" and apply it.
         app.on_key(key(KeyCode::Down), &data);
         assert_eq!(provider_template_picker_selection(&app), 1);
 
@@ -13399,7 +13399,7 @@ mod tests {
         let Some(FormState::ProviderAdd(form)) = app.form.as_ref() else {
             panic!("expected provider form");
         };
-        assert_eq!(form.name.value, "Claude Official");
+        assert_eq!(form.name.value, "Claude Code Sign On");
     }
 
     #[test]
@@ -13513,7 +13513,7 @@ mod tests {
         let Some(FormState::ProviderAdd(form)) = app.form.as_ref() else {
             panic!("expected provider form");
         };
-        assert_eq!(form.name.value, "Claude Official");
+        assert_eq!(form.name.value, "Claude Code Sign On");
         assert_ne!(
             form.id.value, natural_id,
             "the generated id must be de-conflicted against existing providers"
@@ -13878,6 +13878,7 @@ mod tests {
 
         if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
             form.name.set("Provider One");
+            form.endpoint_urls[2].set("https://relay.example");
         } else {
             panic!("expected ProviderAdd form");
         }
@@ -14601,62 +14602,6 @@ mod tests {
     }
 
     #[test]
-    fn provider_claude_api_format_field_enter_opens_overlay() {
-        let mut app = App::new(Some(AppType::Claude));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let data = UiData::default();
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("ClaudeApiFormat field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        let action = app.on_key(key(KeyCode::Enter), &data);
-        assert!(matches!(action, Action::None));
-        assert!(matches!(
-            app.overlay,
-            Overlay::ClaudeApiFormatPicker { selected: 0 }
-        ));
-
-        let format = match app.form.as_ref() {
-            Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
-            other => panic!("expected ProviderAdd form, got: {other:?}"),
-        };
-        assert_eq!(format, super::super::form::ClaudeApiFormat::Anthropic);
-    }
-
-    #[test]
-    fn provider_claude_api_format_overlay_jk_navigates_options() {
-        let mut app = App::new(Some(AppType::Claude));
-        app.overlay = Overlay::ClaudeApiFormatPicker { selected: 0 };
-
-        let action = app.on_key(key(KeyCode::Char('j')), &data());
-        assert!(matches!(action, Action::None));
-        assert!(matches!(
-            app.overlay,
-            Overlay::ClaudeApiFormatPicker { selected: 1 }
-        ));
-
-        let action = app.on_key(key(KeyCode::Char('k')), &data());
-        assert!(matches!(action, Action::None));
-        assert!(matches!(
-            app.overlay,
-            Overlay::ClaudeApiFormatPicker { selected: 0 }
-        ));
-    }
-
-    #[test]
     fn provider_codex_local_routing_field_enter_opens_page() {
         let mut app = App::new(Some(AppType::Codex));
         app.route = Route::Providers;
@@ -14710,81 +14655,6 @@ mod tests {
         assert!(
             matches!(app.form,Some(FormState::ProviderAdd(ref form)) if form.codex_local_routing_enabled()!=before)
         );
-    }
-
-    #[test]
-    fn provider_codex_upstream_format_chat_changes_without_activation_prompt() {
-        let mut app = App::new(Some(AppType::Codex));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let data = UiData::default();
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.codex_base_url.set("https://api.example.com/v1");
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("Codex upstream-format field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        app.on_key(key(KeyCode::Enter), &data); // open upstream-format picker
-        app.on_key(key(KeyCode::Down), &data); // move to Chat Completions
-        let action = app.on_key(key(KeyCode::Enter), &data); // select Chat
-
-        assert!(matches!(action, Action::None));
-        assert!(matches!(app.overlay, Overlay::None));
-        let format = match app.form.as_ref() {
-            Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
-            other => panic!("expected ProviderAdd form, got: {other:?}"),
-        };
-        assert_eq!(format, super::super::form::ClaudeApiFormat::OpenAiChat);
-    }
-
-    #[test]
-    fn provider_codex_upstream_format_chat_does_not_warn_when_proxy_routes_current_app() {
-        let mut app = App::new(Some(AppType::Codex));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let mut data = UiData::default();
-        data.proxy.running = true;
-        data.proxy.codex_takeover = true;
-
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.codex_base_url.set("https://api.example.com/v1");
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("Codex upstream-format field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        app.on_key(key(KeyCode::Enter), &data); // open upstream-format picker
-        app.on_key(key(KeyCode::Down), &data); // move to Chat Completions
-        let action = app.on_key(key(KeyCode::Enter), &data); // select Chat
-
-        assert!(matches!(action, Action::None));
-        assert!(matches!(app.overlay, Overlay::None));
-        let format = match app.form.as_ref() {
-            Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
-            other => panic!("expected ProviderAdd form, got: {other:?}"),
-        };
-        assert_eq!(format, super::super::form::ClaudeApiFormat::OpenAiChat);
     }
 
     #[test]
@@ -15487,134 +15357,6 @@ mod tests {
                 account_id,
             } if auth_provider == "codex_oauth" && account_id == "acc-alt"
         ));
-    }
-
-    #[test]
-    fn provider_claude_api_format_changes_without_activation_prompt() {
-        let mut app = App::new(Some(AppType::Claude));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let data = UiData::default();
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("ClaudeApiFormat field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        app.on_key(key(KeyCode::Enter), &data);
-        let action = app.on_key(key(KeyCode::Down), &data);
-        assert!(matches!(action, Action::None));
-        let action = app.on_key(key(KeyCode::Enter), &data);
-        assert!(matches!(action, Action::None));
-        assert!(matches!(app.overlay, Overlay::None));
-
-        let format = match app.form.as_ref() {
-            Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
-            other => panic!("expected ProviderAdd form, got: {other:?}"),
-        };
-        assert_eq!(format, super::super::form::ClaudeApiFormat::OpenAiChat);
-    }
-
-    #[test]
-    fn provider_claude_api_format_selection_keeps_form_without_extra_confirmation() {
-        let mut app = App::new(Some(AppType::Claude));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let data = UiData::default();
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("ClaudeApiFormat field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        app.on_key(key(KeyCode::Enter), &data);
-        app.on_key(key(KeyCode::Down), &data);
-        let action = app.on_key(key(KeyCode::Enter), &data);
-        assert!(matches!(action, Action::None));
-        assert!(matches!(app.overlay, Overlay::None));
-    }
-
-    #[test]
-    fn provider_claude_api_format_does_not_warn_when_proxy_routes_current_app() {
-        let mut app = App::new(Some(AppType::Claude));
-        app.route = Route::Providers;
-        app.focus = Focus::Content;
-
-        let mut data = UiData::default();
-        data.proxy.running = true;
-        data.proxy.claude_takeover = true;
-
-        app.on_key(key(KeyCode::Char('a')), &data);
-        apply_current_provider_template(&mut app, &data);
-
-        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
-            form.focus = super::super::form::FormFocus::Fields;
-            form.clear_text_edit();
-            form.field_idx = form
-                .fields()
-                .iter()
-                .position(|field| *field == ProviderAddField::ClaudeApiFormat)
-                .expect("ClaudeApiFormat field should exist");
-        } else {
-            panic!("expected ProviderAdd form");
-        }
-
-        app.on_key(key(KeyCode::Enter), &data);
-        app.on_key(key(KeyCode::Down), &data);
-        let action = app.on_key(key(KeyCode::Enter), &data);
-        assert!(matches!(action, Action::None));
-        assert!(matches!(app.overlay, Overlay::None));
-
-        let format = match app.form.as_ref() {
-            Some(super::super::form::FormState::ProviderAdd(form)) => form.claude_api_format,
-            other => panic!("expected ProviderAdd form, got: {other:?}"),
-        };
-        assert_eq!(format, super::super::form::ClaudeApiFormat::OpenAiChat);
-    }
-
-    fn failover_provider_row(
-        id: &str,
-        name: &str,
-        settings_config: serde_json::Value,
-        in_failover_queue: bool,
-        sort_index: Option<usize>,
-    ) -> ProviderRow {
-        let mut provider =
-            Provider::with_id(id.to_string(), name.to_string(), settings_config, None);
-        provider.in_failover_queue = in_failover_queue;
-        provider.sort_index = sort_index;
-
-        ProviderRow {
-            id: id.to_string(),
-            provider,
-            api_url: Some("https://example.com".to_string()),
-            is_current: false,
-            is_in_config: true,
-            is_saved: true,
-            is_default_model: false,
-            primary_model_id: None,
-            default_model_id: None,
-        }
     }
 
     #[test]
@@ -16428,8 +16170,8 @@ mod tests {
         for app_type in [AppType::Claude, AppType::Codex] {
             let mut app = open_provider_fields_form(app_type.clone());
             let field = match app_type {
-                AppType::Claude => ProviderAddField::ClaudeBaseUrl,
-                AppType::Codex => ProviderAddField::CodexBaseUrl,
+                AppType::Claude => ProviderAddField::EndpointAnthropic,
+                AppType::Codex => ProviderAddField::EndpointOpenAiResponses,
                 _ => unreachable!(),
             };
             select_provider_field(&mut app, field);
@@ -16458,7 +16200,7 @@ mod tests {
     #[test]
     fn provider_full_url_toggle_does_not_request_activation() {
         let mut app = open_provider_fields_form(AppType::Codex);
-        select_provider_field(&mut app, ProviderAddField::CodexBaseUrl);
+        select_provider_field(&mut app, ProviderAddField::EndpointOpenAiResponses);
 
         app.on_key(key(KeyCode::Char('f')), &data());
 
@@ -16469,7 +16211,7 @@ mod tests {
     #[test]
     fn provider_base_url_f_is_text_while_editing() {
         let mut app = open_provider_fields_form(AppType::Claude);
-        select_provider_field(&mut app, ProviderAddField::ClaudeBaseUrl);
+        select_provider_field(&mut app, ProviderAddField::EndpointAnthropic);
         app.on_key(key(KeyCode::Enter), &data());
 
         app.on_key(key(KeyCode::Char('f')), &data());
@@ -16477,7 +16219,7 @@ mod tests {
         assert!(matches!(
             app.form,
             Some(FormState::ProviderAdd(ref form))
-                if form.claude_base_url.value == "f" && !form.is_full_url
+                if form.endpoint_urls[2].value == "f" && !form.is_full_url
         ));
     }
 
@@ -16942,18 +16684,14 @@ mod tests {
         app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(
             AppType::Codex,
         )));
-        select_provider_field(&mut app, ProviderAddField::CodexBaseUrl);
+        select_provider_field(&mut app, ProviderAddField::EndpointOpenAiResponses);
 
         let action = app.on_key(key(KeyCode::Char('?')), &UiData::default());
 
         assert!(matches!(action, Action::None));
         let text = help_text(&app);
         assert!(text.contains("Help follows the focused item"), "{text}");
-        assert!(
-            text.contains("Codex natively supports OpenAI Responses API"),
-            "{text}"
-        );
-        assert!(text.contains("keep local routing enabled"), "{text}");
+        assert!(text.contains("Endpoints are shared by every app"), "{text}");
         assert!(text.contains("Press f"), "{text}");
         assert!(text.contains("exact request URL"), "{text}");
         assert!(text.contains("requires the local proxy"), "{text}");
@@ -17023,6 +16761,71 @@ mod tests {
         ));
     }
 
+    fn failover_provider_row(
+        id: &str,
+        name: &str,
+        settings_config: serde_json::Value,
+        in_failover_queue: bool,
+        sort_index: Option<usize>,
+    ) -> ProviderRow {
+        let mut provider =
+            Provider::with_id(id.to_string(), name.to_string(), settings_config, None);
+        provider.in_failover_queue = in_failover_queue;
+        provider.sort_index = sort_index;
+
+        ProviderRow {
+            id: id.to_string(),
+            provider,
+            api_url: Some("https://example.com".to_string()),
+            is_current: false,
+            is_in_config: true,
+            is_saved: true,
+            is_default_model: false,
+            primary_model_id: None,
+            default_model_id: None,
+        }
+    }
+
+    #[test]
+    fn provider_endpoint_choice_enter_cycles_without_overlay_or_prompt() {
+        let mut app = App::new(Some(AppType::Claude));
+        app.route = Route::Providers;
+        app.focus = Focus::Content;
+
+        let data = UiData::default();
+        app.on_key(key(KeyCode::Char('a')), &data);
+        if let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_mut() {
+            form.focus = super::super::form::FormFocus::Fields;
+            form.clear_text_edit();
+            form.endpoint_urls[0].set("https://relay.example/v1");
+            form.endpoint_urls[2].set("https://relay.example/anthropic");
+            form.sync_app_fields_from_endpoints();
+            form.field_idx = form
+                .fields()
+                .iter()
+                .position(|field| *field == ProviderAddField::EndpointChoice)
+                .expect("endpoint choice should exist");
+        } else {
+            panic!("expected ProviderAdd form");
+        }
+
+        let action = app.on_key(key(KeyCode::Enter), &data);
+        assert!(matches!(action, Action::None));
+        assert!(matches!(app.overlay, Overlay::None));
+        let Some(super::super::form::FormState::ProviderAdd(form)) = app.form.as_ref() else {
+            panic!("expected ProviderAdd form");
+        };
+        assert_eq!(
+            form.endpoint_override,
+            Some(crate::domain::WireFormat::OpenAiChat)
+        );
+        assert_eq!(
+            form.claude_api_format,
+            super::super::form::ClaudeApiFormat::OpenAiChat
+        );
+        assert_eq!(form.claude_base_url.value, "https://relay.example/v1");
+    }
+
     #[test]
     fn context_help_codex_upstream_format_shows_format_hint() {
         let _lang = use_test_language(Language::English);
@@ -17030,16 +16833,13 @@ mod tests {
         app.form = Some(FormState::ProviderAdd(ProviderAddFormState::new(
             AppType::Codex,
         )));
-        select_provider_field(&mut app, ProviderAddField::ClaudeApiFormat);
+        select_provider_field(&mut app, ProviderAddField::EndpointChoice);
 
         app.on_key(key(KeyCode::Char('?')), &UiData::default());
         let text = help_text(&app);
-        assert!(text.contains("Upstream format"), "{text}");
-        assert!(
-            text.contains("Anthropic Messages require local routing conversion"),
-            "{text}"
-        );
-        assert!(!text.contains("上游格式"), "{text}");
+        assert!(text.contains("Endpoint to use"), "{text}");
+        assert!(text.contains("Auto prefers an endpoint"), "{text}");
+        assert!(!text.contains("使用的端点"), "{text}");
     }
 
     #[test]
@@ -17864,6 +17664,7 @@ mod tests {
 
         if let Some(FormState::ProviderAdd(form)) = app.form.as_mut() {
             form.name.set("Provider One");
+            form.endpoint_urls[2].set("https://relay.example");
             mark_claude_usage_query_provider_non_official(form);
             form.open_usage_query_page();
         } else {
@@ -17901,6 +17702,7 @@ mod tests {
         let mut form = ProviderAddFormState::new(AppType::Claude);
         form.name.set("Provider One");
         form.id.set("provider-one");
+        form.endpoint_urls[2].set("https://relay.example");
         form.open_usage_query_page();
         form.usage_query_enabled = true;
         form.usage_query_template = UsageQueryTemplate::General;

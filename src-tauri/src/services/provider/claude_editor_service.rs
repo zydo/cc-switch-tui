@@ -19,22 +19,11 @@ impl ProviderService {
         add: bool,
         copy_source: Option<&str>,
     ) -> Result<bool, AppError> {
-        let id = provider.id.clone();
-        let before = Self::pool_base_of(state, &AppType::Claude, &id);
-        let saved = Self::save_claude_from_editor_with_live_sync(
-            state,
-            provider,
-            editor,
-            add,
-            copy_source,
-            true,
-        )?;
-        if !add && copy_source.is_none() {
-            Self::refresh_shared_copies_if_changed(state, &AppType::Claude, &id, before);
-        }
-        Ok(saved)
+        Self::save_claude_editor_shared(state, provider, editor, add, copy_source, true)
     }
 
+    /// Saves without touching the live config (a card Claude reaches through
+    /// the proxy); it is still shared like any other provider.
     pub(crate) fn save_claude_editor_record_only(
         state: &AppState,
         provider: Provider,
@@ -42,14 +31,43 @@ impl ProviderService {
         add: bool,
         copy_source: Option<&str>,
     ) -> Result<bool, AppError> {
-        Self::save_claude_from_editor_with_live_sync(
+        Self::save_claude_editor_shared(state, provider, editor, add, copy_source, false)
+    }
+
+    fn save_claude_editor_shared(
+        state: &AppState,
+        provider: Provider,
+        editor: claude_editor::EditorSave,
+        add: bool,
+        copy_source: Option<&str>,
+        sync_live: bool,
+    ) -> Result<bool, AppError> {
+        let provider = if add && copy_source.is_none() {
+            match Self::prepare_add(state, &AppType::Claude, provider)? {
+                super::pool::PreparedAdd::Bound => return Ok(true),
+                super::pool::PreparedAdd::Add(provider) => *provider,
+            }
+        } else {
+            provider
+        };
+        let id = provider.id.clone();
+        let added_provider = provider.clone();
+        let before = Self::pool_base_of(state, &AppType::Claude, &id);
+        let saved = Self::save_claude_from_editor_with_live_sync(
             state,
             provider,
             editor,
             add,
             copy_source,
-            false,
-        )
+            sync_live,
+        )?;
+        if add || copy_source.is_some() {
+            let saved = Self::get_provider(state, AppType::Claude, &id).unwrap_or(added_provider);
+            Self::share_after_add(state, &AppType::Claude, &saved);
+        } else {
+            Self::refresh_shared_copies_if_changed(state, &AppType::Claude, &id, before);
+        }
+        Ok(saved)
     }
 
     fn save_claude_from_editor_with_live_sync(

@@ -243,6 +243,8 @@ impl Provider {
                 .as_deref()
                 .is_some_and(|value| value.eq_ignore_ascii_case("https://chatgpt.com/codex"))
             || self.name.trim().eq_ignore_ascii_case("OpenAI Official")
+            || self.name.trim().eq_ignore_ascii_case("Codex Sign On")
+                && self.provider_type().is_none()
     }
 
     pub fn is_github_copilot(&self) -> bool {
@@ -573,6 +575,29 @@ pub struct ProviderMeta {
         deserialize_with = "deserialize_dialect"
     )]
     pub dialect: Option<crate::domain::Dialect>,
+    /// The built-in vendor preset this provider was added from. The pool
+    /// provider gets every endpoint the vendor serves, and other apps get
+    /// their own version of the preset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Every endpoint of the pool provider, so an app's form can show and
+    /// edit all of them. Filled when the copy is projected and taken back
+    /// when it is saved; never stored in the app's copy.
+    #[serde(
+        rename = "poolEndpoints",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pool_endpoints: Option<Vec<crate::domain::Endpoint>>,
+    /// The endpoint this app was told to use (the form's Advanced choice).
+    /// Absent, the form picks one automatically each time it saves; between
+    /// saves the copy keeps the endpoint it points at.
+    #[serde(
+        rename = "endpointOverride",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub endpoint_override: Option<crate::domain::WireFormat>,
     /// 是否在写入 live 配置时合并通用配置片段
     #[serde(
         rename = "commonConfigEnabled",

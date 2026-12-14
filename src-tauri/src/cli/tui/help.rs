@@ -623,6 +623,30 @@ fn keymap_bullet(name: &str, items: Vec<(&'static str, &'static str)>) -> String
 
 fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpContent {
     match field {
+        ProviderAddField::EndpointOpenAiChat
+        | ProviderAddField::EndpointOpenAiResponses
+        | ProviderAddField::EndpointAnthropic
+        | ProviderAddField::EndpointGemini => HelpContent::new(
+            texts::tui_label_endpoint(crate::cli::tui::form::provider_endpoints_format_of(field)),
+            help_lines(
+                "供应商在这种 API 格式下的地址。这些端点由所有应用共享：在这里修改，其他应用里的同一供应商也会更新。留空表示供应商不提供这种格式。至少填写 OpenAI Chat、OpenAI Responses 或 Anthropic 之一。\n在 Claude Code 和 Codex 中，对本应用使用的端点按 f 可把它当作完整的请求地址（exact request URL）；完整地址需要本地代理（requires the local proxy）。",
+                "The provider's address for this API format. Endpoints are shared by every app: editing one here changes the same provider in the other apps. Leave it empty when the provider does not serve this format. Fill in at least one of OpenAI Chat, OpenAI Responses or Anthropic.\nIn Claude Code and Codex, Press f on the endpoint this app uses to treat it as the exact request URL; a full URL requires the local proxy.",
+            ),
+        ),
+        ProviderAddField::EndpointUse => HelpContent::new(
+            texts::tui_label_endpoint_use(),
+            help_lines(
+                "本应用实际使用的端点。格式与本应用相同时直连；否则请求经本地代理转换格式，代理需要运行。",
+                "The endpoint this app uses. It is reached directly when its format is the app's own; otherwise requests go through the local proxy, which converts the format and must be running.",
+            ),
+        ),
+        ProviderAddField::EndpointChoice => HelpContent::new(
+            texts::tui_label_endpoint_choice(),
+            help_lines(
+                "自动：优先选本应用可直连的端点，否则选最接近的格式经代理转换。也可以按 Enter 指定一个端点；只影响本应用。",
+                "Auto prefers an endpoint this app can reach directly, else the closest format through the proxy. Press Enter to pick one endpoint instead; this affects only this app.",
+            ),
+        ),
         ProviderAddField::Id => HelpContent::new(
             tr("供应商 ID", "Provider ID"),
             help_lines(

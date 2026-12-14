@@ -154,6 +154,12 @@ impl App {
                     });
                     self.finish_provider_input_change(field, changed, data);
                     if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {
+                        if changed {
+                            if form::ProviderAddFormState::endpoint_row_field(field) {
+                                provider.endpoint_rows_touched = true;
+                            }
+                            provider.sync_app_fields_from_endpoints();
+                        }
                         provider.sync_main_field_index(field);
                     }
                 }

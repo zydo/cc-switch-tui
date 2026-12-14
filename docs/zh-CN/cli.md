@@ -55,7 +55,7 @@ cc-switch-tui --app pi provider list        # Manage Pi providers
 
 ## 供应商管理
 
-管理 **Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Official 条目在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
+管理 **Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Sign On 卡片在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
 
 Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch TUI 不会修改 Pi 的登录凭据或全局默认供应商/模型。
 Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。
@@ -82,7 +82,11 @@ cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custo
 
 ### 供应商池与方言
 
-所有供应商都保存在同一个池中。每个应用只列出添加到它的供应商；添加到多个应用的供应商共享密钥和端点，在任一应用中编辑，其他应用会同步更新，正在使用它的应用的 live 配置也会一并更新。
+所有供应商都保存在同一个池中。在一个应用中添加的供应商，会出现在所有能使用它的应用中：应用支持它某个端点的格式时直连，否则通过本地代理路由。各应用的副本共享密钥和端点，在任一应用中编辑，其他应用会同步更新，正在使用它的应用的 live 配置也会一并更新。从一个应用中删除不影响其他应用。
+
+厂商预设（DeepSeek、智谱 GLM、Kimi、Qwen、MiniMax、MiMo、ModelScope、OpenCode Go、OpenRouter）会带上该厂商提供的全部端点，每个应用都用自己的格式直连，并使用该应用自己版本的预设（模型、推理设置）。在另一个应用中以相同地址添加相同密钥，会直接使用池中已有的供应商，而不是再建一个；在同一个应用中则会多一张卡片（例如用于其他模型）。不同的密钥视为另一个账号（命名为 `名称 (2)` 等），可用于切换或故障转移。已登录的 ChatGPT 或 xAI 订阅（cc-switch-tui 的登录，或 Codex、Grok CLI 自己的登录）会自动出现在其他能使用它的应用中；订阅所属的应用保留 **Official** 卡片。订阅不能手动添加；按 API 用量使用 OpenAI 或 xAI，请添加自定义供应商。列表跟随登录状态：退出某个应用或订阅的登录后，它的 Official 卡片和订阅卡片会隐藏，重新登录后再显示（启动时和切换应用时检查）。
+
+自定义供应商从你填写的端点开始。如果厂商还提供另一种格式，可以补充端点，原本通过代理路由的应用会改为直连：
 
 ```bash
 cc-switch-tui provider pool list                         # 池中每个供应商及使用它的应用（✓ = 当前）
@@ -90,11 +94,14 @@ cc-switch-tui --app codex provider pool unbound          # Codex 可用但尚未
 cc-switch-tui --app codex provider pool bind <pool-id>   # 添加到 Codex（加 --switch 立即切换）
 cc-switch-tui provider dialect <id>                      # 查看每个端点使用的方言
 cc-switch-tui provider dialect <id> kimi                 # 指定方言；`auto` 按端点主机推断
+cc-switch-tui provider add-endpoint <id> openai_chat https://api.example.com/v1  # 添加另一种格式的端点
 ```
 
 方言告诉代理：一个兼容 OpenAI 或 Anthropic 格式的厂商在标准格式之外还接受什么——如何开启推理、是否需要回传之前的推理内容、会拒绝哪些字段。内置预设会设置方言；其他供应商按端点主机推断（例如 `api.deepseek.com` 即 DeepSeek）。当网关用自己的主机提供某个厂商的模型时，请手动指定。订阅（ChatGPT、xAI、GitHub Copilot）的方言由登录方式决定。
 
-在 TUI 的供应商列表中，按 `b` 从池中添加供应商，按 `D` 为选中的供应商指定方言。额度与用量显示在主页，也可通过 `provider quota` 查询，无论来源是订阅的用量窗口、余额、编程套餐还是用量脚本。
+在 TUI 的供应商列表中，按 `b` 从池中添加供应商（已从本应用删除的），按 `D` 为选中的供应商指定方言，按 `E` 添加另一种格式的端点。额度与用量显示在主页，也可通过 `provider quota` 查询，无论来源是订阅的用量窗口、余额、编程套餐还是用量脚本。
+
+在 TUI 中，于 Claude Code、Codex、Grok Build 或 Antigravity 编辑 API Key 供应商时，会显示它的全部端点（OpenAI Chat、OpenAI Responses、Anthropic、Gemini），而不只是本应用使用的那个；修改端点会同步到所有应用里的这个供应商。新增供应商至少要填写 OpenAI Chat、OpenAI Responses 或 Anthropic 之一（Antigravity 也可只填 Gemini），预设会填入厂商提供的全部端点。**本应用使用**显示本应用实际连接的端点，以及是直连还是经本地代理（代理未运行时会注明）。在**高级**中，**使用的端点**可选**自动**（优先选本应用可直连的端点）或指定某个端点，只影响本应用。账号选择列表按邮箱列出已登录账号，未绑定账号的卡片显示**跟随默认账号**及其对应账号。
 
 数据库第 28 版引入了供应商池。从更早版本升级后，池从空开始：各应用 live 配置中的供应商（每个应用的当前供应商，以及 OpenCode、OpenClaw、Hermes、Pi 列出的全部供应商）会重新导入，其他供应商需要重新添加。
 

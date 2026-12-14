@@ -46,7 +46,13 @@ fn assert_cli_template_matches_tui_serializer(
             .expect("CLI template seed should build"),
     )
     .expect("CLI provider should serialize");
-    let tui_value = form.to_provider_json_value();
+    let mut tui_value = form.to_provider_json_value();
+    // The form also lists the vendor's other endpoints; the CLI seed leaves
+    // them to the pool, which gains them when the provider is added.
+    if let Some(meta) = tui_value.get_mut("meta").and_then(Value::as_object_mut) {
+        meta.remove("poolEndpoints");
+        meta.remove("endpointOverride");
+    }
 
     assert_eq!(
         normalize_template_provider_json(cli_value),
@@ -71,7 +77,7 @@ fn provider_add_form_template_labels_follow_explicit_support_matrix() {
     let claude_labels = ProviderAddFormState::new(AppType::Claude).template_labels();
     assert_eq!(
         claude_labels,
-        ["Custom", "Claude Official", "Codex", "xAI (Grok)"]
+        ["Custom", "Claude Code Sign On"]
             .into_iter()
             .chain(builtins)
             .collect::<Vec<_>>()
@@ -80,7 +86,7 @@ fn provider_add_form_template_labels_follow_explicit_support_matrix() {
     let codex_labels = ProviderAddFormState::new(AppType::Codex).template_labels();
     assert_eq!(
         codex_labels,
-        ["Custom", "OpenAI Official", "xAI (Grok) OAuth"]
+        ["Custom", "Codex Sign On"]
             .into_iter()
             .chain(builtins)
             .collect::<Vec<_>>()
@@ -88,7 +94,7 @@ fn provider_add_form_template_labels_follow_explicit_support_matrix() {
 
     assert_eq!(
         ProviderAddFormState::new(AppType::Gemini).template_labels(),
-        vec!["Custom", "Google OAuth"]
+        vec!["Custom", "Gemini CLI Sign On"]
     );
     for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
         assert_eq!(
@@ -437,18 +443,17 @@ fn cli_provider_templates_match_tui_serializer_output() {
         (
             AppType::Claude,
             ProviderAddTemplate::ClaudeOfficial,
-            "Claude Official",
+            "Claude Code Sign On",
         ),
-        (AppType::Claude, ProviderAddTemplate::CodexOauth, "Codex"),
         (
             AppType::Codex,
             ProviderAddTemplate::OpenaiOfficial,
-            "OpenAI Official",
+            "Codex Sign On",
         ),
         (
             AppType::Gemini,
             ProviderAddTemplate::GoogleOauth,
-            "Google OAuth",
+            "Gemini CLI Sign On",
         ),
         (AppType::Codex, ProviderAddTemplate::Deepseek, "DeepSeek"),
     ] {
@@ -479,7 +484,7 @@ fn provider_add_form_codex_deepseek_template_matches_upstream_preset_values() {
     );
 
     let fields = form.fields();
-    assert!(fields.contains(&ProviderAddField::CodexBaseUrl));
+    assert!(fields.contains(&ProviderAddField::EndpointOpenAiResponses));
     assert!(fields.contains(&ProviderAddField::CodexApiKey));
     // No standalone model field anymore (matches upstream); the model rides in
     // the catalog / config.
@@ -520,75 +525,6 @@ fn provider_add_form_codex_deepseek_template_matches_upstream_preset_values() {
                 },
             ],
         })
-    );
-}
-
-#[test]
-fn provider_add_form_codex_oauth_template_matches_upstream_contract() {
-    let mut form = ProviderAddFormState::new(AppType::Claude);
-    let existing_ids = Vec::<String>::new();
-    let idx = template_index_by_label(AppType::Claude, "Codex");
-
-    form.apply_template(idx, &existing_ids);
-
-    assert!(form.is_claude_codex_oauth_provider());
-    assert_eq!(form.name.value, "Codex");
-    assert_eq!(form.website_url.value, "https://openai.com/chatgpt/pricing");
-    assert_eq!(
-        form.claude_base_url.value,
-        "https://chatgpt.com/backend-api/codex"
-    );
-    assert_eq!(
-        form.claude_api_format,
-        crate::cli::tui::form::ClaudeApiFormat::OpenAiResponses
-    );
-    assert_eq!(form.claude_model.value, "gpt-6.2-sol");
-    assert_eq!(form.claude_haiku_model.value, "gpt-6-luna");
-    assert_eq!(form.claude_sonnet_model.value, "gpt-6.2-sol");
-    assert_eq!(form.claude_opus_model.value, "gpt-6.2-sol");
-    assert!(!form.codex_fast_mode);
-    assert!(form.claude_hide_attribution);
-
-    let fields = form.fields();
-    assert!(fields.contains(&ProviderAddField::ManagedAccount));
-    assert!(fields.contains(&ProviderAddField::CodexFastMode));
-    assert!(fields.contains(&ProviderAddField::ClaudeModelConfig));
-    assert!(fields.contains(&ProviderAddField::ClaudeQuickConfig));
-    assert!(!fields.contains(&ProviderAddField::ClaudeHideAttribution));
-    assert!(!fields.contains(&ProviderAddField::ClaudeBaseUrl));
-    assert!(!fields.contains(&ProviderAddField::ClaudeApiFormat));
-    assert!(!fields.contains(&ProviderAddField::ClaudeApiKey));
-
-    let provider = form.to_provider_json_value();
-    assert_eq!(provider["meta"]["providerType"], "codex_oauth");
-    assert_eq!(provider["meta"]["apiFormat"], "openai_responses");
-    assert_eq!(provider["meta"]["codexFastMode"], false);
-    assert_eq!(provider["meta"]["authBinding"]["source"], "managed_account");
-    assert_eq!(
-        provider["meta"]["authBinding"]["authProvider"],
-        "codex_oauth"
-    );
-    assert!(
-        provider["meta"]["authBinding"].get("accountId").is_none(),
-        "default-account binding should omit accountId"
-    );
-    assert_eq!(
-        provider["settingsConfig"]["env"]["ANTHROPIC_BASE_URL"],
-        "https://chatgpt.com/backend-api/codex"
-    );
-    assert_eq!(
-        provider["settingsConfig"]["env"]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"],
-        "272000"
-    );
-    assert_eq!(
-        provider["settingsConfig"]["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"],
-        "272000"
-    );
-    assert!(
-        provider["settingsConfig"]["env"]
-            .get("ANTHROPIC_AUTH_TOKEN")
-            .is_none(),
-        "Codex OAuth providers must not persist provider API keys"
     );
 }
 
@@ -654,9 +590,8 @@ fn provider_add_form_full_url_support_matches_upstream_apps() {
 #[test]
 fn provider_add_form_template_change_clears_hidden_full_url_state() {
     for (app_type, template) in [
-        (AppType::Claude, "Claude Official"),
-        (AppType::Claude, "Codex"),
-        (AppType::Codex, "OpenAI Official"),
+        (AppType::Claude, "Claude Code Sign On"),
+        (AppType::Codex, "Codex Sign On"),
     ] {
         let mut form = ProviderAddFormState::new(app_type.clone());
         form.is_full_url = true;
@@ -673,7 +608,7 @@ fn provider_add_form_template_change_clears_hidden_full_url_state() {
 fn provider_add_form_google_oauth_template_marks_official_metadata() {
     let mut form = ProviderAddFormState::new(AppType::Gemini);
     let existing_ids = Vec::<String>::new();
-    let idx = template_index_by_label(AppType::Gemini, "Google OAuth");
+    let idx = template_index_by_label(AppType::Gemini, "Gemini CLI Sign On");
 
     form.apply_template(idx, &existing_ids);
 
@@ -720,7 +655,7 @@ fn provider_add_form_local_proxy_settings_visibility_matches_provider_support() 
 
     let mut claude_official = ProviderAddFormState::new(AppType::Claude);
     claude_official.apply_template(
-        template_index_by_label(AppType::Claude, "Claude Official"),
+        template_index_by_label(AppType::Claude, "Claude Code Sign On"),
         &[],
     );
     assert!(!claude_official
@@ -730,7 +665,7 @@ fn provider_add_form_local_proxy_settings_visibility_matches_provider_support() 
 
     let mut codex_official = ProviderAddFormState::new(AppType::Codex);
     codex_official.apply_template(
-        template_index_by_label(AppType::Codex, "OpenAI Official"),
+        template_index_by_label(AppType::Codex, "Codex Sign On"),
         &[],
     );
     assert!(!codex_official
@@ -738,8 +673,16 @@ fn provider_add_form_local_proxy_settings_visibility_matches_provider_support() 
         .contains(&ProviderAddField::LocalProxySettings));
     assert!(!codex_official.supports_local_proxy_settings());
 
-    let mut codex_oauth = ProviderAddFormState::new(AppType::Claude);
-    codex_oauth.apply_template(template_index_by_label(AppType::Claude, "Codex"), &[]);
+    // Subscription cards are not added from a template; they are edited.
+    let codex_oauth = ProviderAddFormState::from_provider(
+        AppType::Claude,
+        &crate::cli::commands::provider_input::build_provider_from_add_template(
+            &AppType::Claude,
+            ProviderAddTemplate::CodexOauth,
+            &[],
+        )
+        .unwrap(),
+    );
     assert!(codex_oauth.is_claude_codex_oauth_provider());
     assert!(codex_oauth
         .fields()
@@ -1560,7 +1503,7 @@ fn provider_add_form_claude_advanced_section_groups_model_fields() {
     let pos = |field: ProviderAddField| fields.iter().position(|candidate| *candidate == field);
     let divider_idx = pos(ProviderAddField::ClaudeAdvancedDivider).expect("advanced divider");
     for field in [
-        ProviderAddField::ClaudeApiFormat,
+        ProviderAddField::EndpointChoice,
         ProviderAddField::ClaudeModelConfig,
         ProviderAddField::ClaudeFallbackModel,
     ] {
@@ -1575,7 +1518,7 @@ fn provider_add_form_claude_advanced_section_groups_model_fields() {
 fn provider_add_form_claude_official_keeps_quick_config_menu_visible() {
     let mut provider = Provider::with_id(
         "official".to_string(),
-        "Claude Official".to_string(),
+        "Claude Code Sign On".to_string(),
         json!({"env": {}}),
         Some("https://www.anthropic.com/claude-code".to_string()),
     );
@@ -2646,8 +2589,8 @@ fn provider_add_form_codex_custom_includes_api_key_and_hides_advanced_fields() {
         "custom Codex provider should group advanced fields under a divider"
     );
     assert!(
-        fields.contains(&ProviderAddField::ClaudeApiFormat),
-        "custom Codex provider now exposes the upstream-format selector"
+        fields.contains(&ProviderAddField::EndpointChoice),
+        "custom Codex provider exposes the endpoint choice"
     );
     assert!(
         !fields.contains(&ProviderAddField::CodexWireApi),
@@ -2775,7 +2718,7 @@ fn provider_add_form_codex_prompt_cache_routing_round_trips_and_normalizes() {
 fn provider_add_form_codex_official_removes_prompt_cache_routing() {
     let mut provider = Provider::with_id(
         "official".to_string(),
-        "OpenAI Official".to_string(),
+        "Codex Sign On".to_string(),
         json!({ "config": "", "auth": {} }),
         None,
     );
@@ -3168,7 +3111,7 @@ fn provider_add_form_claude_official_sets_upstream_website_and_hides_non_officia
 fn provider_add_form_claude_official_save_preserves_existing_env_keys_like_upstream() {
     let mut provider = Provider::with_id(
         "claude-official".to_string(),
-        "Claude Official".to_string(),
+        "Claude Code Sign On".to_string(),
         json!({
             "env": {
                 "ANTHROPIC_AUTH_TOKEN": "token-old",
@@ -3223,7 +3166,7 @@ fn provider_add_form_claude_official_save_preserves_existing_env_keys_like_upstr
 fn provider_add_form_claude_without_official_category_keeps_third_party_fields_visible() {
     let mut provider = Provider::with_id(
         "claude-official-like".to_string(),
-        "Claude Official".to_string(),
+        "Claude Code Sign On".to_string(),
         json!({"env": {"ANTHROPIC_BASE_URL": "https://relay.example"}}),
         Some("https://www.anthropic.com/claude-code".to_string()),
     );
@@ -3232,8 +3175,8 @@ fn provider_add_form_claude_without_official_category_keeps_third_party_fields_v
     let form = ProviderAddFormState::from_provider(AppType::Claude, &provider);
     let fields = form.fields();
 
-    assert!(fields.contains(&ProviderAddField::ClaudeBaseUrl));
-    assert!(fields.contains(&ProviderAddField::ClaudeApiFormat));
+    assert!(fields.contains(&ProviderAddField::EndpointAnthropic));
+    assert!(fields.contains(&ProviderAddField::EndpointChoice));
     assert!(fields.contains(&ProviderAddField::ClaudeApiKey));
     assert!(fields.contains(&ProviderAddField::ClaudeModelConfig));
 }
@@ -3242,7 +3185,7 @@ fn provider_add_form_claude_without_official_category_keeps_third_party_fields_v
 fn provider_add_form_codex_official_roundtrip_preserves_auth_and_strips_provider_config() {
     let mut provider = Provider::with_id(
         "codex-official".to_string(),
-        "OpenAI Official".to_string(),
+        "Codex Sign On".to_string(),
         json!({
             "auth": {
                 "access_token": "oauth-token",
@@ -3942,13 +3885,13 @@ fn provider_add_form_switching_back_to_custom_clears_template_values() {
     let existing_ids = Vec::<String>::new();
 
     form.apply_template(1, &existing_ids);
-    assert_eq!(form.name.value, "Claude Official");
+    assert_eq!(form.name.value, "Claude Code Sign On");
     assert_eq!(
         form.website_url.value,
         "https://www.anthropic.com/claude-code"
     );
     assert_eq!(form.claude_base_url.value, "");
-    assert_eq!(form.id.value, "claude-official");
+    assert_eq!(form.id.value, "claude-code-sign-on");
 
     form.apply_template(0, &existing_ids);
     assert_eq!(form.name.value, "");
@@ -6049,7 +5992,7 @@ fn provider_add_form_official_usage_query_exposes_only_subscription_template() {
 fn provider_edit_form_preserves_official_subscription_when_usage_query_is_untouched() {
     let provider: Provider = serde_json::from_value(json!({
         "id": "official",
-        "name": "Claude Official",
+        "name": "Claude Code Sign On",
         "category": "official",
         "settingsConfig": {"env": {}},
         "meta": {
@@ -6210,11 +6153,14 @@ fn switching_from_opencode_go_template_clears_its_usage_default() {
         );
         form.apply_template(template_index_by_label(app_type, "DeepSeek"), &[]);
 
-        assert!(!form.usage_query_enabled);
-        assert_ne!(form.usage_query_template, UsageQueryTemplate::TokenPlan);
-        assert!(form.to_provider_json_value()["meta"]
-            .get("usage_script")
-            .is_none());
+        // DeepSeek's own default replaces OpenCode Go's token plan: its
+        // balance, queried by default like every template's usage.
+        assert!(form.usage_query_enabled);
+        assert_eq!(form.usage_query_template, UsageQueryTemplate::Balance);
+        assert_eq!(
+            form.to_provider_json_value()["meta"]["usage_script"]["templateType"],
+            "balance"
+        );
     }
 }
 
@@ -6496,7 +6442,7 @@ fn claude_fallback_one_m_is_adjacent_and_resets_with_template() {
     assert_eq!(fields[idx + 1], ProviderAddField::ClaudeFallbackOneM);
     form.set_claude_fallback_model_from_config("custom[1M]");
     form.apply_template(
-        template_index_by_label(AppType::Claude, "Claude Official"),
+        template_index_by_label(AppType::Claude, "Claude Code Sign On"),
         &[],
     );
     assert!(!form.claude_fallback_one_m);
@@ -6888,111 +6834,10 @@ fn grok_official_form_uses_built_in_quota_without_usage_query() {
 }
 
 #[test]
-fn grok_xai_oauth_template_fills_codex_form_for_submission() {
-    let mut form = ProviderAddFormState::new(AppType::Codex);
-    let idx = template_index_by_label(AppType::Codex, "xAI (Grok) OAuth");
-    form.apply_template(idx, &[]);
-    assert_eq!(form.codex_base_url.value, "https://api.x.ai/v1");
-    assert_eq!(form.codex_model.value, "grok-4.7");
-    assert!(!form.codex_requires_openai_auth);
-    assert_eq!(form.codex_model_catalog.len(), 1);
-    assert_eq!(form.codex_model_catalog[0].model, "grok-4.7");
-    // 保存路径必须产出非空 config（提交校验按非空 base_url/config 判定）。
-    let value = form.to_provider_json_value();
-    let config = value["settingsConfig"]["config"].as_str().unwrap();
-    assert!(config.contains("requires_openai_auth = false"), "{config}");
-    assert!(config.contains("grok-4.7"), "{config}");
-    assert!(value["settingsConfig"]["modelCatalog"].is_object());
-}
-
-#[test]
-fn grok_xai_oauth_template_fills_claude_form_for_submission() {
-    let mut form = ProviderAddFormState::new(AppType::Claude);
-    let idx = template_index_by_label(AppType::Claude, "xAI (Grok)");
-    form.apply_template(idx, &[]);
-    assert_eq!(form.claude_base_url.value, "https://api.x.ai/v1");
-    assert_eq!(form.claude_model.value, "grok-4.7");
-    let value = form.to_provider_json_value();
-    let env = &value["settingsConfig"]["env"];
-    assert_eq!(env["ANTHROPIC_BASE_URL"], "https://api.x.ai/v1");
-    assert_eq!(env["ANTHROPIC_MODEL"], "grok-4.7");
-    assert_eq!(env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"], "500000");
-    assert_eq!(env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"], "450000");
-    assert_eq!(
-        value["meta"]["providerType"], "xai_oauth",
-        "managed marker must survive serialization: {}",
-        value["meta"]
-    );
-}
-
-#[test]
-fn xai_oauth_form_binds_an_account_instead_of_an_api_key() {
-    for app_type in [AppType::Claude, AppType::Codex] {
-        let mut form = ProviderAddFormState::new(app_type.clone());
-        let idx = template_index_by_label(
-            app_type.clone(),
-            if app_type == AppType::Codex {
-                "xAI (Grok) OAuth"
-            } else {
-                "xAI (Grok)"
-            },
-        );
-        form.apply_template(idx, &[]);
-        let expected_name = if app_type == AppType::Codex {
-            "xAI (Grok) OAuth"
-        } else {
-            "xAI (Grok)"
-        };
-        assert_eq!(form.name.value, expected_name);
-        assert_eq!(form.managed_auth_provider(), Some("xai_oauth"));
-
-        let fields = form.fields();
-        assert!(
-            fields.contains(&ProviderAddField::ManagedAccount),
-            "{app_type:?}"
-        );
-        for hidden in [
-            ProviderAddField::ClaudeBaseUrl,
-            ProviderAddField::ClaudeApiKey,
-            ProviderAddField::ClaudeApiFormat,
-            ProviderAddField::CodexBaseUrl,
-            ProviderAddField::CodexApiKey,
-            ProviderAddField::UsageQueryDivider,
-            ProviderAddField::UsageQuery,
-        ] {
-            assert!(!fields.contains(&hidden), "{app_type:?} shows {hidden:?}");
-        }
-        assert!(!form.supports_full_url_mode(), "{app_type:?}");
-
-        form.set_managed_account_id(Some("acc-xai".to_string()));
-        let value = form.to_provider_json_value();
-        assert_eq!(value["meta"]["providerType"], "xai_oauth");
-        assert_eq!(value["meta"]["apiFormat"], "openai_responses");
-        assert_eq!(
-            value["meta"]["authBinding"],
-            json!({
-                "source": "managed_account",
-                "authProvider": "xai_oauth",
-                "accountId": "acc-xai",
-            })
-        );
-        assert!(value["meta"].get("codexFastMode").is_none(), "{app_type:?}");
-
-        let provider: Provider = serde_json::from_value(value).expect("provider json");
-        let reloaded = ProviderAddFormState::from_provider(app_type.clone(), &provider);
-        assert_eq!(reloaded.managed_account_id.as_deref(), Some("acc-xai"));
-
-        form.set_managed_account_id(None);
-        let value = form.to_provider_json_value();
-        assert!(value["meta"]["authBinding"].get("accountId").is_none());
-    }
-}
-
-#[test]
 fn codex_official_managed_account_binding_round_trip() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     form.apply_template(
-        template_index_by_label(AppType::Codex, "OpenAI Official"),
+        template_index_by_label(AppType::Codex, "Codex Sign On"),
         &[],
     );
     assert!(form.fields().contains(&ProviderAddField::ManagedAccount));
@@ -7018,7 +6863,10 @@ fn codex_official_managed_account_binding_round_trip() {
 #[test]
 fn agy_oauth_template_switches_to_api_key_without_an_official_marker() {
     let mut form = ProviderAddFormState::new(AppType::Agy);
-    form.apply_template(template_index_by_label(AppType::Agy, "Google OAuth"), &[]);
+    form.apply_template(
+        template_index_by_label(AppType::Agy, "Antigravity CLI Sign On"),
+        &[],
+    );
     assert_eq!(form.to_provider_json_value()["category"], "official");
     form.gemini_auth_type = GeminiAuthType::ApiKey;
     form.gemini_api_key.set("fixture-key");
@@ -7064,70 +6912,6 @@ fn agy_vendor_templates_match_cli_and_keep_upstream_protocol_after_editing() {
 }
 
 #[test]
-fn cross_subscription_templates_bind_accounts_and_preserve_context_on_edit() {
-    for (app, label, template, auth, context) in [
-        (
-            AppType::GrokBuild,
-            "Codex",
-            ProviderAddTemplate::CodexOauth,
-            "codex_oauth",
-            1_000_000,
-        ),
-        (
-            AppType::Agy,
-            "Codex",
-            ProviderAddTemplate::CodexOauth,
-            "codex_oauth",
-            1_000_000,
-        ),
-        (
-            AppType::Agy,
-            "xAI (Grok)",
-            ProviderAddTemplate::XaiOauth,
-            "xai_oauth",
-            500_000,
-        ),
-    ] {
-        let cli = build_provider_template_seed(&app, template, &[]).unwrap();
-        let mut form = ProviderAddFormState::new(app.clone());
-        form.apply_template(template_index_by_label(app.clone(), label), &[]);
-        assert_eq!(form.managed_auth_provider(), Some(auth));
-        assert!(form.fields().contains(&ProviderAddField::ManagedAccount));
-        assert!(!form.fields().contains(&ProviderAddField::GrokApiKey));
-        assert!(!form.fields().contains(&ProviderAddField::GeminiApiKey));
-        form.set_managed_account_id(Some("account-fixture".into()));
-        let provider: Provider = serde_json::from_value(form.to_provider_json_value()).unwrap();
-        assert_eq!(provider.settings_config, cli.settings_config, "{app:?}");
-        assert!(crate::pool::requires_routing(&app, &provider));
-        let quota =
-            crate::cli::provider_quota::quota_target_for_provider(&app, &provider.id, &provider)
-                .unwrap();
-        assert!(quota.cache_key().contains("account-fixture"));
-        let edited = ProviderAddFormState::from_provider(app.clone(), &provider);
-        assert_eq!(edited.managed_auth_provider(), Some(auth));
-        assert_eq!(
-            edited.managed_account_id.as_deref(),
-            Some("account-fixture")
-        );
-        let saved = edited.to_provider_json_value();
-        assert_eq!(saved["settingsConfig"], provider.settings_config);
-        if app == AppType::GrokBuild {
-            assert_eq!(
-                crate::grok_config::extract_model_config(
-                    saved["settingsConfig"]["config"].as_str().unwrap()
-                )
-                .unwrap()
-                .context_window,
-                context
-            );
-        } else {
-            let projection = crate::agy_config::projection(&provider).unwrap();
-            assert_eq!(projection.top["models"]["list"][0]["maxTokens"], context);
-        }
-    }
-}
-
-#[test]
 fn refreshed_openrouter_codex_template_declares_long_context() {
     let mut form = ProviderAddFormState::new(AppType::Codex);
     form.apply_template(template_index_by_label(AppType::Codex, "OpenRouter"), &[]);
@@ -7139,4 +6923,115 @@ fn refreshed_openrouter_codex_template_declares_long_context() {
         .unwrap();
     assert_eq!(config["model"].as_str(), Some("openai/gpt-6.2-sol"));
     assert_eq!(config["model_context_window"].as_integer(), Some(1_000_000));
+}
+
+#[test]
+fn deepseek_template_shows_every_endpoint_in_each_app() {
+    use crate::domain::WireFormat;
+    for app in [
+        AppType::Claude,
+        AppType::Codex,
+        AppType::GrokBuild,
+        AppType::Agy,
+    ] {
+        let mut form = ProviderAddFormState::new(app.clone());
+        let Some(index) = form.template_labels().iter().position(|l| *l == "DeepSeek") else {
+            continue;
+        };
+        form.apply_template(index, &[]);
+        if app == AppType::Agy {
+            form.gemini_auth_type = GeminiAuthType::ApiKey;
+        }
+        assert!(form.uses_shared_endpoints(), "{app:?}");
+        assert!(
+            !form.endpoint_url(WireFormat::OpenAiChat).is_empty(),
+            "{app:?}"
+        );
+        assert!(
+            !form.endpoint_url(WireFormat::Anthropic).is_empty(),
+            "{app:?}"
+        );
+        let fields = form.fields();
+        assert!(
+            fields.contains(&ProviderAddField::EndpointOpenAiChat),
+            "{app:?}"
+        );
+        assert!(
+            fields.contains(&ProviderAddField::EndpointAnthropic),
+            "{app:?}"
+        );
+        assert!(
+            fields.contains(&ProviderAddField::EndpointChoice),
+            "{app:?}"
+        );
+        assert!(form.endpoint_use().is_some(), "{app:?}");
+    }
+}
+
+#[test]
+fn endpoint_choice_points_the_app_at_that_endpoint() {
+    use crate::domain::WireFormat;
+    let mut form = ProviderAddFormState::new(AppType::Claude);
+    form.apply_template(deepseek_template_index(AppType::Claude), &[]);
+    // Auto: Claude Code talks Anthropic directly.
+    assert_eq!(form.endpoint_override, None);
+    let used = form.endpoint_use().expect("used");
+    assert_eq!(used.format, WireFormat::Anthropic);
+    assert!(used.direct);
+
+    // Choosing OpenAI Chat routes through the proxy and rewrites the copy.
+    while form.endpoint_override != Some(WireFormat::OpenAiChat) {
+        form.cycle_endpoint_override();
+        assert!(form.endpoint_override.is_some(), "Chat must be offered");
+    }
+    let used = form.endpoint_use().expect("used");
+    assert_eq!(used.format, WireFormat::OpenAiChat);
+    assert!(!used.direct);
+    assert_eq!(form.claude_api_format, ClaudeApiFormat::OpenAiChat);
+    assert_eq!(
+        form.claude_base_url.value,
+        form.endpoint_url(WireFormat::OpenAiChat)
+    );
+    let value = form.to_provider_json_value();
+    assert_eq!(value["meta"]["endpointOverride"], json!("open_ai_chat"));
+    assert!(value["meta"]["poolEndpoints"]
+        .as_array()
+        .is_some_and(|e| e.len() >= 2));
+
+    // Clearing every endpoint is refused at save.
+    for format in [
+        WireFormat::OpenAiChat,
+        WireFormat::OpenAiResponses,
+        WireFormat::Anthropic,
+    ] {
+        form.endpoint_urls[super::provider_endpoints::endpoint_index(format)].set("");
+    }
+    assert!(form.shared_endpoints_missing());
+}
+
+#[test]
+fn agy_needs_an_endpoint_it_can_use_and_full_url_follows_its_endpoint() {
+    use crate::domain::WireFormat;
+    let idx = super::provider_endpoints::endpoint_index;
+
+    let mut agy = ProviderAddFormState::new(AppType::Agy);
+    agy.gemini_auth_type = GeminiAuthType::ApiKey;
+    agy.endpoint_urls[idx(WireFormat::OpenAiResponses)].set("https://relay.example/v1");
+    agy.endpoint_rows_touched = true;
+    assert!(
+        agy.shared_endpoints_missing(),
+        "Antigravity cannot use Responses"
+    );
+    agy.endpoint_urls[idx(WireFormat::OpenAiChat)].set("https://relay.example/v1");
+    assert!(!agy.shared_endpoints_missing());
+
+    let mut claude = ProviderAddFormState::new(AppType::Claude);
+    claude.endpoint_urls[idx(WireFormat::Anthropic)].set("https://relay.example/messages");
+    claude.endpoint_urls[idx(WireFormat::OpenAiChat)].set("https://relay.example/v1");
+    claude.endpoint_rows_touched = true;
+    claude.sync_app_fields_from_endpoints();
+    claude.is_full_url = true;
+    claude.endpoint_override = Some(WireFormat::OpenAiChat);
+    claude.sync_app_fields_from_endpoints();
+    assert!(!claude.is_full_url, "a full URL stays with its endpoint");
 }

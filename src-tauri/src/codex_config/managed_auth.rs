@@ -46,16 +46,56 @@ pub(crate) fn read_native_chatgpt_login() -> Result<Option<NativeChatGptLogin>, 
         return Ok(None);
     }
     let auth: Value = read_json_file(&path)?;
+    Ok(parse_native_chatgpt_login(&auth))
+}
+
+/// Codex's own ChatGPT login, also while another provider is in use:
+/// switching to a provider with an API key, or to a card for another
+/// account stored here, keeps Codex's login aside, to be written back when
+/// Codex's own sign-in card is chosen again. Only for showing and
+/// recognising the login; refreshes write to `auth.json` and use
+/// [`read_native_chatgpt_login`].
+pub(crate) fn read_codex_own_login() -> Result<Option<NativeChatGptLogin>, AppError> {
+    let live = read_native_chatgpt_login()?;
+    if live.is_some() && !live_auth_is_a_stored_account() {
+        return Ok(live);
+    }
+    let stashed = crate::services::provider::codex_live::read_stash_bytes()?
+        .and_then(|bytes| {
+            serde_json::from_slice::<crate::services::provider::codex_login::LoginStash>(&bytes)
+                .ok()
+        })
+        .and_then(|stash| {
+            let last = stash.last.as_ref()?;
+            stash.logins.get(last).and_then(parse_native_chatgpt_login)
+        });
+    // Nothing kept aside: the login in auth.json is Codex's own after all
+    // (a marker left from an earlier switch can outlive its login).
+    Ok(stashed.or(live))
+}
+
+/// Whether `auth.json` holds the login of an account stored here, written by
+/// switching to that account's card.
+fn live_auth_is_a_stored_account() -> bool {
+    let marker = std::fs::read(get_codex_managed_oauth_live_auth_marker_path())
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<CodexManagedOAuthLiveAuthMarker>(&bytes).ok());
+    let Some(marker) = marker else {
+        return false;
+    };
+    read_json_file::<Value>(&get_codex_auth_path())
+        .is_ok_and(|auth| codex_live_auth_is_managed_chatgpt_login(&auth, &marker.account_id))
+}
+
+fn parse_native_chatgpt_login(auth: &Value) -> Option<NativeChatGptLogin> {
     if auth
         .get("auth_mode")
         .and_then(Value::as_str)
         .is_some_and(|mode| mode != "chatgpt")
     {
-        return Ok(None);
+        return None;
     }
-    let Some(tokens) = auth.get("tokens").and_then(Value::as_object) else {
-        return Ok(None);
-    };
+    let tokens = auth.get("tokens").and_then(Value::as_object)?;
     let text = |key: &str| {
         tokens
             .get(key)
@@ -70,25 +110,23 @@ pub(crate) fn read_native_chatgpt_login() -> Result<Option<NativeChatGptLogin>, 
         text("id_token"),
         text("account_id"),
     ) else {
-        return Ok(None);
+        return None;
     };
-    if extract_codex_id_token_subject(&id_token).is_none() {
-        return Ok(None);
-    }
+    extract_codex_id_token_subject(&id_token)?;
     let access_expires_at_ms = jwt_expiry_millis(&access_token);
     let last_refresh_ms = auth
         .get("last_refresh")
         .and_then(Value::as_str)
         .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
         .map(|value| value.timestamp_millis());
-    Ok(Some(NativeChatGptLogin {
+    Some(NativeChatGptLogin {
         access_token,
         refresh_token,
         id_token,
         chatgpt_account_id,
         access_expires_at_ms,
         last_refresh_ms,
-    }))
+    })
 }
 
 fn jwt_expiry_millis(token: &str) -> Option<i64> {

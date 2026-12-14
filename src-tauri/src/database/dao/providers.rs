@@ -86,6 +86,17 @@ impl Database {
                         continue;
                     }
                 }
+                // A subscription card is its account: it keeps naming it and
+                // is hidden while the account is signed out, rather than
+                // moving to the default account.
+                if !is_official_seed_id(&id)
+                    && matches!(
+                        meta.provider_type.as_deref(),
+                        Some("codex_oauth" | "xai_oauth")
+                    )
+                {
+                    continue;
+                }
                 meta.auth_binding = None;
                 if matches!(app, crate::app_config::AppType::Codex) {
                     // The CLI uses providerType to opt into managed quota
@@ -213,9 +224,170 @@ impl Database {
         rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
     }
 
+    /// Rename pool provider `pool_id` (every app's copy shows the new name).
+    pub fn rename_pool_provider(&self, pool_id: &str, name: &str) -> Result<(), AppError> {
+        let conn = lock_conn!(self.conn);
+        conn.execute(
+            "UPDATE pool_providers SET name = ?1 WHERE id = ?2",
+            rusqlite::params![name, pool_id],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// The pool provider behind `app_type`'s provider `id`, as app `host`
+    /// sees it: how the proxy serves a request addressed to that card.
+    pub fn routed_view(
+        &self,
+        app_type: &str,
+        id: &str,
+        host: &crate::app_config::AppType,
+    ) -> Result<Option<Provider>, AppError> {
+        let conn = lock_conn!(self.conn);
+        let Some(binding) = load_binding(&conn, app_type, id)? else {
+            return Ok(None);
+        };
+        let Some(pool) = load_pool(&conn, &binding.pool_id)? else {
+            return Ok(None);
+        };
+        // Only a ChatGPT or xAI sign-in is served at a card's address.
+        if !matches!(
+            pool.credential,
+            crate::domain::Credential::OAuth {
+                kind: crate::domain::OAuthKind::ChatGpt | crate::domain::OAuthKind::Xai,
+                ..
+            }
+        ) {
+            return Ok(None);
+        }
+        Ok(Some(app_view(host, &pool, &pool.id, None)))
+    }
+
+    /// Replace pool provider `pool_id`'s credential.
+    pub fn set_pool_credential(
+        &self,
+        pool_id: &str,
+        credential: &crate::domain::Credential,
+    ) -> Result<(), AppError> {
+        let text = serde_json::to_string(credential)
+            .map_err(|error| AppError::Config(error.to_string()))?;
+        let conn = lock_conn!(self.conn);
+        conn.execute(
+            "UPDATE pool_providers SET credential = ?1 WHERE id = ?2",
+            rusqlite::params![text, pool_id],
+        )
+        .map_err(db_error)?;
+        Ok(())
+    }
+
+    /// The pool provider behind `app_type`'s provider `id`.
+    pub fn pool_id_of(&self, app_type: &str, id: &str) -> Result<Option<String>, AppError> {
+        let conn = lock_conn!(self.conn);
+        Ok(load_binding(&conn, app_type, id)?.map(|binding| binding.pool_id))
+    }
+
+    /// Add the endpoints of formats pool provider `pool_id` does not serve
+    /// yet. Returns whether any was added.
+    pub fn add_pool_endpoints(
+        &self,
+        pool_id: &str,
+        endpoints: &[crate::domain::Endpoint],
+    ) -> Result<bool, AppError> {
+        let conn = lock_conn!(self.conn);
+        let Some(mut pool) = load_pool(&conn, pool_id)? else {
+            return Ok(false);
+        };
+        let before = pool.endpoints.len();
+        for endpoint in endpoints {
+            if pool.endpoint(endpoint.format).is_none() {
+                pool.endpoints.push(endpoint.clone());
+            }
+        }
+        if pool.endpoints.len() == before {
+            return Ok(false);
+        }
+        store_pool(&conn, &pool)?;
+        Ok(true)
+    }
+
+    /// Pool provider `pool_id` is the vendor's: it gains the vendor's
+    /// endpoints it lacks, its endpoints at the vendor's addresses speak the
+    /// vendor's dialect unless one was chosen (neither counts as chosen), and it gets the vendor's
+    /// models when it names none. Returns whether anything changed.
+    pub fn adopt_vendor(
+        &self,
+        pool_id: &str,
+        endpoints: &[crate::domain::Endpoint],
+        models: &[String],
+    ) -> Result<bool, AppError> {
+        let same = |a: &str, b: &str| {
+            a.trim()
+                .trim_end_matches('/')
+                .eq_ignore_ascii_case(b.trim().trim_end_matches('/'))
+        };
+        let conn = lock_conn!(self.conn);
+        let Some(mut pool) = load_pool(&conn, pool_id)? else {
+            return Ok(false);
+        };
+        let before = serde_json::to_value(&pool).ok();
+        for vendor in endpoints {
+            match pool
+                .endpoints
+                .iter_mut()
+                .find(|endpoint| endpoint.format == vendor.format)
+            {
+                Some(endpoint) => {
+                    // At the vendor's own address the vendor's dialect
+                    // applies; it stays a default the host decides, not a
+                    // choice, so a later endpoint elsewhere does not take it.
+                    if !endpoint.dialect_chosen && same(&endpoint.base_url, &vendor.base_url) {
+                        endpoint.dialect = vendor.dialect;
+                    }
+                }
+                None => {
+                    let mut vendor = vendor.clone();
+                    vendor.dialect_chosen = false;
+                    pool.endpoints.push(vendor);
+                }
+            }
+        }
+        if pool.models.is_empty() {
+            pool.models = models.to_vec();
+        }
+        if serde_json::to_value(&pool).ok() == before {
+            return Ok(false);
+        }
+        store_pool(&conn, &pool)?;
+        Ok(true)
+    }
+
+    /// The pool provider itself.
+    pub fn get_pool_provider(
+        &self,
+        pool_id: &str,
+    ) -> Result<Option<crate::domain::Provider>, AppError> {
+        let conn = lock_conn!(self.conn);
+        load_pool(&conn, pool_id)
+    }
+
     /// Bind pool provider `pool_id` to `app_type`. The app's id for it is the
     /// pool id unless the app already uses that id.
     pub fn bind_provider(&self, app_type: &str, pool_id: &str) -> Result<Provider, AppError> {
+        self.bind_provider_with(app_type, pool_id, None, None)
+    }
+
+    /// `bind_provider`, starting the app's copy from `base` (the app's own
+    /// settings for the provider, such as its version of a preset) instead of
+    /// a generic template. The pool's key and endpoint still apply. The app's
+    /// id for it is `id_hint` (else the pool id) unless the app already uses
+    /// that id.
+    pub fn bind_provider_with(
+        &self,
+        app_type: &str,
+        pool_id: &str,
+        base: Option<&Provider>,
+        id_hint: Option<&str>,
+    ) -> Result<Provider, AppError> {
         let app = parse_app(app_type)?;
         let mut conn = lock_conn!(self.conn);
         let tx = conn.transaction().map_err(db_error)?;
@@ -240,8 +412,19 @@ impl Database {
                 .to_string(),
             ));
         }
-        let id = unique_id(pool_id, |candidate| taken.contains_key(candidate));
-        let provider = app_view(&app, &pool, &id, None);
+        let id = unique_id(id_hint.unwrap_or(pool_id), |candidate| {
+            taken.contains_key(candidate)
+        });
+        let stored = base
+            .map(|base| -> Result<BindingRow, AppError> {
+                Ok(BindingRow {
+                    pool_id: pool_id.to_string(),
+                    settings: serde_json::to_value(base).map_err(db_error)?,
+                    in_failover_queue: false,
+                })
+            })
+            .transpose()?;
+        let provider = app_view(&app, &pool, &id, stored.as_ref());
         insert_binding(&tx, app_type, &id, pool_id, &provider)?;
         tx.commit().map_err(db_error)?;
         Ok(provider)
@@ -297,6 +480,68 @@ impl Database {
     }
 
     /// 启动时补齐上游官方预设供应商（Claude / Codex / Gemini）。
+    /// Brings back `app`'s Official card if it was deleted. Returns whether
+    /// it was added.
+    pub fn restore_official_provider(
+        &self,
+        app: &crate::app_config::AppType,
+    ) -> Result<bool, AppError> {
+        let Some(seed) = OFFICIAL_SEEDS.iter().find(|seed| &seed.app_type == app) else {
+            return Ok(false);
+        };
+        if self.get_provider_by_id(seed.id, app.as_str())?.is_some() {
+            return Ok(false);
+        }
+        self.insert_official_seed(seed, chrono::Utc::now().timestamp_millis())?;
+        Ok(true)
+    }
+
+    fn insert_official_seed(
+        &self,
+        seed: &super::providers_seed::OfficialProviderSeed,
+        now_ms: i64,
+    ) -> Result<(), AppError> {
+        let app_type = seed.app_type.as_str();
+        let settings_config: serde_json::Value = serde_json::from_str(seed.settings_config_json)
+            .map_err(|err| {
+                AppError::Database(crate::t!(
+                    format!("Seed JSON parse failed for {}: {err}", seed.id),
+                    format!("解析 {} 的初始 JSON 失败: {err}", seed.id)
+                ))
+            })?;
+
+        let mut provider = Provider::with_id(
+            seed.id.to_string(),
+            seed.name.to_string(),
+            settings_config,
+            Some(seed.website_url.to_string()),
+        );
+        provider.category = Some("official".to_string());
+        provider.icon = Some(seed.icon.to_string());
+        provider.icon_color = Some(seed.icon_color.to_string());
+        provider.sort_index = Some(self.next_sort_index()?);
+        provider.created_at = Some(now_ms);
+        // A signed-in subscription shows its usage without opting in.
+        provider.meta = Some(crate::provider::ProviderMeta {
+            usage_script: Some(crate::provider::UsageScript {
+                enabled: true,
+                language: "javascript".to_string(),
+                code: String::new(),
+                timeout: Some(10),
+                api_key: None,
+                base_url: None,
+                access_token: None,
+                user_id: None,
+                template_type: Some("official_subscription".to_string()),
+                auto_query_interval: Some(5),
+                coding_plan_provider: None,
+            }),
+            ..Default::default()
+        });
+        self.save_provider(app_type, &provider)?;
+        Ok(())
+    }
+
     pub fn init_default_official_providers(&self) -> Result<usize, AppError> {
         let seeded = self
             .get_bool_flag("official_providers_seeded")
@@ -327,27 +572,7 @@ impl Database {
                 continue;
             }
 
-            let settings_config: serde_json::Value =
-                serde_json::from_str(seed.settings_config_json).map_err(|err| {
-                    AppError::Database(crate::t!(
-                        format!("Seed JSON parse failed for {}: {err}", seed.id),
-                        format!("解析 {} 的初始 JSON 失败: {err}", seed.id)
-                    ))
-                })?;
-
-            let mut provider = Provider::with_id(
-                seed.id.to_string(),
-                seed.name.to_string(),
-                settings_config,
-                Some(seed.website_url.to_string()),
-            );
-            provider.category = Some("official".to_string());
-            provider.icon = Some(seed.icon.to_string());
-            provider.icon_color = Some(seed.icon_color.to_string());
-            provider.sort_index = Some(self.next_sort_index()?);
-            provider.created_at = Some(now_ms);
-
-            self.save_provider(app_type, &provider)?;
+            self.insert_official_seed(seed, now_ms)?;
             inserted += 1;
             log::info!("✓ Seeded official provider: {} ({})", seed.name, app_type);
         }
@@ -604,6 +829,9 @@ pub(crate) fn store_app_provider(
     let existing = load_pool(conn, &pool_id)?;
     let mut pool = crate::pool::merge(&app, provider, existing.as_ref());
     pool.id = pool_id;
+    if let Some(existing) = existing.as_ref() {
+        keep_endpoints_in_use(conn, app_type, &provider.id, existing, &mut pool)?;
+    }
     store_pool(conn, &pool)?;
     let mut copy = provider.clone();
     forget_base(&mut copy);
@@ -639,14 +867,71 @@ pub(crate) enum Save {
     Changes,
 }
 
+/// An endpoint another binding of the pool provider points at stays: that
+/// app's copy names its format, and removing it would leave the copy aimed at
+/// a URL in another format.
+fn keep_endpoints_in_use(
+    conn: &rusqlite::Connection,
+    app_type: &str,
+    provider_id: &str,
+    existing: &crate::domain::Provider,
+    pool: &mut crate::domain::Provider,
+) -> Result<(), AppError> {
+    let mut stmt = conn
+        .prepare("SELECT app_type, provider_id, settings FROM app_bindings WHERE pool_id = ?1")
+        .map_err(db_error)?;
+    let rows = stmt
+        .query_map(params![pool.id], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(db_error)?;
+    for row in rows {
+        let (other_app, other_id, settings) = row.map_err(db_error)?;
+        if other_app == app_type && other_id == provider_id {
+            continue;
+        }
+        let (Ok(app), Ok(copy)) = (
+            parse_app(&other_app),
+            serde_json::from_str::<Provider>(&settings),
+        ) else {
+            continue;
+        };
+        let Some(format) = crate::pool::apps::extract(&app, &copy).format else {
+            continue;
+        };
+        if pool.endpoint(format).is_none() {
+            if let Some(endpoint) = existing.endpoint(format) {
+                pool.endpoints.push(endpoint.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn forget_base(provider: &mut Provider) {
     if let Some(meta) = provider.meta.as_mut() {
         meta.pool_base = None;
     }
 }
 
+/// A copy as stored in its binding: the pool's endpoint list it carries for
+/// the form belongs to the pool, not to the binding.
 fn settings_text(provider: &Provider) -> Result<String, AppError> {
-    serde_json::to_string(provider).map_err(|e| {
+    let mut stored = std::borrow::Cow::Borrowed(provider);
+    if provider
+        .meta
+        .as_ref()
+        .is_some_and(|meta| meta.pool_endpoints.is_some())
+    {
+        if let Some(meta) = stored.to_mut().meta.as_mut() {
+            meta.pool_endpoints = None;
+        }
+    }
+    serde_json::to_string(stored.as_ref()).map_err(|e| {
         AppError::Database(crate::t!(
             format!("Failed to serialize settings_config: {e}"),
             format!("序列化 settings_config 失败: {e}")

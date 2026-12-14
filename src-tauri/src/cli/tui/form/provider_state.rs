@@ -195,6 +195,7 @@ impl ProviderAddFormState {
             codex_remote_compaction_touched: false,
             codex_quick_config_idx: 0,
             managed_account_id: None,
+            account_label: None,
             codex_fast_mode: false,
             codex_impersonate_claude_code: false,
             codex_max_output_tokens: TextInput::new(""),
@@ -217,6 +218,11 @@ impl ProviderAddFormState {
             gemini_base_url: TextInput::new("https://generativelanguage.googleapis.com"),
             gemini_model: TextInput::new(if is_gemini { GEMINI_DEFAULT_MODEL } else { "" }),
             grok_api_backend: TextInput::new(""),
+            endpoint_urls: std::array::from_fn(|_| TextInput::new("")),
+            endpoint_base: Vec::new(),
+            endpoints_from_pool: false,
+            endpoint_rows_touched: false,
+            endpoint_override: None,
             grok_api_key: TextInput::new(""),
             grok_base_url: TextInput::new(""),
             grok_model: TextInput::new(if is_grok {
@@ -321,8 +327,9 @@ impl ProviderAddFormState {
             // update and therefore preserves an explicit enabled flag.
             form.include_common_config = false;
         }
+        form.load_shared_endpoints(provider);
+        form.sync_app_fields_from_endpoints();
         form.capture_initial_snapshot();
-
         form
     }
 
@@ -489,6 +496,27 @@ impl ProviderAddFormState {
         true
     }
 
+    pub(crate) fn endpoint_row_index(field: ProviderAddField) -> usize {
+        use crate::domain::WireFormat;
+        super::provider_endpoints::endpoint_index(match field {
+            ProviderAddField::EndpointOpenAiResponses => WireFormat::OpenAiResponses,
+            ProviderAddField::EndpointAnthropic => WireFormat::Anthropic,
+            ProviderAddField::EndpointGemini => WireFormat::Gemini,
+            _ => WireFormat::OpenAiChat,
+        })
+    }
+
+    /// The shared endpoint rows and the summary of which one is used.
+    fn endpoint_rows() -> [ProviderAddField; 5] {
+        [
+            ProviderAddField::EndpointOpenAiChat,
+            ProviderAddField::EndpointOpenAiResponses,
+            ProviderAddField::EndpointAnthropic,
+            ProviderAddField::EndpointGemini,
+            ProviderAddField::EndpointUse,
+        ]
+    }
+
     pub fn fields(&self) -> Vec<ProviderAddField> {
         let mut fields = vec![
             ProviderAddField::Name,
@@ -522,10 +550,10 @@ impl ProviderAddFormState {
                     fields.push(ProviderAddField::ClaudeFallbackOneM);
                     fields.push(ProviderAddField::LocalProxySettings);
                 } else if !self.is_claude_official_provider() {
-                    fields.push(ProviderAddField::ClaudeBaseUrl);
+                    fields.extend(Self::endpoint_rows());
                     fields.push(ProviderAddField::ClaudeApiKey);
                     fields.push(ProviderAddField::ClaudeAdvancedDivider);
-                    fields.push(ProviderAddField::ClaudeApiFormat);
+                    fields.push(ProviderAddField::EndpointChoice);
                     fields.push(ProviderAddField::ClaudeModelConfig);
                     fields.push(ProviderAddField::ClaudeFallbackModel);
                     fields.push(ProviderAddField::ClaudeFallbackOneM);
@@ -547,15 +575,15 @@ impl ProviderAddFormState {
                     // that switching writes to the local login.
                     fields.push(ProviderAddField::ManagedAccount);
                 } else {
-                    fields.push(ProviderAddField::CodexBaseUrl);
+                    fields.extend(Self::endpoint_rows());
                     fields.push(ProviderAddField::CodexApiKey);
                     // No standalone model field (matches upstream): the model is
                     // configured via 模型映射 / the catalog, falling back to the
                     // default when empty.
                     fields.push(ProviderAddField::CodexAdvancedDivider);
-                    // Upstream format is an independent picker; local routing /
-                    // model mapping is decoupled from it.
-                    fields.push(ProviderAddField::ClaudeApiFormat);
+                    // Which endpoint Codex uses is an Advanced choice; local
+                    // routing / model mapping is decoupled from it.
+                    fields.push(ProviderAddField::EndpointChoice);
                     if matches!(self.claude_api_format, ClaudeApiFormat::Anthropic) {
                         fields.push(ProviderAddField::CodexAnthropicApiKeyField);
                         fields.push(ProviderAddField::CodexImpersonateClaudeCode);
@@ -580,11 +608,15 @@ impl ProviderAddFormState {
             AppType::Gemini | AppType::Agy => {
                 fields.push(ProviderAddField::GeminiAuthType);
                 if self.gemini_auth_type == GeminiAuthType::ApiKey {
-                    fields.push(ProviderAddField::GeminiApiKey);
-                    fields.push(ProviderAddField::GeminiBaseUrl);
-                    fields.push(ProviderAddField::GeminiModel);
                     if self.app_type == AppType::Agy {
-                        fields.push(ProviderAddField::AgyWireProtocol);
+                        fields.extend(Self::endpoint_rows());
+                        fields.push(ProviderAddField::GeminiApiKey);
+                        fields.push(ProviderAddField::GeminiModel);
+                        fields.push(ProviderAddField::EndpointChoice);
+                    } else {
+                        fields.push(ProviderAddField::GeminiApiKey);
+                        fields.push(ProviderAddField::GeminiBaseUrl);
+                        fields.push(ProviderAddField::GeminiModel);
                     }
                 } else if self.app_type == AppType::Agy {
                     fields.push(ProviderAddField::ManagedAccount);
@@ -597,10 +629,10 @@ impl ProviderAddFormState {
             }
             AppType::GrokBuild if self.is_grok_official_provider() => {}
             AppType::GrokBuild => {
-                fields.push(ProviderAddField::GrokBaseUrl);
+                fields.extend(Self::endpoint_rows());
                 fields.push(ProviderAddField::GrokApiKey);
                 fields.push(ProviderAddField::GrokModel);
-                fields.push(ProviderAddField::GrokApiBackend);
+                fields.push(ProviderAddField::EndpointChoice);
             }
             AppType::OpenCode => {
                 fields.push(ProviderAddField::OpenCodeNpmPackage);
@@ -782,6 +814,12 @@ impl ProviderAddFormState {
             ProviderAddField::Name => Some(&self.name),
             ProviderAddField::WebsiteUrl => Some(&self.website_url),
             ProviderAddField::Notes => Some(&self.notes),
+            ProviderAddField::EndpointOpenAiChat
+            | ProviderAddField::EndpointOpenAiResponses
+            | ProviderAddField::EndpointAnthropic
+            | ProviderAddField::EndpointGemini => {
+                Some(&self.endpoint_urls[Self::endpoint_row_index(field)])
+            }
             ProviderAddField::ClaudeBaseUrl => Some(&self.claude_base_url),
             ProviderAddField::ClaudeApiKey => Some(&self.claude_api_key),
             ProviderAddField::ClaudeFallbackModel => Some(&self.claude_model),
@@ -832,6 +870,8 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
             | ProviderAddField::AgyWireProtocol
+            | ProviderAddField::EndpointUse
+            | ProviderAddField::EndpointChoice
             | ProviderAddField::OpenClawApiProtocol
             | ProviderAddField::OpenClawUserAgent
             | ProviderAddField::OpenClawModels
@@ -855,6 +895,12 @@ impl ProviderAddFormState {
             ProviderAddField::Name => Some(&mut self.name),
             ProviderAddField::WebsiteUrl => Some(&mut self.website_url),
             ProviderAddField::Notes => Some(&mut self.notes),
+            ProviderAddField::EndpointOpenAiChat
+            | ProviderAddField::EndpointOpenAiResponses
+            | ProviderAddField::EndpointAnthropic
+            | ProviderAddField::EndpointGemini => {
+                Some(&mut self.endpoint_urls[Self::endpoint_row_index(field)])
+            }
             ProviderAddField::ClaudeBaseUrl => Some(&mut self.claude_base_url),
             ProviderAddField::ClaudeApiKey => Some(&mut self.claude_api_key),
             ProviderAddField::ClaudeFallbackModel => Some(&mut self.claude_model),
@@ -909,6 +955,8 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
             | ProviderAddField::AgyWireProtocol
+            | ProviderAddField::EndpointUse
+            | ProviderAddField::EndpointChoice
             | ProviderAddField::OpenClawApiProtocol
             | ProviderAddField::OpenClawUserAgent
             | ProviderAddField::OpenClawModels
@@ -1890,7 +1938,7 @@ impl ProviderAddFormState {
         }
     }
 
-    fn default_non_official_usage_query_template(&self) -> UsageQueryTemplate {
+    pub(super) fn default_non_official_usage_query_template(&self) -> UsageQueryTemplate {
         match self
             .extra
             .get("meta")
@@ -2646,11 +2694,37 @@ impl ProviderAddFormState {
     pub fn full_url_mode_enabled_for_field(&self, field: ProviderAddField) -> bool {
         self.is_full_url
             && self.supports_full_url_mode()
-            && matches!(
+            && (matches!(
                 (&self.app_type, field),
                 (AppType::Claude, ProviderAddField::ClaudeBaseUrl)
                     | (AppType::Codex, ProviderAddField::CodexBaseUrl)
-            )
+            ) || self.is_used_endpoint_row(field))
+    }
+
+    pub fn endpoint_row_field(field: ProviderAddField) -> bool {
+        matches!(
+            field,
+            ProviderAddField::EndpointOpenAiChat
+                | ProviderAddField::EndpointOpenAiResponses
+                | ProviderAddField::EndpointAnthropic
+                | ProviderAddField::EndpointGemini
+        )
+    }
+
+    /// Whether `field` is the endpoint row this app uses (the one a full
+    /// URL applies to).
+    pub fn is_used_endpoint_row(&self, field: ProviderAddField) -> bool {
+        matches!(
+            field,
+            ProviderAddField::EndpointOpenAiChat
+                | ProviderAddField::EndpointOpenAiResponses
+                | ProviderAddField::EndpointAnthropic
+                | ProviderAddField::EndpointGemini
+        ) && self
+            .endpoint_use()
+            .map(|used| used.format)
+            .or_else(|| self.copy_format())
+            == Some(super::provider_endpoints_format_of(field))
     }
 
     pub fn toggle_full_url_mode(&mut self) -> bool {
@@ -2692,7 +2766,7 @@ impl ProviderAddFormState {
     pub fn is_xai_oauth_provider(&self) -> bool {
         matches!(
             self.app_type,
-            AppType::Claude | AppType::Codex | AppType::Agy
+            AppType::Claude | AppType::Codex | AppType::GrokBuild | AppType::Agy
         ) && self
             .extra
             .get("meta")
@@ -2716,6 +2790,23 @@ impl ProviderAddFormState {
         } else {
             None
         }
+    }
+
+    /// A saved subscription card names one account, like an API key: its
+    /// account is shown, not chosen (each account has a card of its own).
+    pub fn account_is_fixed(&self) -> bool {
+        if !self.mode.is_edit() {
+            return false;
+        }
+        // Codex's own sign-in cards: its login, or another account it takes.
+        if self.is_codex_official_provider() {
+            return true;
+        }
+        (self.is_claude_codex_oauth_provider() || self.is_xai_oauth_provider())
+            && self
+                .managed_account_id
+                .as_deref()
+                .is_some_and(|id| !id.trim().is_empty())
     }
 
     /// Grok Build official sign-in. Its weekly quota comes from the Grok

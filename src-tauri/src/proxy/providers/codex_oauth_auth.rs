@@ -303,6 +303,9 @@ struct PendingDeviceCode {
 
 #[derive(Default)]
 struct AccountLoginContext<'a> {
+    /// The account is the Codex CLI's own login taken over, not one the user
+    /// signed in to here; it follows that login.
+    adopted: bool,
     target_account_id: Option<&'a str>,
     pending_device_code: Option<&'a str>,
     target_generation: Option<u64>,
@@ -331,6 +334,10 @@ struct CodexAccountData {
     /// cc-switch-tui 都可能轮换 refresh_token 时拒绝从 live 采纳更旧的一代。
     #[serde(default)]
     pub token_updated_at_ms: i64,
+    /// Taken over from the Codex CLI's own login rather than signed in to
+    /// here: it counts as signed in only while that login does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub adopted: bool,
 }
 
 /// 公开的账号信息（返回给前端，复用 ManagedAuthAccount 结构）
@@ -721,6 +728,7 @@ impl CodexOAuthManager {
                     obtained_at_ms,
                 }),
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: entry.target_account_id.as_deref(),
                     pending_device_code: Some(device_code),
                     target_generation: entry.target_generation,
@@ -1640,7 +1648,10 @@ impl CodexOAuthManager {
                     expires_at_ms: expires,
                     obtained_at_ms: obtained,
                 }),
-                AccountLoginContext::default(),
+                AccountLoginContext {
+                    adopted: true,
+                    ..Default::default()
+                },
             )
             .await
         {
@@ -1653,7 +1664,7 @@ impl CodexOAuthManager {
         }
     }
 
-    async fn matching_native_account(
+    pub(crate) async fn matching_native_account(
         &self,
         native: &crate::codex_config::NativeChatGptLogin,
     ) -> Option<String> {
@@ -1714,6 +1725,25 @@ impl CodexOAuthManager {
     }
 
     // ==================== 多账号管理 ====================
+
+    /// Whether an account was signed in to here (not taken over from the
+    /// Codex CLI's login).
+    pub async fn has_own_sign_in(&self) -> bool {
+        // Another process may have signed in since this one loaded the store.
+        let on_disk = std::fs::read_to_string(&self.storage_path)
+            .ok()
+            .and_then(|content| serde_json::from_str::<CodexOAuthStore>(&content).ok());
+        match on_disk {
+            Some(store) => store.accounts.values().any(|account| !account.adopted),
+            None if !self.storage_path.exists() => false,
+            None => self
+                .accounts
+                .read()
+                .await
+                .values()
+                .any(|account| !account.adopted),
+        }
+    }
 
     pub async fn list_accounts(&self) -> Vec<ManagedAuthAccount> {
         let accounts = self.accounts.read().await.clone();
@@ -1927,6 +1957,7 @@ impl CodexOAuthManager {
             authenticated_at: chrono::Utc::now().timestamp(),
             id_token: id_token.map(|token| token.to_string()),
             token_updated_at_ms: obtained_at_ms,
+            adopted: false,
         };
         {
             let mut accounts = self.accounts.write().await;
@@ -2092,6 +2123,7 @@ impl CodexOAuthManager {
             authenticated_at: now,
             id_token,
             token_updated_at_ms: now_ms,
+            adopted: context.adopted,
         };
 
         let account = ManagedAuthAccount::from(&data);
@@ -2139,11 +2171,9 @@ impl CodexOAuthManager {
             .id_token
             .as_deref()
             .and_then(crate::codex_config::extract_codex_id_token_user_identity);
-        let duplicate_exists = new_identity.as_deref().is_some_and(|new_identity| {
-            persisted_accounts
-                .iter()
-                .filter(|(existing_id, _)| existing_id.as_str() != account_id.as_str())
-                .any(|(_, existing)| {
+        let is_duplicate = |existing_id: &String, existing: &CodexAccountData| {
+            existing_id.as_str() != account_id.as_str()
+                && new_identity.as_deref().is_some_and(|new_identity| {
                     existing
                         .chatgpt_account_id
                         .as_deref()
@@ -2159,8 +2189,34 @@ impl CodexOAuthManager {
                             .as_deref()
                             == Some(new_identity)
                 })
-        });
-        if duplicate_exists {
+        };
+        let duplicates: Vec<String> = persisted_accounts
+            .iter()
+            .filter(|(id, existing)| is_duplicate(id, existing))
+            .map(|(id, _)| id.clone())
+            .collect();
+        if !duplicates.is_empty() {
+            // Signing in here to an account taken over from the Codex CLI
+            // makes it a sign-in of this app's own.
+            if !data.adopted {
+                let mut claimed = false;
+                for id in &duplicates {
+                    if let Some(existing) = persisted_accounts.get_mut(id) {
+                        claimed |= std::mem::take(&mut existing.adopted);
+                    }
+                }
+                if claimed {
+                    let store = CodexOAuthStore {
+                        version: 2,
+                        accounts: persisted_accounts.clone(),
+                        default_account_id: self.resolve_default_account_id().await,
+                    };
+                    let content = serde_json::to_string_pretty(&store)
+                        .map_err(|error| CodexOAuthError::ParseError(error.to_string()))?;
+                    self.write_store_atomic(&content)?;
+                    *self.accounts.write().await = persisted_accounts;
+                }
+            }
             return Err(CodexOAuthError::DuplicateAccount);
         }
         persisted_accounts.insert(account_id.clone(), data.clone());
@@ -2407,6 +2463,13 @@ fn extract_refresh_error_code(body: &str) -> Option<String> {
 }
 
 /// 解析 JWT 中的 claims
+/// The email a ChatGPT id token names.
+pub(crate) fn id_token_email(token: &str) -> Option<String> {
+    parse_jwt_claims(token)?
+        .email
+        .filter(|email| !email.trim().is_empty())
+}
+
 fn parse_jwt_claims(token: &str) -> Option<IdTokenClaims> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 3 {
@@ -2541,6 +2604,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(token, access);
+        // The Codex CLI's own login, taken over: not a sign-in made here.
+        assert!(!manager.has_own_sign_in().await);
         let saved: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(codex.join("auth.json")).unwrap())
                 .unwrap();
@@ -2992,6 +3057,7 @@ mod tests {
                     Some(id_token),
                     None,
                     AccountLoginContext {
+                        adopted: false,
                         target_account_id: Some(&target.id),
                         ..Default::default()
                     },
@@ -3040,6 +3106,7 @@ mod tests {
                     obtained_at_ms: 42,
                 }),
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     ..Default::default()
                 },
@@ -3072,6 +3139,7 @@ mod tests {
                 Some("id-wrong".to_string()),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     ..Default::default()
                 },
@@ -3100,6 +3168,7 @@ mod tests {
                 Some(crate::codex_config::test_codex_id_token("user-b")),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     ..Default::default()
                 },
@@ -3135,6 +3204,7 @@ mod tests {
                     obtained_at_ms: 43,
                 }),
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     ..Default::default()
                 },
@@ -3187,6 +3257,7 @@ mod tests {
                 Some(id_token),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     ..Default::default()
                 },
@@ -3324,6 +3395,7 @@ mod tests {
                 Some(crate::codex_config::test_codex_id_token("legacy-user")),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some("legacy-workspace"),
                     ..Default::default()
                 },
@@ -3397,6 +3469,7 @@ mod tests {
                 None,
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     pending_device_code: Some("device-auth-id"),
                     ..Default::default()
                 },
@@ -3496,6 +3569,7 @@ mod tests {
                     Some(crate::codex_config::test_codex_id_token("user-a")),
                     None,
                     AccountLoginContext {
+                        adopted: false,
                         target_account_id: Some(&account_id),
                         pending_device_code: Some("cancelled-waiting-flow"),
                         target_generation: Some(1),
@@ -3576,6 +3650,7 @@ mod tests {
                 Some(crate::codex_config::test_codex_id_token("user-a")),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     pending_device_code: Some("stale-flow"),
                     target_generation: Some(1),
@@ -3592,6 +3667,7 @@ mod tests {
                 Some(crate::codex_config::test_codex_id_token("user-a")),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     target_account_id: Some(&existing.id),
                     pending_device_code: Some("latest-flow"),
                     target_generation: Some(2),
@@ -3633,6 +3709,7 @@ mod tests {
                 Some(crate::codex_config::test_codex_id_token("user")),
                 None,
                 AccountLoginContext {
+                    adopted: false,
                     pending_device_code: Some("expired-flow"),
                     ..Default::default()
                 },

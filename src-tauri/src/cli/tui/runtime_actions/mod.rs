@@ -933,6 +933,9 @@ pub(crate) fn handle_action(
         Action::ProviderPoolOpen => providers::open_pool(&mut ctx),
         Action::ProviderBind { pool_id } => providers::bind(&mut ctx, pool_id),
         Action::ProviderSetDialect { id, dialect } => providers::set_dialect(&mut ctx, id, dialect),
+        Action::ProviderAddEndpoint { id, format, url } => {
+            providers::add_endpoint(&mut ctx, id, format, url)
+        }
         Action::ProviderModelFetch {
             base_url,
             is_full_url,

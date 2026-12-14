@@ -38,13 +38,12 @@ Members of the same ChatGPT workspace have separate local account IDs. Managed a
 
 ## Use another subscription in Grok Build or Antigravity
 
-In Grok Build, choose the **Codex** provider template. In Antigravity, choose **Codex** or **xAI (Grok)**. Bind a managed account, or use the default account. These providers show **Needs Proxy**; selecting one prompts you to enable routing. Adding the provider alone does not activate it.
+Subscription cards are not added by hand; they appear when the subscription is signed in. Each signed-in account is a card of its own, named after the sign-in (**Codex Sign On**, **Grok Sign On**) and showing its account where other cards show their URL. With ChatGPT signed in (`cc-switch-tui auth codex login`, or `codex login` in the Codex CLI), Claude Code, Grok Build, Antigravity, OpenCode, Hermes, OpenClaw and Pi list a **Codex Sign On** card per account. With xAI signed in (`cc-switch-tui auth xai login`, or `grok login`), Claude Code, Codex, Antigravity, OpenCode, Hermes, OpenClaw and Pi list a **Grok Sign On** card per account. The subscription's own app signs in itself: its **Sign On** card is its own login (Codex Sign On in Codex, Grok Sign On in Grok Build). Another account is a card there too: in Codex it signs Codex in with that account; in Grok Build it goes through the proxy. Claude Code and Antigravity sign-ins serve only their own app. Before any account is stored in cc-switch-tui, the app's own login is offered as one card that follows the default account. Cards routed through the proxy show **Needs Proxy**; selecting one prompts you to enable routing. In OpenCode, Hermes, OpenClaw and Pi a subscription card names its address at the local proxy, so the proxy has to be running while they use it ([Architecture](architecture.md#providers-sign-ins-and-apps)). To use OpenAI or xAI models by API key instead, add a custom provider with that key.
 
 ```bash
 cc-switch-tui auth codex login
-cc-switch-tui --app grokbuild provider add --name Codex --template codex-oauth --account-id <account-id>
-cc-switch-tui --app agy provider add --name Codex --template codex-oauth --account-id <account-id>
-cc-switch-tui --app agy provider add --name Grok --template xai-oauth
+cc-switch-tui --app grokbuild provider list   # Lists the Codex card
+cc-switch-tui --app agy provider list         # Lists Codex Sign On cards, and Grok Sign On once xAI is signed in
 ```
 
 Select the saved provider and enable that app's proxy before starting `grok` or `agy`. Credentials stay in the managed account store; native client configuration contains only a placeholder. A Codex route with no explicit account uses the default managed account, or an existing `codex login` when no managed account is stored. Provider quota uses that account. While the route is selected, Grok Build and Antigravity list that account's visible GPT models (such as Sol, Terra, Luna, and Astra) as separate choices and hide the app's own models. Grok Build also offers `/context-window` choices per peer that stay within that model's maximum: 256K and 500K for models whose maximum is at least 500K, plus 1M for models that reach 1M; smaller models keep their single window. The stored template still defaults to GPT-6.2 Sol with a 1M context window until the account catalog is available; once it is, each model's own maximum becomes the default. xAI uses Grok 4.7 with 500K. Editing and saving preserves model settings for the selected profile. Claude Code's Codex template maps Fable to Astra, Opus/Sonnet to Sol, and Haiku to Luna. The same activation rule applies to every provider marked as needing local routing: selecting it records the choice, and enabling that app's proxy publishes it. Changing the default managed account or removing an account does not rewrite an active route; re-enable the route or restart the proxy daemon afterwards so the published models and requests use the new account.
@@ -54,7 +53,7 @@ Provider permission for routing a ChatGPT/Codex or xAI/Grok subscription through
 
 ## xAI / Grok OAuth routing
 
-Claude Code and Codex's `xai-oauth` templates require the local proxy. Grok Build Official can use its native login directly, or use the proxy for managed routing.
+Claude Code and Codex's Grok Sign On cards require the local proxy. Grok Sign On in Grok Build can use its native login directly, or use the proxy for managed routing.
 
 ### Reuse an existing login
 
@@ -65,21 +64,15 @@ Native credential refreshes can update `~/.grok/auth.json`, while preserving a c
 ### Configure routes
 
 ```bash
-cc-switch-tui --app claude provider add --name "xAI Grok" --id xai-claude --template xai-oauth
-cc-switch-tui --app claude provider switch xai-claude
+cc-switch-tui --app claude provider list            # The Grok Sign On card's ID
+cc-switch-tui --app claude provider switch <id>
 cc-switch-tui --app claude proxy enable
-
-cc-switch-tui --app codex provider add --name "xAI Grok" --id xai-codex --template xai-oauth
-cc-switch-tui --app codex provider switch xai-codex
-cc-switch-tui --app codex proxy enable
-
-cc-switch-tui --app claude provider quota xai-claude
-cc-switch-tui --app codex provider quota xai-codex
+cc-switch-tui --app claude provider quota <id>
 ```
 
-The Codex template publishes a Grok model catalog and does not require ChatGPT login. Quota queries use the bound account and report the weekly window, without inventing a five-hour window. Native official quota queries can read Grok's auth file without modifying it when no managed account is available.
+Codex works the same way with `--app codex`. Its card publishes a Grok model catalog and does not require ChatGPT login. Quota queries use the bound account and report the weekly window, without inventing a five-hour window. Native official quota queries can read Grok's auth file without modifying it when no managed account is available.
 
-Grok Build Official also supports a managed route:
+Grok Sign On in Grok Build also supports a managed route:
 
 ```bash
 cc-switch-tui --app grokbuild provider switch grokbuild-official
@@ -96,7 +89,7 @@ Providers that require routing show a **Needs Proxy** badge. Choosing a template
 
 ### Search and usage
 
-The Grok Official proxy profile enables backend search and preserves MCP servers and user search-model settings. The proxy does not force tool priority: Grok may still choose a configured skill such as Tavily.
+The Grok Sign On proxy profile enables backend search and preserves MCP servers and user search-model settings. The proxy does not force tool priority: Grok may still choose a configured skill such as Tavily.
 
 The **Proxy Dashboard** shows request activity. **Usage** records tokens reported in upstream responses, including Responses API JSON and streaming responses; missing token counts are not estimated, and cached tokens are not counted twice. Subscription **quota** is a separate account-level limit, so these displays need not change together.
 

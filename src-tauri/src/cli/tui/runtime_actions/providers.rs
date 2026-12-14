@@ -304,15 +304,27 @@ pub(super) fn apply_routing_choice(
         );
     }
     activate()?;
-    refresh_provider_data_after_write(ctx, &state).map_err(|error| AppError::Message(crate::t!(format!("Routing was enabled and the provider switched, but refreshing the view failed: {error}"), format!("路由已开启且供应商已切换，但刷新界面失败：{error}"))))?;
     ctx.app.overlay = Overlay::None;
-    ctx.app.push_toast(
-        crate::t!(
-            "Routing is enabled for the selected provider. Restart the app to use it.",
-            "已为所选供应商开启路由，请重启应用使用。"
-        ),
-        ToastKind::Success,
-    );
+    // Routing is on: finish the switch the user asked for, which writes the
+    // provider's own settings (models, catalog) to the app.
+    let switched = load_state().and_then(|state| do_switch(ctx, state, id));
+    if let Err(error) = switched {
+        let _ = load_state().map(|state| refresh_provider_data_after_write(ctx, &state));
+        return Err(AppError::Message(crate::t!(
+            format!("Routing was enabled, but switching to the provider failed: {error}"),
+            format!("路由已开启，但切换供应商失败：{error}")
+        )));
+    }
+    if !ctx.app.app_type.is_additive_mode() && ctx.app.app_type != crate::app_config::AppType::Codex
+    {
+        ctx.app.push_toast(
+            crate::t!(
+                "Routing is enabled and the provider is in use. Restart the app to use it.",
+                "已开启路由并切换到该供应商，请重启应用使用。"
+            ),
+            ToastKind::Success,
+        );
+    }
     Ok(())
 }
 
@@ -665,6 +677,28 @@ pub(super) fn set_dialect(
     ProviderService::set_dialect(&state, ctx.app.app_type.clone(), &id, dialect)?;
     ctx.app.push_toast(
         texts::tui_toast_dialect_set(crate::cli::tui::app::dialect_choice_label(dialect)),
+        ToastKind::Success,
+    );
+    refresh_provider_and_config_data_after_write(ctx, &state)?;
+    Ok(())
+}
+
+pub(super) fn add_endpoint(
+    ctx: &mut RuntimeActionContext<'_>,
+    id: String,
+    format: crate::domain::WireFormat,
+    url: String,
+) -> Result<(), AppError> {
+    let state = load_state()?;
+    let pool = ProviderService::add_endpoint(&state, ctx.app.app_type.clone(), &id, format, &url)?;
+    let formats = pool
+        .endpoints
+        .iter()
+        .map(|endpoint| endpoint.format.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    ctx.app.push_toast(
+        texts::tui_toast_endpoint_added(&pool.name, &formats),
         ToastKind::Success,
     );
     refresh_provider_and_config_data_after_write(ctx, &state)?;

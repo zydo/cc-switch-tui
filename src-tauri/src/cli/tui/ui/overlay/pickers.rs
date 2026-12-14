@@ -785,11 +785,14 @@ pub(super) fn render_managed_account_picker_overlay(
             } else {
                 texts::tui_marker_inactive()
             };
+            let default_login = status
+                .accounts
+                .iter()
+                .find(|account| account.is_default)
+                .map(|account| account.login.as_str());
             return Some(ListItem::new(Line::raw(format!(
                 "{marker}  {}",
-                if matches!(app.form.as_ref(), Some(crate::cli::tui::form::FormState::ProviderAdd(provider)) if provider.is_codex_official_provider()) {
-                    texts::tui_codex_native_login()
-                } else if auth_provider == "agy_oauth" { crate::t!("Use current native sign-in", "使用当前原生登录") } else { texts::tui_managed_accounts_follow_default() }
+                texts::tui_managed_accounts_follow_default_as(default_login)
             ))));
         }
 

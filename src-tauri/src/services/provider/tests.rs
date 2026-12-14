@@ -7981,3 +7981,188 @@ context_window = 1000
     );
     runtime.block_on(state.proxy_service.stop()).unwrap();
 }
+
+#[cfg(feature = "cli")]
+#[test]
+#[serial]
+fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
+    use crate::domain::{Credential, OAuthKind};
+    let temp_home = TempDir::new().expect("create temp home");
+    let _env = TestEnvGuard::isolated(temp_home.path());
+    std::fs::create_dir_all(crate::config::get_claude_config_dir()).expect("create ~/.claude");
+    std::fs::create_dir_all(crate::hermes_config::get_hermes_dir()).expect("create ~/.hermes");
+    let _manager = crate::blocking::run_async(
+        crate::services::CodexOAuthService::test_manager_with_account(
+            "acct-a",
+            "refresh-a",
+            Some("a@example.com"),
+            Some("access-a"),
+            Some(i64::MAX),
+        ),
+    )
+    .expect("seed first account");
+    let state = state_from_config(MultiAppConfig::default());
+
+    // A card from before, following the default account.
+    let card = crate::cli::commands::provider_input::build_provider_from_add_template(
+        &AppType::Claude,
+        crate::cli::commands::provider_input::ProviderAddTemplate::CodexOauth,
+        &[],
+    )
+    .expect("codex oauth card");
+    ProviderService::add(&state, AppType::Claude, card).expect("add card");
+
+    crate::blocking::run_async(crate::services::CodexOAuthService::seed_account_for_tests(
+        "acct-b",
+        "refresh-b",
+        Some("b@example.com"),
+        Some("access-b"),
+        Some(i64::MAX),
+    ))
+    .expect("seed second account");
+    ProviderService::add_subscription_cards(&state, OAuthKind::ChatGpt).expect("cards");
+
+    let mut accounts: Vec<Option<String>> = ProviderService::pool(&state)
+        .expect("pool")
+        .into_iter()
+        .filter_map(|entry| match entry.provider.credential {
+            Credential::OAuth {
+                kind: OAuthKind::ChatGpt,
+                account_id,
+            } => Some(account_id),
+            _ => None,
+        })
+        .collect();
+    accounts.sort();
+    // Every card names its account; none follows "the default" any more.
+    assert_eq!(
+        accounts,
+        vec![Some("acct-a".to_string()), Some("acct-b".to_string())]
+    );
+
+    let claude = ProviderService::list(&state, AppType::Claude).expect("list claude");
+    let mut labels: Vec<String> = claude
+        .values()
+        .filter(|provider| provider.name == "Codex Sign On")
+        .filter_map(|provider| {
+            crate::services::sign_on::card_account_label(&AppType::Claude, provider)
+        })
+        .collect();
+    labels.sort();
+    assert_eq!(labels, vec!["a@example.com", "b@example.com"]);
+    // Codex signs in itself, but neither account is its own login: both are
+    // cards there too, through the proxy.
+    let codex = ProviderService::list(&state, AppType::Codex).expect("list codex");
+    let codex_cards = codex
+        .values()
+        .filter(|provider| provider.is_codex_oauth())
+        .count();
+    assert_eq!(codex_cards, 2);
+    // Apps the proxy does not take over list them too, at their address at
+    // the proxy.
+    for app in [
+        AppType::Hermes,
+        AppType::OpenCode,
+        AppType::OpenClaw,
+        AppType::Pi,
+    ] {
+        let cards: Vec<Provider> = ProviderService::list(&state, app.clone())
+            .expect("list")
+            .into_values()
+            .filter(|provider| provider.is_codex_oauth())
+            .collect();
+        assert_eq!(cards.len(), 2, "{app:?}");
+        assert!(crate::pool::needs_running_proxy(&app, &cards[0]), "{app:?}");
+        let routed = super::subscription_at_proxy(&app, &cards[0]).expect("routed");
+        let shared = crate::pool::apps::extract(&app, &routed);
+        let url = shared.base_url.expect("url");
+        assert!(
+            url.contains(&format!("/p/{}/{}/v1", app.as_str(), cards[0].id)),
+            "{app:?}: {url}"
+        );
+        assert!(crate::pool::is_proxy_card_address(&url), "{url}");
+        if app == AppType::Hermes {
+            // Adding the card to Hermes' config writes its address there.
+            ProviderService::switch(&state, AppType::Hermes, &cards[0].id).expect("add to hermes");
+            let live = crate::hermes_config::get_providers().expect("hermes config");
+            let entry = live
+                .iter()
+                .find(|(id, _)| **id == cards[0].id)
+                .map(|(_, entry)| entry.clone())
+                .unwrap_or_else(|| {
+                    panic!(
+                        "hermes entry {}: {live:?} / {:?}",
+                        cards[0].id,
+                        std::fs::read_to_string(crate::hermes_config::get_hermes_config_path())
+                    )
+                });
+            assert!(
+                entry
+                    .to_string()
+                    .contains(&format!("/p/hermes/{}/v1", cards[0].id)),
+                "{entry}"
+            );
+        }
+        // The stored copy keeps the subscription's own address.
+        assert!(!crate::pool::apps::extract(&app, &cards[0])
+            .base_url
+            .is_some_and(|url| crate::pool::is_proxy_card_address(&url)));
+    }
+    crate::services::CodexOAuthService::reset_for_tests();
+}
+
+/// After the manager's database is reset, Pi's models.json still holds the
+/// entries written before: a provider Hermes also names (same key, the
+/// vendor's other address) and a subscription card's proxy address. Neither
+/// becomes a provider of its own.
+#[test]
+#[serial]
+fn entries_left_in_an_apps_config_are_not_imported_twice() {
+    let temp_home = TempDir::new().expect("create temp home");
+    let _env = TestEnvGuard::isolated(temp_home.path());
+    let models = crate::pi_config::get_pi_models_path().expect("pi models path");
+    std::fs::create_dir_all(models.parent().unwrap()).expect("create pi dir");
+    std::fs::write(
+        &models,
+        serde_json::to_string_pretty(&json!({"providers": {
+            "deepseek": {
+                "baseUrl": "https://api.deepseek.com/anthropic",
+                "apiKey": "sk-deepseek-0003",
+                "api": "anthropic-messages",
+                "models": [{"id": "deepseek-flash", "name": "deepseek-flash"}]
+            },
+            "codex-sign-on": {
+                "baseUrl": "http://127.0.0.1:15721/p/pi/codex-sign-on/v1",
+                "apiKey": "cc-switch-tui",
+                "api": "openai-responses",
+                "models": [{"id": "gpt-6.3-sol", "name": "gpt-6.3-sol"}]
+            }
+        }}))
+        .unwrap(),
+    )
+    .expect("write pi models");
+    let hermes = crate::hermes_config::get_hermes_config_path();
+    std::fs::create_dir_all(hermes.parent().unwrap()).expect("create hermes dir");
+    std::fs::write(
+        &hermes,
+        "custom_providers:\n- name: deepseek\n  base_url: https://api.deepseek.com\n  api_key: sk-deepseek-0003\n  api_mode: chat_completions\n",
+    )
+    .expect("write hermes config");
+
+    let state = state_from_config(MultiAppConfig::default());
+    ProviderService::import_pi_providers_from_live(&state).expect("import pi");
+    ProviderService::import_hermes_providers_from_live(&state).expect("import hermes");
+
+    let pool = ProviderService::pool(&state).expect("pool");
+    let api_keys: Vec<_> = pool
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.provider.credential,
+                crate::domain::Credential::ApiKey { .. }
+            )
+        })
+        .map(|entry| entry.provider.id.clone())
+        .collect();
+    assert_eq!(api_keys, vec!["deepseek".to_string()], "{api_keys:?}");
+}

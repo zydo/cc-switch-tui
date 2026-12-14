@@ -61,7 +61,7 @@ pub(super) fn add(
     }
 
     let native_inserted = if add_to_live {
-        crate::pi_config::insert_pi_provider(&provider.id, &provider.settings_config)?
+        crate::pi_config::insert_pi_provider(&provider.id, &live_settings(&provider))?
     } else {
         false
     };
@@ -147,7 +147,7 @@ pub(super) fn update(
     ProviderService::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
     let previous_native =
-        crate::pi_config::replace_pi_provider_if_present(&original_id, &provider.settings_config)?;
+        crate::pi_config::replace_pi_provider_if_present(&original_id, &live_settings(&provider))?;
     if let Err(error) = state.db.save_provider(app_type.as_str(), &provider) {
         if let Some(previous_native) = previous_native.as_ref() {
             if let Err(rollback) = crate::pi_config::replace_pi_provider(
@@ -246,13 +246,18 @@ fn sync_native_locked(
         let mut provider = saved.get(id).cloned().unwrap_or_else(|| {
             let name = native_provider_name(config).unwrap_or(id).to_string();
             let mut imported = Provider::with_id(id.clone(), name, config.clone(), None);
+            crate::provider_brand::adopt_official_name(&AppType::Pi, &mut imported);
             imported.category = Some("custom".to_string());
             imported.icon = Some("pi".to_string());
             imported
         });
         let is_new = !saved.contains_key(id);
+        if is_new && ProviderService::import_is_known(state, &AppType::Pi, &provider) {
+            continue;
+        }
         let previous_name = provider.name.clone();
-        let previous_config = provider.settings_config.clone();
+        // A subscription's entry names the proxy's address for it.
+        let previous_config = live_settings(&provider);
         merge_native_config(&mut provider, config.clone());
         if !is_new && provider.name == previous_name && provider.settings_config == previous_config
         {
@@ -889,4 +894,12 @@ mod tests {
             .expect("global selection is advisory for deletion");
         assert!(!crate::pi_config::pi_provider_exists("cc-switch-tui-test").unwrap());
     }
+}
+
+/// The entry models.json holds for `provider` (a subscription names the
+/// proxy's address for it).
+pub(super) fn live_settings(provider: &Provider) -> Value {
+    super::subscription_at_proxy(&AppType::Pi, provider)
+        .map(|routed| routed.settings_config)
+        .unwrap_or_else(|| provider.settings_config.clone())
 }

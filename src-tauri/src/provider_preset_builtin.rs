@@ -16,6 +16,149 @@ pub(crate) enum BuiltinProviderPresetId {
     OpenRouter,
 }
 
+impl BuiltinProviderPresetId {
+    pub(crate) const ALL: [BuiltinProviderPresetId; 11] = [
+        Self::DeepSeek,
+        Self::Kimi,
+        Self::Qwen,
+        Self::ZhipuGlm,
+        Self::ZhipuGlmEn,
+        Self::ModelScope,
+        Self::MiniMax,
+        Self::XiaomiMimo,
+        Self::XiaomiMimoTokenPlan,
+        Self::OpenCodeGo,
+        Self::OpenRouter,
+    ];
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::DeepSeek => "deepseek",
+            Self::Kimi => "kimi",
+            Self::Qwen => "qwen",
+            Self::ZhipuGlm => "zhipu_glm",
+            Self::ZhipuGlmEn => "zhipu_glm_en",
+            Self::ModelScope => "modelscope",
+            Self::MiniMax => "minimax",
+            Self::XiaomiMimo => "xiaomi_mimo",
+            Self::XiaomiMimoTokenPlan => "xiaomi_mimo_token_plan",
+            Self::OpenCodeGo => "opencode_go",
+            Self::OpenRouter => "openrouter",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|preset| preset.as_str() == value)
+    }
+}
+
+/// The apps with their own version of the built-in vendor presets.
+const PRESET_APPS: [AppType; 3] = [AppType::Claude, AppType::Codex, AppType::Agy];
+
+/// `app`'s version of `preset` as a provider, if the app has one.
+pub(crate) fn preset_provider(
+    app_type: &AppType,
+    preset: BuiltinProviderPresetId,
+) -> Option<crate::Provider> {
+    serde_json::from_value(builtin_provider_preset_value(app_type, preset)?).ok()
+}
+
+/// Every endpoint the vendor behind `preset` serves, one per wire format,
+/// gathered from each app's version of the preset (the presets stay the
+/// only place the URLs are written). Their dialect is the preset's.
+pub(crate) fn preset_endpoints(preset: BuiltinProviderPresetId) -> Vec<crate::domain::Endpoint> {
+    let mut endpoints: Vec<crate::domain::Endpoint> = Vec::new();
+    for app in PRESET_APPS {
+        let Some(provider) = preset_provider(&app, preset) else {
+            continue;
+        };
+        let (pool, _) = crate::pool::split(&app, &provider, None);
+        for mut endpoint in pool.endpoints {
+            if endpoints
+                .iter()
+                .any(|known| known.format == endpoint.format)
+            {
+                continue;
+            }
+            endpoint.dialect = preset_dialect(preset);
+            endpoint.dialect_chosen = true;
+            endpoints.push(endpoint);
+        }
+    }
+    for (format, url) in other_vendor_endpoints(preset) {
+        if endpoints.iter().any(|known| known.format == *format) {
+            continue;
+        }
+        let mut endpoint = crate::domain::Endpoint::new(*format, preset_dialect(preset), *url);
+        endpoint.dialect_chosen = true;
+        endpoints.push(endpoint);
+    }
+    endpoints
+}
+
+/// The vendor's documented endpoints no app's version of its preset uses,
+/// so that an app speaking that format talks to the vendor directly instead
+/// of through the proxy. Checked against the vendors' API docs, 2026-12-11.
+fn other_vendor_endpoints(
+    preset: BuiltinProviderPresetId,
+) -> &'static [(crate::domain::WireFormat, &'static str)] {
+    use crate::domain::WireFormat::{Anthropic, OpenAiChat, OpenAiResponses};
+    use BuiltinProviderPresetId::*;
+    match preset {
+        // platform.kimi.ai: /v1 serves chat completions and responses.
+        Kimi => &[
+            (OpenAiResponses, "https://api.moonshot.ai/v1"),
+            (Anthropic, "https://api.moonshot.ai/anthropic"),
+        ],
+        // Model Studio base URLs, Singapore (DashScope domain).
+        Qwen => &[(
+            Anthropic,
+            "https://dashscope-intl.aliyuncs.com/apps/anthropic",
+        )],
+        MiniMax => &[(OpenAiChat, "https://api.minimaxi.com/v1")],
+        XiaomiMimo => &[(OpenAiChat, "https://api.xiaomimimo.com/v1")],
+        XiaomiMimoTokenPlan => &[(OpenAiChat, "https://token-plan-cn.xiaomimimo.com/v1")],
+        OpenRouter => &[(OpenAiChat, "https://openrouter.ai/api/v1")],
+        DeepSeek | ZhipuGlm | ZhipuGlmEn | ModelScope | OpenCodeGo => &[],
+    }
+}
+
+/// The vendor preset whose addresses `urls` all are, if any. A provider
+/// with one endpoint at a relay is not the vendor's.
+pub(crate) fn preset_at<'a>(
+    urls: impl IntoIterator<Item = &'a str>,
+) -> Option<BuiltinProviderPresetId> {
+    let normalize = |url: &str| url.trim().trim_end_matches('/').to_ascii_lowercase();
+    let urls: Vec<String> = urls.into_iter().map(normalize).collect();
+    if urls.is_empty() {
+        return None;
+    }
+    BuiltinProviderPresetId::ALL.into_iter().find(|preset| {
+        let vendor: Vec<String> = preset_endpoints(*preset)
+            .iter()
+            .map(|endpoint| normalize(&endpoint.base_url))
+            .collect();
+        urls.iter().all(|url| vendor.contains(url))
+    })
+}
+
+/// The models the vendor behind `preset` offers by default, its main model
+/// first, as the apps' versions of the preset name them.
+pub(crate) fn preset_models(preset: BuiltinProviderPresetId) -> Vec<String> {
+    for app in PRESET_APPS {
+        let Some(provider) = preset_provider(&app, preset) else {
+            continue;
+        };
+        let models = crate::pool::split(&app, &provider, None).0.models;
+        if !models.is_empty() {
+            return models;
+        }
+    }
+    Vec::new()
+}
+
 pub(crate) fn builtin_provider_preset_value(
     app_type: &AppType,
     preset: BuiltinProviderPresetId,
@@ -30,6 +173,7 @@ pub(crate) fn builtin_provider_preset_value(
         value["meta"] = json!({});
     }
     value["meta"]["dialect"] = json!(preset_dialect(preset));
+    value["meta"]["preset"] = json!(preset.as_str());
     Some(value)
 }
 

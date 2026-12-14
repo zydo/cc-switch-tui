@@ -289,7 +289,10 @@ async fn converse_with_dialect(
             .iter()
             .map(|spec| spec::provider(route.app(), spec))
             .collect(),
-        ProxyOptions { failover },
+        ProxyOptions {
+            failover,
+            listen_all: false,
+        },
     )
     .await;
     wire_subscription(route.upstream, &upstream.base("primary"));
@@ -899,7 +902,10 @@ pub mod scenarios {
                 spec::provider(route.app(), &first),
                 spec::provider(route.app(), &second),
             ],
-            ProxyOptions { failover: true },
+            ProxyOptions {
+                failover: true,
+                listen_all: false,
+            },
         )
         .await;
         upstream.reply(Script::Text(503, "primary unavailable".into()));
@@ -1246,4 +1252,109 @@ mod failover {
     async fn agy() {
         scenarios::failover(Route::new("agy", Format::Chat, Up::Anthropic)).await
     }
+}
+
+/// Apps the proxy does not take over reach a subscription card at its
+/// address, `/p/<app>/<id>/v1/responses`: the request goes to that card's
+/// subscription with its token, whatever the app's current provider is.
+/// Other apps, other keys and web pages are refused.
+#[tokio::test]
+async fn a_card_address_serves_that_cards_subscription() {
+    const KEY: (&str, &str) = ("authorization", "Bearer cc-switch-tui");
+    for upstream_kind in [Up::CodexOAuth, Up::XaiOAuth] {
+        let upstream = Upstream::start().await;
+        let spec = Spec::new("primary", upstream_kind, &upstream.base("primary")).model(MODEL);
+        let proxy = Proxy::start(
+            AppType::OpenCode,
+            vec![spec::provider(AppType::Claude, &spec)],
+        )
+        .await;
+        wire_subscription(upstream_kind, &upstream.base("primary"));
+        let (json, sse) =
+            proto::upstream_reply(Format::Responses, MODEL, Answer::Text, proto::TOOL);
+        upstream.reply(Script::ByStream(json, sse));
+        let body = proto::client_request(Format::Responses, MODEL, Ask::default());
+        let reply = proxy
+            .post("/p/opencode/primary/v1/responses", &[KEY], &body)
+            .await;
+        reply.ok();
+        let seen = upstream.seen();
+        assert_eq!(seen.len(), 1, "{upstream_kind:?}: {seen:#?}");
+        let auth = seen[0].header("authorization").unwrap_or_default();
+        assert!(
+            auth.ends_with(SUBSCRIPTION_TOKEN),
+            "{upstream_kind:?}: upstream got {auth}"
+        );
+        for (path, headers, status) in [
+            ("/p/opencode/no-such-card/v1/responses", vec![KEY], 404),
+            (
+                "/p/opencode/primary/v1/responses",
+                vec![("authorization", "Bearer other")],
+                404,
+            ),
+            ("/p/claude/primary/v1/responses", vec![KEY], 404),
+            (
+                "/p/opencode/primary/v1/responses",
+                vec![KEY, ("origin", "https://example.com")],
+                403,
+            ),
+        ] {
+            let refused = proxy.post(path, &headers, &body).await;
+            assert_eq!(refused.status, status, "{path} {headers:?}");
+        }
+        assert_eq!(
+            upstream.seen().len(),
+            1,
+            "a refused request reached upstream"
+        );
+        proxy.stop().await;
+    }
+}
+
+/// The card key is public, so a card address answers only this machine,
+/// even when the proxy listens on every interface.
+#[tokio::test]
+async fn a_card_address_refuses_other_machines() {
+    // This machine's own non-loopback address, reached like a LAN peer.
+    let Some(lan) = std::net::UdpSocket::bind("0.0.0.0:0")
+        .and_then(|socket| {
+            socket.connect("192.0.2.1:9")?;
+            socket.local_addr()
+        })
+        .ok()
+        .map(|addr| addr.ip())
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+    else {
+        eprintln!("no non-loopback interface; skipping");
+        return;
+    };
+    let upstream = Upstream::start().await;
+    let spec = Spec::new("primary", Up::CodexOAuth, &upstream.base("primary")).model(MODEL);
+    let proxy = Proxy::start_with(
+        AppType::OpenCode,
+        vec![spec::provider(AppType::Claude, &spec)],
+        ProxyOptions {
+            failover: false,
+            listen_all: true,
+        },
+    )
+    .await;
+    wire_subscription(Up::CodexOAuth, &upstream.base("primary"));
+    let port = proxy.origin.rsplit(':').next().unwrap().to_string();
+    let body = proto::client_request(Format::Responses, MODEL, Ask::default());
+    let reply = reqwest::Client::new()
+        .post(format!(
+            "http://{lan}:{port}/p/opencode/primary/v1/responses"
+        ))
+        .header("authorization", "Bearer cc-switch-tui")
+        .json(&body)
+        .send()
+        .await
+        .expect("send request from the LAN address");
+    assert_eq!(reply.status().as_u16(), 403);
+    assert!(
+        upstream.seen().is_empty(),
+        "a refused request reached upstream"
+    );
+    proxy.stop().await;
 }

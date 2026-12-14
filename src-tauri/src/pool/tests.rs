@@ -39,6 +39,7 @@ fn as_value(provider: &AppProvider) -> Value {
     let mut provider = provider.clone();
     if let Some(meta) = provider.meta.as_mut() {
         meta.pool_base = None;
+        meta.pool_endpoints = None;
     }
     let mut value = serde_json::to_value(provider).expect("serialize");
     if value.get("meta") == Some(&serde_json::json!({})) {
@@ -196,4 +197,48 @@ fn subscriptions_keep_their_kind_and_account() {
     );
     // Not usable outside the proxied apps.
     assert!(!visible_in(&AppType::OpenCode, &pool));
+}
+
+#[test]
+fn a_copy_carries_every_endpoint_and_saving_it_edits_them() {
+    let claude = stored(&AppType::Claude, WireFormat::Anthropic);
+    let (pool, _) = split(&AppType::Claude, &claude, None);
+    let mut chat = stored(&AppType::OpenCode, WireFormat::OpenAiChat);
+    chat.settings_config["options"]["baseURL"] = json!("https://api.vendor.test/chat");
+    let (pool, _) = split(&AppType::OpenCode, &chat, Some(&pool));
+
+    // Codex's copy lists both endpoints though it uses one.
+    let mut codex = project(&AppType::Codex, &pool, None);
+    let listed = codex
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.pool_endpoints.clone())
+        .expect("endpoints");
+    assert_eq!(listed.len(), 2);
+
+    // Its form adds a Responses endpoint and changes the Anthropic one.
+    let mut edited = listed.clone();
+    edited
+        .iter_mut()
+        .find(|e| e.format == WireFormat::Anthropic)
+        .unwrap()
+        .base_url = "https://api.vendor.test/anthropic".into();
+    edited.push(domain::Endpoint::new(
+        WireFormat::OpenAiResponses,
+        domain::Dialect::Standard,
+        "https://api.vendor.test/responses",
+    ));
+    codex.meta.as_mut().unwrap().pool_endpoints = Some(edited);
+    let saved = merge(&AppType::Codex, &codex, Some(&pool));
+    assert_eq!(saved.endpoints.len(), 3);
+    assert_eq!(
+        saved
+            .endpoint(WireFormat::Anthropic)
+            .map(|e| e.base_url.as_str()),
+        Some("https://api.vendor.test/anthropic")
+    );
+
+    // The list is never stored in the app's binding.
+    let (_, binding) = split(&AppType::Codex, &codex, Some(&pool));
+    assert!(binding.settings["meta"].get("poolEndpoints").is_none());
 }

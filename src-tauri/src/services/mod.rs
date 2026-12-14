@@ -32,6 +32,7 @@ pub mod session_usage_driver;
 pub mod session_usage_gemini;
 pub mod session_usage_opencode;
 pub mod session_usage_pi;
+pub mod sign_on;
 pub mod skill;
 pub mod speedtest;
 pub mod sql_helpers;

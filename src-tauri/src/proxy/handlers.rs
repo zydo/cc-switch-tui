@@ -383,8 +383,16 @@ pub async fn handle_agy(
         path.push('?');
         path.push_str(query);
     }
-    handle_passthrough_request_with_model(state, headers, body, AppType::Agy, path, requested_model)
-        .await
+    handle_passthrough_request_with_model(
+        state,
+        headers,
+        body,
+        AppType::Agy,
+        path,
+        requested_model,
+        None,
+    )
+    .await
 }
 
 pub async fn handle_agy_models(State(state): State<ProxyServerState>, uri: Uri) -> Response {
@@ -509,7 +517,7 @@ async fn handle_claude_request(
         );
         let response = forward_result.response;
         let status = response.status();
-        let success_sync = status.is_success().then(|| SuccessSyncInfo {
+        let success_sync = (status.is_success() && !context.pinned).then(|| SuccessSyncInfo {
             app_type: context.app_type.clone(),
             provider: forward_result.provider.clone(),
             current_provider_id_at_start: context.current_provider_id_at_start.clone(),
@@ -605,7 +613,7 @@ async fn handle_claude_request(
     );
     let response = forward_result.response;
     let status = response.status;
-    let success_sync = status.is_success().then(|| SuccessSyncInfo {
+    let success_sync = (status.is_success() && !context.pinned).then(|| SuccessSyncInfo {
         app_type: context.app_type.clone(),
         provider: provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),
@@ -726,7 +734,100 @@ async fn handle_passthrough_request(
     app_type: AppType,
     endpoint: String,
 ) -> Response {
-    handle_passthrough_request_with_model(state, headers, body, app_type, endpoint, None).await
+    handle_passthrough_request_with_model(state, headers, body, app_type, endpoint, None, None)
+        .await
+}
+
+/// A Responses request addressed to one provider:
+/// `/p/<app>/<provider id>/v1/responses`. Apps the proxy does not take over
+/// (OpenCode, Hermes, OpenClaw, Pi) reach a subscription this way; their
+/// config names this address for the subscription's card. The request is
+/// served as Grok Build serves a Responses request, with the card's
+/// subscription.
+pub async fn handle_pinned_responses(
+    State(state): State<ProxyServerState>,
+    axum::extract::Path((app, id)): axum::extract::Path<(String, String)>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    uri: Uri,
+    mut headers: HeaderMap,
+    body_bytes: Bytes,
+) -> Response {
+    let refuse = |status: StatusCode, message: String| {
+        (status, Json(json!({ "error": message }))).into_response()
+    };
+    // The placeholder key is public: a card address serves the sign-in only
+    // to apps on this machine, even when the proxy listens on every
+    // interface.
+    if !peer.ip().to_canonical().is_loopback() {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            crate::t!(
+                "card addresses serve only this machine",
+                "卡片地址只为本机提供服务"
+            )
+            .into(),
+        );
+    }
+    // Only apps the proxy does not take over use card addresses, from their
+    // own config with the placeholder key; a web page may not.
+    if headers.contains_key(axum::http::header::ORIGIN) {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "cross-origin requests are refused".into(),
+        );
+    }
+    let additive =
+        <AppType as std::str::FromStr>::from_str(&app).is_ok_and(|app| app.is_additive_mode());
+    let presented = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .map(str::trim);
+    if !additive || presented != Some(crate::services::provider::PROXY_CARD_KEY) {
+        return refuse(StatusCode::NOT_FOUND, format!("No provider {id} in {app}"));
+    }
+    let provider = match state.db.routed_view(&app, &id, &AppType::GrokBuild) {
+        Ok(Some(provider)) => provider,
+        Ok(None) => {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({"error": crate::t!(
+                    format!("No provider {id} in {app}"),
+                    format!("{app} 中没有供应商 {id}")
+                )})),
+            )
+                .into_response()
+        }
+        Err(error) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({"error": error.to_string()})),
+            )
+                .into_response()
+        }
+    };
+    let body_bytes = match decode_codex_request_body(&mut headers, body_bytes) {
+        Ok(bytes) => bytes,
+        Err(err) => return err.into_response(),
+    };
+    let body = match Json::<Value>::from_bytes(&body_bytes) {
+        Ok(Json(body)) => body,
+        Err(err) => return err.into_response(),
+    };
+    let body = match require_json_object(body) {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    handle_passthrough_request_with_model(
+        state,
+        headers,
+        body,
+        AppType::GrokBuild,
+        endpoint_with_query(&uri, "/responses"),
+        None,
+        Some(provider),
+    )
+    .await
 }
 
 async fn handle_passthrough_request_with_model(
@@ -736,17 +837,19 @@ async fn handle_passthrough_request_with_model(
     app_type: AppType,
     endpoint: String,
     requested_model: Option<String>,
+    pinned: Option<Provider>,
 ) -> Response {
     state
         .record_estimated_input_tokens(estimate_tokens_from_value(&body))
         .await;
-    let mut context = match HandlerContext::load(&state, app_type, &headers, &body).await {
-        Ok(context) => context,
-        Err(error) => {
-            state.record_request_error(&error).await;
-            return proxy_error_response(error);
-        }
-    };
+    let mut context =
+        match HandlerContext::load_with(&state, app_type, &headers, &body, pinned).await {
+            Ok(context) => context,
+            Err(error) => {
+                state.record_request_error(&error).await;
+                return proxy_error_response(error);
+            }
+        };
 
     if let Some(format) = crate::domain::WireFormat::of_request_path(&endpoint) {
         context.client_format = Some(format);
@@ -850,7 +953,7 @@ async fn handle_passthrough_request_with_model(
         let response = forward_result.response;
         let status = response.status();
         let converted = forward_result.exchange.is_some();
-        let success_sync = status.is_success().then(|| SuccessSyncInfo {
+        let success_sync = (status.is_success() && !context.pinned).then(|| SuccessSyncInfo {
             app_type: context.app_type.clone(),
             provider: forward_result.provider.clone(),
             current_provider_id_at_start: context.current_provider_id_at_start.clone(),
@@ -1011,7 +1114,7 @@ async fn handle_passthrough_request_with_model(
     };
 
     let response = forward_result.response;
-    let success_sync = response.status.is_success().then(|| SuccessSyncInfo {
+    let success_sync = (response.status.is_success() && !context.pinned).then(|| SuccessSyncInfo {
         app_type: context.app_type.clone(),
         provider: forward_result.provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),
@@ -1248,7 +1351,7 @@ async fn finish_codex_live_aware_response(
     let response = forward_result.response;
     let exchange = forward_result.exchange;
     let status = response.status();
-    let success_sync = status.is_success().then(|| SuccessSyncInfo {
+    let success_sync = (status.is_success() && !context.pinned).then(|| SuccessSyncInfo {
         app_type: context.app_type.clone(),
         provider: provider.clone(),
         current_provider_id_at_start: context.current_provider_id_at_start.clone(),

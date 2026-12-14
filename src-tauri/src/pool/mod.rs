@@ -114,8 +114,21 @@ pub fn split(
     pool.icon_color = provider.icon_color.clone();
     pool.created_at = provider.created_at.or(pool.created_at);
     pool.sort_index = provider.sort_index.or(pool.sort_index);
+    // A form that edited every endpoint sends the whole list; the copy's own
+    // endpoint below is then one of them.
+    if let Some(endpoints) = meta.and_then(|meta| meta.pool_endpoints.clone()) {
+        if !endpoints.is_empty() {
+            pool.endpoints = endpoints;
+        }
+    }
 
-    if let (Some(format), Some(url)) = (shared.format, shared.base_url.clone()) {
+    // The proxy address an app's config names for a subscription is not
+    // the subscription's endpoint.
+    let base_url = shared
+        .base_url
+        .clone()
+        .filter(|url| !is_proxy_card_address(url));
+    if let (Some(format), Some(url)) = (shared.format, base_url) {
         let position = pool
             .endpoints
             .iter()
@@ -179,7 +192,11 @@ pub fn split(
     }
 
     let mut binding = AppBinding::new(app.clone(), provider.id.clone());
-    binding.settings = serde_json::to_value(provider).unwrap_or(Value::Null);
+    let mut stored = provider.clone();
+    if let Some(meta) = stored.meta.as_mut() {
+        meta.pool_endpoints = None;
+    }
+    binding.settings = serde_json::to_value(&stored).unwrap_or(Value::Null);
     (pool, binding)
 }
 
@@ -206,6 +223,11 @@ pub(crate) fn routing_requirement(app: &AppType, provider: &AppProvider) -> Opti
     let shared = apps::extract(app, provider);
     let credential = credential_of(app, provider, &shared);
     if matches!(credential, Credential::AppLogin { .. }) {
+        return None;
+    }
+    // The proxy does not take these apps over: their config names a
+    // subscription card's address at the proxy, written like any other.
+    if app.is_additive_mode() {
         return None;
     }
     let format = shared
@@ -238,15 +260,66 @@ pub(crate) fn routing_requirement(app: &AppType, provider: &AppProvider) -> Opti
     })
 }
 
+/// The path under the local proxy at which apps it does not take over reach
+/// one card: `/p/<app>/<provider id>/v1`.
+pub fn proxy_card_path(app: &AppType, id: &str) -> String {
+    format!("/p/{}/{}/v1", app.as_str(), id)
+}
+
+/// Whether `url` is a card address at the local proxy ([`proxy_card_path`]):
+/// its path is `/p/<app>/<id>/v1` for an app the proxy does not take over.
+/// The host is whatever the proxy listens on, so only the path decides.
+pub fn is_proxy_card_address(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    let segments: Vec<&str> = parsed
+        .path()
+        .trim_end_matches('/')
+        .split('/')
+        .skip(1)
+        .collect();
+    matches!(
+        segments.as_slice(),
+        ["p", app, id, "v1"]
+            if !id.is_empty()
+                && <AppType as std::str::FromStr>::from_str(app)
+                    .is_ok_and(|app| app.is_additive_mode())
+    )
+}
+
 /// Whether `app` must reach `provider` through the local proxy.
 pub(crate) fn requires_routing(app: &AppType, provider: &AppProvider) -> bool {
     routing_requirement(app, provider).is_some()
+}
+
+/// Whether `app` reaches `provider` only while the local proxy runs: a
+/// routed provider, or a subscription card in an app the proxy does not take
+/// over (its config names the card's address at the proxy).
+pub(crate) fn needs_running_proxy(app: &AppType, provider: &AppProvider) -> bool {
+    if requires_routing(app, provider) {
+        return true;
+    }
+    if !app.is_additive_mode() {
+        return false;
+    }
+    let shared = apps::extract(app, provider);
+    matches!(
+        credential_of(app, provider, &shared),
+        Credential::OAuth { .. }
+    )
 }
 
 /// Whether `app` can use `pool` at all.
 pub fn visible_in(app: &AppType, pool: &domain::Provider) -> bool {
     match &pool.credential {
         Credential::AppLogin { app: owner } => owner == app,
+        // The subscription's own app signs in itself ("Official"); another
+        // account of it is a card there too.
+        Credential::OAuth {
+            kind,
+            account_id: None,
+        } if kind.native_app().as_ref() == Some(app) => false,
         _ => !matches!(domain::resolve(app, pool, None), Resolution::Unavailable(_)),
     }
 }
@@ -278,6 +351,22 @@ fn template_for(app: &AppType, pool: &domain::Provider) -> AppProvider {
     }
     if matches!(pool.credential, Credential::AppLogin { .. }) {
         provider.category = Some(OFFICIAL_CATEGORY.to_string());
+    }
+    // Codex signs in to another ChatGPT account itself: the card is its
+    // official sign-in bound to that account (written into auth.json).
+    if matches!(app, AppType::Codex)
+        && matches!(
+            pool.credential,
+            Credential::OAuth {
+                kind: OAuthKind::ChatGpt,
+                account_id: Some(_),
+            }
+        )
+    {
+        provider.settings_config = serde_json::json!({"auth": {}, "config": ""});
+        provider.category = Some(OFFICIAL_CATEGORY.to_string());
+        meta.codex_official = Some(true);
+        meta.api_format = None;
     }
     provider.meta = Some(meta);
     provider
@@ -386,6 +475,10 @@ pub fn project(
             }
         }
     }
+    // An API-key provider's form shows every endpoint, not only this app's.
+    meta.pool_endpoints = (matches!(pool.credential, Credential::ApiKey { .. })
+        && !pool.endpoints.is_empty())
+    .then(|| pool.endpoints.clone());
     if serde_json::to_value(&*meta).is_ok_and(|value| value == serde_json::json!({})) {
         provider.meta = None;
     }

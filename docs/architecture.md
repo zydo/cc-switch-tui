@@ -15,6 +15,41 @@ English · [简体中文](zh-CN/architecture.md) · [日本語](ja/architecture.
 - **Shared Services**: CLI and TUI workflows use the business logic in `src-tauri/src/services/`
 - **Write Coordination**: In-process locks and file locks coordinate state and live-configuration updates
 
+## Providers, sign-ins and apps
+
+A provider is a way to pay for model access, shared by every app that can use it. It has two parts: what every app shares, and what each app sets for itself.
+
+**Shared: the credential and the endpoints.** The credential is one of:
+
+- **A sign-in (Sign On).** A subscription account: the app's own login (Claude Code, Codex, Grok Build, Antigravity CLI, Gemini CLI), or an account signed in to cc-switch-tui (ChatGPT, xAI, GitHub Copilot). Each signed-in account is a provider of its own and shows its account (email) where an API-key provider shows its address. Cards are named after the sign-in: "Claude Code Sign On", "Codex Sign On", "Grok Sign On", "Antigravity CLI Sign On", "Gemini CLI Sign On", "GitHub Copilot Sign On".
+- **An API key** with one to four endpoints, one per wire format: OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini.
+
+Every app's form shows all of a provider's endpoints; editing one edits it for every app.
+
+**Per app: the binding.** Adding a provider to an app binds it there with that app's settings (models and model mapping, context and compaction windows, reasoning and other agent options), filled from the app's defaults and editable. The binding also records which endpoint the app uses: Auto, or one the user picked under Advanced.
+
+**Which apps a provider serves.** For each app, a provider resolves to one of three outcomes (`src-tauri/src/domain/resolve.rs`):
+
+- **Direct**: the app speaks one of the provider's endpoints itself and the credential needs no proxy.
+- **Through the local proxy**: the proxy converts the app's format to an endpoint's (`src-tauri/src/proxy/hub/`), or adds a subscription's tokens.
+- **Unavailable**: the credential may not be used in that app, or no endpoint fits.
+
+A provider added in one app is offered to every app where it resolves. Signing in adds one card per account to every app the subscription may serve. Which subscription may serve which app follows [Which third-party coding agents can use your AI subscription?](subscription-compatibility.md): every combination except those marked "Direct use of subscription credentials restricted" or "Personal subscription access ended". Today that means:
+
+| Sign-in | Apps |
+|---|---|
+| Claude Code's login | Claude Code |
+| ChatGPT (Codex) | Codex (its own login, or another account it signs in with), Claude Code, Grok Build, Antigravity CLI, OpenCode, Hermes, OpenClaw, Pi |
+| xAI (Grok) | Grok Build (its own login; other accounts through the proxy), Claude Code, Codex, Antigravity CLI, OpenCode, Hermes, OpenClaw, Pi |
+| Antigravity CLI's login | Antigravity CLI |
+| GitHub Copilot | Claude Code |
+
+Gemini CLI does not use other subscriptions yet.
+
+**Several accounts.** ChatGPT and xAI keep any number of accounts in cc-switch-tui; each is its own card in every app it serves. A GitHub Copilot card picks one of its accounts. An app's own login is its "Sign On" card. In Codex, another ChatGPT account is a card that signs Codex in with that account (written into `auth.json`); in Grok Build another xAI account goes through the proxy. Antigravity CLI keeps several Google accounts and switches between them inside its sign-in card. Claude Code and Gemini CLI show the one account they are signed in with.
+
+**Apps the proxy does not take over.** OpenCode, Hermes, OpenClaw and Pi read their providers from their own config files. A subscription card there names its address at the local proxy, `http://127.0.0.1:<port>/p/<app>/<card id>/v1`, with a placeholder key; the proxy answers that address with the card's subscription. The proxy has to be running while these apps use a subscription.
+
 ## Configuration Files
 
 **CC-Switch TUI Storage** (default: `~/.cc-switch-tui`, override: `CC_SWITCH_TUI_CONFIG_DIR`):

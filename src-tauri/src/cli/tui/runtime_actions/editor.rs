@@ -2194,27 +2194,6 @@ mod tests {
     fn routing_save_cases() -> Vec<(AppType, Provider, ProviderAddFormState)> {
         use crate::provider::ProviderMeta;
         let mut cases = Vec::new();
-        for (app, template) in [
-            (AppType::Claude, "Codex"),
-            (AppType::Claude, "xAI (Grok)"),
-            (AppType::Codex, "xAI (Grok) OAuth"),
-            (AppType::GrokBuild, "Codex"),
-            (AppType::Agy, "Codex"),
-            (AppType::Agy, "xAI (Grok)"),
-        ] {
-            let mut form = ProviderAddFormState::new(app.clone());
-            let index = form
-                .template_labels()
-                .iter()
-                .position(|label| *label == template)
-                .unwrap();
-            form.apply_template(index, &[]);
-            let mut provider: Provider =
-                serde_json::from_value(form.to_provider_json_value()).unwrap();
-            provider.id = "routing-card".into();
-            provider.name = "Unbranded saved card".into();
-            cases.push((app, provider, form));
-        }
         for (app, format, full_url) in [
             (AppType::Claude, "openai_chat", false),
             (AppType::Claude, "openai_responses", false),

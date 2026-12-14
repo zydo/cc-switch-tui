@@ -70,6 +70,16 @@ pub fn proxy_client_format(app: &AppType) -> Option<WireFormat> {
     }
 }
 
+/// The format `app` sends when it reaches `provider` through the proxy. Apps
+/// the proxy does not take over send Responses to a subscription's card
+/// address (`/p/<app>/<id>/v1/responses`).
+fn routed_client_format(app: &AppType, provider: &Provider) -> Option<WireFormat> {
+    proxy_client_format(app).or_else(|| {
+        (app.is_additive_mode() && provider.credential.oauth_kind().is_some())
+            .then_some(WireFormat::OpenAiResponses)
+    })
+}
+
 /// Preference among endpoints for a routed client: its own format first, then
 /// the closest relative.
 fn route_preference(client: WireFormat) -> [WireFormat; 4] {
@@ -115,7 +125,7 @@ pub fn resolve(app: &AppType, provider: &Provider, _binding: Option<&AppBinding>
             }
         }
     }
-    let Some(client) = proxy_client_format(app) else {
+    let Some(client) = routed_client_format(app, provider) else {
         return Resolution::Unavailable(Unavailable::NoCompatibleFormat);
     };
     for format in route_preference(client) {
@@ -131,6 +141,39 @@ pub fn resolve(app: &AppType, provider: &Provider, _binding: Option<&AppBinding>
         }
     }
     Resolution::Unavailable(Unavailable::NoCompatibleFormat)
+}
+
+/// Like [`resolve`], but uses the endpoint in `chosen` format when the
+/// provider has one (the user's per-app choice): directly when the app can
+/// send that format itself, else through the local proxy.
+pub fn resolve_choosing(
+    app: &AppType,
+    provider: &Provider,
+    chosen: Option<WireFormat>,
+) -> Resolution {
+    let Some(endpoint) = chosen.and_then(|format| provider.endpoint(format)) else {
+        return resolve(app, provider, None);
+    };
+    if !provider.credential.usable_by(app) {
+        return Resolution::Unavailable(Unavailable::CredentialNotAllowed);
+    }
+    if !provider.credential.needs_proxy_for(app)
+        && native_formats(app).contains(&endpoint.format)
+        && directly_reachable(app, endpoint)
+    {
+        return Resolution::Direct(endpoint.clone());
+    }
+    match routed_client_format(app, provider) {
+        Some(client) => Resolution::Routed(ResolvedRoute {
+            app: app.clone(),
+            provider_id: provider.id.clone(),
+            client,
+            caps: endpoint.caps(),
+            endpoint: endpoint.clone(),
+            credential: provider.credential.clone(),
+        }),
+        None => Resolution::Unavailable(Unavailable::NoCompatibleFormat),
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +195,30 @@ mod tests {
                 provider.with_endpoint(Endpoint::new(*format, *dialect, "https://example.com"));
         }
         provider
+    }
+
+    #[test]
+    fn a_chosen_endpoint_is_used_directly_or_through_the_proxy() {
+        let provider = keyed(&[
+            (WireFormat::Anthropic, Dialect::Standard),
+            (WireFormat::OpenAiChat, Dialect::Standard),
+            (WireFormat::OpenAiResponses, Dialect::Standard),
+        ]);
+        // Grok sends all three itself.
+        assert!(matches!(
+            resolve_choosing(&AppType::GrokBuild, &provider, Some(WireFormat::OpenAiChat)),
+            Resolution::Direct(endpoint) if endpoint.format == WireFormat::OpenAiChat
+        ));
+        // Claude Code reaches Chat only through the proxy.
+        assert!(matches!(
+            resolve_choosing(&AppType::Claude, &provider, Some(WireFormat::OpenAiChat)),
+            Resolution::Routed(route) if route.endpoint.format == WireFormat::OpenAiChat
+        ));
+        // A choice without an endpoint is automatic.
+        assert_eq!(
+            resolve_choosing(&AppType::Claude, &provider, Some(WireFormat::Gemini)),
+            resolve(&AppType::Claude, &provider, None)
+        );
     }
 
     #[test]
@@ -208,8 +275,13 @@ mod tests {
             resolve(&AppType::Claude, &provider, None),
             Resolution::Routed(_)
         ));
+        // Apps the proxy does not take over send Responses to the card.
+        let Resolution::Routed(route) = resolve(&AppType::OpenCode, &provider, None) else {
+            panic!("OpenCode should reach the subscription through the proxy");
+        };
+        assert_eq!(route.client, WireFormat::OpenAiResponses);
         assert_eq!(
-            resolve(&AppType::OpenCode, &provider, None),
+            resolve(&AppType::Gemini, &provider, None),
             Resolution::Unavailable(Unavailable::CredentialNotAllowed)
         );
     }

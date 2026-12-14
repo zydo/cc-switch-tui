@@ -37,6 +37,7 @@ mod pool;
 mod prompt;
 mod prompt_files;
 mod provider;
+mod provider_brand;
 mod provider_defaults;
 mod provider_preset_builtin;
 mod provider_preset_models;

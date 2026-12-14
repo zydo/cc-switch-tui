@@ -5,6 +5,10 @@ use std::path::{Path, PathBuf};
 pub fn gemini_dir() -> PathBuf {
     crate::config::get_home_dir().join(".gemini")
 }
+/// Where agy keeps its sign-in when it runs over SSH (no keyring there).
+pub fn cli_token_path() -> PathBuf {
+    gemini_dir().join("antigravity-cli/antigravity-oauth-token")
+}
 pub fn customizations_dir() -> PathBuf {
     gemini_dir().join("config")
 }

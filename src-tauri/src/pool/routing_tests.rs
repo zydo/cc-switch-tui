@@ -100,3 +100,33 @@ fn routing_requirement_matrix_covers_managed_and_protocol_providers() {
     assert!(!provider_requires_routing(&AppType::Claude, &full_url));
     assert!(!provider_requires_routing(&AppType::Codex, &full_url));
 }
+
+#[test]
+fn card_addresses_are_recognised_by_their_path() {
+    use crate::pool::{is_proxy_card_address, proxy_card_path};
+    let path = proxy_card_path(&AppType::Hermes, "codex-sign-on");
+    for origin in [
+        "http://127.0.0.1:15721",
+        "http://192.168.1.5:15721",
+        "http://mybox:9000",
+    ] {
+        assert!(
+            is_proxy_card_address(&format!("{origin}{path}")),
+            "{origin}"
+        );
+        assert!(
+            is_proxy_card_address(&format!("{origin}{path}/")),
+            "{origin}"
+        );
+    }
+    for url in [
+        // A gateway of the user's own under /p/.
+        "http://localhost:8080/p/team/v1",
+        "http://localhost:8080/p/claude/card/v1",
+        "http://localhost:8080/p/opencode/card/v1/extra",
+        "https://api.example.com/v1",
+        "not a url",
+    ] {
+        assert!(!is_proxy_card_address(url), "{url}");
+    }
+}

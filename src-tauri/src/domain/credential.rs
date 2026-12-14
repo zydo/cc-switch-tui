@@ -47,8 +47,11 @@ impl OAuthKind {
         }
     }
 
-    /// Apps that may use this subscription. Tokens are injected by the local
-    /// proxy, so only apps it serves can use them.
+    /// Apps that may use this subscription (docs/subscription-compatibility.md:
+    /// every app except where direct use of the credentials is restricted).
+    /// Tokens are injected by the local proxy; apps it does not take over
+    /// (OpenCode, Hermes, OpenClaw, Pi) address the subscription's card at
+    /// the proxy.
     pub fn allowed_apps(self) -> &'static [AppType] {
         match self {
             OAuthKind::ChatGpt | OAuthKind::Xai => &[
@@ -56,6 +59,10 @@ impl OAuthKind {
                 AppType::Codex,
                 AppType::GrokBuild,
                 AppType::Agy,
+                AppType::OpenCode,
+                AppType::Hermes,
+                AppType::OpenClaw,
+                AppType::Pi,
             ],
             OAuthKind::GithubCopilot => &[AppType::Claude],
         }
@@ -104,6 +111,46 @@ impl OAuthKind {
     }
 }
 
+/// Names the cards of a sign-in had before they were called "… Sign On".
+const FORMER_SIGN_ON_NAMES: &[&str] = &[
+    "Claude Official",
+    "OpenAI Official",
+    "Grok Official",
+    "Google Official",
+    "Codex",
+    "xAI (Grok)",
+    "GitHub Copilot",
+];
+
+/// The card name of a sign-in: "<the app or service> Sign On". API keys of
+/// the same vendors are "<vendor> API".
+pub fn sign_on_name(credential: &Credential) -> Option<&'static str> {
+    Some(match credential {
+        Credential::AppLogin { app } => match app {
+            AppType::Claude => "Claude Code Sign On",
+            AppType::Codex => "Codex Sign On",
+            AppType::GrokBuild => "Grok Sign On",
+            AppType::Agy => "Antigravity CLI Sign On",
+            AppType::Gemini => "Gemini CLI Sign On",
+            _ => return None,
+        },
+        Credential::OAuth { kind, .. } => match kind {
+            OAuthKind::ChatGpt => "Codex Sign On",
+            OAuthKind::Xai => "Grok Sign On",
+            OAuthKind::GithubCopilot => "GitHub Copilot Sign On",
+        },
+        Credential::ApiKey { .. } => return None,
+    })
+}
+
+/// The new name of a sign-in card that still has its former default name.
+pub fn renamed_sign_on(credential: &Credential, name: &str) -> Option<&'static str> {
+    FORMER_SIGN_ON_NAMES
+        .contains(&name.trim())
+        .then(|| sign_on_name(credential))
+        .flatten()
+}
+
 impl Credential {
     /// A one-line description that never shows the secret: an API key is
     /// shown by its last four characters.
@@ -142,6 +189,13 @@ impl Credential {
     /// subscription's own app signs in with it natively.
     pub fn needs_proxy_for(&self, app: &AppType) -> bool {
         match self {
+            // Another account than the app's own login goes through the proxy
+            // in the subscription's own app too, unless that app can switch
+            // its login to it (Codex takes a ChatGPT login into auth.json).
+            Credential::OAuth {
+                kind,
+                account_id: Some(_),
+            } => !(kind.native_app() == Some(app.clone()) && *kind == OAuthKind::ChatGpt),
             Credential::OAuth { kind, .. } => kind.native_app() != Some(app.clone()),
             _ => false,
         }
@@ -170,13 +224,20 @@ mod tests {
     }
 
     #[test]
-    fn subscriptions_are_limited_to_proxied_apps() {
+    fn subscriptions_serve_every_app_that_may_use_them() {
         let chatgpt = Credential::OAuth {
             kind: OAuthKind::ChatGpt,
             account_id: None,
         };
         assert!(chatgpt.usable_by(&AppType::Claude));
-        assert!(!chatgpt.usable_by(&AppType::OpenCode));
+        assert!(chatgpt.usable_by(&AppType::OpenCode));
+        // Gemini CLI is not served yet; Copilot stays in Claude Code.
+        assert!(!chatgpt.usable_by(&AppType::Gemini));
+        let copilot = Credential::OAuth {
+            kind: OAuthKind::GithubCopilot,
+            account_id: None,
+        };
+        assert!(!copilot.usable_by(&AppType::OpenCode));
         assert_eq!(
             OAuthKind::from_legacy_provider_type("codex_oauth"),
             Some(OAuthKind::ChatGpt)

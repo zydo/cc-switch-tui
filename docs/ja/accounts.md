@@ -39,13 +39,12 @@ cc-switch-tui auth xai logout            # Remove managed xAI auth data
 
 ## Grok Build や Antigravity で別のサブスクリプションを使う
 
-Grok Build では **Codex**、Antigravity では **Codex** または **xAI (Grok)** テンプレートを選びます。管理アカウントを指定するか、既定のアカウントを使えます。これらには **Needs Proxy** が表示され、選択時にプロキシの有効化を確認します。追加するだけでは有効になりません。
+サブスクリプションのカードは手動で追加しません。サインインすると自動的に表示されます。サインインした各アカウントはそれぞれ独立したカードで、サインインに合わせて名付けられ（**Codex Sign On**、**Grok Sign On**）、ほかのカードが URL を表示する位置にアカウントを表示します。ChatGPT にサインインすると（`cc-switch-tui auth codex login`、または Codex CLI の `codex login`）、Claude Code、Grok Build、Antigravity、OpenCode、Hermes、OpenClaw、Pi にアカウントごとの **Codex Sign On** カードが表示されます。xAI にサインインすると（`cc-switch-tui auth xai login`、または `grok login`）、Claude Code、Codex、Antigravity、OpenCode、Hermes、OpenClaw、Pi にアカウントごとの **Grok Sign On** カードが表示されます。サブスクリプション本来のアプリは自分でサインインします。その **Sign On** カードがアプリ自身のログインです（Codex では Codex Sign On、Grok Build では Grok Sign On）。ほかのアカウントもそこでカードになります。Codex ではそのアカウントで Codex にサインインし、Grok Build ではプロキシ経由で使います。Claude Code と Antigravity のサインインはそれぞれのアプリ専用です。cc-switch-tui にアカウントがまだ保存されていない間は、アプリ自身のログインが既定のアカウントに従う 1 枚のカードとして提供されます。プロキシ経由のカードには **Needs Proxy** が表示され、選択時にプロキシの有効化を確認します。OpenCode、Hermes、OpenClaw、Pi のサブスクリプションのカードにはローカルプロキシ上のアドレスが書かれるため、使う間はプロキシを起動しておく必要があります（[アーキテクチャ](architecture.md#providers-sign-ins-and-apps)）。OpenAI や xAI のモデルを API の従量課金で使う場合は、そのキーでカスタムプロバイダーを追加してください。
 
 ```bash
 cc-switch-tui auth codex login
-cc-switch-tui --app grokbuild provider add --name Codex --template codex-oauth --account-id <account-id>
-cc-switch-tui --app agy provider add --name Codex --template codex-oauth --account-id <account-id>
-cc-switch-tui --app agy provider add --name Grok --template xai-oauth
+cc-switch-tui --app grokbuild provider list   # Codex カードを表示
+cc-switch-tui --app agy provider list         # Codex Sign On カード、xAI にサインイン後は Grok Sign On も表示
 ```
 
 `grok` または `agy` の起動前に、保存したプロバイダーを選択し、そのアプリのプロキシを有効にしてください。トークンは管理アカウントに保存され、クライアント設定にはプレースホルダーだけを書き込みます。アカウントを明示していない Codex ルートは、管理アカウントのデフォルトを使い、管理アカウントがなければ既存の `codex login` を使います。使用枠の照会はそのアカウントに対応します。このルートを選択している間、Grok Build と Antigravity はそのアカウントで見える GPT モデル（Sol、Terra、Luna、Astra など）を個別の選択肢として表示し、アプリ自身のモデルは隠します。Grok Build はさらに、各モデルの最大ウィンドウを超えない範囲で `/context-window` の選択肢を提供します（最大ウィンドウが 500K 以上のモデルは 256K と 500K、最大ウィンドウが 1M に達するモデルは 1M も選択可。より小さいモデルは単一のウィンドウのままです）。アカウントのカタログがまだ無いときは、保存されたテンプレートは GPT-6.2 Sol と 1M コンテキストのままで、カタログが利用できると各モデル自身の最大ウィンドウが既定になります。xAI は Grok 4.7 と 500K です。編集して保存しても、選択中プロファイルのモデル設定は維持されます。Claude Code の Codex テンプレートでは Fable を Astra、Opus/Sonnet を Sol、Haiku を Luna に割り当てます。ローカルルーティングが必要と表示されるすべてのプロバイダーも同じ規則です。選択すると選択内容だけが記録され、そのアプリのプロキシを有効にすると反映されます。既定の管理アカウントの変更やアカウントの削除は、有効中のルートを書き換えません。公開されるモデルとリクエストを新しいアカウントに合わせるには、ルートを再度有効にするかプロキシデーモンを再起動してください。
@@ -57,7 +56,7 @@ cc-switch-tui --app agy provider add --name Grok --template xai-oauth
 
 ## xAI / Grok OAuth ルーティング
 
-Claude Code と Codex の `xai-oauth` テンプレートにはローカルプロキシが必要です。Grok Build Official はネイティブログインを直接使うことも、プロキシ経由で管理ルートを使うこともできます。
+Claude Code と Codex の Grok Sign On カードにはローカルプロキシが必要です。Grok Build の Grok Sign On はネイティブログインを直接使うことも、プロキシ経由で管理ルートを使うこともできます。
 
 ### 既存のログインを再利用する
 
@@ -68,21 +67,15 @@ Claude Code と Codex の `xai-oauth` テンプレートにはローカルプロ
 ### ルートを設定する
 
 ```bash
-cc-switch-tui --app claude provider add --name "xAI Grok" --id xai-claude --template xai-oauth
-cc-switch-tui --app claude provider switch xai-claude
+cc-switch-tui --app claude provider list            # Grok Sign On カードの ID を確認
+cc-switch-tui --app claude provider switch <id>
 cc-switch-tui --app claude proxy enable
-
-cc-switch-tui --app codex provider add --name "xAI Grok" --id xai-codex --template xai-oauth
-cc-switch-tui --app codex provider switch xai-codex
-cc-switch-tui --app codex proxy enable
-
-cc-switch-tui --app claude provider quota xai-claude
-cc-switch-tui --app codex provider quota xai-codex
+cc-switch-tui --app claude provider quota <id>
 ```
 
-Codex テンプレートは Grok のモデルカタログを公開し、ChatGPT ログインを必要としません。クォータ照会は紐付けたアカウントの週次ウィンドウを返し、5 時間ウィンドウを生成しません。管理対象アカウントがない場合、ネイティブの公式クォータ照会は Grok の認証ファイルを変更せずに読み取れます。
+Codex でも `--app codex` で同様に使えます。Codex のカードは Grok のモデルカタログを公開し、ChatGPT ログインを必要としません。クォータ照会は紐付けたアカウントの週次ウィンドウを返し、5 時間ウィンドウを生成しません。管理対象アカウントがない場合、ネイティブの公式クォータ照会は Grok の認証ファイルを変更せずに読み取れます。
 
-Grok Build Official も管理ルートを利用できます：
+Grok Build の Grok Sign On も管理ルートを利用できます：
 
 ```bash
 cc-switch-tui --app grokbuild provider switch grokbuild-official
@@ -99,7 +92,7 @@ cc-switch-tui --app grokbuild proxy disable
 
 ### 検索と使用量
 
-Grok Official のプロキシプロファイルはバックエンド検索を有効にし、MCP サーバーとユーザーの検索モデル設定を保持します。プロキシはツールの優先順位を強制しません。Grok が Tavily などの設定済みスキルを選ぶ場合もあります。
+Grok Sign On のプロキシプロファイルはバックエンド検索を有効にし、MCP サーバーとユーザーの検索モデル設定を保持します。プロキシはツールの優先順位を強制しません。Grok が Tavily などの設定済みスキルを選ぶ場合もあります。
 
 **Proxy Dashboard** はリクエストの活動を表示します。**Usage** は Responses API の JSON・ストリーミング応答を含む、上流の応答に記録されたトークン数を集計します。欠落した値は推定せず、キャッシュ済みトークンも重複計上しません。サブスクリプションの**クォータ**は別のアカウント単位の制限なので、これらの表示が同時に変化するとは限りません。
 

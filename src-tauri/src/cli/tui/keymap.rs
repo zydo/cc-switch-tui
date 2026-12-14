@@ -117,6 +117,8 @@ pub(crate) mod providers {
         Pool,
         /// Choose the selected provider's dialect.
         Dialect,
+        /// Give the selected provider an endpoint in another format.
+        AddEndpoint,
     }
 
     pub(crate) const BINDINGS: &[Binding<Intent>] = &[
@@ -209,6 +211,13 @@ pub(crate) mod providers {
             keys: &[KeyCode::Char('D')],
             intent: Intent::Dialect,
             label: |_, _| texts::tui_key_dialect(),
+            shown: dialect_shown,
+        },
+        Binding {
+            display: "E",
+            keys: &[KeyCode::Char('E')],
+            intent: Intent::AddEndpoint,
+            label: |_, _| texts::tui_key_add_endpoint(),
             shown: dialect_shown,
         },
     ];

@@ -508,6 +508,48 @@ fn official_login_round_trip_uses_local_stash_without_backfilling_tokens() {
     }
 }
 
+/// Codex stays signed in while a provider with an API key is in use: its
+/// login waits in the stash, so its own sign-in card must stay listed.
+#[test]
+#[serial]
+fn codex_stays_signed_in_while_an_api_key_provider_is_current() {
+    use base64::Engine as _;
+    let home = TempDir::new().unwrap();
+    let _env = TestEnvGuard::isolated(home.path());
+    std::fs::create_dir_all(crate::codex_config::get_codex_config_dir()).unwrap();
+    crate::settings::set_preserve_codex_official_auth_on_switch(false).unwrap();
+    let state = auth_switch_state();
+    let encode =
+        |value: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string());
+    let id_token = format!(
+        "{}.{}.sig",
+        encode(json!({"alg": "none"})),
+        encode(json!({"sub": "user-1", "email": "one@example.com"}))
+    );
+    let login = json!({"auth_mode":"chatgpt", "tokens": {
+        "access_token":"fresh", "refresh_token":"rotated", "account_id":"a", "id_token": id_token
+    }});
+    write_json_file(&get_codex_auth_path(), &login).unwrap();
+    assert_eq!(
+        crate::services::subscription::app_signed_in(&AppType::Codex),
+        Some(true)
+    );
+    ProviderService::switch(&state, AppType::Codex, "thirdparty").unwrap();
+    assert!(!get_codex_auth_path().exists());
+    assert_eq!(
+        crate::services::subscription::app_signed_in(&AppType::Codex),
+        Some(true)
+    );
+    let providers = state.db.get_all_providers("codex").unwrap();
+    assert!(ProviderService::signed_out_cards(&AppType::Codex, &providers).is_empty());
+    assert_eq!(
+        crate::codex_config::read_codex_own_login()
+            .unwrap()
+            .map(|login| login.chatgpt_account_id),
+        Some("a".to_string())
+    );
+}
+
 #[test]
 #[serial]
 fn official_switch_removes_known_legacy_key_but_preserves_independent_api_login() {

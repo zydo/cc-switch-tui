@@ -138,6 +138,10 @@ struct XaiAccountData {
     authenticated_at: i64,
     #[serde(default)]
     requires_reauth: bool,
+    /// Taken over from Grok's own login rather than signed in to here: it
+    /// counts as signed in only while that login does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    adopted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -725,6 +729,7 @@ impl XaiOAuthManager {
             refresh,
             None,
             Some(cached.clone()),
+            true,
         )
         .await?;
         sync_result?;
@@ -758,6 +763,17 @@ impl XaiOAuthManager {
     pub async fn default_account_id(&self) -> Option<String> {
         self.sync_store().await.ok()?;
         self.resolve_default_account_id().await
+    }
+
+    /// Whether an account was signed in to here (not taken over from Grok's
+    /// own login).
+    pub async fn has_own_sign_in(&self) -> bool {
+        let _ = self.sync_store().await;
+        self.accounts
+            .read()
+            .await
+            .values()
+            .any(|account| !account.adopted && !account.requires_reauth)
     }
 
     pub async fn list_accounts(&self) -> Vec<XaiOAuthAccount> {
@@ -916,6 +932,7 @@ impl XaiOAuthManager {
             refresh_token,
             pending_device_code,
             cached_access_token,
+            false,
         )
         .await
     }
@@ -928,6 +945,7 @@ impl XaiOAuthManager {
         refresh_token: String,
         pending_device_code: Option<&str>,
         cached_access_token: Option<CachedAccessToken>,
+        taken_over: bool,
     ) -> Result<XaiOAuthAccount, XaiOAuthError> {
         let _mutation_guard = self.mutation_lock.lock().await;
         self.reload_store().await?;
@@ -948,12 +966,20 @@ impl XaiOAuthManager {
             }
         }
         let mut accounts = self.accounts.read().await.clone();
+        // A sign-in made here is the user's own. Taking over Grok's login
+        // marks a new account, and never demotes one the user signed in to.
+        let adopted = pending_device_code.is_none()
+            && match accounts.get(&account_id) {
+                Some(existing) => existing.adopted,
+                None => taken_over,
+            };
         let data = XaiAccountData {
             account_id: account_id.clone(),
             login,
             refresh_token,
             authenticated_at: chrono::Utc::now().timestamp(),
             requires_reauth: false,
+            adopted,
         };
         let account = XaiOAuthAccount::from(&data);
         accounts.insert(account_id.clone(), data);
@@ -1698,6 +1724,9 @@ mod tests {
             reloaded.accounts.read().await["native-account"].refresh_token,
             "rotated-refresh"
         );
+        // A taken-over login is Grok's, not a sign-in made here.
+        assert!(reloaded.accounts.read().await["native-account"].adopted);
+        assert!(!reloaded.has_own_sign_in().await);
         server.abort();
     }
 
@@ -1730,6 +1759,7 @@ mod tests {
             .unwrap();
         assert_eq!(manager.get_valid_token().await.unwrap(), "managed-access");
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert!(manager.has_own_sign_in().await);
         server.abort();
     }
 
@@ -2478,6 +2508,7 @@ mod tests {
                 refresh_token: "r1".to_string(),
                 authenticated_at: 20,
                 requires_reauth: true,
+                adopted: false,
             },
         );
         accounts.insert(
@@ -2488,6 +2519,7 @@ mod tests {
                 refresh_token: "r2".to_string(),
                 authenticated_at: 10,
                 requires_reauth: false,
+                adopted: false,
             },
         );
         assert_eq!(

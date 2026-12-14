@@ -646,7 +646,7 @@ fn add_explicit_id_and_duplicate_guard() {
 
 #[test]
 #[serial]
-fn add_codex_oauth_template_requires_account() {
+fn add_codex_oauth_template_is_not_offered() {
     let _guard = lock_test_mutex();
     prepare_empty_state();
 
@@ -658,10 +658,10 @@ fn add_codex_oauth_template_requires_account() {
             ..Default::default()
         },
     )
-    .expect_err("codex-oauth without --account-id should fail");
+    .expect_err("subscription cards are not added by hand");
     assert!(
-        err.to_string().contains("--account-id"),
-        "error should require --account-id: {err}"
+        err.to_string().contains("not supported"),
+        "codex-oauth should not be offered: {err}"
     );
 }
 
@@ -738,80 +738,4 @@ fn add_official_template_rejects_field_overrides() {
         err.to_string().contains("does not accept") || err.to_string().contains("不接受"),
         "error should reject overrides on official templates: {err}"
     );
-}
-
-#[test]
-#[serial]
-fn add_cross_subscription_templates_with_default_binding_is_record_only() {
-    let _guard = lock_test_mutex();
-    prepare_empty_state();
-    for (app, template, id, auth) in [
-        (
-            AppType::GrokBuild,
-            ProviderAddTemplate::CodexOauth,
-            "cross-grok",
-            "codex_oauth",
-        ),
-        (
-            AppType::Agy,
-            ProviderAddTemplate::CodexOauth,
-            "cross-agy",
-            "codex_oauth",
-        ),
-        (
-            AppType::Agy,
-            ProviderAddTemplate::XaiOauth,
-            "cross-xai",
-            "xai_oauth",
-        ),
-    ] {
-        run_add(
-            Some("Subscription"),
-            app.clone(),
-            AddOpts {
-                template: Some(template),
-                id: Some(id.into()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        let provider = saved_provider(app.clone(), id);
-        assert_eq!(
-            provider.meta.as_ref().unwrap().provider_type.as_deref(),
-            Some(auth)
-        );
-        assert!(provider
-            .meta
-            .as_ref()
-            .unwrap()
-            .managed_account_id_for(auth)
-            .is_none());
-        assert_ne!(
-            cc_switch_lib::AppState::try_new()
-                .unwrap()
-                .db
-                .get_current_provider(app.as_str())
-                .unwrap()
-                .as_deref(),
-            Some(id)
-        );
-    }
-}
-
-#[test]
-#[serial]
-fn add_agy_subscription_rejects_gemini_wire_protocol() {
-    let _guard = lock_test_mutex();
-    prepare_empty_state();
-    let error = run_add(
-        Some("Subscription"),
-        AppType::Agy,
-        AddOpts {
-            template: Some(ProviderAddTemplate::XaiOauth),
-            api_format: Some("genai".into()),
-            ..Default::default()
-        },
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("OpenAI Chat"));
 }

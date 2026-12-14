@@ -275,11 +275,24 @@ pub fn import_hermes_providers_from_live(state: &AppState) -> Result<usize, AppE
             .unwrap_or(&id)
             .to_string();
         let mut provider = Provider::with_id(id.clone(), display_name, settings_config, None);
+        crate::provider_brand::adopt_official_name(
+            &crate::app_config::AppType::Hermes,
+            &mut provider,
+        );
         provider.meta = Some(ProviderMeta {
             live_config_managed: Some(true),
             ..Default::default()
         });
 
+        // A card's address, or a provider already in the pool (shared
+        // from another app, which binds this app to it): nothing new.
+        if super::ProviderService::import_is_known(
+            state,
+            &crate::app_config::AppType::Hermes,
+            &provider,
+        ) {
+            continue;
+        }
         if let Err(err) = state.db.save_provider("hermes", &provider) {
             log::warn!("Failed to import Hermes provider '{id}': {err}");
             continue;
@@ -364,10 +377,12 @@ pub fn sync_openclaw_providers_from_live(state: &AppState) -> Result<usize, AppE
                 continue;
             }
 
-            manager.providers.insert(
-                id.clone(),
-                Provider::with_id(id.clone(), id.clone(), live_provider, None),
+            let mut provider = Provider::with_id(id.clone(), id.clone(), live_provider, None);
+            crate::provider_brand::adopt_official_name(
+                &crate::app_config::AppType::OpenClaw,
+                &mut provider,
             );
+            manager.providers.insert(id.clone(), provider);
             changed += 1;
         }
     }
@@ -447,11 +462,24 @@ pub fn import_openclaw_providers_from_live(state: &AppState) -> Result<usize, Ap
             .and_then(|model| model.name.clone())
             .unwrap_or_else(|| id.clone());
         let mut provider = Provider::with_id(id.clone(), display_name, settings_config, None);
+        crate::provider_brand::adopt_official_name(
+            &crate::app_config::AppType::OpenClaw,
+            &mut provider,
+        );
         provider.meta = Some(ProviderMeta {
             live_config_managed: Some(true),
             ..Default::default()
         });
 
+        // A card's address, or a provider already in the pool (shared
+        // from another app, which binds this app to it): nothing new.
+        if super::ProviderService::import_is_known(
+            state,
+            &crate::app_config::AppType::OpenClaw,
+            &provider,
+        ) {
+            continue;
+        }
         if let Err(err) = state.db.save_provider("openclaw", &provider) {
             log::warn!("Failed to import OpenClaw provider '{id}': {err}");
             continue;
@@ -500,11 +528,24 @@ pub fn import_opencode_providers_from_live(state: &AppState) -> Result<usize, Ap
             settings_config,
             None,
         );
+        crate::provider_brand::adopt_official_name(
+            &crate::app_config::AppType::OpenCode,
+            &mut provider,
+        );
         provider.meta = Some(ProviderMeta {
             live_config_managed: Some(true),
             ..Default::default()
         });
 
+        // A card's address, or a provider already in the pool (shared
+        // from another app, which binds this app to it): nothing new.
+        if super::ProviderService::import_is_known(
+            state,
+            &crate::app_config::AppType::OpenCode,
+            &provider,
+        ) {
+            continue;
+        }
         if let Err(err) = state.db.save_provider("opencode", &provider) {
             log::warn!("Failed to import OpenCode provider '{id}': {err}");
             continue;

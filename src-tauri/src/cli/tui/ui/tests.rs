@@ -235,16 +235,16 @@ fn provider_full_url_badge_stays_in_value_and_is_localized() {
     ] {
         let _language = use_test_language(language);
         for (app_type, field) in [
-            (AppType::Claude, ProviderAddField::ClaudeBaseUrl),
-            (AppType::Codex, ProviderAddField::CodexBaseUrl),
+            (AppType::Claude, ProviderAddField::EndpointAnthropic),
+            (AppType::Codex, ProviderAddField::EndpointOpenAiResponses),
         ] {
             let mut form = crate::cli::tui::form::ProviderAddFormState::new(app_type);
             match field {
-                ProviderAddField::ClaudeBaseUrl => {
-                    form.claude_base_url.set("https://relay.example/request")
+                ProviderAddField::EndpointAnthropic => {
+                    form.endpoint_urls[2].set("https://relay.example/request")
                 }
-                ProviderAddField::CodexBaseUrl => {
-                    form.codex_base_url.set("https://relay.example/request")
+                ProviderAddField::EndpointOpenAiResponses => {
+                    form.endpoint_urls[1].set("https://relay.example/request")
                 }
                 _ => unreachable!(),
             }
@@ -271,15 +271,14 @@ fn provider_full_url_badge_remains_visible_while_editing_on_narrow_terminal() {
     app.focus = Focus::Content;
     let mut form = crate::cli::tui::form::ProviderAddFormState::new(AppType::Claude);
     form.focus = FormFocus::Fields;
-    form.claude_base_url
-        .set("https://relay.example/custom/chat/completions");
+    form.endpoint_urls[2].set("https://relay.example/custom/chat/completions");
     form.is_full_url = true;
     form.field_idx = form
         .fields()
         .iter()
-        .position(|field| *field == ProviderAddField::ClaudeBaseUrl)
+        .position(|field| *field == ProviderAddField::EndpointAnthropic)
         .expect("Claude Base URL field");
-    assert!(form.begin_main_text_edit(ProviderAddField::ClaudeBaseUrl));
+    assert!(form.begin_main_text_edit(ProviderAddField::EndpointAnthropic));
     app.form = Some(FormState::ProviderAdd(form));
 
     let rendered = all_text(&render_with_size(
@@ -433,12 +432,12 @@ fn claude_model_picker_no_color_marks_only_the_focused_cell_as_reversed() {
 fn provider_and_usage_url_rows_show_the_complete_value_without_mutating_it() {
     let raw = "https://user:pass@example.test/v1/private?api_key=P2_URL_SECRET#fragment";
     let mut form = crate::cli::tui::form::ProviderAddFormState::new(AppType::Claude);
-    form.claude_base_url.set(raw);
+    form.endpoint_urls[2].set(raw);
     form.usage_query_base_url.set(raw);
 
     let (_, provider_value) = super::provider_field_label_and_value(
         &form,
-        crate::cli::tui::form::ProviderAddField::ClaudeBaseUrl,
+        crate::cli::tui::form::ProviderAddField::EndpointAnthropic,
     );
     let (_, usage_value) = super::usage_query_field_label_and_value(
         &form,
@@ -447,7 +446,7 @@ fn provider_and_usage_url_rows_show_the_complete_value_without_mutating_it() {
 
     assert_eq!(provider_value, raw);
     assert_eq!(usage_value, raw);
-    assert_eq!(form.claude_base_url.value, raw);
+    assert_eq!(form.endpoint_urls[2].value, raw);
     assert_eq!(form.usage_query_base_url.value, raw);
 }
 
@@ -4210,7 +4209,7 @@ fn add_form_template_row_shows_only_the_current_selection() {
         "expected total template count, got: {row}"
     );
     assert!(
-        !row.contains("Claude Official") && !row.contains("DeepSeek"),
+        !row.contains("Claude Code Sign On") && !row.contains("DeepSeek"),
         "non-selected templates must not be rendered inline, got: {row}"
     );
 
@@ -4295,7 +4294,7 @@ fn provider_template_picker_overlay_lists_templates() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    assert!(screen.contains("Claude Official"), "{screen}");
+    assert!(screen.contains("Claude Code Sign On"), "{screen}");
     assert!(screen.contains("DeepSeek"), "{screen}");
 }
 
@@ -5349,7 +5348,7 @@ fn managed_auth_cancel_confirm_renders_above_login_toast() {
 }
 
 #[test]
-fn agy_binding_picker_describes_the_native_default() {
+fn agy_binding_picker_names_the_default_account() {
     let _lock = lock_env();
     let _lang = use_test_language(Language::English);
     let mut app = App::new(Some(AppType::Agy));
@@ -5363,11 +5362,13 @@ fn agy_binding_picker_describes_the_native_default() {
         selected_account_id: None,
     };
     let all = all_text(&render(&app, &minimal_data(&app.app_type)));
-    assert!(all.contains("Use current native sign-in"), "{all}");
+    // Every account picker words its first row the same way and names the
+    // account it resolves to.
     assert!(
-        !all.contains(texts::tui_managed_accounts_follow_default()),
+        all.contains("Follow default (default@example.com)"),
         "{all}"
     );
+    assert!(!all.contains("native sign-in"), "{all}");
 }
 
 #[test]
@@ -12846,6 +12847,7 @@ fn provider_template_field_key_bar_advertises_select() {
 
 #[test]
 fn provider_base_url_key_bar_advertises_full_url_shortcut() {
+    // The form passes the endpoint row the app uses as the Base URL row.
     for field in [
         ProviderAddField::ClaudeBaseUrl,
         ProviderAddField::CodexBaseUrl,
@@ -12862,7 +12864,7 @@ fn provider_base_url_key_bar_advertises_full_url_shortcut() {
     let editing = super::add_form_key_items(
         FormFocus::Fields,
         true,
-        Some(ProviderAddField::ClaudeBaseUrl),
+        Some(ProviderAddField::EndpointAnthropic),
     );
     assert!(editing.iter().all(|(key, _label)| *key != "f"));
 }
@@ -12879,7 +12881,7 @@ fn provider_base_url_key_bar_keeps_full_url_shortcut_visible_when_narrow() {
     form.field_idx = form
         .fields()
         .iter()
-        .position(|field| *field == ProviderAddField::ClaudeBaseUrl)
+        .position(|field| *field == ProviderAddField::EndpointAnthropic)
         .expect("Claude Base URL field");
     app.form = Some(FormState::ProviderAdd(form));
 

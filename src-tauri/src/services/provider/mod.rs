@@ -22,6 +22,8 @@ pub(crate) mod live_merge;
 mod models;
 mod pi;
 mod pool;
+#[cfg(feature = "cli")]
+pub(crate) use pool::effective_preset;
 #[cfg(test)]
 mod tests;
 mod usage;
@@ -2595,7 +2597,13 @@ impl ProviderService {
 
     /// 新增供应商
     pub fn add(state: &AppState, app_type: AppType, provider: Provider) -> Result<bool, AppError> {
-        Self::add_with_live_sync(state, app_type, provider, true)
+        let provider = match Self::prepare_add(state, &app_type, provider)? {
+            pool::PreparedAdd::Bound => return Ok(true),
+            pool::PreparedAdd::Add(provider) => *provider,
+        };
+        let added = Self::add_with_live_sync(state, app_type.clone(), provider.clone(), true)?;
+        Self::share_after_add(state, &app_type, &provider);
+        Ok(added)
     }
 
     pub(crate) fn save_record_only(
@@ -2617,13 +2625,19 @@ impl ProviderService {
             ));
         }
         if add {
-            Self::add_with_live_sync(state, app_type, provider, false)
+            let provider = match Self::prepare_add(state, &app_type, provider)? {
+                pool::PreparedAdd::Bound => return Ok(true),
+                pool::PreparedAdd::Add(provider) => *provider,
+            };
+            let added = Self::add_with_live_sync(state, app_type.clone(), provider.clone(), false)?;
+            Self::share_after_add(state, &app_type, &provider);
+            Ok(added)
         } else {
             Self::update_with_live_sync(state, app_type, provider, false)
         }
     }
 
-    fn add_with_live_sync(
+    pub(super) fn add_with_live_sync(
         state: &AppState,
         app_type: AppType,
         provider: Provider,
@@ -3016,6 +3030,7 @@ impl ProviderService {
             settings_config,
             None,
         );
+        crate::provider_brand::adopt_official_name(&app_type, &mut provider);
         provider.category = Some(
             if app_type == AppType::GrokBuild {
                 let config_text = provider
@@ -3063,21 +3078,50 @@ impl ProviderService {
             )?;
         }
 
-        state.db.save_provider(app_type.as_str(), &provider)?;
-        state
-            .db
-            .set_current_provider(app_type.as_str(), &provider.id)?;
+        // A live config that is just the app's own sign-in is the app's
+        // "Official" card, not a provider of its own.
+        if imported_is_own_sign_in(&app_type, &provider) {
+            let official = state
+                .db
+                .get_all_providers(app_type.as_str())?
+                .into_keys()
+                .find(|id| crate::database::is_official_seed_id(id));
+            if let Some(official) = official {
+                state
+                    .db
+                    .set_current_provider(app_type.as_str(), &official)?;
+                let mut config = state.config.write().map_err(AppError::from)?;
+                config.ensure_app(&app_type);
+                if let Some(manager) = config.get_manager_mut(&app_type) {
+                    manager.current = official;
+                }
+                return Ok(true);
+            }
+        }
+
+        // The live config may be a provider already in the pool (shared from
+        // another app): it is the app's copy of that one, not a new one.
+        let existing = Self::imported_as_existing(state, &app_type, &provider)?;
+        if existing.is_none() {
+            state.db.save_provider(app_type.as_str(), &provider)?;
+        }
+        let current = existing.unwrap_or_else(|| provider.id.clone());
+        state.db.set_current_provider(app_type.as_str(), &current)?;
         {
             let mut config = state.config.write().map_err(AppError::from)?;
             config.ensure_app(&app_type);
             let manager = config
                 .get_manager_mut(&app_type)
                 .ok_or_else(|| Self::app_not_found(&app_type))?;
-            manager
-                .providers
-                .insert(provider.id.clone(), provider.clone());
-            manager.current = provider.id.clone();
+            if current == provider.id {
+                manager
+                    .providers
+                    .insert(provider.id.clone(), provider.clone());
+            }
+            manager.current = current;
         }
+        // A copy bound to a pool provider is listed from the database.
+        state.reload_config_snapshot_from_db()?;
         Ok(true)
     }
 
@@ -3739,6 +3783,8 @@ impl ProviderService {
         apply_common_config: bool,
         codex_rows: &[Provider],
     ) -> Result<PreparedLiveWrite, AppError> {
+        let routed = subscription_at_proxy(app_type, provider);
+        let provider = routed.as_ref().unwrap_or(provider);
         let apply_common_config = Self::resolve_live_apply_common_config(
             app_type,
             provider,
@@ -4538,4 +4584,81 @@ pub struct ProviderSortUpdate {
     pub id: String,
     #[serde(rename = "sortIndex")]
     pub sort_index: usize,
+}
+
+/// Whether an imported live config is only the app's own sign-in: marked
+/// official, or no API key and no address other than the vendor's own.
+fn imported_is_own_sign_in(app_type: &AppType, provider: &Provider) -> bool {
+    if provider.category.as_deref() == Some("official") {
+        return true;
+    }
+    fn has_secret(value: &Value) -> bool {
+        match value {
+            Value::Object(map) => map.iter().any(|(name, value)| {
+                let name = name.to_ascii_lowercase();
+                let named = name.contains("key") || name.contains("token");
+                (named && value.as_str().is_some_and(|text| !text.trim().is_empty()))
+                    || has_secret(value)
+            }),
+            Value::Array(items) => items.iter().any(has_secret),
+            _ => false,
+        }
+    }
+    let (pool, _) = crate::pool::split(app_type, provider, None);
+    let keyless = !has_secret(&provider.settings_config)
+        && match &pool.credential {
+            crate::domain::Credential::AppLogin { .. } => true,
+            crate::domain::Credential::ApiKey { key, .. } => key.trim().is_empty(),
+            crate::domain::Credential::OAuth { .. } => false,
+        };
+    let vendor_host = match app_type {
+        AppType::Claude => "api.anthropic.com",
+        AppType::Codex => "api.openai.com",
+        AppType::Gemini | AppType::Agy => "generativelanguage.googleapis.com",
+        AppType::GrokBuild => "api.x.ai",
+        _ => return false,
+    };
+    keyless
+        && pool
+            .endpoints
+            .iter()
+            .all(|endpoint| endpoint.base_url.contains(vendor_host))
+}
+
+/// A subscription card in an app the proxy does not take over (OpenCode,
+/// Hermes, OpenClaw, Pi), as that app's config names it: the card's address
+/// at the local proxy, which holds the subscription's tokens, and a
+/// placeholder key. `None` for every other card.
+pub(crate) fn subscription_at_proxy(app: &AppType, provider: &Provider) -> Option<Provider> {
+    if !app.is_additive_mode() || !(provider.is_codex_oauth() || provider.is_xai_oauth()) {
+        return None;
+    }
+    let mut routed = provider.clone();
+    let url = format!(
+        "{}{}",
+        local_proxy_origin(),
+        crate::pool::proxy_card_path(app, &provider.id)
+    );
+    crate::pool::apps::inject(app, &mut routed, Some(PROXY_CARD_KEY), Some(&url));
+    Some(routed)
+}
+
+/// The key an app sends with a request to a card address at the local
+/// proxy; the proxy uses the subscription's own tokens instead.
+/// The key apps the proxy does not take over present at a card's address.
+pub(crate) const PROXY_CARD_KEY: &str = "cc-switch-tui";
+
+/// Where the local proxy listens, as a URL origin.
+fn local_proxy_origin() -> String {
+    let config = crate::Database::open_readonly_current_schema()
+        .ok()
+        .and_then(|db| crate::blocking::run_async(db.get_proxy_config()).ok())
+        .unwrap_or_default();
+    let host = match config.listen_address.trim() {
+        "" | "0.0.0.0" => "127.0.0.1".to_string(),
+        "::" => "[::1]".to_string(),
+        host if host.contains(':') && !host.starts_with('[') => format!("[{host}]"),
+        host => host.to_string(),
+    };
+    format!("http://{host}:{}", config.listen_port)
 }

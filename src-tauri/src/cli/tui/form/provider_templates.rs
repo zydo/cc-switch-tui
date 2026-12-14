@@ -3,27 +3,23 @@ use crate::provider::{ClaudeApiKeyField, CodexChatReasoningConfig, Provider};
 use crate::provider_preset_builtin::{
     builtin_provider_preset_value, with_opencode_go_usage_script, BuiltinProviderPresetId,
 };
-use crate::provider_preset_models::{
-    codex_oauth_claude_env, CODEX_DEFAULT_MODEL, CODEX_OAUTH_FAST_MODEL,
-};
+use crate::provider_preset_models::CODEX_DEFAULT_MODEL;
 use crate::provider_preset_pi::{PiProviderPreset, PI_BUILTIN_PROVIDER_PRESETS};
 use serde_json::json;
 
 use super::provider_state_loading::{populate_form_from_provider, populate_usage_query_form};
 use super::{
-    ClaudeApiFormat, CodexModelCatalogField, CodexModelCatalogRow, CodexWireApi, FormMode,
-    GeminiAuthType, PromptCacheRoutingMode, ProviderAddFormState,
+    ClaudeApiFormat, CodexModelCatalogField, CodexWireApi, FormMode, GeminiAuthType,
+    PromptCacheRoutingMode, ProviderAddFormState, UsageQueryTemplate,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ProviderTemplateId {
     Custom,
     ClaudeOfficial,
-    CodexOAuth,
     OpenAiOfficial,
     Builtin(BuiltinProviderPresetId),
     GoogleOAuth,
-    XaiOauth,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,22 +65,14 @@ pub fn provider_template_step_flat_idx(
     rows.get(next).map(|row| row.flat_idx)
 }
 
-static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 13] = [
+static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 11] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Custom,
         label: "Custom",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::ClaudeOfficial,
-        label: "Claude Official",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::CodexOAuth,
-        label: "Codex",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::XaiOauth,
-        label: "xAI (Grok)",
+        label: "Claude Code Sign On",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
@@ -124,18 +112,14 @@ static PROVIDER_TEMPLATE_DEFS_CLAUDE: [ProviderTemplateDef; 13] = [
     },
 ];
 
-static PROVIDER_TEMPLATE_DEFS_CODEX: [ProviderTemplateDef; 12] = [
+static PROVIDER_TEMPLATE_DEFS_CODEX: [ProviderTemplateDef; 11] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Custom,
         label: "Custom",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::OpenAiOfficial,
-        label: "OpenAI Official",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::XaiOauth,
-        label: "xAI (Grok) OAuth",
+        label: "Codex Sign On",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
@@ -182,26 +166,18 @@ static PROVIDER_TEMPLATE_DEFS_GEMINI: [ProviderTemplateDef; 2] = [
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::GoogleOAuth,
-        label: "Google OAuth",
+        label: "Gemini CLI Sign On",
     },
 ];
 
-static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 9] = [
+static PROVIDER_TEMPLATE_DEFS_AGY: [ProviderTemplateDef; 7] = [
     ProviderTemplateDef {
         id: ProviderTemplateId::Custom,
         label: "Custom",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::GoogleOAuth,
-        label: "Google OAuth",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::CodexOAuth,
-        label: "Codex",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::XaiOauth,
-        label: "xAI (Grok)",
+        label: "Antigravity CLI Sign On",
     },
     ProviderTemplateDef {
         id: ProviderTemplateId::Builtin(BuiltinProviderPresetId::DeepSeek),
@@ -240,16 +216,10 @@ static PROVIDER_TEMPLATE_DEFS_OPENCLAW: [ProviderTemplateDef; 1] = [ProviderTemp
     label: "Custom",
 }];
 
-static PROVIDER_TEMPLATE_DEFS_GROK: [ProviderTemplateDef; 2] = [
-    ProviderTemplateDef {
-        id: ProviderTemplateId::Custom,
-        label: "Custom",
-    },
-    ProviderTemplateDef {
-        id: ProviderTemplateId::CodexOAuth,
-        label: "Codex",
-    },
-];
+static PROVIDER_TEMPLATE_DEFS_GROK: [ProviderTemplateDef; 1] = [ProviderTemplateDef {
+    id: ProviderTemplateId::Custom,
+    label: "Custom",
+}];
 
 pub(super) fn provider_builtin_template_defs(app_type: &AppType) -> &'static [ProviderTemplateDef] {
     match app_type {
@@ -356,6 +326,10 @@ impl ProviderAddFormState {
     pub fn apply_template(&mut self, idx: usize, existing_ids: &[String]) {
         let before = self.claude_editor.as_ref().map(|_| self.clone());
         self.apply_template_fields(idx, existing_ids);
+        self.reload_shared_endpoints();
+        if self.template_is_preset(idx) {
+            self.enable_usage_query_by_default();
+        }
         if let Some(before) = before {
             use crate::live::project::claude::{project_onto, ClaudeProjection};
             let previous = before.to_provider_json_value()["settingsConfig"].clone();
@@ -379,6 +353,39 @@ impl ProviderAddFormState {
                 });
             }
         }
+    }
+
+    /// Whether template `idx` is a vendor's preset rather than "Custom".
+    fn template_is_preset(&self, idx: usize) -> bool {
+        if matches!(self.app_type, AppType::Pi) {
+            return idx > 0;
+        }
+        provider_builtin_template_defs(&self.app_type)
+            .get(idx)
+            .is_some_and(|def| def.id != ProviderTemplateId::Custom)
+    }
+
+    /// A provider made from a template queries its usage unless the user
+    /// turns it off: the subscription's quota for a sign-in, the vendor's
+    /// balance where it has one, otherwise the general query.
+    pub(crate) fn enable_usage_query_by_default(&mut self) {
+        if self.uses_native_quota() || self.usage_query_enabled {
+            return;
+        }
+        // The template says whether it is a sign-in.
+        self.usage_query_official_subscription = self
+            .extra
+            .get("category")
+            .and_then(serde_json::Value::as_str)
+            == Some("official");
+        let template = if self.usage_query_official_subscription {
+            UsageQueryTemplate::OfficialSubscription
+        } else {
+            self.default_non_official_usage_query_template()
+        };
+        self.set_usage_query_template(template);
+        self.usage_query_enabled = true;
+        self.touch_usage_query();
     }
 
     fn apply_template_fields(&mut self, idx: usize, existing_ids: &[String]) {
@@ -502,57 +509,9 @@ impl ProviderAddFormState {
                     self.extra = json!({
                         "category": "official",
                     });
-                    self.name.set("Claude Official");
+                    self.name.set("Claude Code Sign On");
                     self.website_url
                         .set("https://www.anthropic.com/claude-code");
-                }
-                ProviderTemplateId::CodexOAuth | ProviderTemplateId::XaiOauth
-                    if matches!(self.app_type, AppType::Agy | AppType::GrokBuild) =>
-                {
-                    let codex = template_id == ProviderTemplateId::CodexOAuth;
-                    let auth = if codex { "codex_oauth" } else { "xai_oauth" };
-                    let name = if codex { "Codex" } else { "xAI (Grok)" };
-                    let settings = crate::provider_preset_models::cross_subscription_settings(
-                        &self.app_type,
-                        codex,
-                    );
-                    self.extra = json!({"meta":{"providerType":auth,"authBinding":{"source":"managed_account","authProvider":auth}},"settingsConfig":settings});
-                    self.name.set(name);
-                    self.website_url.set(if codex {
-                        "https://openai.com/chatgpt/pricing"
-                    } else {
-                        "https://grok.com"
-                    });
-                    let provider: Provider = serde_json::from_value(json!({"id":"template", "name":name,"settingsConfig":settings,"meta":self.extra["meta"]})).expect("subscription template");
-                    let app = self.app_type.clone();
-                    populate_form_from_provider(self, &app, &provider);
-                }
-                ProviderTemplateId::CodexOAuth => {
-                    self.reset_claude_template_state();
-                    self.extra = json!({
-                        "meta": {
-                            "providerType": "codex_oauth",
-                            "authBinding": {
-                                "source": "managed_account",
-                                "authProvider": "codex_oauth",
-                            },
-                        },
-                        "settingsConfig": {
-                            "env": codex_oauth_claude_env(),
-                        },
-                    });
-                    self.name.set("Codex");
-                    self.website_url.set("https://openai.com/chatgpt/pricing");
-                    self.claude_base_url
-                        .set("https://chatgpt.com/backend-api/codex");
-                    self.claude_api_format = ClaudeApiFormat::OpenAiResponses;
-                    self.claude_model.set(CODEX_DEFAULT_MODEL);
-                    self.claude_haiku_model.set(CODEX_OAUTH_FAST_MODEL);
-                    self.claude_sonnet_model.set(CODEX_DEFAULT_MODEL);
-                    self.claude_opus_model.set(CODEX_DEFAULT_MODEL);
-                    self.claude_fable_model.set("gpt-6.2-astra");
-                    self.claude_hide_attribution = true;
-                    self.claude_hide_attribution_touched = true;
                 }
                 ProviderTemplateId::OpenAiOfficial => {
                     self.extra = json!({
@@ -561,7 +520,7 @@ impl ProviderAddFormState {
                             "codexOfficial": true,
                         }
                     });
-                    self.name.set("OpenAI Official");
+                    self.name.set("Codex Sign On");
                     self.website_url.set("https://chatgpt.com/codex");
                     self.codex_api_key.set("");
                     self.codex_base_url.set("");
@@ -573,66 +532,15 @@ impl ProviderAddFormState {
                 ProviderTemplateId::Builtin(preset) => {
                     self.apply_builtin_provider_preset(preset);
                 }
-                ProviderTemplateId::XaiOauth => {
-                    // 表单字段必须同步填充：Codex/Claude 的保存路径以表单字段为
-                    // 源，只写 extra 快照会在提交时报缺少 base URL。
-                    match self.app_type {
-                        AppType::Codex => {
-                            self.codex_base_url.set("https://api.x.ai/v1");
-                            self.codex_model.set("grok-4.7");
-                            self.codex_wire_api = CodexWireApi::Responses;
-                            self.codex_requires_openai_auth = false;
-                            self.codex_api_key.set("");
-                            self.codex_env_key.set("");
-                            self.codex_model_catalog = vec![CodexModelCatalogRow {
-                                model: "grok-4.7".into(),
-                                display_name: "Grok 4.7".into(),
-                                context_window: "500000".into(),
-                                supports_parallel_tool_calls: Some(true),
-                                input_modalities: vec!["text".into(), "image".into()],
-                                base_instructions: String::new(),
-                                reasoning_levels: vec![
-                                    "low".into(),
-                                    "medium".into(),
-                                    "high".into(),
-                                    "xhigh".into(),
-                                ],
-                                default_reasoning_level: String::new(),
-                            }];
-                            self.codex_local_routing_enabled = true;
-                        }
-                        AppType::Claude => {
-                            // The proxy pins xAI OAuth to the Responses wire format.
-                            self.claude_api_format = ClaudeApiFormat::OpenAiResponses;
-                            self.claude_base_url.set("https://api.x.ai/v1");
-                            self.claude_model.set("grok-4.7");
-                            self.claude_haiku_model.set("grok-4.7");
-                            self.claude_sonnet_model.set("grok-4.7");
-                            self.claude_opus_model.set("grok-4.7");
-                        }
-                        _ => {}
-                    }
-                    let app_type = self.app_type.clone();
-                    let seed = crate::cli::commands::provider_input::build_provider_template_seed(
-                        &app_type,
-                        crate::cli::commands::provider_input::ProviderAddTemplate::XaiOauth,
-                        &[],
-                    )
-                    .expect("xai oauth template seed");
-                    self.extra = serde_json::json!({
-                        "category": seed.category,
-                        "meta": seed.meta,
-                        "settingsConfig": seed.settings_config,
-                    });
-                    self.managed_account_id = None;
-                    self.name.set(&seed.name);
-                    self.website_url.set("https://x.ai/grok");
-                }
                 ProviderTemplateId::GoogleOAuth => {
                     self.extra = json!({
                         "category": "official",
                     });
-                    self.name.set("Google OAuth");
+                    self.name.set(if matches!(self.app_type, AppType::Gemini) {
+                        "Gemini CLI Sign On"
+                    } else {
+                        "Antigravity CLI Sign On"
+                    });
                     self.website_url.set("https://ai.google.dev");
                     self.gemini_auth_type = GeminiAuthType::OAuth;
                 }

@@ -1685,7 +1685,11 @@ pub mod texts {
     }
 
     pub fn tui_header_api_url() -> &'static str {
-        "API URL"
+        if is_chinese() {
+            "API 地址 / 账号"
+        } else {
+            "API URL / Account"
+        }
     }
 
     pub fn tui_header_directory() -> &'static str {
@@ -1797,6 +1801,102 @@ pub mod texts {
             "README"
         } else {
             "README"
+        }
+    }
+
+    pub fn tui_label_endpoint(format: crate::domain::WireFormat) -> &'static str {
+        use crate::domain::WireFormat;
+        match (format, is_chinese()) {
+            (WireFormat::OpenAiChat, true) => "OpenAI Chat 端点",
+            (WireFormat::OpenAiChat, false) => "OpenAI Chat endpoint",
+            (WireFormat::OpenAiResponses, true) => "OpenAI Responses 端点",
+            (WireFormat::OpenAiResponses, false) => "OpenAI Responses endpoint",
+            (WireFormat::Anthropic, true) => "Anthropic 端点",
+            (WireFormat::Anthropic, false) => "Anthropic endpoint",
+            (WireFormat::Gemini, true) => "Gemini 端点",
+            (WireFormat::Gemini, false) => "Gemini endpoint",
+        }
+    }
+
+    pub fn tui_endpoint_format_name(format: crate::domain::WireFormat) -> &'static str {
+        use crate::domain::WireFormat;
+        match format {
+            WireFormat::OpenAiChat => "OpenAI Chat",
+            WireFormat::OpenAiResponses => "OpenAI Responses",
+            WireFormat::Anthropic => "Anthropic",
+            WireFormat::Gemini => "Gemini",
+        }
+    }
+
+    pub fn tui_label_endpoint_use() -> &'static str {
+        if is_chinese() {
+            "本应用使用"
+        } else {
+            "This app uses"
+        }
+    }
+
+    pub fn tui_label_endpoint_choice() -> &'static str {
+        if is_chinese() {
+            "使用的端点"
+        } else {
+            "Endpoint to use"
+        }
+    }
+
+    pub fn tui_endpoint_auto() -> &'static str {
+        if is_chinese() {
+            "自动"
+        } else {
+            "Auto"
+        }
+    }
+
+    pub fn tui_endpoint_not_set() -> &'static str {
+        if is_chinese() {
+            "（未设置）"
+        } else {
+            "(not set)"
+        }
+    }
+
+    pub fn tui_endpoint_direct() -> &'static str {
+        if is_chinese() {
+            "直连"
+        } else {
+            "direct"
+        }
+    }
+
+    pub fn tui_endpoint_via_proxy() -> &'static str {
+        if is_chinese() {
+            "经本地代理"
+        } else {
+            "via local proxy"
+        }
+    }
+
+    pub fn tui_endpoint_proxy_not_running() -> &'static str {
+        if is_chinese() {
+            "代理未运行"
+        } else {
+            "proxy not running"
+        }
+    }
+
+    pub fn tui_endpoint_none_usable() -> &'static str {
+        if is_chinese() {
+            "无可用端点"
+        } else {
+            "no usable endpoint"
+        }
+    }
+
+    pub fn tui_endpoints_required() -> &'static str {
+        if is_chinese() {
+            "至少填写一个端点：OpenAI Chat、OpenAI Responses 或 Anthropic"
+        } else {
+            "Fill in at least one endpoint: OpenAI Chat, OpenAI Responses or Anthropic"
         }
     }
 
@@ -4177,6 +4277,38 @@ pub mod texts {
         }
     }
 
+    pub fn tui_key_add_endpoint() -> &'static str {
+        if is_chinese() {
+            "添加端点"
+        } else {
+            "endpoint"
+        }
+    }
+
+    pub fn tui_add_endpoint_title() -> &'static str {
+        if is_chinese() {
+            "添加另一种格式的端点"
+        } else {
+            "Add an endpoint in another format"
+        }
+    }
+
+    pub fn tui_add_endpoint_prompt() -> &'static str {
+        if is_chinese() {
+            "格式与地址，如：openai_chat https://api.example.com/v1（格式：anthropic、openai_chat、openai_responses、gemini）"
+        } else {
+            "Format and URL, e.g. openai_chat https://api.example.com/v1 (formats: anthropic, openai_chat, openai_responses, gemini)"
+        }
+    }
+
+    pub fn tui_toast_endpoint_added(name: &str, formats: &str) -> String {
+        if is_chinese() {
+            format!("{name} 现在提供：{formats}")
+        } else {
+            format!("{name} now serves: {formats}")
+        }
+    }
+
     pub fn tui_toast_dialect_set(label: &str) -> String {
         if is_chinese() {
             format!("方言：{label}")
@@ -5037,12 +5169,11 @@ pub mod texts {
         }
     }
 
-    /// Native Codex keeps its own login when no managed account is bound.
-    pub fn tui_codex_native_login() -> &'static str {
-        if is_chinese() {
-            "使用 Codex 原生登录（不托管）"
-        } else {
-            "Use native Codex login (unmanaged)"
+    /// "Follow default", naming the account it resolves to when known.
+    pub fn tui_managed_accounts_follow_default_as(login: Option<&str>) -> String {
+        match login.map(str::trim).filter(|login| !login.is_empty()) {
+            Some(login) => format!("{} ({login})", tui_managed_accounts_follow_default()),
+            None => tui_managed_accounts_follow_default().to_string(),
         }
     }
 
@@ -8676,6 +8807,14 @@ pub mod texts {
             format!("ChatGPT 登录完成: {login}")
         } else {
             format!("ChatGPT login finished: {login}")
+        }
+    }
+
+    pub fn tui_toast_subscription_cards_added(apps: &str) -> String {
+        if is_chinese() {
+            format!("已在这些应用中添加此订阅：{apps}")
+        } else {
+            format!("Added this subscription to: {apps}")
         }
     }
 

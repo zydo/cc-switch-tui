@@ -4343,7 +4343,7 @@ fn agy_migration_preserves_proxy_settings_indexes_and_triggers() {
 }
 
 #[test]
-fn unbinding_a_deleted_account_clears_subscriptions_in_every_app() {
+fn subscription_cards_keep_naming_a_deleted_account() {
     let db = Database::memory().expect("create memory db");
     let bound = |id: &str, app: &str, auth_provider: &str| {
         let mut provider = Provider::with_id(
@@ -4371,15 +4371,15 @@ fn unbinding_a_deleted_account_clears_subscriptions_in_every_app() {
     let affected = db
         .unbind_managed_accounts("codex_oauth", &["acc".to_string()])
         .expect("unbind codex bindings");
-    assert_eq!(affected.len(), 2);
+    // A subscription card is its account: it keeps naming it (and is hidden
+    // while it is signed out) instead of moving to the default account.
+    assert!(affected.is_empty(), "{affected:?}");
 
     let grok = db
         .get_provider_by_id("grok-card", "grokbuild")
         .expect("load grok card")
         .expect("grok card exists");
-    assert!(grok.meta.as_ref().unwrap().auth_binding.is_none());
-    // A Grok/Agy card keeps its provider type so it can still follow the
-    // remaining default account instead of becoming a plain provider.
+    assert!(grok.meta.as_ref().unwrap().auth_binding.is_some());
     assert_eq!(
         grok.meta.as_ref().unwrap().provider_type.as_deref(),
         Some("codex_oauth")
@@ -4397,7 +4397,7 @@ fn unbinding_a_deleted_account_clears_subscriptions_in_every_app() {
         .get_provider_by_id("agy-xai-card", "agy")
         .expect("load agy xai card")
         .expect("agy xai card exists");
-    assert!(agy_xai.meta.as_ref().unwrap().auth_binding.is_none());
+    assert!(agy_xai.meta.as_ref().unwrap().auth_binding.is_some());
 }
 
 #[test]
@@ -4430,4 +4430,74 @@ fn unbinding_all_auth_provider_bindings_clears_an_absent_account() {
         .expect("load card")
         .expect("card exists");
     assert!(stored.meta.as_ref().unwrap().auth_binding.is_none());
+}
+
+#[test]
+fn an_endpoint_another_app_uses_stays_and_bindings_keep_no_endpoint_list() {
+    use crate::app_config::AppType;
+    use crate::domain::{Dialect, Endpoint, WireFormat};
+
+    let db = Database::memory().expect("create memory db");
+    let (settings, _) = crate::pool::apps::template(
+        &AppType::Claude,
+        "Vendor",
+        WireFormat::Anthropic,
+        Some("sk-1"),
+        Some("https://api.vendor.test/anthropic"),
+        Some("model-1"),
+    );
+    let claude = Provider::with_id("vendor".into(), "Vendor".into(), settings, None);
+    db.save_provider("claude", &claude).expect("save claude");
+    let pool_id = db
+        .pool_id_of("claude", "vendor")
+        .expect("pool id")
+        .expect("bound");
+    db.add_pool_endpoints(
+        &pool_id,
+        &[Endpoint::new(
+            WireFormat::OpenAiChat,
+            Dialect::Standard,
+            "https://api.vendor.test/v1",
+        )],
+    )
+    .expect("add chat endpoint");
+    let codex = db.bind_provider("codex", &pool_id).expect("bind codex");
+
+    // Codex's form drops the Anthropic endpoint, which Claude Code uses.
+    let mut codex = db
+        .get_all_providers("codex")
+        .expect("codex providers")
+        .get(&codex.id)
+        .cloned()
+        .expect("codex copy");
+    let meta = codex.meta.as_mut().expect("meta");
+    let listed = meta.pool_endpoints.clone().expect("endpoint list");
+    assert_eq!(listed.len(), 2);
+    meta.pool_endpoints = Some(
+        listed
+            .into_iter()
+            .filter(|endpoint| endpoint.format != WireFormat::Anthropic)
+            .collect(),
+    );
+    db.save_provider("codex", &codex).expect("save codex");
+
+    let pool = db
+        .get_pool_provider(&pool_id)
+        .expect("load pool")
+        .expect("pool");
+    assert!(pool.endpoint(WireFormat::Anthropic).is_some());
+
+    let conn = db.conn.lock().unwrap();
+    let mut stmt = conn
+        .prepare("SELECT settings FROM app_bindings WHERE pool_id = ?1")
+        .unwrap();
+    let settings: Vec<String> = stmt
+        .query_map(params![pool_id], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(settings.len(), 2);
+    for text in settings {
+        assert!(!text.contains("poolEndpoints"), "{text}");
+    }
 }

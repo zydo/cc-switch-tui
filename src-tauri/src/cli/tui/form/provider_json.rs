@@ -952,6 +952,7 @@ impl ProviderAddFormState {
             && !self.has_usage_script_meta()
             && !self.usage_query_touched
             && !should_write_full_url
+            && !self.uses_shared_endpoints()
             && !provider_obj.get("meta").is_some_and(Value::is_object)
         {
             return;
@@ -967,6 +968,18 @@ impl ProviderAddFormState {
         let Some(meta_obj) = meta_value.as_object_mut() else {
             return;
         };
+
+        meta_obj.remove("poolEndpoints");
+        meta_obj.remove("endpointOverride");
+        if self.uses_shared_endpoints() {
+            let endpoints = self.form_endpoints();
+            if self.endpoints_from_pool || self.endpoint_rows_touched || endpoints.len() > 1 {
+                meta_obj.insert("poolEndpoints".to_string(), json!(endpoints));
+            }
+            if let Some(format) = self.endpoint_override {
+                meta_obj.insert("endpointOverride".to_string(), json!(format));
+            }
+        }
 
         meta_obj.remove("applyCommonConfig");
         if should_write_common_config_meta {

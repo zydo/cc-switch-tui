@@ -147,6 +147,15 @@ fn grok_set(config: &str, key: Option<&str>, base_url: Option<&str>) -> String {
     doc.to_string()
 }
 
+/// A model id without Claude Code's context suffix (`deepseek-flash[1M]`).
+pub(crate) fn plain_model_id(model: &str) -> &str {
+    let model = model.trim();
+    match model.rfind('[') {
+        Some(start) if model.ends_with(']') && start > 0 => model[..start].trim_end(),
+        _ => model,
+    }
+}
+
 pub fn extract(app: &AppType, provider: &AppProvider) -> Shared {
     let settings = &provider.settings_config;
     match app {
@@ -157,7 +166,10 @@ pub fn extract(app: &AppType, provider: &AppProvider) -> Shared {
                 key: text(env.and_then(|env| env.get(field))),
                 base_url: text(env.and_then(|env| env.get("ANTHROPIC_BASE_URL"))),
                 format: WireFormat::parse(crate::proxy::providers::get_claude_api_format(provider)),
-                model: text(env.and_then(|env| env.get("ANTHROPIC_MODEL"))),
+                // `[1M]` asks Claude Code for a 1M window; it is not part of
+                // the model's id, which other apps send as is.
+                model: text(env.and_then(|env| env.get("ANTHROPIC_MODEL")))
+                    .map(|model| plain_model_id(&model).to_string()),
             }
         }
         AppType::Codex => {

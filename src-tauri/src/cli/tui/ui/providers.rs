@@ -35,7 +35,7 @@ fn provider_name_with_quota_line(
     theme: &super::theme::Theme,
 ) -> Line<'static> {
     let mut spans = vec![Span::raw(data::provider_display_name(&app.app_type, row))];
-    let badge = if crate::pool::requires_routing(&app.app_type, &row.provider) {
+    let badge = if crate::pool::needs_running_proxy(&app.app_type, &row.provider) {
         Some((
             texts::tui_provider_needs_proxy_label(),
             if theme.no_color {

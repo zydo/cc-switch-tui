@@ -38,6 +38,81 @@ const RELOGIN_HINT: &str = "Please re-login with `grok login`.";
 /// (access_token, status, message)
 type GrokCredentials = (Option<String>, CredentialStatus, Option<String>);
 
+/// Whether Grok CLI is signed in. Grok 2 can leave a dead entry in
+/// `auth.json` after `grok logout`, so Grok itself is asked (`grok whoami`,
+/// about 0.1 s); without the CLI, the file decides.
+pub(crate) fn grok_signed_in() -> Option<bool> {
+    // One app switch asks several times; reuse an answer for a few seconds.
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, Option<bool>)>> =
+        std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((at, answer)) = *last {
+        if at.elapsed() < std::time::Duration::from_secs(5) {
+            return answer;
+        }
+    }
+    let answer = probe_grok_sign_in();
+    *last = Some((std::time::Instant::now(), answer));
+    answer
+}
+
+fn probe_grok_sign_in() -> Option<bool> {
+    let mut command = std::process::Command::new("grok");
+    command
+        .arg("whoami")
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    if let Some(dir) = crate::settings::get_grok_override_dir() {
+        command.env("GROK_HOME", dir);
+    }
+    if let Ok(text) = run_with_timeout(command, std::time::Duration::from_secs(3)) {
+        let text = text.trim_start();
+        if text.starts_with("Not logged in") {
+            return Some(false);
+        }
+        if text.starts_with("Logged in") {
+            return Some(true);
+        }
+    }
+    match read_grok_credentials().1 {
+        CredentialStatus::Valid | CredentialStatus::Expired => Some(true),
+        CredentialStatus::NotFound => Some(false),
+        CredentialStatus::ParseError => None,
+    }
+}
+
+/// Runs `command` and returns what it printed. Output goes to a file, so a
+/// helper process left holding it cannot stall the read.
+fn run_with_timeout(
+    mut command: std::process::Command,
+    timeout: std::time::Duration,
+) -> std::io::Result<String> {
+    use std::io::{Read, Seek};
+    let mut out = tempfile::tempfile()?;
+    let mut child = command.stdout(out.try_clone()?).spawn()?;
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if !status.success() {
+                return Err(std::io::Error::other("grok whoami failed"));
+            }
+            let mut text = String::new();
+            out.rewind()?;
+            out.take(64 * 1024).read_to_string(&mut text)?;
+            return Ok(text);
+        }
+        if started.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "grok whoami",
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 /// 读取 Grok CLI 的 OAuth 凭据（~/.grok/auth.json，目录可被设置覆盖）
 fn read_grok_credentials() -> GrokCredentials {
     let auth_path = crate::grok_config::get_grok_config_dir().join("auth.json");

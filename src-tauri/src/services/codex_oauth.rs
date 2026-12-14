@@ -142,6 +142,12 @@ impl CodexOAuthService {
             .await
     }
 
+    /// Whether an account was signed in to here (not taken over from the
+    /// Codex CLI's login).
+    pub async fn has_own_sign_in() -> bool {
+        Self::manager().has_own_sign_in().await
+    }
+
     #[allow(dead_code)]
     pub async fn list_accounts() -> Vec<ManagedAuthAccount> {
         Self::manager().list_accounts().await
@@ -203,6 +209,12 @@ impl CodexOAuthService {
                     format!("账号已删除，但 Codex 供应商解绑失败；请编辑供应商重新选择账号: {error}")
                 ))
             })
+    }
+
+    /// The stored account that is the Codex CLI's own login, if any.
+    pub(crate) async fn native_login_account_id() -> Option<String> {
+        let native = crate::codex_config::read_codex_own_login().ok()??;
+        Self::manager().matching_native_account(&native).await
     }
 
     pub async fn get_status() -> CodexOAuthStatus {
@@ -413,8 +425,16 @@ mod managed_removal_tests {
         assert!(!crate::codex_config::get_codex_auth_path().exists());
         assert!(!crate::codex_config::get_codex_managed_oauth_live_auth_marker_path().exists());
         let rows = db.get_all_providers("codex").unwrap();
-        assert!(rows["alice"].meta.as_ref().unwrap().auth_binding.is_none());
-        assert!(!rows["alice"].is_codex_oauth());
+        // Alice's card stays hers (hidden while she is signed out).
+        assert_eq!(
+            rows["alice"]
+                .meta
+                .as_ref()
+                .unwrap()
+                .managed_account_id_for("codex_oauth")
+                .as_deref(),
+            Some("alice")
+        );
         assert_eq!(
             rows["bob"]
                 .meta
@@ -444,11 +464,12 @@ mod managed_removal_tests {
             alice
         );
         assert!(!crate::codex_config::get_codex_managed_oauth_live_auth_marker_path().exists());
+        // Bob's card stays his, hidden while he is signed out.
         assert!(db.get_all_providers("codex").unwrap()["bob"]
             .meta
             .as_ref()
             .unwrap()
             .auth_binding
-            .is_none());
+            .is_some());
     }
 }

@@ -17,6 +17,43 @@
 - **共享服务**：CLI 和 TUI 工作流共用 `src-tauri/src/services/` 中的业务逻辑
 - **写入协调**：进程内锁与文件锁共同协调状态和实时配置更新
 
+<a id="providers-sign-ins-and-apps"></a>
+
+## 供应商、登录与应用
+
+供应商是一种获取模型访问的方式，能用它的应用共用同一份。它由两部分组成：所有应用共用的部分，和每个应用自己的设置。
+
+**共用部分：凭据和端点。**凭据二选一：
+
+- **登录（Sign On）。**订阅账号：应用自己的登录（Claude Code、Codex、Grok Build、Antigravity CLI、Gemini CLI），或登录到 cc-switch-tui 的账号（ChatGPT、xAI、GitHub Copilot）。每个登录的账号都是一个独立的供应商，在 API Key 供应商显示地址的位置显示它的账号（邮箱）。卡片按登录命名："Claude Code Sign On"、"Codex Sign On"、"Grok Sign On"、"Antigravity CLI Sign On"、"Gemini CLI Sign On"、"GitHub Copilot Sign On"。
+- **API Key**，带一到四个端点，每种线路格式一个：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Gemini。
+
+每个应用的表单都显示供应商的全部端点；改一个端点，所有应用都跟着改。
+
+**每个应用：绑定。**把供应商添加到应用，就是用该应用的设置把它绑定到那里（模型与模型映射、上下文与压缩窗口、推理等智能体选项），按该应用的默认值填好，可以修改。绑定还记录应用使用哪个端点：自动，或在"高级"里选定的端点。
+
+**供应商能服务哪些应用。**对每个应用，供应商的结果是三者之一（`src-tauri/src/domain/resolve.rs`）：
+
+- **直连**：应用自己能使用供应商的某个端点，凭据也不需要代理。
+- **经本地代理**：代理把应用的格式转换成端点的格式（`src-tauri/src/proxy/hub/`），或加上订阅的令牌。
+- **不可用**：该凭据不允许在这个应用里使用，或没有合适的端点。
+
+在一个应用里添加的供应商，会提供给所有能用它的应用。登录后，订阅能服务的每个应用都会为每个账号添加一张卡片。哪种订阅能服务哪个应用，依据[哪些第三方编码智能体可以使用你的 AI 订阅？](subscription-compatibility.md)：除标为"限制直接使用订阅凭据"或"个人订阅访问已终止"的组合外都可以。目前是：
+
+| 登录 | 应用 |
+|---|---|
+| Claude Code 的登录 | Claude Code |
+| ChatGPT（Codex） | Codex（它自己的登录，或用另一个账号登录它）、Claude Code、Grok Build、Antigravity CLI、OpenCode、Hermes、OpenClaw、Pi |
+| xAI（Grok） | Grok Build（它自己的登录；其他账号经代理）、Claude Code、Codex、Antigravity CLI、OpenCode、Hermes、OpenClaw、Pi |
+| Antigravity CLI 的登录 | Antigravity CLI |
+| GitHub Copilot | Claude Code |
+
+Gemini CLI 暂不使用其他订阅。
+
+**多个账号。**ChatGPT 和 xAI 可以在 cc-switch-tui 里保存任意多个账号，每个账号在它能服务的每个应用里都是一张独立的卡片。GitHub Copilot 卡片在它的账号中选一个。应用自己的登录就是它的 "Sign On" 卡片。在 Codex 里，另一个 ChatGPT 账号是一张用该账号登录 Codex 的卡片（写入 `auth.json`）；在 Grok Build 里，另一个 xAI 账号经代理使用。Antigravity CLI 保存多个 Google 账号，在它的登录卡片里切换。Claude Code 和 Gemini CLI 显示它们当前登录的那一个账号。
+
+**代理不接管的应用。**OpenCode、Hermes、OpenClaw 和 Pi 从它们自己的配置文件读取供应商。订阅卡片在这些应用里写的是它在本地代理上的地址 `http://127.0.0.1:<端口>/p/<应用>/<卡片 ID>/v1` 和一个占位 Key；代理在这个地址上用该卡片的订阅应答。这些应用使用订阅时，代理需要保持运行。
+
 <a id="configuration-files"></a>
 
 ## 配置文件

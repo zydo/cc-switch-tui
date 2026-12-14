@@ -528,7 +528,8 @@ impl ProviderService {
                 .to_string()),
             AppType::Hermes => Ok(provider
                 .settings_config
-                .get("baseUrl")
+                .get("base_url")
+                .or_else(|| provider.settings_config.get("baseUrl"))
                 .or_else(|| provider.settings_config.get("baseURL"))
                 .or_else(|| provider.settings_config.get("endpoint"))
                 .and_then(|v| v.as_str())
@@ -785,6 +786,20 @@ mod tests {
 
         assert_eq!(api_key, "sk-codex");
         assert_eq!(base_url, "https://codex.example/v1");
+    }
+
+    #[test]
+    fn hermes_usage_reads_the_snake_case_base_url() {
+        let provider = Provider::with_id(
+            "deepseek".into(),
+            "DeepSeek".into(),
+            json!({"api_key": "sk-1", "base_url": "https://api.deepseek.com"}),
+            None,
+        );
+        assert_eq!(
+            ProviderService::extract_base_url(&provider, &AppType::Hermes).unwrap(),
+            "https://api.deepseek.com"
+        );
     }
 
     #[test]

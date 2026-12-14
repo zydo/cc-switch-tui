@@ -195,12 +195,22 @@ pub struct Proxy {
 pub struct ProxyOptions {
     /// Put every provider into the failover queue (in order) and enable it.
     pub failover: bool,
+    /// Listen on every interface (0.0.0.0) instead of loopback only.
+    pub listen_all: bool,
 }
 
 impl Proxy {
     /// Start a proxy for `app` with `providers`; the first one is current.
     pub async fn start(app: AppType, providers: Vec<Provider>) -> Self {
-        Self::start_with(app, providers, ProxyOptions { failover: false }).await
+        Self::start_with(
+            app,
+            providers,
+            ProxyOptions {
+                failover: false,
+                listen_all: false,
+            },
+        )
+        .await
     }
 
     pub async fn start_with(app: AppType, providers: Vec<Provider>, options: ProxyOptions) -> Self {
@@ -239,7 +249,12 @@ impl Proxy {
 
         let service = ProxyService::new(db.clone());
         let mut config = service.get_config().await.expect("proxy config");
-        config.listen_address = "127.0.0.1".into();
+        config.listen_address = if options.listen_all {
+            "0.0.0.0"
+        } else {
+            "127.0.0.1"
+        }
+        .into();
         config.listen_port = 0;
         let info = service
             .start_with_runtime_config(config)

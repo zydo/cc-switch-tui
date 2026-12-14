@@ -15,7 +15,7 @@ mod quota;
 mod resolve;
 
 pub use binding::{AppBinding, ModelRole};
-pub use credential::{AuthHeader, Credential, OAuthKind};
+pub use credential::{renamed_sign_on, sign_on_name, AuthHeader, Credential, OAuthKind};
 pub use dialect::reasoning_vendor_model;
 pub use dialect::{
     Dialect, DialectCaps, EffortParam, EffortValues, ReasoningControl, ThinkingParam,
@@ -24,5 +24,6 @@ pub use format::WireFormat;
 pub use provider::{Endpoint, Provider, ProviderBilling};
 pub use quota::{QuotaSource, QuotaVendor};
 pub use resolve::{
-    native_formats, proxy_client_format, resolve, Resolution, ResolvedRoute, Unavailable,
+    native_formats, proxy_client_format, resolve, resolve_choosing, Resolution, ResolvedRoute,
+    Unavailable,
 };

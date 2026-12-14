@@ -51,6 +51,7 @@ impl App {
                 return Action::None;
             };
             provider.refresh_usage_query_provider_kind();
+            provider.sync_app_fields_from_endpoints();
             provider.field_errors.clear();
             provider.usage_query_field_errors.clear();
             if let Some(message) = provider.usage_query_script_validation_error() {
@@ -126,6 +127,11 @@ impl App {
                 Some((
                     ProviderValidationTarget::Main(ProviderAddField::HermesBaseUrl),
                     message.to_string(),
+                ))
+            } else if provider.shared_endpoints_missing() {
+                Some((
+                    ProviderValidationTarget::Main(ProviderAddField::EndpointOpenAiChat),
+                    texts::tui_endpoints_required().to_string(),
                 ))
             } else if matches!(provider.app_type, crate::app_config::AppType::Codex)
                 && !provider.is_codex_official_provider()
@@ -342,7 +348,11 @@ impl App {
                 if matches!(
                     selected,
                     ProviderAddField::ClaudeBaseUrl | ProviderAddField::CodexBaseUrl
-                ) =>
+                ) || self.form.as_ref().is_some_and(|form| {
+                    matches!(form, FormState::ProviderAdd(provider)
+                        if matches!(provider.app_type, AppType::Claude | AppType::Codex)
+                            && provider.is_used_endpoint_row(selected))
+                }) =>
             {
                 let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() else {
                     return None;
@@ -460,6 +470,14 @@ impl App {
                 };
                 if let Err(err) = toggle_result {
                     self.push_toast(err, ToastKind::Warning);
+                }
+                Action::None
+            }
+            ProviderAddField::EndpointChoice => {
+                if key.code == KeyCode::Enter {
+                    if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {
+                        provider.cycle_endpoint_override();
+                    }
                 }
                 Action::None
             }
@@ -611,6 +629,9 @@ impl App {
                     let Some(FormState::ProviderAdd(provider)) = self.form.as_ref() else {
                         return Action::None;
                     };
+                    if provider.account_is_fixed() {
+                        return Action::None;
+                    }
                     // Codex official providers bind a ChatGPT account that is
                     // written to the local login; managed templates use their
                     // own login type.
@@ -2019,6 +2040,10 @@ fn usage_query_provider_credential_field(field: ProviderAddField) -> bool {
         field,
         ProviderAddField::ClaudeApiKey
             | ProviderAddField::ClaudeBaseUrl
+            | ProviderAddField::EndpointOpenAiChat
+            | ProviderAddField::EndpointOpenAiResponses
+            | ProviderAddField::EndpointAnthropic
+            | ProviderAddField::EndpointGemini
             | ProviderAddField::ManagedAccount
             | ProviderAddField::CodexApiKey
             | ProviderAddField::CodexBaseUrl

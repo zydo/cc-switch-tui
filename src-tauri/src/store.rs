@@ -904,6 +904,36 @@ mod tests {
 
     #[test]
     #[serial(home_settings)]
+    fn a_live_config_that_is_only_the_sign_in_selects_the_official_card() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestEnvGuard::isolated(temp_home.path());
+
+        write_json(
+            crate::config::get_claude_settings_path(),
+            json!({
+                "env": { "API_TIMEOUT_MS": "600000" },
+                "permissions": { "allow": ["Bash"] }
+            }),
+        );
+
+        let state = AppState::try_new_with_startup_recovery().expect("create startup state");
+        assert!(state
+            .db
+            .get_provider_by_id("default", "claude")
+            .expect("read provider")
+            .is_none());
+        assert_eq!(
+            state
+                .db
+                .get_current_provider("claude")
+                .expect("read current provider")
+                .as_deref(),
+            Some("claude-official")
+        );
+    }
+
+    #[test]
+    #[serial(home_settings)]
     fn startup_imports_existing_claude_live_config_as_default_provider() {
         let temp_home = TempDir::new().expect("create temp home");
         let _env = TestEnvGuard::isolated(temp_home.path());
@@ -1164,9 +1194,9 @@ requires_openai_auth = true
         let state = AppState::try_new_with_startup_recovery().expect("create startup state");
 
         for (app, provider_id, name) in [
-            ("claude", "claude-official", "Claude Official"),
-            ("codex", "codex-official", "OpenAI Official"),
-            ("gemini", "gemini-official", "Google Official"),
+            ("claude", "claude-official", "Claude Code Sign On"),
+            ("codex", "codex-official", "Codex Sign On"),
+            ("gemini", "gemini-official", "Gemini CLI Sign On"),
         ] {
             let provider = state
                 .db

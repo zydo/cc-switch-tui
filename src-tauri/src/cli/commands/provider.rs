@@ -888,6 +888,15 @@ pub enum ProviderCommand {
         /// follow the endpoint's host. Omit to show the current one.
         dialect: Option<String>,
     },
+    /// Give a provider an endpoint in another wire format
+    AddEndpoint {
+        /// Provider ID
+        id: String,
+        /// Wire format: anthropic, openai_chat, openai_responses or gemini
+        format: String,
+        /// The endpoint's base URL
+        url: String,
+    },
     /// Export a Claude provider to a standalone settings file
     Export {
         /// Provider ID to export
@@ -901,6 +910,12 @@ pub enum ProviderCommand {
 
 pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppError> {
     let app_type = app.unwrap_or(AppType::Claude);
+    // Providers added before sharing was automatic are shared once.
+    if let Err(error) =
+        AppState::try_new().and_then(|state| ProviderService::share_pool_once(&state))
+    {
+        log::warn!("share pool providers: {error}");
+    }
 
     match cmd {
         ProviderCommand::List => provider_inspect::list_providers(app_type),
@@ -996,6 +1011,9 @@ pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppErro
         } => provider_inspect::quota_provider(app_type, &id, json, reset, credit_id, confirm),
         ProviderCommand::UsageQuery(cmd) => provider_usage_query::execute(cmd, app_type),
         ProviderCommand::Pool(cmd) => super::provider_pool::execute(cmd, app_type),
+        ProviderCommand::AddEndpoint { id, format, url } => {
+            super::provider_pool::add_endpoint(app_type, &id, &format, &url)
+        }
         ProviderCommand::Dialect { id, dialect } => {
             super::provider_pool::dialect(app_type, &id, dialect.as_deref())
         }

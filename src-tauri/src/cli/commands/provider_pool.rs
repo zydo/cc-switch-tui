@@ -253,3 +253,31 @@ fn dialect_names() -> String {
         .collect::<Vec<_>>()
         .join(", ")
 }
+
+/// `provider add-endpoint <id> <format> <url>`.
+pub(crate) fn add_endpoint(
+    app_type: AppType,
+    id: &str,
+    format: &str,
+    url: &str,
+) -> Result<(), AppError> {
+    let format = crate::domain::WireFormat::parse(format).ok_or_else(|| {
+        AppError::InvalidInput(
+            crate::t!(
+                format!("Unknown format {format}. Known: anthropic, openai_chat, openai_responses, gemini."),
+                format!("未知格式 {format}。可用：anthropic、openai_chat、openai_responses、gemini。")
+            )
+            .to_string(),
+        )
+    })?;
+    let state = AppState::try_new()?;
+    let pool = ProviderService::add_endpoint(&state, app_type, id, format, url)?;
+    println!(
+        "{}",
+        success(&crate::t!(
+            format!("{} now serves: {}.", pool.name, endpoints_text(&pool)),
+            format!("{} 现在提供：{}。", pool.name, endpoints_text(&pool))
+        ))
+    );
+    Ok(())
+}

@@ -29,6 +29,10 @@ pub struct HandlerContext {
     pub session_id: String,
     pub session_client_provided: bool,
     pub current_provider_id_at_start: String,
+    /// The request named its provider (`/p/<app>/<id>/…`): it is not the
+    /// app's own traffic, so it must not change the app's current provider
+    /// or what the app is shown using.
+    pub pinned: bool,
     /// The format the client speaks; usage is parsed from it.
     pub client_format: Option<crate::domain::WireFormat>,
 }
@@ -40,6 +44,19 @@ impl HandlerContext {
         headers: &HeaderMap,
         body: &Value,
     ) -> Result<Self, ProxyError> {
+        Self::load_with(state, app_type, headers, body, None).await
+    }
+
+    /// Like [`load`](Self::load), but serving only `pinned` (a request
+    /// addressed to one provider) instead of the app's current provider and
+    /// its failover queue.
+    pub async fn load_with(
+        state: &ProxyServerState,
+        app_type: AppType,
+        headers: &HeaderMap,
+        body: &Value,
+        pinned: Option<Provider>,
+    ) -> Result<Self, ProxyError> {
         let _ = crate::settings::reload_settings();
         let current_provider_id_at_start =
             crate::settings::get_effective_current_provider(&state.db, &app_type)
@@ -50,7 +67,11 @@ impl HandlerContext {
         let start_time = Instant::now();
 
         let provider_router = state.provider_router.clone();
-        let providers = provider_router.select_providers(app_type.as_str()).await?;
+        let is_pinned = pinned.is_some();
+        let providers = match pinned {
+            Some(provider) => vec![provider],
+            None => provider_router.select_providers(app_type.as_str()).await?,
+        };
 
         let app_proxy = state
             .db
@@ -88,6 +109,7 @@ impl HandlerContext {
             session_id: session_result.session_id,
             session_client_provided: session_result.client_provided,
             current_provider_id_at_start,
+            pinned: is_pinned,
         })
     }
 

@@ -162,15 +162,7 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::ClaudeOfficial,
-                label: crate::t!("Claude Official", "Claude 官方"),
-            },
-            ProviderAddTemplateChoice {
-                template: ProviderAddTemplate::CodexOauth,
-                label: "Codex",
-            },
-            ProviderAddTemplateChoice {
-                template: ProviderAddTemplate::XaiOauth,
-                label: "xAI (Grok)",
+                label: "Claude Code Sign On",
             },
         ],
         AppType::Codex => vec![
@@ -180,11 +172,7 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::OpenaiOfficial,
-                label: crate::t!("OpenAI Official", "OpenAI 官方"),
-            },
-            ProviderAddTemplateChoice {
-                template: ProviderAddTemplate::XaiOauth,
-                label: "xAI (Grok) OAuth",
+                label: "Codex Sign On",
             },
         ],
         AppType::Gemini | AppType::Agy => vec![
@@ -194,19 +182,17 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
             },
             ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::GoogleOauth,
-                label: "Google OAuth",
+                label: if matches!(app_type, AppType::Gemini) {
+                    "Gemini CLI Sign On"
+                } else {
+                    "Antigravity CLI Sign On"
+                },
             },
         ],
-        AppType::GrokBuild => vec![
-            ProviderAddTemplateChoice {
-                template: ProviderAddTemplate::Custom,
-                label: crate::t!("Custom", "自定义"),
-            },
-            ProviderAddTemplateChoice {
-                template: ProviderAddTemplate::CodexOauth,
-                label: "Codex",
-            },
-        ],
+        AppType::GrokBuild => vec![ProviderAddTemplateChoice {
+            template: ProviderAddTemplate::Custom,
+            label: crate::t!("Custom", "自定义"),
+        }],
         AppType::OpenCode | AppType::Hermes | AppType::OpenClaw | AppType::Pi => {
             vec![ProviderAddTemplateChoice {
                 template: ProviderAddTemplate::Custom,
@@ -215,24 +201,9 @@ pub fn provider_add_template_choices(app_type: &AppType) -> Vec<ProviderAddTempl
         }
     };
 
-    if *app_type == AppType::Agy {
-        choices.push(ProviderAddTemplateChoice {
-            template: ProviderAddTemplate::CodexOauth,
-            label: "Codex",
-        });
-        choices.push(ProviderAddTemplateChoice {
-            template: ProviderAddTemplate::XaiOauth,
-            label: "xAI (Grok)",
-        });
-    }
-    if matches!(app_type, AppType::Codex) {
-        choices.push(ProviderAddTemplateChoice {
-            template: ProviderAddTemplate::Deepseek,
-            label: "DeepSeek",
-        });
-    }
-
-    if *app_type == AppType::Agy {
+    // Vendor presets: one definition per vendor, every app that has a
+    // version of it offers it.
+    if matches!(app_type, AppType::Claude | AppType::Codex | AppType::Agy) {
         choices.extend(
             [
                 (ProviderAddTemplate::Deepseek, "DeepSeek"),
@@ -252,6 +223,21 @@ pub fn provider_add_template_supported(app_type: &AppType, template: ProviderAdd
     provider_add_template_choices(app_type)
         .iter()
         .any(|choice| choice.template == template)
+}
+
+/// The subscription `template` is a card for, when `app_type` may use it
+/// (never in the subscription's own app, which signs in itself).
+pub(crate) fn subscription_template_app(
+    app_type: &AppType,
+    template: ProviderAddTemplate,
+) -> Option<crate::domain::OAuthKind> {
+    let kind = match template {
+        ProviderAddTemplate::CodexOauth => crate::domain::OAuthKind::ChatGpt,
+        ProviderAddTemplate::XaiOauth => crate::domain::OAuthKind::Xai,
+        _ => return None,
+    };
+    (kind.allowed_apps().contains(app_type) && kind.native_app().as_ref() != Some(app_type))
+        .then_some(kind)
 }
 
 pub fn provider_add_template_supported_names(app_type: &AppType) -> String {
@@ -298,12 +284,29 @@ pub fn build_provider_from_add_template(
     Ok(provider)
 }
 
+/// The provider template `template` makes in `app_type`, querying its usage
+/// by default as the editor's templates do.
 pub fn build_provider_template_seed(
     app_type: &AppType,
     template: ProviderAddTemplate,
     existing_ids: &[String],
 ) -> Result<Provider, AppError> {
-    validate_provider_add_template(app_type, template)?;
+    let provider = build_template_provider(app_type, template, existing_ids)?;
+    Ok(crate::cli::tui::with_default_usage_query(
+        app_type, provider,
+    ))
+}
+
+fn build_template_provider(
+    app_type: &AppType,
+    template: ProviderAddTemplate,
+    existing_ids: &[String],
+) -> Result<Provider, AppError> {
+    // Subscription cards are not offered for adding: they appear on their
+    // own in every app that can use a signed-in subscription.
+    if subscription_template_app(app_type, template).is_none() {
+        validate_provider_add_template(app_type, template)?;
+    }
     if template.is_custom() {
         return Err(AppError::InvalidInput(
             crate::t!(
@@ -314,7 +317,7 @@ pub fn build_provider_template_seed(
         ));
     }
 
-    if *app_type == AppType::Agy {
+    if matches!(app_type, AppType::Claude | AppType::Codex | AppType::Agy) {
         let preset = match template {
             ProviderAddTemplate::Deepseek => Some(BuiltinProviderPresetId::DeepSeek),
             ProviderAddTemplate::Glm => Some(BuiltinProviderPresetId::ZhipuGlm),
@@ -333,12 +336,7 @@ pub fn build_provider_template_seed(
         }
     }
 
-    // Match the desktop presets: Codex names the managed xAI template
-    // "xAI (Grok) OAuth" to tell it apart from an API-key preset.
-    let name = match (app_type, template) {
-        (AppType::Codex, ProviderAddTemplate::XaiOauth) => "xAI (Grok) OAuth",
-        _ => template_default_name(template)?,
-    };
+    let name = template_default_name(app_type, template)?;
     let id = generate_provider_id(name, existing_ids);
     let website_url = template_default_website_url(template).map(str::to_string);
     let category = template_default_category(template).map(str::to_string);
@@ -363,17 +361,22 @@ pub fn build_provider_template_seed(
     })
 }
 
-fn template_default_name(template: ProviderAddTemplate) -> Result<&'static str, AppError> {
+fn template_default_name(
+    app_type: &AppType,
+    template: ProviderAddTemplate,
+) -> Result<&'static str, AppError> {
     Ok(match template {
         ProviderAddTemplate::Glm
         | ProviderAddTemplate::GlmEn
         | ProviderAddTemplate::Kimi
         | ProviderAddTemplate::Qwen => return Err(unsupported_template_error(template)),
-        ProviderAddTemplate::ClaudeOfficial => "Claude Official",
-        ProviderAddTemplate::CodexOauth => "Codex",
-        ProviderAddTemplate::OpenaiOfficial => "OpenAI Official",
-        ProviderAddTemplate::GoogleOauth => "Google OAuth",
-        ProviderAddTemplate::XaiOauth => "xAI (Grok)",
+        ProviderAddTemplate::ClaudeOfficial => "Claude Code Sign On",
+        ProviderAddTemplate::CodexOauth | ProviderAddTemplate::OpenaiOfficial => "Codex Sign On",
+        ProviderAddTemplate::GoogleOauth if matches!(app_type, AppType::Gemini) => {
+            "Gemini CLI Sign On"
+        }
+        ProviderAddTemplate::GoogleOauth => "Antigravity CLI Sign On",
+        ProviderAddTemplate::XaiOauth => "Grok Sign On",
         ProviderAddTemplate::Deepseek => "DeepSeek",
         ProviderAddTemplate::Custom => return Err(unsupported_template_error(template)),
     })
@@ -686,8 +689,8 @@ mod tests {
     fn provider_input_cli_language_template_labels_keep_cli_identifiers() {
         use crate::i18n::{use_test_language, Language};
         for (language, custom, official) in [
-            (Language::English, "Custom", "Claude Official"),
-            (Language::Chinese, "自定义", "Claude 官方"),
+            (Language::English, "Custom", "Claude Code Sign On"),
+            (Language::Chinese, "自定义", "Claude Code Sign On"),
         ] {
             let _language = use_test_language(language);
             let choices = provider_add_template_choices(&AppType::Claude);
@@ -1087,16 +1090,38 @@ requires_openai_auth = true
                 .collect::<Vec<_>>()
         };
 
+        // Vendor presets are one definition offered by every app that has a
+        // version of them.
+        let vendors = ["DeepSeek", "Zhipu GLM", "Zhipu GLM en", "Kimi", "Qwen"];
+        let with_vendors =
+            |first: &[&'static str]| first.iter().copied().chain(vendors).collect::<Vec<_>>();
         assert_eq!(
             labels(AppType::Claude),
-            vec!["Custom", "Claude Official", "Codex", "xAI (Grok)"]
+            with_vendors(&["Custom", "Claude Code Sign On"])
         );
         assert_eq!(
             labels(AppType::Codex),
-            vec!["Custom", "OpenAI Official", "xAI (Grok) OAuth", "DeepSeek"]
+            with_vendors(&["Custom", "Codex Sign On"])
         );
-        assert_eq!(labels(AppType::Gemini), vec!["Custom", "Google OAuth"]);
-        assert_eq!(labels(AppType::GrokBuild), vec!["Custom", "Codex"]);
+        assert_eq!(
+            labels(AppType::Gemini),
+            vec!["Custom", "Gemini CLI Sign On"]
+        );
+        assert_eq!(labels(AppType::GrokBuild), vec!["Custom"]);
+        // Subscriptions are listed when signed in, never added by hand.
+        for app_type in [
+            AppType::Claude,
+            AppType::Codex,
+            AppType::GrokBuild,
+            AppType::Agy,
+        ] {
+            assert!(
+                validate_provider_add_template(&app_type, ProviderAddTemplate::CodexOauth).is_err()
+            );
+            assert!(
+                validate_provider_add_template(&app_type, ProviderAddTemplate::XaiOauth).is_err()
+            );
+        }
         for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
             assert_eq!(labels(app_type), vec!["Custom"]);
         }
@@ -1109,7 +1134,7 @@ requires_openai_auth = true
                 .is_err()
         );
         assert!(
-            validate_provider_add_template(&AppType::Claude, ProviderAddTemplate::Deepseek)
+            validate_provider_add_template(&AppType::Gemini, ProviderAddTemplate::Deepseek)
                 .is_err()
         );
         for app_type in [AppType::OpenCode, AppType::Hermes, AppType::OpenClaw] {
@@ -1153,8 +1178,8 @@ requires_openai_auth = true
             build_provider_template_seed(&AppType::Claude, ProviderAddTemplate::CodexOauth, &[])
                 .expect("build Codex OAuth provider");
 
-        assert_eq!(provider.id, "codex");
-        assert_eq!(provider.name, "Codex");
+        assert_eq!(provider.id, "codex-sign-on");
+        assert_eq!(provider.name, "Codex Sign On");
         assert_eq!(
             provider.website_url.as_deref(),
             Some("https://openai.com/chatgpt/pricing")
@@ -1523,19 +1548,30 @@ requires_openai_auth = true
             &[],
         )
         .expect("build Claude Official provider");
-        assert_eq!(claude.name, "Claude Official");
+        assert_eq!(claude.name, "Claude Code Sign On");
         assert_eq!(claude.category.as_deref(), Some("official"));
         assert_eq!(
             claude.website_url.as_deref(),
             Some("https://www.anthropic.com/claude-code")
         );
         assert_eq!(claude.settings_config, json!({ "env": {} }));
-        assert!(claude.meta.is_none());
+        // Sign-in templates query the subscription's quota by default.
+        let queries_quota = |provider: &Provider| {
+            provider
+                .meta
+                .as_ref()
+                .and_then(|meta| meta.usage_script.as_ref())
+                .is_some_and(|script| {
+                    script.enabled
+                        && script.template_type.as_deref() == Some("official_subscription")
+                })
+        };
+        assert!(queries_quota(&claude));
 
         let codex =
             build_provider_template_seed(&AppType::Codex, ProviderAddTemplate::OpenaiOfficial, &[])
                 .expect("build OpenAI Official provider");
-        assert_eq!(codex.name, "OpenAI Official");
+        assert_eq!(codex.name, "Codex Sign On");
         assert_eq!(codex.category.as_deref(), Some("official"));
         assert_eq!(codex.settings_config.get("auth"), Some(&json!({})));
         assert_eq!(codex.settings_config.get("config"), Some(&json!("")));
@@ -1547,11 +1583,11 @@ requires_openai_auth = true
         let gemini =
             build_provider_template_seed(&AppType::Gemini, ProviderAddTemplate::GoogleOauth, &[])
                 .expect("build Google OAuth provider");
-        assert_eq!(gemini.name, "Google OAuth");
+        assert_eq!(gemini.name, "Gemini CLI Sign On");
         assert_eq!(gemini.category.as_deref(), Some("official"));
         assert_eq!(gemini.settings_config, json!({ "env": {} }));
         assert!(gemini.settings_config.get("config").is_none());
-        assert!(gemini.meta.is_none());
+        assert!(queries_quota(&gemini));
     }
 
     #[test]

@@ -1485,8 +1485,11 @@ fn load_providers_with_mode(
         ProviderService::sync_openclaw_providers_from_live(state)?;
     }
 
-    let providers = ProviderService::list(state, app_type.clone())?;
+    let mut providers = ProviderService::list(state, app_type.clone())?;
     let current_id = current_provider_for_mode(state, app_type, mode, &providers)?;
+    // Cards whose sign-in is gone are left out until the user signs in again.
+    let signed_out = ProviderService::signed_out_cards(app_type, &providers);
+    providers.retain(|id, _| !signed_out.contains(id));
     let sorted = sort_providers(&providers);
 
     let openclaw_live_providers = if matches!(app_type, AppType::OpenClaw) {
@@ -1565,7 +1568,9 @@ fn load_providers_with_mode(
             let provider = openclaw_provider_for_row(&id, provider, openclaw_live_provider);
 
             ProviderRow {
-                api_url: extract_api_url(&provider.settings_config, app_type),
+                // A sign-in card shows its account where others show their URL.
+                api_url: crate::services::sign_on::card_account_label(app_type, &provider)
+                    .or_else(|| extract_api_url(&provider.settings_config, app_type)),
                 is_current: match app_type {
                     AppType::Hermes => hermes_current_provider_id.as_deref() == Some(id.as_str()),
                     _ => id == current_id,

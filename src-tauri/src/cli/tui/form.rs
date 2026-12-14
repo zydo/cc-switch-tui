@@ -9,6 +9,12 @@ use super::app::EditorState;
 mod codex_config;
 mod mcp;
 mod prompt;
+mod provider_endpoints;
+
+/// The wire format an endpoint row of the provider form edits.
+pub(crate) fn provider_endpoints_format_of(field: ProviderAddField) -> crate::domain::WireFormat {
+    provider_endpoints::ENDPOINT_FORMATS[ProviderAddFormState::endpoint_row_index(field)]
+}
 mod provider_json;
 mod provider_request_overrides;
 mod provider_state;
@@ -235,6 +241,17 @@ pub enum ProviderAddField {
     Name,
     WebsiteUrl,
     Notes,
+    /// Shared endpoint rows (every app shows all of the provider's).
+    EndpointOpenAiChat,
+    EndpointOpenAiResponses,
+    EndpointAnthropic,
+    EndpointGemini,
+    /// Read-only: which endpoint this app uses, directly or via the proxy.
+    EndpointUse,
+    /// Advanced: Auto or one specific endpoint for this app.
+    EndpointChoice,
+    /// Replaced by the endpoint rows; kept for the app-specific code paths.
+    #[allow(dead_code)]
     ClaudeBaseUrl,
     ClaudeApiFormat,
     ClaudeApiKey,
@@ -274,12 +291,15 @@ pub enum ProviderAddField {
     CodexApiKey,
     LocalProxySettings,
     GeminiAuthType,
+    #[allow(dead_code)]
     AgyWireProtocol,
     GeminiApiKey,
     GeminiBaseUrl,
     GeminiModel,
+    #[allow(dead_code)]
     GrokApiBackend,
     GrokApiKey,
+    #[allow(dead_code)]
     GrokBaseUrl,
     GrokModel,
     OpenClawApiProtocol,
@@ -587,6 +607,8 @@ pub struct ProviderAddFormState {
     codex_remote_compaction_touched: bool,
     pub codex_quick_config_idx: usize,
     pub managed_account_id: Option<String>,
+    /// The account a saved sign-in card uses, read when the form opens.
+    pub account_label: Option<String>,
     pub codex_fast_mode: bool,
     pub codex_impersonate_claude_code: bool,
     pub codex_max_output_tokens: TextInput,
@@ -618,6 +640,17 @@ pub struct ProviderAddFormState {
 
     pub grok_api_backend: TextInput,
     pub grok_api_key: TextInput,
+    /// URL rows of the shared endpoint section, by `ENDPOINT_FORMATS`.
+    pub endpoint_urls: [TextInput; 4],
+    /// The endpoints as loaded, so unchanged ones keep their settings.
+    pub(crate) endpoint_base: Vec<crate::domain::Endpoint>,
+    /// The rows came from the pool's list, so saving sends the list back
+    /// (that is how a removed endpoint leaves the pool).
+    pub(crate) endpoints_from_pool: bool,
+    /// The user edited an endpoint row.
+    pub(crate) endpoint_rows_touched: bool,
+    /// Advanced: the endpoint this app must use; `None` is automatic.
+    pub endpoint_override: Option<crate::domain::WireFormat>,
     pub grok_base_url: TextInput,
     pub grok_model: TextInput,
 
@@ -770,4 +803,34 @@ impl FormState {
             FormState::WebDavSync(form) => form.is_editing(),
         }
     }
+}
+
+/// `provider` with usage queried as a provider made from a template in the
+/// editor is: the subscription's quota for a sign-in, the vendor's balance
+/// where it has one, otherwise the general query. A query it has is kept.
+pub(crate) fn with_default_usage_query(
+    app_type: &crate::app_config::AppType,
+    mut provider: crate::provider::Provider,
+) -> crate::provider::Provider {
+    if provider
+        .meta
+        .as_ref()
+        .is_some_and(|meta| meta.usage_script.is_some())
+    {
+        return provider;
+    }
+    let mut form = ProviderAddFormState::from_provider(app_type.clone(), &provider);
+    form.enable_usage_query_by_default();
+    let script = form
+        .to_provider_json_value()
+        .pointer("/meta/usage_script")
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok());
+    if let Some(script) = script {
+        provider
+            .meta
+            .get_or_insert_with(Default::default)
+            .usage_script = Some(script);
+    }
+    provider
 }

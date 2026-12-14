@@ -75,7 +75,9 @@ fn get_state() -> Result<AppState, AppError> {
 pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
     let state = get_state()?;
     let app_str = app_type.as_str().to_string();
-    let providers = ProviderService::list(&state, app_type.clone())?;
+    let mut providers = ProviderService::list(&state, app_type.clone())?;
+    let signed_out = ProviderService::signed_out_cards(&app_type, &providers);
+    providers.retain(|id, _| !signed_out.contains(id));
     let current_id = ProviderService::current(&state, app_type.clone())?;
     let pi_state = if matches!(app_type, AppType::Pi) {
         match crate::services::pi_state::PiStateService::current(&state) {
@@ -108,7 +110,7 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
         "",
         "ID",
         crate::t!("Name", "名称"),
-        crate::t!("API URL", "API URL"),
+        crate::t!("API URL / Account", "API 地址 / 账号"),
     ]);
 
     let mut provider_list: Vec<_> = providers.into_iter().collect();
@@ -131,7 +133,10 @@ pub(crate) fn list_providers(app_type: AppType) -> Result<(), AppError> {
         } else {
             " "
         };
-        let api_url = extract_api_url(&provider, &app_type)
+        // A sign-in card shows its account the way an API-key card shows
+        // its address.
+        let api_url = crate::services::sign_on::card_account_label(&app_type, &provider)
+            .or_else(|| extract_api_url(&provider, &app_type))
             .unwrap_or_else(|| crate::t!("N/A", "不可用").to_string());
 
         table.add_row(vec![current_marker.to_string(), id, provider.name, api_url]);

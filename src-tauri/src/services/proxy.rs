@@ -4136,6 +4136,37 @@ impl ProxyService {
         } else {
             self.write_live_config_for_app(app_type, &taken_over)?;
         }
+        // A provider that needs routing was never written to the live file
+        // (it cannot be used directly), so the file still holds the previous
+        // provider's models. Publish the selected provider's own settings.
+        if let Some(provider) = provider_for_write
+            .as_ref()
+            .filter(|provider| crate::pool::requires_routing(app_type, provider))
+        {
+            match app_type {
+                AppType::Codex => {
+                    self.sync_codex_live_from_provider_while_proxy_active(provider)
+                        .await?
+                }
+                AppType::GrokBuild => {
+                    self.sync_grok_live_from_provider_while_proxy_active(provider)
+                        .await?
+                }
+                AppType::Claude => {
+                    self.sync_claude_live_from_provider_while_proxy_active(provider, None)
+                        .await?
+                }
+                AppType::Gemini => {
+                    self.sync_gemini_live_from_provider_while_proxy_active(provider)
+                        .await?
+                }
+                AppType::Agy => {
+                    self.sync_agy_live_from_provider_while_proxy_active(provider)
+                        .await?
+                }
+                _ => {}
+            }
+        }
 
         if !app_proxy.enabled {
             let mut updated = app_proxy;
@@ -10136,6 +10167,54 @@ base_url = "https://new.example/v1"
         assert!(!config.contains("model_provider = \"custom\""));
         assert!(!config.contains("[model_providers.custom]"));
         assert!(config.contains("[mcp_servers.echo]"));
+    }
+
+    /// Selecting a card that needs routing leaves the live file on the
+    /// previous provider; enabling routing afterwards publishes the card's
+    /// own model and catalog, not just the proxy address.
+    #[cfg(feature = "cli")]
+    #[tokio::test]
+    #[serial]
+    async fn codex_takeover_publishes_a_card_that_needs_routing() {
+        let temp_home = TempDir::new().expect("create temp home");
+        let _env = TestHomeEnvGuard::set(temp_home.path());
+        crate::codex_config::write_codex_live_atomic(
+            &json!({ "OPENAI_API_KEY": "sk-previous" }),
+            Some("model = \"gpt-6.3-sol\"\n"),
+        )
+        .expect("seed live Codex config");
+
+        let db = Arc::new(Database::memory().expect("create database"));
+        let service = ProxyService::new(db.clone());
+        let mut provider = crate::cli::commands::provider_input::build_provider_from_add_template(
+            &AppType::Codex,
+            crate::cli::commands::provider_input::ProviderAddTemplate::XaiOauth,
+            &[],
+        )
+        .expect("build Grok Sign On card");
+        provider.id = "grok-sign-on".to_string();
+        assert!(crate::pool::requires_routing(&AppType::Codex, &provider));
+        db.save_provider("codex", &provider).expect("save card");
+        db.set_current_provider("codex", &provider.id)
+            .expect("set current");
+        crate::settings::set_current_provider(&AppType::Codex, Some(&provider.id))
+            .expect("set effective current");
+
+        service
+            .enable_takeover_for_app_unlocked_with_options(
+                &AppType::Codex,
+                None,
+                EnableTakeoverOptions {
+                    runtime_already_known: true,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("enable Codex takeover");
+
+        let config = std::fs::read_to_string(get_codex_config_path()).expect("read config");
+        assert!(config.contains("model = \"grok-4.7\""), "{config}");
+        assert!(!config.contains("gpt-6.3-sol"), "{config}");
     }
 
     #[tokio::test]

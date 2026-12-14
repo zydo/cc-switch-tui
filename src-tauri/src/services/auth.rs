@@ -702,7 +702,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn logging_out_codex_unbinds_an_absent_provider() {
+    async fn logging_out_codex_keeps_the_account_on_its_subscription_card() {
         let temp = tempfile::tempdir().expect("create temp home");
         let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
         let _manager = CodexOAuthService::test_empty_manager()
@@ -715,6 +715,12 @@ mod tests {
             .await
             .expect("log out codex");
 
-        assert_provider_unbound("grokbuild", "codex-card");
+        // The card is that account; it is hidden while signed out.
+        let stored = crate::Database::init()
+            .expect("reopen database")
+            .get_provider_by_id("codex-card", "grokbuild")
+            .expect("load provider")
+            .expect("provider exists");
+        assert!(stored.meta.expect("provider meta").auth_binding.is_some());
     }
 }

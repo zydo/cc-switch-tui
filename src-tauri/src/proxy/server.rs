@@ -327,6 +327,8 @@ impl ProxyServer {
         let app = self.build_router();
         let state = self.state.clone();
         let handle = tokio::spawn(async move {
+            // Card routes check the peer's address.
+            let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
             let _ = axum::serve(listener, app)
                 .with_graceful_shutdown(async {
                     let _ = shutdown_rx.await;
@@ -449,6 +451,14 @@ impl ProxyServer {
             .route(
                 "/agy/v1beta/*path",
                 get(handlers::handle_agy_models).post(handlers::handle_agy),
+            )
+            .route(
+                "/p/:app/:id/v1/responses",
+                post(handlers::handle_pinned_responses),
+            )
+            .route(
+                "/p/:app/:id/responses",
+                post(handlers::handle_pinned_responses),
             )
             .route("/v1beta/*path", post(handlers::handle_gemini))
             .route("/gemini/v1beta/*path", post(handlers::handle_gemini))

@@ -269,7 +269,7 @@ impl App {
                     return Action::None;
                 }
                 self.open_provider_edit_form(row, data);
-                Action::None
+                self.managed_accounts_for_form()
             }
             Intent::Add => {
                 self.open_provider_add_form(data);
@@ -291,7 +291,7 @@ impl App {
                     return Action::None;
                 }
                 self.open_provider_edit_form(row, data);
-                Action::None
+                self.managed_accounts_for_form()
             }
             Intent::Switch => {
                 let Some(row) = visible.get(self.provider_idx) else {
@@ -384,6 +384,23 @@ impl App {
                     provider_id: row.id.clone(),
                     selected,
                 };
+                Action::None
+            }
+            Intent::AddEndpoint => {
+                let Some(row) = visible.get(self.provider_idx) else {
+                    return Action::None;
+                };
+                if matches!(self.app_type, AppType::Pi) || self.is_provider_read_only(row) {
+                    return Action::None;
+                }
+                self.overlay = Overlay::TextInput(TextInputState {
+                    title: texts::tui_add_endpoint_title().to_string(),
+                    prompt: texts::tui_add_endpoint_prompt().to_string(),
+                    input: TextInput::new(""),
+                    submit: TextSubmit::ProviderAddEndpoint {
+                        provider_id: row.id.clone(),
+                    },
+                });
                 Action::None
             }
             Intent::RefreshQuota => {

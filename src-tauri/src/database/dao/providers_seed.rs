@@ -19,7 +19,7 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
         id: "agy-official",
         app_type: AppType::Agy,
-        name: "Google Official",
+        name: "Antigravity CLI Sign On",
         website_url: "https://antigravity.google",
         icon: "antigravity",
         icon_color: "#4285F4",
@@ -28,7 +28,7 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
         id: "claude-official",
         app_type: AppType::Claude,
-        name: "Claude Official",
+        name: "Claude Code Sign On",
         website_url: "https://www.anthropic.com/claude-code",
         icon: "anthropic",
         icon_color: "#D4915D",
@@ -37,7 +37,7 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
         id: "codex-official",
         app_type: AppType::Codex,
-        name: "OpenAI Official",
+        name: "Codex Sign On",
         website_url: "https://chatgpt.com/codex",
         icon: "openai",
         icon_color: "#00A67E",
@@ -46,7 +46,7 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
         id: "gemini-official",
         app_type: AppType::Gemini,
-        name: "Google Official",
+        name: "Gemini CLI Sign On",
         website_url: "https://ai.google.dev/",
         icon: "gemini",
         icon_color: "#4285F4",
@@ -55,7 +55,7 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
     OfficialProviderSeed {
         id: "grokbuild-official",
         app_type: AppType::GrokBuild,
-        name: "Grok Official",
+        name: "Grok Sign On",
         website_url: "https://x.ai/grok",
         icon: "grok",
         icon_color: "currentColor",

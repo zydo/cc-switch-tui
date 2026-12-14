@@ -2,6 +2,7 @@ mod app;
 mod clipboard;
 pub(crate) mod data;
 mod form;
+pub(crate) use form::with_default_usage_query;
 #[cfg(test)]
 pub(crate) use form::{ProviderAddField, ProviderAddFormState};
 pub(crate) mod help;
@@ -2301,6 +2302,7 @@ fn cache_invalidation_for_action(action: &Action) -> CacheInvalidation {
         // order is the pool's sort order, so both can change other apps too.
         Action::ProviderBind { .. }
         | Action::ProviderSetDialect { .. }
+        | Action::ProviderAddEndpoint { .. }
         | Action::ProviderSwitch { .. }
         | Action::ProviderRoutingChoice { .. }
         | Action::ProviderMoveFailoverQueue { .. } => CacheInvalidation::DataReloaded,
@@ -2585,6 +2587,15 @@ fn handle_tui_action(
             app.sessions.cancel_project_filter();
             app.sessions.deep_search_query = None;
             app.sessions.clear_deep_search_results();
+            // A Codex or Grok sign-in made elsewhere shows up as soon as the
+            // user moves between apps.
+            if let Ok(state) = data::load_state() {
+                let added = !crate::services::ProviderService::show_signed_in_subscriptions(&state)
+                    .is_empty();
+                if added || crate::services::ProviderService::sign_ins_changed() {
+                    data_cache.clear();
+                }
+            }
             data_cache.switch_to(app, data, app_data_req_tx, next)?;
             if matches!(app.route, route::Route::Sessions) {
                 let query = app.filter.input.value.trim();
@@ -3087,6 +3098,12 @@ pub fn run(app_override: Option<AppType>) -> Result<(), AppError> {
     let _hangup_guard =
         terminal_hangup::HangupGuard::start().map_err(|e| AppError::Message(e.to_string()))?;
     let _panic_hook = PanicRestoreHookGuard::install();
+    // Providers added before sharing was automatic are shared once.
+    if let Err(err) = data::load_state()
+        .and_then(|state| crate::services::ProviderService::share_pool_once(&state))
+    {
+        log::warn!("share pool providers: {err}");
+    }
     let mut terminal = TuiTerminal::new()?;
     let (mut app, mut data) =
         initialize_app_shell_with(app_override, apply_visible_apps_startup_policy)?;
@@ -3700,7 +3717,39 @@ pub fn run(app_override: Option<AppType>) -> Result<(), AppError> {
         if let Some(auth) = managed_auth.as_ref() {
             while let Ok(msg) = auth.result_rx.try_recv() {
                 frame_scheduler.mark_dirty();
+                let signed_in = match &msg {
+                    runtime_systems::ManagedAuthMsg::LoginPolled {
+                        auth_provider,
+                        result: Ok(Some(_)),
+                        ..
+                    } => crate::domain::OAuthKind::from_legacy_provider_type(auth_provider),
+                    _ => None,
+                };
                 handle_managed_auth_msg(&mut app, msg);
+                // A subscription other apps can use is listed in them too.
+                if let Some(kind) = signed_in {
+                    match data::load_state().and_then(|state| {
+                        crate::services::ProviderService::add_subscription_cards(&state, kind)
+                    }) {
+                        Ok(apps) if !apps.is_empty() => {
+                            data_cache.clear();
+                            if let Ok(fresh) = data::UiData::load(&app.app_type) {
+                                data = fresh;
+                            }
+                            let names = apps
+                                .iter()
+                                .map(|app| app.as_str())
+                                .collect::<Vec<_>>()
+                                .join(", ");
+                            app.push_toast(
+                                texts::tui_toast_subscription_cards_added(&names),
+                                ToastKind::Success,
+                            );
+                        }
+                        Ok(_) => {}
+                        Err(err) => log::warn!("subscription cards: {err}"),
+                    }
+                }
             }
         }
 

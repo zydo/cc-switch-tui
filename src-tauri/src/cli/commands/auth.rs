@@ -499,6 +499,7 @@ fn login_for(runtime: &tokio::runtime::Runtime, provider: &str) -> Result<(), Ap
         info(crate::t!("Waiting for authorization...", "正在等待授权…"))
     );
     let account = poll_until_authorized(runtime, &device)?;
+    add_subscription_cards(provider);
     println!(
         "{}",
         success(&crate::t!(
@@ -720,6 +721,7 @@ fn login(
     }
 
     let account = poll_until_authorized(runtime, &device)?;
+    add_subscription_cards(AUTH_PROVIDER_CODEX_OAUTH);
 
     if json {
         let completed = LoginCompleted { device, account };
@@ -738,6 +740,29 @@ fn login(
     }
 
     Ok(())
+}
+
+/// A subscription other apps can use gets a card in each of them.
+fn add_subscription_cards(provider: &str) {
+    let Some(kind) = crate::domain::OAuthKind::from_legacy_provider_type(provider) else {
+        return;
+    };
+    match crate::store::AppState::try_new()
+        .and_then(|state| crate::services::ProviderService::add_subscription_cards(&state, kind))
+    {
+        Ok(apps) if !apps.is_empty() => {
+            let names = apps.iter().map(|app| app.as_str()).collect::<Vec<_>>();
+            eprintln!(
+                "{}",
+                info(&crate::t!(
+                    format!("Added this subscription to: {}.", names.join(", ")),
+                    format!("已在这些应用中添加此订阅：{}。", names.join(", "))
+                ))
+            );
+        }
+        Ok(_) => {}
+        Err(error) => log::warn!("subscription cards: {error}"),
+    }
 }
 
 fn poll_until_authorized(

@@ -51,7 +51,7 @@ See the command groups below for more examples.
 
 ## Provider Management
 
-Manage API configurations for **Claude Code**, **Codex**, **Antigravity**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) follows the same switch semantics: the Grok Official entry uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
+Manage API configurations for **Claude Code**, **Codex**, **Antigravity**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) follows the same switch semantics: the Grok Sign On card uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
 
 Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch TUI does not modify Pi login credentials or its global default provider/model.
 The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.
@@ -78,7 +78,11 @@ cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custo
 
 ### Provider pool and dialects
 
-Every provider lives in one pool. Each app lists the providers added to it; a provider added to several apps shares its key and endpoints, so editing it in one app updates the others, including their live configs where it is in use.
+Every provider lives in one pool. A provider added in one app is listed in every app that can use it: directly when the app speaks one of its endpoints' formats, otherwise through the local proxy. The copies share the key and endpoints, so editing it in one app updates the others, including their live configs where it is in use. Removing it from one app leaves the others.
+
+A vendor preset (DeepSeek, Zhipu GLM, Kimi, Qwen, MiniMax, MiMo, ModelScope, OpenCode Go, OpenRouter) brings every endpoint the vendor serves, so each app talks to the vendor in its own format, and each app gets its own version of the preset (models, reasoning settings). Adding the same key at the same address in another app gives that app the provider already in the pool, not a second one; in the same app it adds another card (for other models, say). A different key is a separate account (named `Name (2)` and so on), for switching or failover. A signed-in ChatGPT or xAI subscription (cc-switch-tui's sign-in, or the Codex or Grok CLI's own) is listed in each other app that can use it; its own app keeps the **Official** card. Subscriptions are not added by hand; for OpenAI or xAI by API key, add a custom provider. Lists follow the sign-ins: after signing out of an app or a subscription, its Official card and its subscription cards are hidden until you sign in again (checked at startup and when you switch apps).
+
+A custom provider starts with the endpoint you enter. If the vendor also serves another format, add it, and apps that went through the proxy talk to it directly:
 
 ```bash
 cc-switch-tui provider pool list                         # Every pool provider and the apps that use it (✓ = current)
@@ -86,11 +90,14 @@ cc-switch-tui --app codex provider pool unbound          # Pool providers Codex 
 cc-switch-tui --app codex provider pool bind <pool-id>   # Add one to Codex (add --switch to use it right away)
 cc-switch-tui provider dialect <id>                      # Show the dialect each endpoint speaks
 cc-switch-tui provider dialect <id> kimi                 # Choose a dialect; `auto` follows the endpoint's host
+cc-switch-tui provider add-endpoint <id> openai_chat https://api.example.com/v1  # Add an endpoint in another format
 ```
 
 A dialect tells the proxy what an OpenAI- or Anthropic-compatible vendor accepts beyond the standard format: how reasoning is switched on, whether earlier reasoning must be sent back, and which fields it rejects. Built-in presets set it; for other providers it follows the endpoint's host (for example `api.deepseek.com` is DeepSeek). Choose one when a gateway serves a vendor under its own host. Subscriptions (ChatGPT, xAI, GitHub Copilot) take their dialect from the sign-in.
 
-In the TUI's provider list, `b` adds a provider from the pool and `D` chooses the selected provider's dialect. Quota and usage appear on the main page and through `provider quota`, whatever the source: a subscription's windows, a balance, a coding plan or a usage script.
+In the TUI's provider list, `b` adds a provider from the pool (one removed from this app), `D` chooses the selected provider's dialect and `E` adds an endpoint in another format. Quota and usage appear on the main page and through `provider quota`, whatever the source: a subscription's windows, a balance, a coding plan or a usage script.
+
+In the TUI, editing an API-key provider in Claude Code, Codex, Grok Build or Antigravity shows all of its endpoints (OpenAI Chat, OpenAI Responses, Anthropic, Gemini), not only the one this app uses; editing them changes the provider in every app. A new provider needs at least one of OpenAI Chat, OpenAI Responses or Anthropic (Antigravity also accepts Gemini alone), and a preset fills in every endpoint the vendor serves. **This app uses** shows the endpoint the app talks to and whether it is direct or goes through the local proxy (noting when the proxy is not running). Under **Advanced**, **Endpoint to use** is **Auto** (prefer an endpoint the app reaches directly) or one specific endpoint, for this app only. Account pickers list the signed-in accounts by email, and an unbound card shows **Follow default** with the account it resolves to.
 
 Database version 28 introduced the pool. Upgrading from an earlier version starts with an empty pool: providers found in the apps' live configs (each app's current one, and every provider listed by OpenCode, OpenClaw, Hermes and Pi) are imported again, and other providers need to be added again.
 

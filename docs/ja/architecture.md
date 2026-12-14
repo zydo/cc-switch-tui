@@ -17,6 +17,43 @@
 - **共有サービス**：CLI と TUI のワークフローは `src-tauri/src/services/` のビジネスロジックを共有します
 - **書き込みの調整**：プロセス内ロックとファイルロックで、状態と実設定ファイルの更新を調整します
 
+<a id="providers-sign-ins-and-apps"></a>
+
+## プロバイダー、サインイン、アプリ
+
+プロバイダーはモデルを利用するための手段で、使えるすべてのアプリで共有されます。すべてのアプリで共有する部分と、アプリごとの設定の 2 つで構成されます。
+
+**共有する部分：認証情報とエンドポイント。**認証情報は次のどちらかです。
+
+- **サインイン（Sign On）。**サブスクリプションのアカウントです。アプリ自身のログイン（Claude Code、Codex、Grok Build、Antigravity CLI、Gemini CLI）か、cc-switch-tui にサインインしたアカウント（ChatGPT、xAI、GitHub Copilot）です。サインインした各アカウントはそれぞれ独立したプロバイダーで、API キーのプロバイダーがアドレスを表示する位置にアカウント（メールアドレス）を表示します。カードはサインインに合わせて "Claude Code Sign On"、"Codex Sign On"、"Grok Sign On"、"Antigravity CLI Sign On"、"Gemini CLI Sign On"、"GitHub Copilot Sign On" と名付けられます。
+- **API キー**と 1〜4 個のエンドポイント（ワイヤーフォーマットごとに 1 つ：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini）。
+
+各アプリのフォームにはプロバイダーのすべてのエンドポイントが表示され、1 つを編集するとすべてのアプリに反映されます。
+
+**アプリごと：バインディング。**プロバイダーをアプリに追加すると、そのアプリの設定（モデルとモデルマッピング、コンテキストと圧縮のウィンドウ、推論などのエージェントのオプション）でバインドされます。設定はアプリのデフォルト値で埋められ、編集できます。バインディングには、アプリが使うエンドポイント（自動、または「詳細」で選んだもの）も記録されます。
+
+**プロバイダーが使えるアプリ。**アプリごとに、プロバイダーの結果は次の 3 つのいずれかです（`src-tauri/src/domain/resolve.rs`）。
+
+- **直接**：アプリがプロバイダーのエンドポイントのいずれかを自分で使え、認証情報にプロキシが不要です。
+- **ローカルプロキシ経由**：プロキシがアプリのフォーマットをエンドポイントのフォーマットに変換する（`src-tauri/src/proxy/hub/`）か、サブスクリプションのトークンを付けます。
+- **使用不可**：その認証情報はこのアプリで使えないか、合うエンドポイントがありません。
+
+1 つのアプリで追加したプロバイダーは、使えるすべてのアプリに提供されます。サインインすると、サブスクリプションが使えるすべてのアプリに、アカウントごとにカードが追加されます。どのサブスクリプションがどのアプリで使えるかは [サードパーティのコーディングエージェントで AI サブスクリプションを使えるか](subscription-compatibility.md) に従います。「Direct use of subscription credentials restricted」または「Personal subscription access ended」の組み合わせ以外はすべて使えます。現在は次のとおりです。
+
+| サインイン | アプリ |
+|---|---|
+| Claude Code のログイン | Claude Code |
+| ChatGPT（Codex） | Codex（自身のログイン、または別のアカウントでのサインイン）、Claude Code、Grok Build、Antigravity CLI、OpenCode、Hermes、OpenClaw、Pi |
+| xAI（Grok） | Grok Build（自身のログイン。ほかのアカウントはプロキシ経由）、Claude Code、Codex、Antigravity CLI、OpenCode、Hermes、OpenClaw、Pi |
+| Antigravity CLI のログイン | Antigravity CLI |
+| GitHub Copilot | Claude Code |
+
+Gemini CLI はまだほかのサブスクリプションを使いません。
+
+**複数のアカウント。**ChatGPT と xAI は cc-switch-tui に何個でもアカウントを保存でき、各アカウントは使えるすべてのアプリで独立したカードになります。GitHub Copilot のカードでは、アカウントを 1 つ選びます。アプリ自身のログインはそのアプリの "Sign On" カードです。Codex では、別の ChatGPT アカウントはそのアカウントで Codex にサインインするカードです（`auth.json` に書き込みます）。Grok Build では、別の xAI アカウントはプロキシ経由で使います。Antigravity CLI は複数の Google アカウントを保存し、サインインのカードの中で切り替えます。Claude Code と Gemini CLI は、サインインしている 1 つのアカウントを表示します。
+
+**プロキシが引き継がないアプリ。**OpenCode、Hermes、OpenClaw、Pi は自身の設定ファイルからプロバイダーを読みます。これらのアプリのサブスクリプションのカードには、ローカルプロキシ上のアドレス `http://127.0.0.1:<ポート>/p/<アプリ>/<カード ID>/v1` とプレースホルダーのキーが書かれ、プロキシはそのアドレスにカードのサブスクリプションで応答します。これらのアプリでサブスクリプションを使う間は、プロキシを起動しておく必要があります。
+
 <a id="configuration-files"></a>
 
 ## 設定ファイル

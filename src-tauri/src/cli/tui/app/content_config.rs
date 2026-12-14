@@ -1687,15 +1687,40 @@ impl App {
         self.overlay = Overlay::None;
         self.focus = Focus::Content;
         self.editor = None;
-        self.form = Some(FormState::ProviderAdd(
-            ProviderAddFormState::from_provider_with_common_snippet(
-                self.app_type.clone(),
-                &row.provider,
-                &data.config.common_snippet,
-            ),
-        ));
+        let mut form = ProviderAddFormState::from_provider_with_common_snippet(
+            self.app_type.clone(),
+            &row.provider,
+            &data.config.common_snippet,
+        );
+        form.account_label =
+            crate::services::sign_on::card_account_label(&self.app_type, &row.provider);
+        self.form = Some(FormState::ProviderAdd(form));
         self.initialize_claude_editor(data);
         self.maybe_show_common_config_notice();
+    }
+
+    /// Load the signed-in accounts when the open form binds one, so its row
+    /// shows the account's email rather than its id.
+    pub(crate) fn managed_accounts_for_form(&self) -> Action {
+        let Some(FormState::ProviderAdd(provider)) = self.form.as_ref() else {
+            return Action::None;
+        };
+        let Some(auth_provider) = provider.managed_auth_provider() else {
+            return Action::None;
+        };
+        if !provider
+            .fields()
+            .contains(&super::form::ProviderAddField::ManagedAccount)
+            || self
+                .managed_auth_status
+                .as_ref()
+                .is_some_and(|status| status.provider == auth_provider)
+        {
+            return Action::None;
+        }
+        Action::ManagedAuthRefresh {
+            auth_provider: auth_provider.to_string(),
+        }
     }
 
     pub(crate) fn open_provider_copy_form(

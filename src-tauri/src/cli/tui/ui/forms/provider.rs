@@ -218,20 +218,34 @@ fn provider_api_format_label(provider: &super::form::ProviderAddFormState) -> St
 }
 
 fn managed_account_for_display(provider: &super::form::ProviderAddFormState) -> String {
-    provider
+    managed_account_label(provider, None)
+}
+
+/// The bound account by its email, or "Follow default" naming the default
+/// account, when the signed-in accounts of its kind are loaded.
+pub(crate) fn managed_account_label(
+    provider: &super::form::ProviderAddFormState,
+    status: Option<&crate::services::ManagedAuthStatus>,
+) -> String {
+    let status =
+        status.filter(|status| Some(status.provider.as_str()) == provider.managed_auth_provider());
+    match provider
         .managed_account_id
         .as_deref()
-        .map(bounded_trimmed_text_for_display)
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| {
-            if provider.app_type == AppType::Agy {
-                crate::t!("Use current native sign-in", "使用当前原生登录").to_string()
-            } else if provider.is_codex_official_provider() {
-                texts::tui_codex_native_login().to_string()
-            } else {
-                texts::tui_managed_accounts_follow_default().to_string()
-            }
-        })
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        Some(id) => status
+            .and_then(|status| status.accounts.iter().find(|account| account.id == id))
+            .map(|account| bounded_trimmed_text_for_display(&account.login))
+            .filter(|login| !login.is_empty())
+            .unwrap_or_else(|| bounded_trimmed_text_for_display(id)),
+        None => texts::tui_managed_accounts_follow_default_as(
+            status
+                .and_then(|status| status.accounts.iter().find(|account| account.is_default))
+                .map(|account| account.login.as_str()),
+        ),
+    }
 }
 
 fn common_json_preview_value(app_type: &AppType, common_snippet: &str) -> Option<Value> {
@@ -476,7 +490,24 @@ pub(crate) fn render_provider_add_form(
             .unwrap_or(provider.field_idx.min(fields.len().saturating_sub(1))),
         _ => provider.field_idx.min(fields.len().saturating_sub(1)),
     };
-    let selected_field_for_keys = fields.get(selected_idx).copied();
+    // The endpoint row this app uses takes a full URL like the old Base URL
+    // row, so it shows the same key.
+    let selected_field_for_keys = fields.get(selected_idx).copied().and_then(|field| {
+        // A card's fixed account has nothing to open.
+        if field == ProviderAddField::ManagedAccount && provider.account_is_fixed() {
+            return None;
+        }
+        Some(
+            if matches!(provider.app_type, AppType::Claude | AppType::Codex)
+                && provider.supports_full_url_mode()
+                && provider.is_used_endpoint_row(field)
+            {
+                ProviderAddField::ClaudeBaseUrl
+            } else {
+                field
+            },
+        )
+    });
 
     render_key_bar(
         frame,
@@ -491,7 +522,25 @@ pub(crate) fn render_provider_add_form(
 
     let rows_data = fields
         .iter()
-        .map(|field| provider_field_label_and_value(provider, *field))
+        .map(|field| {
+            let (label, mut value) = provider_field_label_and_value(provider, *field);
+            if *field == ProviderAddField::ManagedAccount {
+                value = provider
+                    .account_label
+                    .clone()
+                    .filter(|_| provider.account_is_fixed())
+                    .unwrap_or_else(|| {
+                        managed_account_label(provider, app.managed_auth_status.as_ref())
+                    });
+            }
+            if *field == ProviderAddField::EndpointUse
+                && !data.proxy.running
+                && provider.endpoint_use().is_some_and(|used| !used.direct)
+            {
+                value = format!("{value} ({})", texts::tui_endpoint_proxy_not_running());
+            }
+            (label, value)
+        })
         .collect::<Vec<_>>();
 
     let label_col_width = field_label_column_width(
@@ -1927,6 +1976,14 @@ pub(crate) fn provider_field_label_and_value(
     field: ProviderAddField,
 ) -> (String, String) {
     let label = match field {
+        ProviderAddField::EndpointOpenAiChat
+        | ProviderAddField::EndpointOpenAiResponses
+        | ProviderAddField::EndpointAnthropic
+        | ProviderAddField::EndpointGemini => {
+            texts::tui_label_endpoint(super::form::provider_endpoints_format_of(field)).to_string()
+        }
+        ProviderAddField::EndpointUse => texts::tui_label_endpoint_use().to_string(),
+        ProviderAddField::EndpointChoice => texts::tui_label_endpoint_choice().to_string(),
         ProviderAddField::Id if provider.app_type == AppType::Hermes => {
             texts::tui_label_hermes_provider_key().to_string()
         }
@@ -2167,6 +2224,33 @@ pub(crate) fn provider_field_label_and_value(
             }
         }
         ProviderAddField::AgyWireProtocol => provider.agy_wire_protocol.clone(),
+        ProviderAddField::EndpointOpenAiChat
+        | ProviderAddField::EndpointOpenAiResponses
+        | ProviderAddField::EndpointAnthropic
+        | ProviderAddField::EndpointGemini => {
+            let url = provider.endpoint_url(super::form::provider_endpoints_format_of(field));
+            if url.is_empty() {
+                texts::tui_endpoint_not_set().to_string()
+            } else {
+                bounded_trimmed_text_for_display(url)
+            }
+        }
+        ProviderAddField::EndpointUse => match provider.endpoint_use() {
+            Some(used) => format!(
+                "{} · {}",
+                texts::tui_endpoint_format_name(used.format),
+                if used.direct {
+                    texts::tui_endpoint_direct()
+                } else {
+                    texts::tui_endpoint_via_proxy()
+                }
+            ),
+            None => texts::tui_endpoint_none_usable().to_string(),
+        },
+        ProviderAddField::EndpointChoice => match provider.endpoint_override {
+            None => texts::tui_endpoint_auto().to_string(),
+            Some(format) => texts::tui_endpoint_format_name(format).to_string(),
+        },
         ProviderAddField::GeminiAuthType => match provider.gemini_auth_type {
             GeminiAuthType::OAuth => "oauth".to_string(),
             GeminiAuthType::ApiKey => "api_key".to_string(),

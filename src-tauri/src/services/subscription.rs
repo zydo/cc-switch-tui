@@ -160,6 +160,61 @@ struct ClaudeOAuthEntry {
     expires_at: Option<serde_json::Value>,
 }
 
+/// Whether each app's own CLI is signed in right now. `None` means the
+/// sign-in could not be read (so nothing is hidden on its account).
+pub(crate) fn app_signed_in(app: &crate::app_config::AppType) -> Option<bool> {
+    use crate::app_config::AppType;
+    let present = |status: &CredentialStatus| match status {
+        CredentialStatus::Valid | CredentialStatus::Expired => Some(true),
+        CredentialStatus::NotFound => Some(false),
+        CredentialStatus::ParseError => None,
+    };
+    match app {
+        AppType::Claude => claude_signed_in(),
+        AppType::Codex => {
+            let path = crate::codex_config::get_codex_auth_path();
+            let in_use = if path.exists() {
+                let auth: serde_json::Value = crate::config::read_json_file(&path).ok()?;
+                crate::codex_config::codex_auth_has_login_material(&auth)
+            } else {
+                false
+            };
+            // Switching to a provider with an API key keeps the login aside;
+            // Codex is still signed in.
+            Some(in_use || matches!(crate::codex_config::read_codex_own_login(), Ok(Some(_))))
+        }
+        AppType::GrokBuild => crate::services::subscription_grok::grok_signed_in(),
+        AppType::Gemini => present(&read_gemini_credentials().3),
+        AppType::Agy => crate::services::agy_account::AgyAccountManager::shared().has_login(),
+        _ => None,
+    }
+}
+
+fn claude_signed_in() -> Option<bool> {
+    let file = config::get_claude_config_dir().join(".credentials.json");
+    if file.exists() {
+        return Some(true);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // Without -w the secret is not printed. 44 means no such item; any
+        // other failure (a locked keychain over SSH) leaves it unknown.
+        let status = std::process::Command::new("security")
+            .args(["find-generic-password", "-s", "Claude Code-credentials"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .ok()?;
+        return match status.code() {
+            Some(0) => Some(true),
+            Some(44) => Some(false),
+            _ => None,
+        };
+    }
+    #[allow(unreachable_code)]
+    Some(false)
+}
+
 fn read_claude_credentials() -> (Option<String>, CredentialStatus, Option<String>) {
     #[cfg(target_os = "macos")]
     {
