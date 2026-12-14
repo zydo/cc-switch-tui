@@ -53,6 +53,8 @@ Provider permission for routing a ChatGPT/Codex or xAI/Grok subscription through
 
 ## xAI / Grok OAuth routing
 
+`cc-switch-tui auth xai login` and `grok login` stay the sign-in commands. The account may be on The X Subscription, or on a SuperGrok, Grok Build, or X Premium plan that is still renewing. This tool reads the quota the account reports and leaves the plan as it is. Here, Grok Build is the terminal (`grok`, `~/.grok`). The desktop app is a separate Grok Build surface. See [subscription compatibility](subscription-compatibility.md).
+
 Claude Code and Codex's Grok Sign On cards require the local proxy. Grok Sign On in Grok Build can use its native login directly, or use the proxy for managed routing.
 
 ### Reuse an existing login

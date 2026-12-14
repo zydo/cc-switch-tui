@@ -56,6 +56,8 @@ cc-switch-tui --app agy provider list         # Codex Sign On カード、xAI �
 
 ## xAI / Grok OAuth ルーティング
 
+`cc-switch-tui auth xai login` と `grok login` が引き続きサインインのコマンドです。アカウントは The X Subscription 上にあることも、継続中の SuperGrok、Grok Build、X Premium 上にあることもあります。このツールはアカウントが報告する利用枠を読み、プランはそのままにします。ここでの Grok Build はターミナル（`grok`、`~/.grok`）です。デスクトップアプリは別の Grok Build の画面です。[サブスクリプション互換性](subscription-compatibility.md)を参照してください。
+
 Claude Code と Codex の Grok Sign On カードにはローカルプロキシが必要です。Grok Build の Grok Sign On はネイティブログインを直接使うことも、プロキシ経由で管理ルートを使うこともできます。
 
 ### 既存のログインを再利用する

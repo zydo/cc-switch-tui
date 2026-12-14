@@ -48,6 +48,8 @@
 | Antigravity CLI 的登录 | Antigravity CLI |
 | GitHub Copilot | Claude Code |
 
+这里的 xAI（Grok）和 Grok Build 指 `~/.grok` 里的终端。Grok Build 桌面应用原名 Cursor，不在本工具的管理范围内。
+
 Gemini CLI 暂不使用其他订阅。
 
 **多个账号。**ChatGPT 和 xAI 可以在 cc-switch-tui 里保存任意多个账号，每个账号在它能服务的每个应用里都是一张独立的卡片。GitHub Copilot 卡片在它的账号中选一个。应用自己的登录就是它的 "Sign On" 卡片。在 Codex 里，另一个 ChatGPT 账号是一张用该账号登录 Codex 的卡片（写入 `auth.json`）；在 Grok Build 里，另一个 xAI 账号经代理使用。Antigravity CLI 保存多个 Google 账号，在它的登录卡片里切换。Claude Code 和 Gemini CLI 显示它们当前登录的那一个账号。

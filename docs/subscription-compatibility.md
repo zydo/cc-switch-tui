@@ -4,7 +4,7 @@
 
 English · [简体中文](zh-CN/subscription-compatibility.md) · [日本語](ja/subscription-compatibility.md)
 
-Research date: December 3, 2026.
+Research date: December 14, 2026.
 
 This report covers four subscriptions across nine coding agents: supported connections, restrictions and unverified combinations.
 
@@ -18,7 +18,7 @@ Columns show the subscription; rows show the agent. Native clients are included 
 - 🔴 Direct use of subscription credentials restricted.
 - ⏹ Personal subscription access ended.
 
-| Agent | Claude personal subscription | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | Grok / SuperGrok / X |
+| Agent | Claude personal subscription | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | The X Subscription and legacy Grok plans |
 |---|---|---|---|---|
 | Claude Code | [🟢 Native](https://code.claude.com/docs/en/legal-and-compliance) | ⚪ Unverified | [🔴 Direct restricted](https://antigravity.google/terms) | ⚪ Unverified |
 | Codex CLI | [🔴 Direct restricted](https://code.claude.com/docs/en/legal-and-compliance) | [🟢 Native](https://learn.chatgpt.com/codex/auth.md) | [🔴 Direct restricted](https://antigravity.google/terms) | ⚪ Unverified |
@@ -68,8 +68,16 @@ Antigravity permits task calls to the unmodified official `agy` through supporte
 
 ### Grok
 
-Grok explicitly documents subscription connections for [OpenCode](https://grok.com/news/grok-opencode), [Hermes Agent](https://grok.com/news/grok-hermes) and [OpenClaw](https://grok.com/news/grok-openclaw).
+Grok Build is one product brand. In this tool the Grok Build row is the terminal (`grok`, configuration under `~/.grok`). The desktop app, formerly Cursor, is the same brand and the same subscription family. This tool manages the terminal. [Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build). [Terminal UI](https://docs.grok.com/build/overview).
+
+New self-serve customers buy [The X Subscription](https://docs.grok.com/x-subscription/overview): Grok, Grok Build, and X on one bill. Monthly prices are Free $0, Plus $8, Premium $30, Super $100, and Ultra $200. Annual prices are on the [pricing page](https://docs.grok.com/x-subscription/pricing). Grok and Grok Build share one weekly included pool for Grok models. Grok Bot is included on Premium, Super, and Ultra and draws from that same pool. Claude, GPT, and other third-party models inside Grok Build are billed at API list prices from prepaid credit, starting with the first request. A Grok Sign On card in this tool serves that account's Grok models. Those third-party models stay in Grok Build's own model picker.
+
+The October 12, 2026 announcement still says Cursor. Current subscription docs say Grok Build. This page uses the current names. [Announcement](https://grok.com/news/x-subscription).
+
+Existing SuperGrok, Grok Build (the plan formerly sold as Cursor), and X Premium plans keep running until the subscriber switches. Switching is optional. After checkout it is permanent. Signing in leaves the plan unchanged. [Do I have to switch?](https://docs.grok.com/x-subscription/do-i-have-to-switch)
+
+Grok documents subscription connections for [OpenCode](https://grok.com/news/grok-opencode), [Hermes Agent](https://grok.com/news/grok-hermes) and [OpenClaw](https://grok.com/news/grok-openclaw). Those pages still name SuperGrok and X Premium.
 
 Pi documents SuperGrok/X Premium sign-in, but matching Grok-side authorization was not found. [Pi subscriptions](https://docs.pi.dev/latest/subscriptions#supergrok-or-x-premium)
 
-Plan coverage varies by connection. The Grok Build announcement lists SuperGrok and X Premium Plus. Permission for Claude Code, Codex CLI, Antigravity CLI or Gemini CLI to use a Grok OAuth proxy remains unverified. [Grok Build announcement](https://grok.com/news/grok-build-cli)
+Plan coverage varies by connection. The original Grok Build announcement lists SuperGrok and X Premium Plus. Permission for Claude Code, Codex CLI, Antigravity CLI or Gemini CLI to use a Grok OAuth proxy remains unverified. [Grok Build announcement](https://grok.com/news/grok-build-cli)

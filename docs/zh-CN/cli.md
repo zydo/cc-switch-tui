@@ -55,7 +55,7 @@ cc-switch-tui --app pi provider list        # Manage Pi providers
 
 ## 供应商管理
 
-管理 **Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。Grok Build (xAI) 遵循相同的切换语义：Grok Sign On 卡片在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
+管理 **Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw** 与 **Pi** 的 API 配置。本工具里的 Grok Build (xAI) 是终端，配置在 `~/.grok/config.toml`。桌面应用原名 Cursor，是另一个界面。Grok Build 遵循相同的切换语义：Grok Sign On 卡片在直连模式使用原生 xAI OAuth（参见[登录复用与路由刷新](accounts.md)）；第三方供应商只把选中的 `[model."<name>"]` 档案和 `[models].default` 写入 `~/.grok/config.toml`，保留全局设置、其它自定义模型和 `[mcp_servers]`。
 
 Pi 供应商遵循原生的增量管理模型：是否启用完全取决于 `models.json.providers` 中的成员关系。CC-Switch TUI 不会修改 Pi 的登录凭据或全局默认供应商/模型。
 Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、系统提示词和 Prompt Templates 分为独立页面。

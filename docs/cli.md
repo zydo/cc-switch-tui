@@ -51,7 +51,7 @@ See the command groups below for more examples.
 
 ## Provider Management
 
-Manage API configurations for **Claude Code**, **Codex**, **Antigravity**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) follows the same switch semantics: the Grok Sign On card uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
+Manage API configurations for **Claude Code**, **Codex**, **Antigravity**, **Gemini**, **Grok Build**, **OpenCode**, **Hermes**, **OpenClaw**, and **Pi**. Grok Build (xAI) in this tool is the terminal, and its configuration is `~/.grok/config.toml`. The desktop app, formerly Cursor, is a separate surface. Grok Build follows the same switch semantics: the Grok Sign On card uses native xAI OAuth in direct mode (see [login reuse and routed refresh](accounts.md)), and third-party providers write only the selected `[model."<name>"]` profile plus `[models].default` into `~/.grok/config.toml`, preserving your global settings, other custom models, and `[mcp_servers]`.
 
 Pi provider management follows Pi's native additive model: membership comes from `models.json.providers`. CC-Switch TUI does not modify Pi login credentials or its global default provider/model.
 The Pi TUI keeps the same table/form/shortcut conventions as the other apps and exposes Presets, System Prompts, and Prompt Templates as separate pages.

@@ -48,6 +48,8 @@
 | Antigravity CLI のログイン | Antigravity CLI |
 | GitHub Copilot | Claude Code |
 
+ここでの xAI（Grok）と Grok Build は、`~/.grok` にあるターミナルを指します。Grok Build のデスクトップアプリは旧 Cursor で、このツールの管理対象外です。
+
 Gemini CLI はまだほかのサブスクリプションを使いません。
 
 **複数のアカウント。**ChatGPT と xAI は cc-switch-tui に何個でもアカウントを保存でき、各アカウントは使えるすべてのアプリで独立したカードになります。GitHub Copilot のカードでは、アカウントを 1 つ選びます。アプリ自身のログインはそのアプリの "Sign On" カードです。Codex では、別の ChatGPT アカウントはそのアカウントで Codex にサインインするカードです（`auth.json` に書き込みます）。Grok Build では、別の xAI アカウントはプロキシ経由で使います。Antigravity CLI は複数の Google アカウントを保存し、サインインのカードの中で切り替えます。Claude Code と Gemini CLI は、サインインしている 1 つのアカウントを表示します。

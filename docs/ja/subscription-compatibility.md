@@ -4,7 +4,7 @@
 
 [English](../subscription-compatibility.md) · [简体中文](../zh-CN/subscription-compatibility.md) · 日本語
 
-調査日：2026 年 12 月 3 日。
+調査日：2026 年 12 月 14 日。
 
 4 種類のサブスクリプションについて、9 つのコーディングエージェントでの対応状況、利用条件、未確認の組み合わせをまとめています。
 
@@ -18,7 +18,7 @@
 - 🔴 サブスクリプション認証情報の直接利用は制限されています。
 - ⏹ 個人向けサブスクリプションの接続は終了しています。
 
-| Agent | Claude 個人サブスクリプション | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | Grok / SuperGrok / X |
+| Agent | Claude 個人サブスクリプション | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | The X Subscription と継続中の旧 Grok プラン |
 |---|---|---|---|---|
 | Claude Code | [🟢 ネイティブ](https://code.claude.com/docs/en/legal-and-compliance) | ⚪ 未確認 | [🔴 直接連携は制限](https://antigravity.google/terms) | ⚪ 未確認 |
 | Codex CLI | [🔴 直接連携は制限](https://code.claude.com/docs/en/legal-and-compliance) | [🟢 ネイティブ](https://learn.chatgpt.com/codex/auth.md) | [🔴 直接連携は制限](https://antigravity.google/terms) | ⚪ 未確認 |
@@ -68,8 +68,16 @@ Antigravity は、対応するインターフェースから未改変の公式 `
 
 ### Grok
 
-Grok は [OpenCode](https://grok.com/news/grok-opencode)、[Hermes Agent](https://grok.com/news/grok-hermes)、[OpenClaw](https://grok.com/news/grok-openclaw) でのサブスクリプション接続を明記しています。
+Grok Build は一つの製品ブランドです。このツールの Grok Build の行はターミナル（`grok`、設定は `~/.grok`）です。デスクトップアプリは旧 Cursor で、いまは同じブランドと同じサブスクリプションに属します。このツールが管理するのはターミナルです。[Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build)。[ターミナルの説明](https://docs.grok.com/build/overview)。
+
+新規のセルフサーブ顧客が購入するのは [The X Subscription](https://docs.grok.com/x-subscription/overview) です。Grok、Grok Build、X が一つの請求にまとまります。月額は Free $0、Plus $8、Premium $30、Super $100、Ultra $200 です。年額は[料金ページ](https://docs.grok.com/x-subscription/pricing)にあります。Grok と Grok Build は、Grok モデル向けの週間込み枠を共有します。Grok Bot は Premium、Super、Ultra に含まれ、同じ枠から消費します。Grok Build 内の Claude、GPT、その他のサードパーティーモデルは、最初のリクエストからプリペイド残高で API 定価課金です。このツールの Grok Sign On カードが提供するのは、そのアカウントの Grok モデルです。サードパーティーモデルは Grok Build 自身のモデル選択に残ります。
+
+2026 年 10 月 12 日の発表はまだ Cursor と書いています。現行のサブスクリプション文書は Grok Build と書いています。このページは現行の名称に従います。[発表](https://grok.com/news/x-subscription)。
+
+継続中の SuperGrok、Grok Build（以前 Cursor として販売されていたプラン）、X Premium は、購読者が切り替えるまで続きます。切り替えは任意です。チェックアウト後は取り消せません。サインインだけではプランは変わりません。[切り替える必要があるか](https://docs.grok.com/x-subscription/do-i-have-to-switch)。
+
+Grok は [OpenCode](https://grok.com/news/grok-opencode)、[Hermes Agent](https://grok.com/news/grok-hermes)、[OpenClaw](https://grok.com/news/grok-openclaw) でのサブスクリプション接続を明記しています。これらのページは引き続き SuperGrok と X Premium と書いています。
 
 Pi の文書には SuperGrok／X Premium ログインの説明がありますが、同等の Grok 側の許可は今回見つかりませんでした。[Pi の説明](https://docs.pi.dev/latest/subscriptions#supergrok-or-x-premium)
 
-対象プランは接続方法によって異なります。Grok Build の発表では SuperGrok と X Premium Plus が挙げられています。Claude Code、Codex CLI、Antigravity CLI、Gemini CLI から Grok OAuth プロキシを使う許可は未確認です。[Grok Build の発表](https://grok.com/news/grok-build-cli)
+対象プランは接続方法によって異なります。当初の Grok Build の発表では SuperGrok と X Premium Plus が挙げられています。Claude Code、Codex CLI、Antigravity CLI、Gemini CLI から Grok OAuth プロキシを使う許可は未確認です。[Grok Build の発表](https://grok.com/news/grok-build-cli)

@@ -35,8 +35,8 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
   </tr>
   <tr>
     <td align="center" width="160">
-      <a href="https://x.ai/cli#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
-      <a href="https://x.ai/cli#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
+      <a href="https://docs.grok.com/build/overview#gh-light-mode-only"><img src="assets/agents/grok-light.png" alt="Grok Build" width="48" height="48"></a>
+      <a href="https://docs.grok.com/build/overview#gh-dark-mode-only"><img src="assets/agents/grok-dark.png" alt="Grok Build" width="48" height="48"></a>
       <br><strong>Grok Build</strong>
     </td>
     <td align="center" width="160">

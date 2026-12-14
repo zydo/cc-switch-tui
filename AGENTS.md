@@ -113,7 +113,7 @@ Adding or changing a user-facing command usually requires updates in three layer
 2. Implement command I/O and prompts in `src/cli/commands/`, keeping durable logic in `src/services/` when behavior is shared with the TUI or other commands.
 3. Add or update tests under `src-tauri/tests/` or module-local `#[cfg(test)]` tests.
 
-The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `agy`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Antigravity, Gemini and Grok Build primarily switch a current provider.
+The global `--app` flag selects an `AppType`; Claude is the default. Supported app labels are `claude`, `codex`, `agy`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, and `pi`. OpenCode, Hermes, OpenClaw and Pi use additive provider workflows, while Claude, Codex, Antigravity, Gemini and Grok Build primarily switch a current provider. Grok Build here is the terminal (`grok`, `~/.grok`). The desktop app, formerly Cursor, shares that brand. Do not add `--app cursor`, and do not rename `grokbuild` or `auth xai`.
 
 `update`, `completions`, `internal` and Unix `daemon` commands bypass startup state so they still run when the database has a future schema version or daemon-specific logging applies. Commands running under the daemon socket environment also skip it so the daemon-owned process coordinates state.
 

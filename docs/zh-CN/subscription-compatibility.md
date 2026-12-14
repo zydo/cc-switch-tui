@@ -4,7 +4,7 @@
 
 [English](../subscription-compatibility.md) · 简体中文 · [日本語](../ja/subscription-compatibility.md)
 
-调研日期：2026 年 12 月 3 日。
+调研日期：2026 年 12 月 14 日。
 
 这份调研只看四类订阅在九个编程助手中的支持情况：哪些能接入、有哪些限制、哪些还没核实。
 
@@ -18,7 +18,7 @@
 - 🔴 直接使用订阅凭据受限。
 - ⏹ 个人订阅接入已停止。
 
-| Agent | Claude 个人订阅 | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | Grok / SuperGrok / X |
+| Agent | Claude 个人订阅 | OpenAI ChatGPT / Codex | Google AI Pro / Ultra | The X Subscription 与仍在续费的旧 Grok 套餐 |
 |---|---|---|---|---|
 | Claude Code | [🟢 原生](https://code.claude.com/docs/en/legal-and-compliance) | ⚪ 未核实 | [🔴 直接接入受限](https://antigravity.google/terms) | ⚪ 未核实 |
 | Codex CLI | [🔴 直接接入受限](https://code.claude.com/docs/en/legal-and-compliance) | [🟢 原生](https://learn.chatgpt.com/codex/auth.md) | [🔴 直接接入受限](https://antigravity.google/terms) | ⚪ 未核实 |
@@ -68,8 +68,16 @@ Antigravity 允许通过受支持的接口调用未经修改的官方 `agy` 完�
 
 ### Grok
 
-Grok 已明确公布 [OpenCode](https://grok.com/news/grok-opencode)、[Hermes Agent](https://grok.com/news/grok-hermes)、[OpenClaw](https://grok.com/news/grok-openclaw) 的订阅接入方式。
+Grok Build 是同一个产品品牌。本工具里的 Grok Build 一行是终端（`grok`，配置在 `~/.grok`）。桌面应用原名 Cursor，现在与终端同属这一品牌和同一订阅族。本工具管理的是终端。[Cursor is now Grok Build](https://grok.com/news/cursor-is-now-grok-build)。[终端说明](https://docs.grok.com/build/overview)。
+
+新的自助用户购买的是 [The X Subscription](https://docs.grok.com/x-subscription/overview)：Grok、Grok Build 和 X 共用一张账单。月费为 Free $0、Plus $8、Premium $30、Super $100、Ultra $200。年付价格见[定价页](https://docs.grok.com/x-subscription/pricing)。Grok 与 Grok Build 共用一个每周包含额度，只覆盖 Grok 模型。Grok Bot 含在 Premium、Super 和 Ultra 中，并从同一额度扣除。Grok Build 里的 Claude、GPT 和其他第三方模型从第一次请求起按 API 标价从预存余额扣费。本工具的 Grok Sign On 卡片提供的是该账号的 Grok 模型。那些第三方模型留在 Grok Build 自己的模型选择里。
+
+2026 年 10 月 12 日的公告仍写 Cursor。现行订阅文档写的是 Grok Build。本页采用现行名称。[公告](https://grok.com/news/x-subscription)。
+
+仍在续费的 SuperGrok、Grok Build（原先以 Cursor 销售的套餐）和 X Premium 会一直有效，直到订阅者更换。更换是可选的。结账完成后不可撤销。登录本身不改变套餐。[是否必须更换](https://docs.grok.com/x-subscription/do-i-have-to-switch)。
+
+Grok 已明确公布 [OpenCode](https://grok.com/news/grok-opencode)、[Hermes Agent](https://grok.com/news/grok-hermes)、[OpenClaw](https://grok.com/news/grok-openclaw) 的订阅接入方式。这几页仍写 SuperGrok 和 X Premium。
 
 Pi 文档确认支持 SuperGrok／X Premium 登录，但本次未找到 Grok 原厂的同等授权说明。[Pi 文档](https://docs.pi.dev/latest/subscriptions#supergrok-or-x-premium)
 
-不同接入方式覆盖的套餐可能不同。Grok Build 公告列的是 SuperGrok 和 X Premium Plus；Claude Code、Codex CLI、Antigravity CLI、Gemini CLI 通过 Grok OAuth 代理使用订阅的许可仍未确认。[Grok Build 公告](https://grok.com/news/grok-build-cli)
+不同接入方式覆盖的套餐可能不同。最初的 Grok Build 公告列的是 SuperGrok 和 X Premium Plus；Claude Code、Codex CLI、Antigravity CLI、Gemini CLI 通过 Grok OAuth 代理使用订阅的许可仍未确认。[Grok Build 公告](https://grok.com/news/grok-build-cli)

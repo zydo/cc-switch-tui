@@ -55,7 +55,7 @@ macOS/Linux では、`start codex` に `--shared-sessions` を追加すると、
 
 ## プロバイダー管理
 
-**Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw**、**Pi** の API 設定を管理します。Grok Build (xAI) は同じ切り替えセマンティクスに従います。Grok Sign On カードは直接接続時にネイティブ xAI OAuth を使用し（[ログインの再利用とルートでの更新](accounts.md)を参照）、サードパーティープロバイダーは選択された `[model."<name>"]` プロファイルと `[models].default` だけを `~/.grok/config.toml` に書き込み、グローバル設定・他のカスタムモデル・`[mcp_servers]` を保持します。
+**Claude Code**、**Codex**、**Antigravity**、**Gemini**、**Grok Build**、**OpenCode**、**Hermes**、**OpenClaw**、**Pi** の API 設定を管理します。このツールの Grok Build (xAI) はターミナルで、設定は `~/.grok/config.toml` です。デスクトップアプリは旧 Cursor で、別の画面です。Grok Build は同じ切り替えセマンティクスに従います。Grok Sign On カードは直接接続時にネイティブ xAI OAuth を使用し（[ログインの再利用とルートでの更新](accounts.md)を参照）、サードパーティープロバイダーは選択された `[model."<name>"]` プロファイルと `[models].default` だけを `~/.grok/config.toml` に書き込み、グローバル設定・他のカスタムモデル・`[mcp_servers]` を保持します。
 
 Pi のプロバイダー管理は、Pi 本来の追加型の構成モデルに従い、`models.json.providers` の登録内容を基準にします。CC-Switch TUI は、Pi のログイン認証情報やグローバルのデフォルトプロバイダー・モデルを変更しません。
 Pi の TUI は、他のアプリと同じテーブル、フォーム、ショートカットの操作体系を採用し、Presets、System Prompts、Prompt Templates をそれぞれ独立したページとして提供します。

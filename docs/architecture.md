@@ -44,6 +44,8 @@ A provider added in one app is offered to every app where it resolves. Signing i
 | Antigravity CLI's login | Antigravity CLI |
 | GitHub Copilot | Claude Code |
 
+Here, xAI (Grok) and Grok Build mean the terminal in `~/.grok`. The Grok Build desktop app, formerly Cursor, is outside this tool.
+
 Gemini CLI does not use other subscriptions yet.
 
 **Several accounts.** ChatGPT and xAI keep any number of accounts in cc-switch-tui; each is its own card in every app it serves. A GitHub Copilot card picks one of its accounts. An app's own login is its "Sign On" card. In Codex, another ChatGPT account is a card that signs Codex in with that account (written into `auth.json`); in Grok Build another xAI account goes through the proxy. Antigravity CLI keeps several Google accounts and switches between them inside its sign-in card. Claude Code and Gemini CLI show the one account they are signed in with.

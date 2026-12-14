@@ -56,6 +56,8 @@ cc-switch-tui --app agy provider list         # 列出 Codex Sign On 卡片；�
 
 ## xAI / Grok OAuth 路由
 
+`cc-switch-tui auth xai login` 和 `grok login` 仍是登录命令。账号可以在 The X Subscription 上，也可以在仍在续费的 SuperGrok、Grok Build 或 X Premium 上。本工具读取账号报告的额度，套餐保持原样。这里的 Grok Build 是终端（`grok`，`~/.grok`）。桌面应用是另一个 Grok Build 界面。参见[订阅兼容性](subscription-compatibility.md)。
+
 Claude Code 和 Codex 的 Grok Sign On 卡片需要本地代理。Grok Build 的 Grok Sign On 可以直接使用原生登录，也可以通过代理使用托管路由。
 
 ### 复用已有登录
