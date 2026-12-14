@@ -16,6 +16,7 @@ if [[ "${VERSION}" != "latest" && ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A
 fi
 
 TMP_DIR=""
+STAGED_TARGET=""
 ASSET_NAME=""
 
 # ── helpers ──────────────────────────────────────────────────────────
@@ -25,6 +26,9 @@ warn()  { printf '  \033[1;33mwarn\033[0m: %s\n' "$*" >&2; }
 err()   { printf '  \033[1;31merror\033[0m: %s\n' "$*" >&2; }
 
 cleanup() {
+  if [[ -n "${STAGED_TARGET}" ]]; then
+    rm -f "${STAGED_TARGET}"
+  fi
   if [[ -n "${TMP_DIR}" && -d "${TMP_DIR}" ]]; then
     rm -rf "${TMP_DIR}"
   fi
@@ -55,6 +59,10 @@ installed_version() {
 confirm_overwrite_if_needed() {
   local target_version reply
 
+  if [[ -d "${TARGET}" ]]; then
+    err "Installation target is a directory: ${TARGET}"
+    exit 1
+  fi
   if [[ ! -e "${TARGET}" ]]; then
     return 0
   fi
@@ -291,14 +299,16 @@ extract() {
 # ── install ──────────────────────────────────────────────────────────
 
 install_binary() {
-  local staged_target="${TARGET}.new"
-
   mkdir -p "${INSTALL_DIR}"
-  rm -f "${staged_target}"
-  cp "${TMP_DIR}/${BIN_NAME}" "${staged_target}"
-  chmod 755 "${staged_target}"
-  mv -f "${staged_target}" "${TARGET}"
-  chmod 755 "${TARGET}"
+  STAGED_TARGET="$(mktemp "${TARGET}.new.XXXXXX")"
+  cp "${TMP_DIR}/${BIN_NAME}" "${STAGED_TARGET}"
+  chmod 755 "${STAGED_TARGET}"
+  mv -f "${STAGED_TARGET}" "${TARGET}"
+  STAGED_TARGET=""
+  if [[ ! -f "${TARGET}" || ! -x "${TARGET}" ]]; then
+    err "Expected an executable at ${TARGET}"
+    exit 1
+  fi
 
   # macOS: clear Gatekeeper quarantine flag
   if [[ "$(uname -s)" == "Darwin" ]] && command -v xattr >/dev/null 2>&1; then

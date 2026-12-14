@@ -42,7 +42,7 @@
             doCheck = false;
 
             meta = with pkgs.lib; {
-              description = "CLI manager for Claude Code, Codex, Gemini, OpenCode, and OpenClaw";
+              description = "CLI and TUI for managing coding assistant providers, prompts, skills, and MCP servers";
               homepage = "https://github.com/zydo/cc-switch-tui";
               license = licenses.mit;
               mainProgram = "cc-switch-tui";

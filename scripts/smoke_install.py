@@ -49,8 +49,14 @@ def main():
             windows = os.name == 'nt'
             command = (['pwsh', '-NoProfile', '-File', str(ROOT / 'install.ps1'), args.version] if windows
                        else ['bash', str(ROOT / 'install.sh'), args.version])
-            subprocess.run(command, env=env, check=True, stdin=subprocess.DEVNULL)
             binary = home / 'bin' / ('cc-switch-tui.exe' if windows else 'cc-switch-tui')
+            if not windows:
+                binary.mkdir(parents=True, mode=0o700)
+                collision = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True)
+                assert collision.returncode != 0, 'Installer accepted a directory as an executable'
+                assert binary.stat().st_mode & 0o777 == 0o700
+                binary.rmdir()
+            subprocess.run(command, env=env, check=True, stdin=subprocess.DEVNULL)
             result = subprocess.check_output([str(binary), '--version'], env=env, text=True).strip()
             assert result == f'cc-switch-tui {args.version}', result
             subprocess.run([str(binary), 'completions', 'bash'], env=env, check=True, stdout=subprocess.DEVNULL)
