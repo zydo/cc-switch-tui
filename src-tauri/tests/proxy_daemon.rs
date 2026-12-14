@@ -1283,3 +1283,41 @@ fn notify_global_switch_treats_stale_socket_as_no_daemon() {
         "stale socket should be removed by notify_global_switch fallback"
     );
 }
+
+#[test]
+#[serial]
+fn health_card_worker_cannot_use_an_unrelated_listener_or_fallback_port() {
+    let sandbox = TestSandbox::new();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let db = cc_switch_lib::Database::init().unwrap();
+    db.set_app_proxy_preferred_port("cards", port).unwrap();
+    let mut daemon = sandbox.spawn_daemon();
+    assert!(sandbox.wait_for_socket(Duration::from_secs(10)));
+    let response = cc_switch_lib::ProxyService::set_card_worker_blocking(true);
+    assert!(response.unwrap_err().contains(&port.to_string()));
+    drop(listener);
+    // The daemon can serve the configured address once the conflict clears.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while let Err(error) = cc_switch_lib::ProxyService::set_card_worker_blocking(true) {
+        assert!(Instant::now() < deadline, "worker did not recover: {error}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    write!(
+        stream,
+        "GET /health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    assert!(BufReader::new(stream)
+        .lines()
+        .next()
+        .unwrap()
+        .unwrap()
+        .starts_with("HTTP/1.1 200"));
+    cc_switch_lib::ProxyService::set_card_worker_blocking(false).unwrap();
+    assert!(wait_for_daemon_exit(&mut daemon, Duration::from_secs(5)));
+}

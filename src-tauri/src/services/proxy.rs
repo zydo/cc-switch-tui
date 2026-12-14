@@ -841,7 +841,19 @@ impl ProxyService {
                     .map_err(|err| err.to_string())?
             };
             match response {
-                Response::Ok | Response::Worker { .. } => Ok(()),
+                Response::Ok if !wanted => Ok(()),
+                Response::Worker { address, port, .. } if wanted => {
+                    let expected = crate::services::provider::local_proxy_origin();
+                    if format!("http://{address}:{port}") != expected {
+                        return Err(crate::t!(
+                            format!(
+                                "Card worker is listening on {address}:{port}, expected {expected}"
+                            ),
+                            format!("订阅卡工作进程监听在 {address}:{port}，预期为 {expected}")
+                        ));
+                    }
+                    Ok(())
+                }
                 Response::Error { message } => Err(message),
                 other => Err(format!("unexpected daemon response: {other:?}")),
             }

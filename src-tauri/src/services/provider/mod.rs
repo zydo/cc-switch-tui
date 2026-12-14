@@ -3812,7 +3812,7 @@ impl ProviderService {
         apply_common_config: bool,
         codex_rows: &[Provider],
     ) -> Result<PreparedLiveWrite, AppError> {
-        let routed = subscription_at_proxy(app_type, provider);
+        let routed = subscription_for_write(app_type, provider)?;
         let provider = routed.as_ref().unwrap_or(provider);
         let apply_common_config = Self::resolve_live_apply_common_config(
             app_type,
@@ -4694,6 +4694,22 @@ pub(crate) fn subscription_at_proxy(app: &AppType, provider: &Provider) -> Optio
 /// proxy; the proxy uses the subscription's own tokens instead.
 /// The key apps the proxy does not take over present at a card's address.
 pub(crate) const PROXY_CARD_KEY: &str = "cc-switch-tui";
+
+/// Check the worker before publishing a local card URL. Read-only projections
+/// and rollback comparisons must never spawn a daemon.
+fn subscription_for_write(
+    app: &AppType,
+    provider: &Provider,
+) -> Result<Option<Provider>, AppError> {
+    let routed = subscription_at_proxy(app, provider);
+    if routed.is_some() {
+        #[cfg(feature = "test-hooks")]
+        crate::test_hooks::record_card_worker_request(true);
+        #[cfg(not(feature = "test-hooks"))]
+        crate::services::ProxyService::set_card_worker_blocking(true).map_err(AppError::Message)?;
+    }
+    Ok(routed)
+}
 
 /// Where card addresses are answered, as a URL origin: the daemon's card
 /// worker, on loopback at the card port (15826).

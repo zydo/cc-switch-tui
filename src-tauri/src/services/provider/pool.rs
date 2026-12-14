@@ -109,10 +109,9 @@ impl ProviderService {
             match Self::bind_with(state, other.clone(), pool_id, base.as_ref(), None) {
                 // Pi lists what its models.json holds, so the copy goes there.
                 Ok(copy) if matches!(other, AppType::Pi) => {
-                    if let Err(error) = crate::pi_config::insert_pi_provider(
-                        &copy.id,
-                        &super::pi::live_settings(&copy),
-                    ) {
+                    if let Err(error) = super::pi::settings_for_write(&copy).and_then(|settings| {
+                        crate::pi_config::insert_pi_provider(&copy.id, &settings)
+                    }) {
                         log::warn!("share {pool_id} with Pi models.json: {error}");
                     }
                 }
@@ -498,43 +497,25 @@ impl ProviderService {
             })
     }
 
-    /// Run the card worker while some app uses a subscription card at its
-    /// address, and stop it once none does. Card entries written for an
-    /// older address are rewritten first. The daemon is asked only when the
-    /// card port does not already match, so a steady state costs one local
-    /// connection attempt.
+    /// Only the daemon can confirm the identity and address of the card worker.
     pub(crate) fn sync_card_worker(state: &AppState) {
-        if let Some(wanted) = Self::card_worker_change(state) {
-            Self::request_card_worker(wanted);
+        let wanted = Self::card_worker_wanted(state);
+        if wanted {
+            Self::refresh_card_addresses(state);
         }
+        Self::request_card_worker(wanted);
     }
 
-    /// [`Self::sync_card_worker`] with the daemon request on its own thread,
-    /// for the TUI's event loop.
+    /// Keep the daemon round trip off the TUI event loop.
     pub(crate) fn sync_card_worker_in_background(state: &AppState) {
-        if let Some(wanted) = Self::card_worker_change(state) {
-            #[cfg(feature = "test-hooks")]
-            Self::request_card_worker(wanted);
-            #[cfg(not(feature = "test-hooks"))]
-            std::thread::spawn(move || Self::request_card_worker(wanted));
-        }
-    }
-
-    /// Whether the card worker should start (`Some(true)`) or stop
-    /// (`Some(false)`); `None` when the card port already matches.
-    fn card_worker_change(state: &AppState) -> Option<bool> {
         let wanted = Self::card_worker_wanted(state);
         if wanted {
             Self::refresh_card_addresses(state);
         }
         #[cfg(feature = "test-hooks")]
-        {
-            Some(wanted)
-        }
+        Self::request_card_worker(wanted);
         #[cfg(not(feature = "test-hooks"))]
-        {
-            (wanted != card_port_listening()).then_some(wanted)
-        }
+        std::thread::spawn(move || Self::request_card_worker(wanted));
     }
 
     fn request_card_worker(wanted: bool) {
@@ -1089,11 +1070,7 @@ impl ProviderService {
             // fingerprints) and would write it back: only its models.json
             // follows the stored copy.
             let refreshed = if matches!(other, AppType::Pi) {
-                crate::pi_config::replace_pi_provider_if_present(
-                    &copy.id,
-                    &super::pi::live_settings(&copy),
-                )
-                .map(|_| true)
+                super::pi::replace_if_present(&copy).map(|_| true)
             } else {
                 Self::update_with_live_sync(state, other.clone(), copy, true)
             };
@@ -1390,17 +1367,4 @@ fn additive_config_text(app: &AppType) -> Option<String> {
         _ => return None,
     };
     std::fs::read_to_string(path).ok()
-}
-
-/// Whether something listens on the card port on this machine.
-#[cfg(not(feature = "test-hooks"))]
-fn card_port_listening() -> bool {
-    let origin = super::local_proxy_origin();
-    let Some(address) = origin
-        .strip_prefix("http://")
-        .and_then(|address| address.parse::<std::net::SocketAddr>().ok())
-    else {
-        return false;
-    };
-    std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_millis(200)).is_ok()
 }

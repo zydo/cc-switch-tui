@@ -8160,6 +8160,18 @@ fn each_signed_in_chatgpt_account_is_a_card_of_its_own() {
         Some(&false)
     );
     let pi_card = card_ids(&AppType::Pi).remove(0);
+    let inactive = state
+        .db
+        .get_provider_by_id(&pi_card, "pi")
+        .unwrap()
+        .unwrap();
+    let before = crate::test_hooks::card_worker_requests();
+    super::pi::update(&state, None, inactive).expect("update inactive Pi card");
+    assert_eq!(
+        crate::test_hooks::card_worker_requests(),
+        before,
+        "database-only Pi changes must not start a worker"
+    );
     ProviderService::switch(&state, AppType::Pi, &pi_card).expect("add card to config");
     assert_eq!(
         crate::test_hooks::card_worker_requests().last(),

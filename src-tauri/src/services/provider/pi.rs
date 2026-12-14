@@ -61,7 +61,7 @@ pub(super) fn add(
     }
 
     let native_inserted = if add_to_live {
-        crate::pi_config::insert_pi_provider(&provider.id, &live_settings(&provider))?
+        crate::pi_config::insert_pi_provider(&provider.id, &settings_for_write(&provider)?)?
     } else {
         false
     };
@@ -146,8 +146,7 @@ pub(super) fn update(
     ProviderService::validate_provider_settings(&app_type, &provider)?;
     ProviderService::normalize_usage_script_credential_overrides(&app_type, &mut provider);
 
-    let previous_native =
-        crate::pi_config::replace_pi_provider_if_present(&original_id, &live_settings(&provider))?;
+    let previous_native = replace_if_present(&provider)?;
     if let Err(error) = state.db.save_provider(app_type.as_str(), &provider) {
         if let Some(previous_native) = previous_native.as_ref() {
             if let Err(rollback) = crate::pi_config::replace_pi_provider(
@@ -236,7 +235,7 @@ pub(super) fn enable(state: &AppState, id: &str) -> Result<SwitchResult, AppErro
     }
 
     ProviderService::validate_provider_settings(&app_type, &provider)?;
-    crate::pi_config::insert_pi_provider(id, &live_settings(&provider))?;
+    crate::pi_config::insert_pi_provider(id, &settings_for_write(&provider)?)?;
     Ok(SwitchResult::default())
 }
 
@@ -915,6 +914,21 @@ mod tests {
             .expect("global selection is advisory for deletion");
         assert!(!crate::pi_config::pi_provider_exists("cc-switch-tui-test").unwrap());
     }
+}
+
+pub(super) fn replace_if_present(provider: &Provider) -> Result<Option<Value>, AppError> {
+    // Preparing a subscription for publication can start a daemon. A saved
+    // card absent from models.json should remain a database-only edit.
+    if is_subscription_card(provider) && !crate::pi_config::pi_provider_exists(&provider.id)? {
+        return Ok(None);
+    }
+    crate::pi_config::replace_pi_provider_if_present(&provider.id, &settings_for_write(provider)?)
+}
+
+pub(super) fn settings_for_write(provider: &Provider) -> Result<Value, AppError> {
+    Ok(super::subscription_for_write(&AppType::Pi, provider)?
+        .map(|routed| routed.settings_config)
+        .unwrap_or_else(|| provider.settings_config.clone()))
 }
 
 /// The entry models.json holds for `provider` (a subscription names the

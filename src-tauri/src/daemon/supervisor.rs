@@ -392,6 +392,15 @@ impl Supervisor {
             }
         };
 
+        // Unlike takeover routes, card URLs already name a fixed port.
+        if is_card_worker(&app) && info.port != listen_port {
+            self.abandon_starting_worker(&app, Some(info.pid)).await;
+            return Err(crate::t!(
+                format!("Card worker cannot use 127.0.0.1:{listen_port}: port already in use"),
+                format!("订阅卡工作进程无法使用 127.0.0.1:{listen_port}：端口已被占用")
+            ));
+        }
+
         let became_stopping = {
             let inner = self.inner.lock().await;
             inner.shutdown_requested
