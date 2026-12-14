@@ -25,6 +25,8 @@ cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; r
 
 **监听地址。**代理默认监听 `127.0.0.1`。它会给收到的每个请求加上你保存的 API Key 和已登录的订阅，且不要求客户端提供密钥，因此 `proxy config --listen-address 0.0.0.0`（或其他非本机地址）会让所有能访问这台机器的设备使用它们。订阅卡片地址（`/p/…`）无论如何都只应答本机。
 
+**网页请求与循环。**所有路由都拒绝来自网页的请求：带 `Origin` 头的请求，或从本机发出、但 `Host` 头不是本地名称的请求（DNS 重绑定），都会得到 403，因此打开的浏览器页面无法花掉你的密钥。智能体不会发送这两种请求。供应商地址如果指回代理自己的监听地址，会以 400 拒绝，而不是无限循环；用量脚本也不能访问代理的端口。
+
 普通 CLI/TUI 的代理启用/禁用操作都会通过 daemon 执行。首次启用任一应用代理路由时 daemon 会自动启动；每个活跃的受支持应用（Claude、Codex、Gemini、Grok Build、Antigravity）各有一个 worker；当没有任何活跃代理路由时 daemon 会自动退出。
 
 > **平台支持：** 由 daemon 托管的代理依赖 Unix 域 socket 的 supervisor，**仅在 macOS 和 Linux 上可用**。Windows CLI 不提供 `daemon` 子命令，`proxy enable` 会返回 `managed sessions are only supported on unix`。Windows 上如需本地代理，请改用前台模式直接启动中转（不依赖 supervisor）：
