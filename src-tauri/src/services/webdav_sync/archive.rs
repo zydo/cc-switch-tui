@@ -337,12 +337,12 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
     ensure_unified_ssot_is_fully_managed(&ssot)?;
     let bak = ssot.with_extension("bak");
 
-    if unified_storage_enabled() && bak.exists() {
+    if bak.symlink_metadata().is_ok() {
         return Err(AppError::localized(
             "sync.unified_skills_backup_collision",
-            format!("Unified 技能恢复不会覆盖已有备份目录：{}", bak.display()),
+            format!("技能恢复不会覆盖已有备份目录：{}", bak.display()),
             format!(
-                "Unified Skill restore will not replace the existing backup directory: {}",
+                "Skill restore will not replace the existing backup directory: {}",
                 bak.display()
             ),
         ));
@@ -350,9 +350,6 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
 
     // 原子替换：先 rename 到 .bak，再 copy，失败则回滚
     if ssot.exists() {
-        if bak.exists() {
-            let _ = fs::remove_dir_all(&bak);
-        }
         fs::rename(&ssot, &bak).map_err(|e| AppError::io(&ssot, e))?;
     }
 
@@ -608,6 +605,23 @@ mod tests {
             0,
             "should not write when the first chunk exceeds limit"
         );
+    }
+
+    #[test]
+    #[serial_test::serial(home_settings)]
+    fn health_default_restore_preserves_interrupted_backup() {
+        let temp = tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(temp.path());
+        let ssot = SkillService::get_ssot_dir().unwrap();
+        let bak = ssot.with_extension("bak");
+        fs::rename(&ssot, &bak).unwrap();
+        fs::write(bak.join("keep"), "original").unwrap();
+        let zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()))
+            .finish()
+            .unwrap();
+        let result = restore_skills_zip(zip.get_ref());
+        assert_eq!(fs::read_to_string(bak.join("keep")).unwrap(), "original");
+        assert!(result.is_err());
     }
 
     #[test]

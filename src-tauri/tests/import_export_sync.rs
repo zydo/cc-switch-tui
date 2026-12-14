@@ -1595,3 +1595,132 @@ fn export_config_to_file_returns_error_when_path_invalid() {
         "expected invalid export path message, got {err}"
     );
 }
+
+#[test]
+fn health_backup_ids_do_not_collide_with_existing_snapshots() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let home = ensure_test_home();
+    let db_path = home.join(".cc-switch-tui/cc-switch-tui.db");
+    let state = state_from_config(MultiAppConfig::default());
+    state.save().unwrap();
+    let dir = db_path.parent().unwrap().join("backups");
+    fs::create_dir_all(&dir).unwrap();
+    let now = chrono::Utc::now();
+    for delta in 0..3 {
+        let time = (now + chrono::Duration::seconds(delta)).format("%Y%m%d_%H%M%S");
+        fs::write(dir.join(format!("backup_{time}.sql")), "original").unwrap();
+    }
+    let id = ConfigService::create_backup(&db_path, None).unwrap();
+    assert_eq!(
+        fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| fs::read_to_string(entry.path()).as_deref().ok() == Some("original"))
+            .count(),
+        3
+    );
+    assert!(ConfigService::list_backups(&db_path)
+        .unwrap()
+        .iter()
+        .any(|b| b.id == id));
+}
+
+#[cfg(unix)]
+#[test]
+fn health_external_exports_are_private_even_when_replacing_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("external.sql");
+    let db = Database::memory().unwrap();
+    for overwrite in [false, true] {
+        if overwrite {
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        db.export_sql(&path).unwrap();
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
+fn health_restore_protects_the_oldest_input_at_capacity() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let home = ensure_test_home();
+    let state = state_from_config(MultiAppConfig::default());
+    state.save().unwrap();
+    let dir = home.join(".cc-switch-tui/backups");
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("oldest_20210101_000000.sql");
+    for i in 1..10 {
+        fs::write(dir.join(format!("other_{i}.sql")), "-- backup").unwrap();
+    }
+    let make_oldest = || {
+        fs::File::open(&source)
+            .unwrap()
+            .set_modified(
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1609459200),
+            )
+            .unwrap()
+    };
+    fs::write(&source, "invalid").unwrap();
+    make_oldest();
+    assert!(ConfigService::restore_from_backup_id("oldest_20210101_000000", &state).is_err());
+    assert_eq!(fs::read_to_string(&source).unwrap(), "invalid");
+    state.db.export_sql(&source).unwrap();
+    make_oldest();
+    ConfigService::restore_from_backup_id("oldest_20210101_000000", &state).unwrap();
+    assert!(source.exists());
+    assert_eq!(
+        ConfigService::list_backups(&home.join(".cc-switch-tui/cc-switch-tui.db"))
+            .unwrap()
+            .len(),
+        10
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn health_backup_rejects_writable_managed_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let home = ensure_test_home();
+    let state = state_from_config(MultiAppConfig::default());
+    state.save().unwrap();
+    let dir = home.join(".cc-switch-tui/backups");
+    fs::create_dir_all(&dir).unwrap();
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o777)).unwrap();
+    let result = ConfigService::create_backup(&home.join(".cc-switch-tui/cc-switch-tui.db"), None);
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_err());
+}
+
+#[test]
+fn health_failed_refresh_does_not_prune_prior_backups() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let home = ensure_test_home();
+    let state = state_from_config(MultiAppConfig::default());
+    state.save().unwrap();
+    let dir = home.join(".cc-switch-tui/backups");
+    fs::create_dir_all(&dir).unwrap();
+    for i in 0..10 {
+        fs::write(dir.join(format!("prior_{i}.sql")), "-- retained").unwrap();
+    }
+    let input = home.join("input.sql");
+    state.db.export_sql(&input).unwrap();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = state.config.write().unwrap();
+        panic!("simulate interrupted state update");
+    }));
+    assert!(ConfigService::import_config_from_path(&input, &state).is_err());
+    for i in 0..10 {
+        assert!(dir.join(format!("prior_{i}.sql")).is_file());
+    }
+}

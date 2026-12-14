@@ -273,7 +273,7 @@ impl Database {
             create_secure_dir_all(parent)?;
         }
 
-        crate::config::atomic_write(target_path, dump.as_bytes())
+        crate::config::atomic_write_private(target_path, dump.as_bytes())
     }
 
     /// 从 SQL 字符串导入，返回生成的备份 ID（若无备份则为空字符串）
@@ -384,6 +384,10 @@ impl Database {
 
     /// 从 SQL 文件导入，返回生成的备份 ID（若无备份则为空字符串）
     pub fn import_sql(&self, source_path: &Path) -> Result<String, AppError> {
+        self.import_sql_string(&Self::read_sql_for_import(source_path)?)
+    }
+
+    pub(crate) fn read_sql_for_import(source_path: &Path) -> Result<String, AppError> {
         if !source_path.exists() {
             return Err(AppError::InvalidInput(crate::t!(
                 format!("SQL file does not exist: {}", source_path.display()),
@@ -391,8 +395,7 @@ impl Database {
             )));
         }
 
-        let sql_raw = fs::read_to_string(source_path).map_err(|e| AppError::io(source_path, e))?;
-        self.import_sql_string(&sql_raw)
+        fs::read_to_string(source_path).map_err(|e| AppError::io(source_path, e))
     }
 
     /// 创建内存快照以避免长时间持有数据库锁

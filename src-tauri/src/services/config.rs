@@ -6,6 +6,7 @@ use crate::provider::Provider;
 use crate::store::AppState;
 use chrono::Utc;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const MAX_BACKUPS: usize = 10;
@@ -45,32 +46,51 @@ impl ConfigService {
             return Ok(String::new());
         }
 
-        let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
-        let backup_id = if let Some(name) = custom_name {
-            format!("{}_{}", name, timestamp)
-        } else {
-            format!("backup_{}", timestamp)
-        };
+        let (dir, id) = Self::write_backup(config_path, custom_name.as_deref())?;
+        Self::cleanup_old_backups(&dir, &id, None);
+        Ok(id)
+    }
 
+    // Publish only complete dumps. Never replace an earlier backup, even when
+    // two processes pick the same name in the same second.
+    fn write_backup(config_path: &Path, name: Option<&str>) -> Result<(PathBuf, String), AppError> {
+        let name = name.unwrap_or("backup");
+        if name.contains(['/', '\\', ':']) {
+            return Err(AppError::InvalidInput(
+                crate::t!("Invalid backup name", "无效的备份名称").into(),
+            ));
+        }
+        let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
         let backup_dir = config_path
             .parent()
-            .or_else(|| db_path.parent())
             .ok_or_else(|| {
                 AppError::Config(crate::t!("Invalid config path", "无效的配置路径").into())
             })?
             .join("backups");
 
         crate::database::create_secure_dir_all(&backup_dir)?;
+        crate::config::create_managed_config_dir_all(&backup_dir)?;
 
-        let backup_path = backup_dir.join(format!("{backup_id}.sql"));
-        let db = Database::init()?;
-        db.export_sql(&backup_path)?;
-        crate::config::restrict_file_permissions(&backup_path)
-            .map_err(|e| AppError::io(&backup_path, e))?;
-
-        Self::cleanup_old_backups(&backup_dir, MAX_BACKUPS)?;
-
-        Ok(backup_id)
+        let dump = Database::init()?.export_sql_string()?;
+        let mut staged = tempfile::NamedTempFile::new_in(&backup_dir)
+            .map_err(|e| AppError::io(&backup_dir, e))?;
+        staged
+            .write_all(dump.as_bytes())
+            .map_err(|e| AppError::io(staged.path(), e))?;
+        crate::config::restrict_file_permissions(staged.path())
+            .map_err(|e| AppError::io(staged.path(), e))?;
+        let mut id = format!("{name}_{timestamp}");
+        loop {
+            let path = backup_dir.join(format!("{id}.sql"));
+            match staged.persist_noclobber(&path) {
+                Ok(_) => return Ok((backup_dir, id)),
+                Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    staged = error.file;
+                    id = format!("{name}_{}_{timestamp}", uuid::Uuid::new_v4().simple());
+                }
+                Err(error) => return Err(AppError::io(&path, error.error)),
+            }
+        }
     }
 
     /// 列出所有可用的备份
@@ -196,52 +216,36 @@ impl ConfigService {
         filename.to_string()
     }
 
-    fn cleanup_old_backups(backup_dir: &Path, retain: usize) -> Result<(), AppError> {
-        if retain == 0 {
-            return Ok(());
-        }
-
-        let entries = match fs::read_dir(backup_dir) {
-            Ok(iter) => iter
-                .filter_map(|entry| entry.ok())
-                .filter(|entry| {
-                    entry
-                        .path()
-                        .extension()
-                        .map(|ext| ext == "sql")
-                        .unwrap_or(false)
-                })
-                .collect::<Vec<_>>(),
-            Err(_) => return Ok(()),
+    fn cleanup_old_backups(dir: &Path, latest: &str, source: Option<&Path>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
         };
-
-        if entries.len() <= retain {
-            return Ok(());
-        }
-
-        let remove_count = entries.len().saturating_sub(retain);
-        let mut sorted = entries;
-
-        sorted.sort_by(|a, b| {
-            let a_time = a.metadata().and_then(|m| m.modified()).ok();
-            let b_time = b.metadata().and_then(|m| m.modified()).ok();
-            a_time.cmp(&b_time)
-        });
-
-        for entry in sorted.into_iter().take(remove_count) {
-            if let Err(err) = fs::remove_file(entry.path()) {
-                log::warn!(
-                    "Failed to remove old backup {}: {}",
-                    entry.path().display(),
-                    err
-                );
+        let latest = dir.join(format!("{latest}.sql"));
+        let source = source.and_then(|path| path.canonicalize().ok());
+        let mut files: Vec<_> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
+            .collect();
+        let excess = files.len().saturating_sub(MAX_BACKUPS);
+        files.sort_by_cached_key(|path| path.metadata().and_then(|m| m.modified()).ok());
+        for path in files
+            .into_iter()
+            .filter(|path| {
+                path != &latest
+                    && source
+                        .as_ref()
+                        .is_none_or(|input| path.canonicalize().is_ok_and(|p| p != *input))
+            })
+            .take(excess)
+        {
+            if let Err(err) = fs::remove_file(&path) {
+                log::warn!("Failed to remove old backup {}: {err}", path.display());
             }
         }
-
-        Ok(())
     }
 
-    /// 将当前 config.json 拷贝到目标路径。
+    /// Export the current database as a private SQL dump.
     pub fn export_config_to_path(target_path: &Path) -> Result<(), AppError> {
         let db = Database::init()?;
         db.export_sql(target_path)
@@ -269,18 +273,20 @@ impl ConfigService {
         crate::services::sync_protocol::run_with_sync_lock_sync(|| {
             // Backup and import form one Skills mutation: no local Skills change may
             // fall into the gap and then be absent from both the database and backup.
-            let backup_id = {
+            let (dir, backup_id) = {
                 let _skill_state_guard = crate::services::skill::skill_state_write_guard();
-                let backup_id = Self::create_backup(&db_path, None)?;
+                let sql = Database::read_sql_for_import(file_path)?;
+                let (dir, backup_id) = Self::write_backup(&db_path, None)?;
                 // Import SQL into DB (also performs an internal binary snapshot backup).
-                state.db.import_sql(file_path)?;
-                backup_id
+                state.db.import_sql_string(&sql)?;
+                (dir, backup_id)
             };
             state.refresh_config_from_db()?;
             let warning = crate::services::sync_protocol::project_restored_state_best_effort(
                 state,
                 "Configuration import",
             );
+            Self::cleanup_old_backups(&dir, &backup_id, Some(file_path));
             Ok((backup_id, warning))
         })
     }
