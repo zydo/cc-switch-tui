@@ -93,6 +93,7 @@ jobs:
       - name: Test packaging and signed-manifest tooling
         working-directory: src-tauri
         run: |
+          python3 ../scripts/test_benchmark_cc_switch.py
           python3 ../scripts/test_homebrew_handoff.py
           python3 ../packaging/homebrew/test_update_formula.py
           python3 ../scripts/test_release.py
