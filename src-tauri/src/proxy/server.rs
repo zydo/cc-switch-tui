@@ -281,7 +281,10 @@ impl ProxyServer {
             });
         }
 
-        let bind_config = self.state.config.read().await.clone();
+        let mut bind_config = self.state.config.read().await.clone();
+        if bind_config.listen_address.eq_ignore_ascii_case("localhost") {
+            bind_config.listen_address = "127.0.0.1".into();
+        }
         let addr: SocketAddr =
             format!("{}:{}", bind_config.listen_address, bind_config.listen_port)
                 .parse()
@@ -597,6 +600,27 @@ mod tests {
         db.update_proxy_config_for_app(config)
             .await
             .expect("update app proxy config");
+    }
+
+    #[tokio::test]
+    #[serial(home_settings)]
+    async fn health_localhost_binds_loopback() {
+        let _home = TempHome::new();
+        let config = ProxyConfig {
+            listen_address: "localhost".into(),
+            listen_port: 0,
+            ..Default::default()
+        };
+        let server = ProxyServer::new(config, Arc::new(Database::memory().unwrap()));
+        let info = server.start().await.unwrap();
+        assert!(
+            reqwest::get(format!("http://127.0.0.1:{}/health", info.port))
+                .await
+                .unwrap()
+                .status()
+                .is_success()
+        );
+        server.stop().await.unwrap();
     }
 
     async fn start_models_test_server() -> (ProxyServer, ProxyServerInfo) {

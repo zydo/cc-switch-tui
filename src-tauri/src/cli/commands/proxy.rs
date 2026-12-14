@@ -507,20 +507,27 @@ fn apply_overrides(
 }
 
 fn load_proxy_app_ports(state: &AppState) -> Result<Vec<(AppType, u16)>, AppError> {
+    AppType::all()
+        .filter(AppType::supports_failover)
+        .map(|app| {
+            state
+                .db
+                .get_app_proxy_preferred_port(app.as_str())
+                .map(|port| (app, port))
+        })
+        .collect()
+}
+
+fn takeover_routes(
+    takeovers: &crate::proxy::types::ProxyTakeoverStatus,
+) -> [(AppType, &'static str, bool); 5] {
     [
-        AppType::Claude,
-        AppType::Codex,
-        AppType::Gemini,
-        AppType::GrokBuild,
+        (AppType::Claude, "Claude", takeovers.claude),
+        (AppType::Codex, "Codex", takeovers.codex),
+        (AppType::Gemini, "Gemini", takeovers.gemini),
+        (AppType::GrokBuild, "Grok Build", takeovers.grokbuild),
+        (AppType::Agy, "Antigravity", takeovers.agy),
     ]
-    .into_iter()
-    .map(|app| {
-        state
-            .db
-            .get_app_proxy_preferred_port(app.as_str())
-            .map(|port| (app, port))
-    })
-    .collect()
 }
 
 fn build_proxy_route_lines(
@@ -529,46 +536,42 @@ fn build_proxy_route_lines(
     app_ports: &[(AppType, u16)],
     takeovers: &crate::proxy::types::ProxyTakeoverStatus,
 ) -> Vec<String> {
-    [
-        (AppType::Claude, "Claude", takeovers.claude),
-        (AppType::Codex, "Codex", takeovers.codex),
-        (AppType::Gemini, "Gemini", takeovers.gemini),
-        (AppType::GrokBuild, "Grok Build", takeovers.grokbuild),
-    ]
-    .into_iter()
-    .map(|(app, label, enabled)| {
-        let configured_port = app_configured_port(app_ports, &app).unwrap_or(config.listen_port);
-        let worker = status
-            .active_workers
-            .iter()
-            .find(|worker| worker.app_type == app.as_str());
-        let state = if enabled {
-            crate::t!("enabled", "开启")
-        } else {
-            crate::t!("disabled", "关闭")
-        };
+    takeover_routes(takeovers)
+        .into_iter()
+        .map(|(app, label, enabled)| {
+            let configured_port =
+                app_configured_port(app_ports, &app).unwrap_or(config.listen_port);
+            let worker = status
+                .active_workers
+                .iter()
+                .find(|worker| worker.app_type == app.as_str());
+            let state = if enabled {
+                crate::t!("enabled", "开启")
+            } else {
+                crate::t!("disabled", "关闭")
+            };
 
-        match worker {
-            Some(worker) => format!(
-                "- {label}: {state}, {} {}, {} {}:{}{}",
-                crate::t!("configured", "配置"),
-                configured_port,
-                crate::t!("running", "运行"),
-                worker.address,
-                worker.port,
-                worker
-                    .pid
-                    .map(|pid| format!(" pid={pid}"))
-                    .unwrap_or_default()
-            ),
-            None => format!(
-                "- {label}: {state}, {} {}",
-                crate::t!("configured", "配置"),
-                configured_port
-            ),
-        }
-    })
-    .collect()
+            match worker {
+                Some(worker) => format!(
+                    "- {label}: {state}, {} {}, {} {}:{}{}",
+                    crate::t!("configured", "配置"),
+                    configured_port,
+                    crate::t!("running", "运行"),
+                    worker.address,
+                    worker.port,
+                    worker
+                        .pid
+                        .map(|pid| format!(" pid={pid}"))
+                        .unwrap_or_default()
+                ),
+                None => format!(
+                    "- {label}: {state}, {} {}",
+                    crate::t!("configured", "配置"),
+                    configured_port
+                ),
+            }
+        })
+        .collect()
 }
 
 fn app_configured_port(app_ports: &[(AppType, u16)], app: &AppType) -> Option<u16> {
@@ -616,28 +619,20 @@ fn build_proxy_overview_lines(
             }
         ),
         format!(
-            "{}: Claude={}, Codex={}, Gemini={}, Grok Build={}",
+            "{}: {}",
             crate::t!("Active routes", "活动路由"),
-            if takeovers.claude {
-                crate::t!("on", "开启")
-            } else {
-                crate::t!("off", "关闭")
-            },
-            if takeovers.codex {
-                crate::t!("on", "开启")
-            } else {
-                crate::t!("off", "关闭")
-            },
-            if takeovers.gemini {
-                crate::t!("on", "开启")
-            } else {
-                crate::t!("off", "关闭")
-            },
-            if takeovers.grokbuild {
-                crate::t!("on", "开启")
-            } else {
-                crate::t!("off", "关闭")
-            }
+            takeover_routes(takeovers)
+                .into_iter()
+                .map(|(_, label, enabled)| {
+                    let state = if enabled {
+                        crate::t!("on", "开启")
+                    } else {
+                        crate::t!("off", "关闭")
+                    };
+                    format!("{label}={state}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         format!(
             "{}: {}",
@@ -693,6 +688,8 @@ fn build_proxy_overview_lines(
         "- Claude: /v1/messages, /claude/v1/messages".to_string(),
         "- Codex: /chat/completions, /v1/chat/completions, /responses, /v1/responses".to_string(),
         "- Gemini: /v1beta/*, /gemini/v1beta/*".to_string(),
+        "- Grok Build: /grokbuild/v1/responses, /grokbuild/v1/responses/compact".to_string(),
+        "- Antigravity: /agy/v1/*, /agy/v1beta/*".to_string(),
         String::new(),
         crate::t!(
             "Issue #49 manual Claude setup:",
@@ -733,25 +730,22 @@ fn build_proxy_overview_lines(
 }
 
 fn build_auto_failover_status_lines(state: &AppState) -> Vec<String> {
-    [
-        (AppType::Claude, "Claude"),
-        (AppType::Codex, "Codex"),
-        (AppType::Gemini, "Gemini"),
-    ]
-    .into_iter()
-    .map(|(app, label)| {
-        let (_, auto_failover_enabled) = state.db.get_proxy_flags_sync(app.as_str());
-        format!(
-            "- {}: {}",
-            label,
-            if auto_failover_enabled {
-                crate::t!("auto failover on", "自动故障转移开启")
-            } else {
-                crate::t!("auto failover off", "自动故障转移关闭")
-            }
-        )
-    })
-    .collect()
+    AppType::all()
+        .filter(AppType::supports_failover)
+        .map(|app| {
+            let label = crate::services::visible_apps::app_display_name(&app);
+            let (_, auto_failover_enabled) = state.db.get_proxy_flags_sync(app.as_str());
+            format!(
+                "- {}: {}",
+                label,
+                if auto_failover_enabled {
+                    crate::t!("auto failover on", "自动故障转移开启")
+                } else {
+                    crate::t!("auto failover off", "自动故障转移关闭")
+                }
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -883,6 +877,36 @@ mod tests {
             !output.contains("Enabled:") && !output.contains("启用状态:"),
             "proxy show output should not present proxy state as a single global enabled flag"
         );
+    }
+
+    #[test]
+    fn health_proxy_summary_covers_all_takeovers_and_failover() {
+        let db = Arc::new(Database::memory().unwrap());
+        let state = crate::AppState {
+            db: db.clone(),
+            config: RwLock::new(MultiAppConfig::default()),
+            proxy_service: ProxyService::new(db),
+        };
+        let ports = load_proxy_app_ports(&state).unwrap();
+        let takeover = ProxyTakeoverStatus {
+            agy: true,
+            ..Default::default()
+        };
+        let output = build_proxy_overview_lines(
+            &state,
+            &Default::default(),
+            &Default::default(),
+            &ports,
+            &takeover,
+        )
+        .join("\n");
+        assert!(output.contains("Antigravity=on") || output.contains("Antigravity=开启"));
+        assert!(ports.iter().any(|(app, _)| app.as_str() == "agy"));
+        for name in ["Antigravity", "Grok Build"] {
+            assert!(super::build_auto_failover_status_lines(&state)
+                .iter()
+                .any(|line| line.contains(name)));
+        }
     }
 
     #[test]
