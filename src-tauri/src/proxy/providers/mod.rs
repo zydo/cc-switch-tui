@@ -66,15 +66,6 @@ pub fn rewrites_codex_requests_for_xai(app: &AppType, provider: &Provider) -> bo
 
 impl ProviderType {
     #[allow(dead_code)]
-    pub fn needs_transform(&self) -> bool {
-        match self {
-            ProviderType::GitHubCopilot | ProviderType::CodexOAuth => true,
-            ProviderType::OpenRouter => false,
-            _ => false,
-        }
-    }
-
-    #[allow(dead_code)]
     pub fn default_endpoint(&self) -> &'static str {
         match self {
             ProviderType::Claude | ProviderType::ClaudeAuth => "https://api.anthropic.com",
@@ -225,20 +216,6 @@ pub fn get_adapter(app_type: &AppType) -> Option<Box<dyn ProviderAdapter>> {
         AppType::OpenClaw => Box::new(CodexAdapter::new()),
         AppType::Pi => return None,
     })
-}
-
-#[allow(dead_code)]
-pub fn get_adapter_for_provider_type(provider_type: &ProviderType) -> Box<dyn ProviderAdapter> {
-    match provider_type {
-        ProviderType::Claude
-        | ProviderType::ClaudeAuth
-        | ProviderType::OpenRouter
-        | ProviderType::GitHubCopilot
-        | ProviderType::CodexOAuth
-        | ProviderType::XaiOAuth => Box::new(ClaudeAdapter::new()),
-        ProviderType::Codex => Box::new(CodexAdapter::new()),
-        ProviderType::Gemini | ProviderType::GeminiCli => Box::new(GeminiAdapter::new()),
-    }
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use support::{ensure_test_home, lock_test_mutex, reset_test_fs, state_from_confi
 
 #[test]
 fn agy_deeplink_existing_schemes_accept_provider_prompt_and_mcp() {
-    for scheme in ["ccswitch", "ccswitch-tui"] {
+    for scheme in ["ccswitch-tui"] {
         for params in [
             "resource=provider&app=agy&name=Gateway",
             "resource=prompt&app=agy&name=Prompt&content=dGVzdA",
@@ -28,7 +28,7 @@ fn agy_deeplink_provider_import_persists_gateway_model_without_native_activation
     reset_test_fs();
     let home = ensure_test_home();
     let state = state_from_config(MultiAppConfig::default());
-    let request = parse_deeplink_url("ccswitch://v1/import?resource=provider&app=agy&name=Gateway&endpoint=https%3A%2F%2Fexample.test&apiKey=fixture&model=gemini-test&enabled=false").unwrap();
+    let request = parse_deeplink_url("ccswitch-tui://v1/import?resource=provider&app=agy&name=Gateway&endpoint=https%3A%2F%2Fexample.test&apiKey=fixture&model=gemini-test&enabled=false").unwrap();
     let id = import_provider_from_deeplink(&state, request).unwrap();
     let provider = state
         .db
@@ -61,7 +61,7 @@ fn agy_deeplink_mcp_import_and_duplicate_merge_preserve_agy_flag_and_existing_sp
         let config = BASE64_URL_SAFE_NO_PAD
             .encode(json!({"mcpServers":{id:{"command":command}}}).to_string());
         let request = parse_deeplink_url(&format!(
-            "ccswitch://v1/import?resource=mcp&apps={apps}&config={config}"
+            "ccswitch-tui://v1/import?resource=mcp&apps={apps}&config={config}"
         ))
         .unwrap();
         let result = import_mcp_from_deeplink(&state, request).unwrap();

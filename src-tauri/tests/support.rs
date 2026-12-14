@@ -48,7 +48,9 @@ pub fn reset_test_fs() {
         ".gemini",
         ".grok",
         ".openclaw",
+        ".pi",
         ".config",
+        ".local",
         ".runtime",
         ".state",
     ] {

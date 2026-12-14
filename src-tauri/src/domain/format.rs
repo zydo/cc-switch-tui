@@ -58,17 +58,6 @@ impl WireFormat {
             None
         }
     }
-
-    /// Default request path below the base URL (Gemini paths carry the model
-    /// and are built by the Gemini codec).
-    pub fn request_path(self) -> &'static str {
-        match self {
-            WireFormat::Anthropic => "/v1/messages",
-            WireFormat::OpenAiChat => "/v1/chat/completions",
-            WireFormat::OpenAiResponses => "/v1/responses",
-            WireFormat::Gemini => "/v1beta/models",
-        }
-    }
 }
 
 impl std::fmt::Display for WireFormat {

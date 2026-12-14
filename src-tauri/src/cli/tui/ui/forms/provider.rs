@@ -2055,17 +2055,14 @@ pub(crate) fn provider_field_label_and_value(
         }
         ProviderAddField::CodexApiKey => texts::tui_label_api_key().to_string(),
         ProviderAddField::LocalProxySettings => texts::tui_label_local_proxy_settings().to_string(),
-        ProviderAddField::AgyWireProtocol => texts::tui_label_claude_api_format().to_string(),
         ProviderAddField::GeminiAuthType => {
             strip_trailing_colon(texts::auth_type_label()).to_string()
         }
         ProviderAddField::GeminiApiKey => texts::tui_label_api_key().to_string(),
         ProviderAddField::GeminiBaseUrl => texts::tui_label_base_url().to_string(),
         ProviderAddField::GeminiModel => texts::model_label().to_string(),
-        ProviderAddField::GrokBaseUrl => texts::tui_label_base_url().to_string(),
         ProviderAddField::GrokApiKey => texts::tui_label_api_key().to_string(),
         ProviderAddField::GrokModel => texts::model_label().to_string(),
-        ProviderAddField::GrokApiBackend => "API Backend".to_string(),
         ProviderAddField::OpenClawApiProtocol => texts::tui_label_openclaw_api().to_string(),
         ProviderAddField::OpenClawUserAgent => texts::tui_label_openclaw_user_agent().to_string(),
         ProviderAddField::OpenClawModels => texts::tui_label_openclaw_models().to_string(),
@@ -2223,7 +2220,6 @@ pub(crate) fn provider_field_label_and_value(
                 "[ ]".to_string()
             }
         }
-        ProviderAddField::AgyWireProtocol => provider.agy_wire_protocol.clone(),
         ProviderAddField::EndpointOpenAiChat
         | ProviderAddField::EndpointOpenAiResponses
         | ProviderAddField::EndpointAnthropic

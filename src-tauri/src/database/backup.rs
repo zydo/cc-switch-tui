@@ -16,8 +16,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tempfile::{Builder, NamedTempFile};
 
-// Preserve the shared SQL magic header for explicit imports and cloud-sync compatibility.
-const CC_SWITCH_TUI_SQL_EXPORT_HEADER: &str = "-- CC Switch SQLite 导出";
+const CC_SWITCH_TUI_SQL_EXPORT_HEADER: &str = "-- CC Switch TUI SQLite export";
 const INSERT_BATCH_MAX_ROWS: usize = 200;
 const INSERT_BATCH_MAX_BYTES: usize = 1024 * 1024;
 
@@ -1495,7 +1494,7 @@ impl Database {
             .unwrap_or(0);
 
         output.push_str(&format!(
-            "-- CC Switch SQLite 导出\n-- 生成时间: {timestamp}\n-- user_version: {user_version}\n"
+            "-- CC Switch TUI SQLite export\n-- 生成时间: {timestamp}\n-- user_version: {user_version}\n"
         ));
         output.push_str("PRAGMA foreign_keys=OFF;\n");
         output.push_str(&format!("PRAGMA user_version={user_version};\n"));
@@ -2690,7 +2689,7 @@ mod tests {
             seed_provider(&conn, "local-provider")?;
         }
 
-        let header_only = "-- CC Switch SQLite 导出\nBEGIN TRANSACTION;\nCOMMIT;\n";
+        let header_only = "-- CC Switch TUI SQLite export\nBEGIN TRANSACTION;\nCOMMIT;\n";
         let error = local_db
             .import_sql_string(header_only)
             .expect_err("header-only SQL must fail schema validation");
@@ -2839,7 +2838,7 @@ mod tests {
 
         for (label, statement) in cases {
             let db = Database::memory()?;
-            let sql = format!("-- CC Switch SQLite 导出\n{statement}\n");
+            let sql = format!("-- CC Switch TUI SQLite export\n{statement}\n");
             let error = match db.import_sql_string(&sql) {
                 Ok(_) => panic!("{label} must be denied by the SQLite authorizer"),
                 Err(error) => error,

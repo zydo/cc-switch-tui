@@ -7,8 +7,8 @@ use crate::store::AppState;
 
 #[derive(Args, Debug, Clone)]
 pub struct DeeplinkCommand {
-    /// The ccswitch://v1/import?... URL to import
-    #[arg(help = crate::t!("The ccswitch://v1/import?... URL to import", "要导入的 ccswitch://v1/import?... URL"), long_help = crate::t!("The ccswitch://v1/import?... URL to import", "要导入的 ccswitch://v1/import?... URL"))]
+    /// The ccswitch-tui://v1/import?... URL to import
+    #[arg(help = crate::t!("The ccswitch-tui://v1/import?... URL to import", "要导入的 ccswitch-tui://v1/import?... URL"), long_help = crate::t!("The ccswitch-tui://v1/import?... URL to import", "要导入的 ccswitch-tui://v1/import?... URL"))]
     pub url: String,
 }
 
@@ -138,7 +138,7 @@ mod tests {
 
     fn command() -> DeeplinkCommand {
         DeeplinkCommand {
-            url: "ccswitch://v1/import?resource=provider&app=claude&name=Demo".to_string(),
+            url: "ccswitch-tui://v1/import?resource=provider&app=claude&name=Demo".to_string(),
         }
     }
 

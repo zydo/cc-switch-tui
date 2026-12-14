@@ -783,21 +783,22 @@ pub async fn handle_pinned_responses(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .map(str::trim);
+    let not_found = || {
+        refuse(
+            StatusCode::NOT_FOUND,
+            crate::t!(
+                format!("No provider {id} in {app}"),
+                format!("{app} 中没有供应商 {id}")
+            )
+            .into(),
+        )
+    };
     if !additive || presented != Some(crate::services::provider::PROXY_CARD_KEY) {
-        return refuse(StatusCode::NOT_FOUND, format!("No provider {id} in {app}"));
+        return not_found();
     }
     let provider = match state.db.routed_view(&app, &id, &AppType::GrokBuild) {
         Ok(Some(provider)) => provider,
-        Ok(None) => {
-            return (
-                StatusCode::NOT_FOUND,
-                Json(json!({"error": crate::t!(
-                    format!("No provider {id} in {app}"),
-                    format!("{app} 中没有供应商 {id}")
-                )})),
-            )
-                .into_response()
-        }
+        Ok(None) => return not_found(),
         Err(error) => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,

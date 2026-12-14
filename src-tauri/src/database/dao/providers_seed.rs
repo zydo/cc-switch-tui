@@ -67,3 +67,21 @@ pub(crate) const OFFICIAL_SEEDS: &[OfficialProviderSeed] = &[
 pub(crate) fn is_official_seed_id(id: &str) -> bool {
     OFFICIAL_SEEDS.iter().any(|seed| seed.id == id)
 }
+
+#[cfg(test)]
+mod seed_name_tests {
+    #[test]
+    fn seed_cards_carry_their_sign_on_names() {
+        for seed in super::OFFICIAL_SEEDS {
+            let login = crate::domain::Credential::AppLogin {
+                app: seed.app_type.clone(),
+            };
+            assert_eq!(
+                Some(seed.name),
+                crate::domain::sign_on_name(&login),
+                "{}",
+                seed.id
+            );
+        }
+    }
+}

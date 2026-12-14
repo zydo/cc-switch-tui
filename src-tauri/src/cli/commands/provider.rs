@@ -910,11 +910,11 @@ pub enum ProviderCommand {
 
 pub fn execute(cmd: ProviderCommand, app: Option<AppType>) -> Result<(), AppError> {
     let app_type = app.unwrap_or(AppType::Claude);
-    // Providers added before sharing was automatic are shared once.
+    // Sign On cards follow the sign-ins.
     if let Err(error) =
-        AppState::try_new().and_then(|state| ProviderService::share_pool_once(&state))
+        AppState::try_new().and_then(|state| ProviderService::reconcile_sign_on_cards(&state))
     {
-        log::warn!("share pool providers: {error}");
+        log::warn!("reconcile Sign On cards: {error}");
     }
 
     match cmd {

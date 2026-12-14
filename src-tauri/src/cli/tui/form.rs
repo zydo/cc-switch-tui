@@ -291,16 +291,10 @@ pub enum ProviderAddField {
     CodexApiKey,
     LocalProxySettings,
     GeminiAuthType,
-    #[allow(dead_code)]
-    AgyWireProtocol,
     GeminiApiKey,
     GeminiBaseUrl,
     GeminiModel,
-    #[allow(dead_code)]
-    GrokApiBackend,
     GrokApiKey,
-    #[allow(dead_code)]
-    GrokBaseUrl,
     GrokModel,
     OpenClawApiProtocol,
     OpenClawUserAgent,

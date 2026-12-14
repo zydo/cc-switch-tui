@@ -481,20 +481,6 @@ impl App {
                 }
                 Action::None
             }
-            ProviderAddField::AgyWireProtocol => {
-                if key.code != KeyCode::Enter {
-                    return Action::None;
-                }
-                if let Some(FormState::ProviderAdd(provider)) = self.form.as_mut() {
-                    provider.agy_wire_protocol = match provider.agy_wire_protocol.as_str() {
-                        "genai" => "openai",
-                        "openai" => "anthropic",
-                        _ => "genai",
-                    }
-                    .into();
-                }
-                Action::None
-            }
             ProviderAddField::GeminiAuthType => {
                 if !matches!(key.code, KeyCode::Enter) {
                     return Action::None;
@@ -2049,7 +2035,6 @@ fn usage_query_provider_credential_field(field: ProviderAddField) -> bool {
             | ProviderAddField::CodexBaseUrl
             | ProviderAddField::GeminiApiKey
             | ProviderAddField::GeminiBaseUrl
-            | ProviderAddField::GrokBaseUrl
             | ProviderAddField::GrokApiKey
             | ProviderAddField::HermesApiKey
             | ProviderAddField::HermesBaseUrl

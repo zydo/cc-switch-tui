@@ -116,6 +116,7 @@ impl AppState {
 
     fn try_new_with_startup_recovery_without_codex_migration() -> Result<Self, AppError> {
         let state = Self::try_new()?;
+        let pool_before = crate::services::ProviderService::pool_ids(&state)?;
 
         state.import_live_provider_configs_on_startup()?;
 
@@ -139,6 +140,9 @@ impl AppState {
         }
 
         state.import_live_current_provider_configs_on_startup()?;
+        // Providers found in the apps' own configs are listed in every app
+        // that can use them, once every app's config has been read.
+        crate::services::ProviderService::share_new_pool_providers(&state, &pool_before);
         Ok(state)
     }
 

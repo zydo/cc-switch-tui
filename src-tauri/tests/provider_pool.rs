@@ -271,10 +271,10 @@ fn a_provider_added_in_one_app_is_listed_in_every_app_that_can_use_it() {
     assert!(ProviderService::list(&state, AppType::Pi)
         .unwrap()
         .contains_key("relay"));
-    // A removed copy is not brought back by the once-only sharing pass.
-    ProviderService::share_pool_once(&state).unwrap();
+    // A removed copy is not brought back at start-up.
+    ProviderService::reconcile_sign_on_cards(&state).unwrap();
     ProviderService::delete(&state, AppType::Codex, "relay").unwrap();
-    ProviderService::share_pool_once(&state).unwrap();
+    ProviderService::reconcile_sign_on_cards(&state).unwrap();
     assert!(!ProviderService::list(&state, AppType::Codex)
         .unwrap()
         .contains_key("relay"));
@@ -688,4 +688,75 @@ fn the_same_provider_found_in_two_apps_configs_is_one_provider() {
         "{:?}",
         hermes_cards.keys().collect::<Vec<_>>()
     );
+}
+
+/// Providers found in the apps' own configs at startup (after an upgrade,
+/// or added outside cc-switch-tui) are listed in every app that can use
+/// them, like ones added by hand; the same provider in two apps' configs
+/// stays one provider.
+#[test]
+fn providers_imported_at_startup_are_shared() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let _home = ensure_test_home();
+    let claude = get_claude_settings_path();
+    std::fs::create_dir_all(claude.parent().unwrap()).unwrap();
+    std::fs::write(
+        &claude,
+        r#"{"env":{"ANTHROPIC_AUTH_TOKEN":"sk-relay-0003","ANTHROPIC_BASE_URL":"https://relay.example.com"}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(get_codex_auth_path().parent().unwrap()).unwrap();
+    let grok = cc_switch_lib::get_grok_config_path();
+    std::fs::create_dir_all(grok.parent().unwrap()).unwrap();
+    std::fs::write(
+        &grok,
+        "[model.\"deepseek-flash\"]\nmodel = \"deepseek-flash\"\nbase_url = \"https://api.deepseek.com\"\nname = \"deepseek\"\napi_backend = \"chat_completions\"\napi_key = \"sk-deepseek-0002\"\ncontext_window = 1000000\n\n[models]\ndefault = \"deepseek-flash\"\n",
+    )
+    .unwrap();
+    let hermes = cc_switch_lib::hermes_config::get_hermes_config_path();
+    std::fs::create_dir_all(hermes.parent().unwrap()).unwrap();
+    std::fs::write(
+        &hermes,
+        "custom_providers:\n- name: deepseek\n  base_url: https://api.deepseek.com\n  api_key: sk-deepseek-0002\n  api_mode: chat_completions\nmodel:\n  provider: deepseek\n",
+    )
+    .unwrap();
+
+    let state = cc_switch_lib::AppState::try_new_with_startup_recovery().unwrap();
+
+    let pool = ProviderService::pool(&state).unwrap();
+    let at = |host: &str| -> Vec<_> {
+        pool.iter()
+            .filter(|entry| {
+                entry
+                    .provider
+                    .endpoints
+                    .iter()
+                    .any(|endpoint| endpoint.base_url.contains(host))
+            })
+            .collect()
+    };
+    let relay = at("relay.example.com");
+    assert_eq!(relay.len(), 1);
+    let apps: Vec<_> = relay[0]
+        .apps
+        .iter()
+        .map(|used| used.app_type.clone())
+        .collect();
+    for app in ["claude", "codex", "grokbuild"] {
+        assert!(apps.iter().any(|used| used == app), "{app}: {apps:?}");
+    }
+    let deepseek = at("deepseek");
+    assert_eq!(
+        deepseek.len(),
+        1,
+        "{:?}",
+        deepseek.iter().map(|e| &e.provider.id).collect::<Vec<_>>()
+    );
+    let apps: Vec<_> = deepseek[0]
+        .apps
+        .iter()
+        .map(|used| used.app_type.clone())
+        .collect();
+    assert!(apps.iter().any(|used| used == "claude"), "{apps:?}");
 }

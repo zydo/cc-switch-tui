@@ -130,7 +130,7 @@ fn other_vendor_endpoints(
 pub(crate) fn preset_at<'a>(
     urls: impl IntoIterator<Item = &'a str>,
 ) -> Option<BuiltinProviderPresetId> {
-    let normalize = |url: &str| url.trim().trim_end_matches('/').to_ascii_lowercase();
+    let normalize = crate::domain::url_key;
     let urls: Vec<String> = urls.into_iter().map(normalize).collect();
     if urls.is_empty() {
         return None;

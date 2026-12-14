@@ -3098,11 +3098,11 @@ pub fn run(app_override: Option<AppType>) -> Result<(), AppError> {
     let _hangup_guard =
         terminal_hangup::HangupGuard::start().map_err(|e| AppError::Message(e.to_string()))?;
     let _panic_hook = PanicRestoreHookGuard::install();
-    // Providers added before sharing was automatic are shared once.
+    // Sign On cards follow the sign-ins.
     if let Err(err) = data::load_state()
-        .and_then(|state| crate::services::ProviderService::share_pool_once(&state))
+        .and_then(|state| crate::services::ProviderService::reconcile_sign_on_cards(&state))
     {
-        log::warn!("share pool providers: {err}");
+        log::warn!("reconcile Sign On cards: {err}");
     }
     let mut terminal = TuiTerminal::new()?;
     let (mut app, mut data) =

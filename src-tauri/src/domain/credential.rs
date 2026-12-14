@@ -111,17 +111,6 @@ impl OAuthKind {
     }
 }
 
-/// Names the cards of a sign-in had before they were called "… Sign On".
-const FORMER_SIGN_ON_NAMES: &[&str] = &[
-    "Claude Official",
-    "OpenAI Official",
-    "Grok Official",
-    "Google Official",
-    "Codex",
-    "xAI (Grok)",
-    "GitHub Copilot",
-];
-
 /// The card name of a sign-in: "<the app or service> Sign On". API keys of
 /// the same vendors are "<vendor> API".
 pub fn sign_on_name(credential: &Credential) -> Option<&'static str> {
@@ -141,14 +130,6 @@ pub fn sign_on_name(credential: &Credential) -> Option<&'static str> {
         },
         Credential::ApiKey { .. } => return None,
     })
-}
-
-/// The new name of a sign-in card that still has its former default name.
-pub fn renamed_sign_on(credential: &Credential, name: &str) -> Option<&'static str> {
-    FORMER_SIGN_ON_NAMES
-        .contains(&name.trim())
-        .then(|| sign_on_name(credential))
-        .flatten()
 }
 
 impl Credential {

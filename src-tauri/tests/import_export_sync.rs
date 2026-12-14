@@ -1061,7 +1061,7 @@ fn create_backup_generates_snapshot_file() {
 
     let backup_content = fs::read_to_string(&backup_path).expect("read backup");
     assert!(
-        backup_content.starts_with("-- CC Switch SQLite 导出"),
+        backup_content.starts_with("-- CC Switch TUI SQLite export"),
         "backup content should be a CC Switch TUI SQL export"
     );
     assert!(
@@ -1574,7 +1574,7 @@ fn export_config_to_file_writes_target_path() {
 
     let exported = fs::read_to_string(&export_path).expect("read exported file");
     assert!(
-        exported.starts_with("-- CC Switch SQLite 导出"),
+        exported.starts_with("-- CC Switch TUI SQLite export"),
         "exported file should be a CC Switch TUI SQL export"
     );
     assert!(

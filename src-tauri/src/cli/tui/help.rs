@@ -868,8 +868,8 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
         ProviderAddField::ManagedAccount => HelpContent::new(
             tr("登录账号", "Signed-in Account"),
             help_lines(
-                "绑定一个已登录的官方账号，而不是 API Key：Claude 下的 Codex 模板与 Codex 的 OpenAI Official 用 ChatGPT 账号（cc-switch-tui auth codex login），xAI (Grok) 供应商用 Grok 订阅账号（cc-switch-tui auth xai login）。模板供应商选择“跟随默认”时使用该登录类型的默认账号；OpenAI Official 可选择“使用 Codex 原生登录（不托管）”。模板与 xAI 的请求经本地代理按需注入该账号的令牌，因此必须开启路由；OpenAI Official 则将账号直接写入本机登录，无需开启路由。订阅额度通过绑定账号的内置查询显示，无需用量查询模板；可在供应商列表按 r 刷新。\nChatGPT 官方登录还可保留 Codex 插件、移动端远程操作等官方能力。",
-                "Binds a signed-in official account instead of an API key: a ChatGPT account for the Codex template under Claude and for Codex OpenAI Official (cc-switch-tui auth codex login), or a Grok subscription account for xAI (Grok) providers (cc-switch-tui auth xai login). Template providers can follow the default account of that login type; OpenAI Official can choose native Codex login (unmanaged) instead. Template and xAI requests go through the local proxy, which injects the account's token per request, so routing must be on; OpenAI Official writes the account to the local login without routing. Subscription quota uses the bound account's built-in query without a usage template; press r in the provider list to refresh.\nA ChatGPT login also keeps Codex plugins, mobile remote control, and other official app features available.",
+                "绑定一个已登录的订阅账号，而不是 API Key：Codex Sign On 卡用 ChatGPT 账号（cc-switch-tui auth codex login），Grok Sign On 卡用 Grok 订阅账号（cc-switch-tui auth xai login）。选择“跟随默认”时使用该登录类型的默认账号；Codex 自己的 Codex Sign On 可选择“使用 Codex 原生登录（不托管）”。在 Codex 与 Grok Build 自身中，账号直接写入本机登录，无需路由；在其他应用中，请求经本地代理按需注入该账号的令牌，因此需要开启路由（OpenCode、Hermes、OpenClaw、Pi 需要本地代理正在运行）。订阅额度通过绑定账号的内置查询显示，无需用量查询模板；可在供应商列表按 r 刷新。\nChatGPT 官方登录还可保留 Codex 插件、移动端远程操作等官方能力。",
+                "Binds a signed-in subscription account instead of an API key: a ChatGPT account for Codex Sign On cards (cc-switch-tui auth codex login), or a Grok subscription account for Grok Sign On cards (cc-switch-tui auth xai login). Following the default uses the default account of that login type; Codex's own Codex Sign On card can use the native Codex login (unmanaged) instead. In Codex and Grok Build themselves the account is written to the local login without routing; in other apps the local proxy injects the account's token per request, so routing must be on (OpenCode, Hermes, OpenClaw and Pi need the local proxy running). Subscription quota uses the bound account's built-in query without a usage template; press r in the provider list to refresh.\nA ChatGPT login also keeps Codex plugins, mobile remote control, and other official app features available.",
             ),
         ),
         ProviderAddField::CodexFastMode => HelpContent::new(
@@ -901,8 +901,6 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
                 "Opens the Usage Query secondary page. When enabled, templates can query balance, quota, or remaining usage.\nThe first entry shows a one-time notice.",
             ),
         ),
-        ProviderAddField::AgyWireProtocol => HelpContent::new(
-            "Antigravity", help_lines("genai 使用 Gemini；openai 使用 Chat Completions；anthropic 通过代理使用 Messages。OpenAI 和 Anthropic 路由共享原生 Chat 格式，可用于故障转移。非标准 API 基础路径也可能需要代理。", "genai uses Gemini; openai uses Chat Completions; anthropic uses Messages through Proxy. OpenAI and Anthropic routes share the native Chat wire format for failover. Nonstandard API base paths may also need Proxy.")),
         ProviderAddField::GeminiAuthType => HelpContent::new(
             texts::auth_type_label(),
             help_lines(
@@ -919,13 +917,6 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
                 "Model name sent to the provider. Keep it aligned with the provider docs or model list.",
             ),
         ),
-        ProviderAddField::GrokBaseUrl => HelpContent::new(
-            texts::tui_label_base_url(),
-            help_lines(
-                "供应商 API 的基础地址，写入 Grok Build config.toml 的 base_url。",
-                "Provider API base URL written to Grok Build config.toml base_url.",
-            ),
-        ),
         ProviderAddField::GrokApiKey => HelpContent::new(
             texts::tui_label_api_key(),
             help_lines(
@@ -938,13 +929,6 @@ fn provider_field_help(app_type: AppType, field: ProviderAddField) -> HelpConten
             help_lines(
                 "发送给供应商的上游模型 ID，同时作为 [models] default 的配置名。聚焦此项时按 f 可拉取该端点的模型列表。",
                 "Upstream model ID sent to the provider; also used as the [models] default profile name. Press f while focused to fetch the model list.",
-            ),
-        ),
-        ProviderAddField::GrokApiBackend => HelpContent::new(
-            "API Backend",
-            help_lines(
-                "Grok Build 的 API 协议：responses（OpenAI Responses）、chat_completions（OpenAI Chat）或 messages（Anthropic Messages）。留空使用 responses。",
-                "Grok Build API protocol: responses (OpenAI Responses), chat_completions (OpenAI Chat), or messages (Anthropic Messages). Defaults to responses when empty.",
             ),
         ),
         ProviderAddField::OpenClawApiProtocol => HelpContent::new(

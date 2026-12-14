@@ -1,6 +1,6 @@
 //! Deep link URL parser
 //!
-//! Parses ccswitch-tui:// and legacy ccswitch:// URLs into DeepLinkImportRequest structures.
+//! Parses ccswitch-tui:// URLs into DeepLinkImportRequest structures.
 
 use super::utils::validate_url;
 use super::DeepLinkImportRequest;
@@ -8,10 +8,10 @@ use crate::error::AppError;
 use std::collections::HashMap;
 use url::Url;
 
-/// Parse a ccswitch:// URL into a DeepLinkImportRequest
+/// Parse a ccswitch-tui:// URL into a DeepLinkImportRequest
 ///
 /// Expected format:
-/// ccswitch://v1/import?resource={type}&...
+/// ccswitch-tui://v1/import?resource={type}&...
 pub fn parse_deeplink_url(url_str: &str) -> Result<DeepLinkImportRequest, AppError> {
     // Parse URL
     let url = Url::parse(url_str)
@@ -19,9 +19,9 @@ pub fn parse_deeplink_url(url_str: &str) -> Result<DeepLinkImportRequest, AppErr
 
     // Validate scheme
     let scheme = url.scheme();
-    if !matches!(scheme, "ccswitch-tui" | "ccswitch") {
+    if scheme != "ccswitch-tui" {
         return Err(AppError::InvalidInput(format!(
-            "Invalid scheme: expected 'ccswitch-tui' or 'ccswitch', got '{scheme}'"
+            "Invalid scheme: expected 'ccswitch-tui', got '{scheme}'"
         )));
     }
 

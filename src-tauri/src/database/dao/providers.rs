@@ -224,17 +224,6 @@ impl Database {
         rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
     }
 
-    /// Rename pool provider `pool_id` (every app's copy shows the new name).
-    pub fn rename_pool_provider(&self, pool_id: &str, name: &str) -> Result<(), AppError> {
-        let conn = lock_conn!(self.conn);
-        conn.execute(
-            "UPDATE pool_providers SET name = ?1 WHERE id = ?2",
-            rusqlite::params![name, pool_id],
-        )
-        .map_err(db_error)?;
-        Ok(())
-    }
-
     /// The pool provider behind `app_type`'s provider `id`, as app `host`
     /// sees it: how the proxy serves a request addressed to that card.
     pub fn routed_view(
@@ -320,11 +309,7 @@ impl Database {
         endpoints: &[crate::domain::Endpoint],
         models: &[String],
     ) -> Result<bool, AppError> {
-        let same = |a: &str, b: &str| {
-            a.trim()
-                .trim_end_matches('/')
-                .eq_ignore_ascii_case(b.trim().trim_end_matches('/'))
-        };
+        let same = |a: &str, b: &str| crate::domain::url_key(a) == crate::domain::url_key(b);
         let conn = lock_conn!(self.conn);
         let Some(mut pool) = load_pool(&conn, pool_id)? else {
             return Ok(false);

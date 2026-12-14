@@ -831,9 +831,7 @@ impl ProviderAddFormState {
             ProviderAddField::GeminiApiKey => Some(&self.gemini_api_key),
             ProviderAddField::GeminiBaseUrl => Some(&self.gemini_base_url),
             ProviderAddField::GeminiModel => Some(&self.gemini_model),
-            ProviderAddField::GrokApiBackend => Some(&self.grok_api_backend),
             ProviderAddField::GrokApiKey => Some(&self.grok_api_key),
-            ProviderAddField::GrokBaseUrl => Some(&self.grok_base_url),
             ProviderAddField::GrokModel => Some(&self.grok_model),
             ProviderAddField::OpenCodeNpmPackage => Some(&self.opencode_npm_package),
             ProviderAddField::OpenCodeApiKey => Some(&self.opencode_api_key),
@@ -869,7 +867,6 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeEffortMax
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
-            | ProviderAddField::AgyWireProtocol
             | ProviderAddField::EndpointUse
             | ProviderAddField::EndpointChoice
             | ProviderAddField::OpenClawApiProtocol
@@ -912,9 +909,7 @@ impl ProviderAddFormState {
             ProviderAddField::GeminiApiKey => Some(&mut self.gemini_api_key),
             ProviderAddField::GeminiBaseUrl => Some(&mut self.gemini_base_url),
             ProviderAddField::GeminiModel => Some(&mut self.gemini_model),
-            ProviderAddField::GrokApiBackend => Some(&mut self.grok_api_backend),
             ProviderAddField::GrokApiKey => Some(&mut self.grok_api_key),
-            ProviderAddField::GrokBaseUrl => Some(&mut self.grok_base_url),
             ProviderAddField::GrokModel => Some(&mut self.grok_model),
             ProviderAddField::OpenCodeNpmPackage => Some(&mut self.opencode_npm_package),
             ProviderAddField::OpenCodeApiKey => Some(&mut self.opencode_api_key),
@@ -954,7 +949,6 @@ impl ProviderAddFormState {
             | ProviderAddField::ClaudeEffortMax
             | ProviderAddField::ClaudeDisableAutoUpgrade
             | ProviderAddField::GeminiAuthType
-            | ProviderAddField::AgyWireProtocol
             | ProviderAddField::EndpointUse
             | ProviderAddField::EndpointChoice
             | ProviderAddField::OpenClawApiProtocol
@@ -2875,7 +2869,10 @@ impl ProviderAddFormState {
             "https://chatgpt.com/codex",
         );
 
-        let name_flag = passive_trimmed_eq_ignore_ascii_case(&self.name.value, "OpenAI Official");
+        // In Codex the ChatGPT sign-in card is the app's own login; its
+        // former name is still recognised.
+        let name_flag = passive_trimmed_eq_ignore_ascii_case(&self.name.value, "Codex Sign On")
+            || passive_trimmed_eq_ignore_ascii_case(&self.name.value, "OpenAI Official");
 
         meta_flag || category_flag || website_flag || name_flag
     }

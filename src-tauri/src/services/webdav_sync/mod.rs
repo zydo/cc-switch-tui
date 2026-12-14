@@ -795,7 +795,7 @@ mod tests {
     #[test]
     fn validate_sql_user_version_rejects_future_schema_before_restore() {
         let sql = format!(
-            "-- CC Switch SQLite 导出\nPRAGMA user_version={};\n",
+            "-- CC Switch TUI SQLite export\nPRAGMA user_version={};\n",
             SCHEMA_VERSION + 1
         );
         let err = validate_sql_user_version_for_import(&sql)
@@ -912,7 +912,7 @@ mod tests {
         }
         let skills_zip = std::fs::read(&zip_path).expect("read replacement zip");
         let sql = format!(
-            "-- CC Switch SQLite 导出\nPRAGMA user_version={};\n",
+            "-- CC Switch TUI SQLite export\nPRAGMA user_version={};\n",
             SCHEMA_VERSION + 1
         );
 

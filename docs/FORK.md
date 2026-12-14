@@ -41,16 +41,16 @@ fork.
 The daemon retains its existing private-directory fallback when XDG paths are unset.
 Old `CC_SWITCH_*` variables are not aliases. No automatic import, database copy or
 migration from `~/.cc-switch` is performed. The Rust library name `cc_switch_lib`
-and existing database/data protocol versions and the shared SQL magic header are intentionally retained to avoid
-unnecessary internal or schema changes. Explicit `ccswitch://` resource imports
-remain accepted; the fork does not register itself as that scheme's OS handler.
+and existing database/data protocol versions are intentionally retained to avoid
+unnecessary internal or schema changes. Upstream `ccswitch://` deep links and
+upstream SQL backups (`-- CC Switch SQLite 导出` header) are not imported; SQL
+exports carry their own `-- CC Switch TUI SQLite export` header.
 
 These guarantees separate the manager, not the applications it manages. Both editions
 can still write the same assistant's settings, credentials, prompts and skills.
 Do not concurrently switch or proxy-take-over the same assistant with both editions.
 Manually choosing an upstream directory, remote sync root, or proxy port overrides
-isolation deliberately. Explicit import/restore still requires format compatibility;
-sharing a schema version is not a promise that every newer upstream snapshot works.
+isolation deliberately. Data written by upstream is never imported or restored.
 
 ### Sequential handoff and shared files
 
@@ -70,7 +70,7 @@ generated `.zcompdump*` caches, not user shell configuration. Unsafe nested or
 malformed markers left by pre-release builds are rejected without removing
 content; move the foreign block outside the fork block before retrying.
 
-The explicit import schemes do not imply OS URL-handler registration: bare-binary
+The `ccswitch-tui://` scheme does not imply OS URL-handler registration: bare-binary
 installers do not register or replace upstream desktop handlers. Assistant-owned
 variables such as `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and API/base-URL variables keep
 their native meanings. Do not deliberately point the fork's configurable manager

@@ -14,7 +14,7 @@ fn deeplink_import_claude_provider_persists_to_config() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    let url = "ccswitch://v1/import?resource=provider&app=claude&name=DeepLink%20Claude&homepage=https%3A%2F%2Fexample.com&endpoint=https%3A%2F%2Fapi.example.com%2Fv1&apiKey=sk-test-claude-key&model=claude-sonnet-4";
+    let url = "ccswitch-tui://v1/import?resource=provider&app=claude&name=DeepLink%20Claude&homepage=https%3A%2F%2Fexample.com&endpoint=https%3A%2F%2Fapi.example.com%2Fv1&apiKey=sk-test-claude-key&model=claude-sonnet-4";
     let request = parse_deeplink_url(url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -66,7 +66,7 @@ fn deeplink_import_codex_provider_builds_auth_and_config() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    let url = "ccswitch://v1/import?resource=provider&app=codex&name=DeepLink%20Codex&homepage=https%3A%2F%2Fopenai.example&endpoint=https%3A%2F%2Fapi.openai.example%2Fv1&apiKey=sk-test-codex-key&model=gpt-4o";
+    let url = "ccswitch-tui://v1/import?resource=provider&app=codex&name=DeepLink%20Codex&homepage=https%3A%2F%2Fopenai.example&endpoint=https%3A%2F%2Fapi.openai.example%2Fv1&apiKey=sk-test-codex-key&model=gpt-4o";
     let request = parse_deeplink_url(url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -141,7 +141,7 @@ fn deeplink_import_codex_provider_preserves_display_name_in_config() {
 
     // Name carries a quote to exercise TOML escaping; model is omitted to hit
     // the default. `%22` decodes to `"`.
-    let url = "ccswitch://v1/import?resource=provider&app=codex&name=My%20%22Relay%22&endpoint=https%3A%2F%2Fapi.example.com%2Fv1%2F&apiKey=sk-test";
+    let url = "ccswitch-tui://v1/import?resource=provider&app=codex&name=My%20%22Relay%22&endpoint=https%3A%2F%2Fapi.example.com%2Fv1%2F&apiKey=sk-test";
     let request = parse_deeplink_url(url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -202,7 +202,7 @@ fn deeplink_import_openclaw_provider_defaults_to_openai_completions_api() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    let url = "ccswitch://v1/import?resource=provider&app=openclaw&name=DeepLink%20OpenClaw&homepage=https%3A%2F%2Fopenclaw.example&endpoint=https%3A%2F%2Fapi.openclaw.example%2Fv1&apiKey=sk-test-openclaw-key&model=gpt-4.1";
+    let url = "ccswitch-tui://v1/import?resource=provider&app=openclaw&name=DeepLink%20OpenClaw&homepage=https%3A%2F%2Fopenclaw.example&endpoint=https%3A%2F%2Fapi.openclaw.example%2Fv1&apiKey=sk-test-openclaw-key&model=gpt-4.1";
     let request = parse_deeplink_url(url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -258,7 +258,7 @@ fn deeplink_import_openclaw_provider_preserves_canonical_inline_config() {
     let config_b64 = BASE64_URL_SAFE_NO_PAD.encode(config_json.as_bytes());
 
     let url = format!(
-        "ccswitch://v1/import?resource=provider&app=openclaw&name=Config%20OpenClaw&config={config_b64}&configFormat=json"
+        "ccswitch-tui://v1/import?resource=provider&app=openclaw&name=Config%20OpenClaw&config={config_b64}&configFormat=json"
     );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
@@ -322,7 +322,7 @@ fn deeplink_import_openclaw_provider_rejects_invalid_inline_config() {
 
         let config_b64 = BASE64_URL_SAFE_NO_PAD.encode(config_json.as_bytes());
         let url = format!(
-            "ccswitch://v1/import?resource=provider&app=openclaw&name=BadConfig&config={config_b64}&configFormat=json"
+            "ccswitch-tui://v1/import?resource=provider&app=openclaw&name=BadConfig&config={config_b64}&configFormat=json"
         );
         let request =
             parse_deeplink_url(&url).unwrap_or_else(|e| panic!("[{label}] parse failed: {e}"));
@@ -353,7 +353,7 @@ fn deeplink_import_rejects_non_http_endpoints_from_config() {
     let config_b64 = BASE64_URL_SAFE_NO_PAD.encode(config_json.as_bytes());
 
     let url = format!(
-        "ccswitch://v1/import?resource=provider&app=claude&name=BadEndpoint&config={config_b64}&configFormat=json"
+        "ccswitch-tui://v1/import?resource=provider&app=claude&name=BadEndpoint&config={config_b64}&configFormat=json"
     );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
@@ -379,7 +379,7 @@ fn deeplink_import_mcp_server_persists_with_app_flags() {
     let config_json = r#"{"mcpServers":{"fetch":{"command":"uvx","args":["mcp-server-fetch"]}}}"#;
     let config_b64 = BASE64_URL_SAFE_NO_PAD.encode(config_json.as_bytes());
     let url = format!(
-        "ccswitch://v1/import?resource=mcp&apps=claude,codex&config={config_b64}&enabled=true"
+        "ccswitch-tui://v1/import?resource=mcp&apps=claude,codex&config={config_b64}&enabled=true"
     );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
@@ -411,7 +411,7 @@ fn deeplink_import_mcp_apps_openclaw_only_fails_with_apps_required() {
 
     let config_json = r#"{"mcpServers":{"test-server":{"command":"echo","args":["hi"]}}}"#;
     let config_b64 = BASE64_URL_SAFE_NO_PAD.encode(config_json.as_bytes());
-    let url = format!("ccswitch://v1/import?resource=mcp&apps=openclaw&config={config_b64}");
+    let url = format!("ccswitch-tui://v1/import?resource=mcp&apps=openclaw&config={config_b64}");
     let request = parse_deeplink_url(&url).expect("openclaw passes parser-level app validation");
 
     let mut config = MultiAppConfig::default();
@@ -438,7 +438,7 @@ fn deeplink_import_prompt_persists_and_enables() {
     let content = "You are a helpful assistant.";
     let content_b64 = BASE64_URL_SAFE_NO_PAD.encode(content.as_bytes());
     let url = format!(
-        "ccswitch://v1/import?resource=prompt&app=claude&name=Helper&content={content_b64}&description=desc&enabled=true"
+        "ccswitch-tui://v1/import?resource=prompt&app=claude&name=Helper&content={content_b64}&description=desc&enabled=true"
     );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
@@ -463,8 +463,9 @@ fn deeplink_import_prompt_without_enabled_stays_disabled() {
     let _home = ensure_test_home();
 
     let content_b64 = BASE64_URL_SAFE_NO_PAD.encode(b"hello");
-    let url =
-        format!("ccswitch://v1/import?resource=prompt&app=claude&name=Idle&content={content_b64}");
+    let url = format!(
+        "ccswitch-tui://v1/import?resource=prompt&app=claude&name=Idle&content={content_b64}"
+    );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -486,7 +487,7 @@ fn deeplink_import_prompt_for_non_claude_app() {
 
     let content_b64 = BASE64_URL_SAFE_NO_PAD.encode(b"codex prompt content");
     let url = format!(
-        "ccswitch://v1/import?resource=prompt&app=codex&name=CodexPrompt&content={content_b64}&description=codex-desc"
+        "ccswitch-tui://v1/import?resource=prompt&app=codex&name=CodexPrompt&content={content_b64}&description=codex-desc"
     );
     let request = parse_deeplink_url(&url).expect("parse deeplink url");
 
@@ -507,13 +508,14 @@ fn deeplink_import_prompt_for_non_claude_app() {
 #[test]
 fn deeplink_parser_accepts_pi_prompts_but_not_pi_providers() {
     let content_b64 = BASE64_URL_SAFE_NO_PAD.encode(b"pi prompt content");
-    let prompt_url =
-        format!("ccswitch://v1/import?resource=prompt&app=pi&name=PiPrompt&content={content_b64}");
+    let prompt_url = format!(
+        "ccswitch-tui://v1/import?resource=prompt&app=pi&name=PiPrompt&content={content_b64}"
+    );
     let prompt = parse_deeplink_url(&prompt_url).expect("parse Pi prompt deeplink");
     assert_eq!(prompt.app.as_deref(), Some("pi"));
 
     let provider =
-        parse_deeplink_url("ccswitch://v1/import?resource=provider&app=pi&name=PiProvider");
+        parse_deeplink_url("ccswitch-tui://v1/import?resource=provider&app=pi&name=PiProvider");
     assert!(
         provider.is_err(),
         "Pi provider deeplinks remain unsupported"
@@ -526,7 +528,7 @@ fn deeplink_import_skill_repo_persists() {
     reset_test_fs();
     let _home = ensure_test_home();
 
-    let url = "ccswitch://v1/import?resource=skill&repo=octocat/example-skills&branch=dev";
+    let url = "ccswitch-tui://v1/import?resource=skill&repo=octocat/example-skills&branch=dev";
     let request = parse_deeplink_url(url).expect("parse deeplink url");
 
     let mut config = MultiAppConfig::default();
@@ -551,7 +553,7 @@ fn deeplink_import_skill_rejects_malformed_repo() {
     reset_test_fs();
     ensure_test_home();
 
-    let err = parse_deeplink_url("ccswitch://v1/import?resource=skill&repo=not-a-repo")
+    let err = parse_deeplink_url("ccswitch-tui://v1/import?resource=skill&repo=not-a-repo")
         .expect_err("malformed repo should be rejected");
     assert!(
         err.to_string().contains("Invalid repo format"),
@@ -570,19 +572,19 @@ fn deeplink_command_execute_dispatches_by_resource_type() {
     let resource_urls: &[(&str, &str)] = &[
         (
             "provider",
-            "ccswitch://v1/import?resource=provider&app=claude&name=DispatchProvider&homepage=https%3A%2F%2Fexample.com&endpoint=https%3A%2F%2Fapi.example.com%2Fv1&apiKey=sk-dispatch",
+            "ccswitch-tui://v1/import?resource=provider&app=claude&name=DispatchProvider&homepage=https%3A%2F%2Fexample.com&endpoint=https%3A%2F%2Fapi.example.com%2Fv1&apiKey=sk-dispatch",
         ),
         (
             "mcp",
-            &format!("ccswitch://v1/import?resource=mcp&apps=claude,codex&config={mcp_b64}"),
+            &format!("ccswitch-tui://v1/import?resource=mcp&apps=claude,codex&config={mcp_b64}"),
         ),
         (
             "prompt",
-            &format!("ccswitch://v1/import?resource=prompt&app=claude&name=DispatchPrompt&content={prompt_b64}"),
+            &format!("ccswitch-tui://v1/import?resource=prompt&app=claude&name=DispatchPrompt&content={prompt_b64}"),
         ),
         (
             "skill",
-            "ccswitch://v1/import?resource=skill&repo=dispatch-org/dispatch-skills",
+            "ccswitch-tui://v1/import?resource=skill&repo=dispatch-org/dispatch-skills",
         ),
     ];
 
@@ -604,7 +606,7 @@ fn deeplink_parse_rejects_unknown_resource_type() {
     reset_test_fs();
     ensure_test_home();
 
-    let err = parse_deeplink_url("ccswitch://v1/import?resource=unknown&app=claude&name=test")
+    let err = parse_deeplink_url("ccswitch-tui://v1/import?resource=unknown&app=claude&name=test")
         .expect_err("unknown resource type should be rejected at parser level");
     assert!(
         err.to_string().contains("Unsupported resource type"),
@@ -620,17 +622,17 @@ fn deeplink_parse_rejects_missing_required_params() {
         // (case label, URL missing a required param, expected error fragment)
         (
             "mcp without config",
-            "ccswitch://v1/import?resource=mcp&apps=claude",
+            "ccswitch-tui://v1/import?resource=mcp&apps=claude",
             "config",
         ),
         (
             "prompt without content",
-            "ccswitch://v1/import?resource=prompt&app=claude&name=NoContent",
+            "ccswitch-tui://v1/import?resource=prompt&app=claude&name=NoContent",
             "content",
         ),
         (
             "provider without app",
-            "ccswitch://v1/import?resource=provider&name=NoApp",
+            "ccswitch-tui://v1/import?resource=provider&name=NoApp",
             "app",
         ),
     ];
@@ -659,7 +661,7 @@ fn deeplink_parse_rejects_mcp_invalid_app_in_apps_list() {
     ensure_test_home();
 
     let err = parse_deeplink_url(
-        "ccswitch://v1/import?resource=mcp&apps=claude,notanapp&config=dGVzdA==",
+        "ccswitch-tui://v1/import?resource=mcp&apps=claude,notanapp&config=dGVzdA==",
     )
     .expect_err("invalid app in apps list should be rejected at parser level");
     assert!(

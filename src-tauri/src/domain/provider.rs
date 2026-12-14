@@ -139,3 +139,9 @@ impl Provider {
         self.models.first().map(String::as_str)
     }
 }
+
+/// `url` as a comparison key: trimmed, without a trailing slash, lowercase.
+/// Two endpoints at the same key are the same address.
+pub fn url_key(url: &str) -> String {
+    url.trim().trim_end_matches('/').to_ascii_lowercase()
+}

@@ -4,7 +4,7 @@
 //! Anthropic thinking `signature` (or `redacted_thinking.data`), or a
 //! Responses `encrypted_content`. Reasoning from another format travels in a
 //! versioned envelope in that field and is unwrapped when the client sends it
-//! back. `proxy/reasoning_scope.rs` binds envelopes to the provider that
+//! back. `proxy/hub/scope.rs` binds envelopes to the provider that
 //! produced them; the codecs here only see unbound envelopes.
 //!
 //! The prefixes and payloads are a wire contract with client histories that

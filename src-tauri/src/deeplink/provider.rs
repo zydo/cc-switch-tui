@@ -1026,7 +1026,7 @@ mod agy_deeplink_tests {
 
     fn request(config: Value) -> DeepLinkImportRequest {
         let mut request = super::super::parse_deeplink_url(
-            "ccswitch://v1/import?resource=provider&app=agy&name=Gateway",
+            "ccswitch-tui://v1/import?resource=provider&app=agy&name=Gateway",
         )
         .unwrap();
         request.config = Some(BASE64_STANDARD.encode(config.to_string()));

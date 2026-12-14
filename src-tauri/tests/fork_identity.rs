@@ -179,15 +179,17 @@ async fn proxy_and_sync_defaults_use_fork_namespace() {
 }
 
 #[test]
-fn fork_scheme_accepts_explicit_legacy_resource_imports() {
-    for scheme in ["ccswitch-tui", "ccswitch"] {
-        let request = parse_deeplink_url(&format!(
-            "{scheme}://v1/import?resource=provider&app=claude&name=Example"
-        ))
-        .unwrap();
-        assert_eq!(request.app.as_deref(), Some("claude"));
-        assert_eq!(request.name.as_deref(), Some("Example"));
-    }
+fn fork_scheme_accepts_only_its_own_resource_imports() {
+    let request =
+        parse_deeplink_url("ccswitch-tui://v1/import?resource=provider&app=claude&name=Example")
+            .unwrap();
+    assert_eq!(request.app.as_deref(), Some("claude"));
+    assert_eq!(request.name.as_deref(), Some("Example"));
+    assert!(
+        parse_deeplink_url("ccswitch://v1/import?resource=provider&app=claude&name=Example")
+            .is_err(),
+        "upstream ccswitch:// links are no longer imported"
+    );
     let plist = include_str!("../Info.plist");
     assert!(plist.contains("<string>ccswitch-tui</string>"));
     assert!(!plist.contains("<string>ccswitch</string>"));
@@ -205,7 +207,7 @@ fn installer_and_tap_documentation_target_only_the_fork() {
 }
 
 #[test]
-fn baseline_sql_backup_remains_explicitly_importable() {
+fn own_sql_backup_is_explicitly_importable() {
     let _lock = lock_test_mutex();
     reset_test_fs();
     let source = Database::memory().unwrap();
@@ -213,11 +215,11 @@ fn baseline_sql_backup_remains_explicitly_importable() {
         .set_setting("fork_import_marker", "explicit-source")
         .unwrap();
     let sql = source.export_sql_string().unwrap();
-    assert!(sql.starts_with("-- CC Switch SQLite 导出"));
+    assert!(sql.starts_with("-- CC Switch TUI SQLite export"));
     let target = Database::memory().unwrap();
     target
         .import_sql_string(&sql)
-        .expect("explicit baseline-format import");
+        .expect("explicit own-format import");
     assert_eq!(
         target.get_setting("fork_import_marker").unwrap().as_deref(),
         Some("explicit-source")

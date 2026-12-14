@@ -3,6 +3,7 @@
 //! other apps' copies (and live configs) current after an edit.
 
 use indexmap::IndexMap;
+use std::collections::HashSet;
 
 use super::ProviderService;
 use crate::app_config::AppType;
@@ -326,13 +327,13 @@ impl ProviderService {
         let mut urls: Vec<String> = candidate
             .endpoints
             .iter()
-            .map(|endpoint| normalized_url(&endpoint.base_url))
+            .map(|endpoint| crate::domain::url_key(&endpoint.base_url))
             .collect();
         if let Some(preset) = effective_preset(app_type, provider) {
             urls.extend(
                 crate::provider_preset_builtin::preset_endpoints(preset)
                     .iter()
-                    .map(|endpoint| normalized_url(&endpoint.base_url)),
+                    .map(|endpoint| crate::domain::url_key(&endpoint.base_url)),
             );
         }
         urls.retain(|url| !url.is_empty());
@@ -345,7 +346,7 @@ impl ProviderService {
                 .provider
                 .endpoints
                 .iter()
-                .any(|endpoint| urls.contains(&normalized_url(&endpoint.base_url)));
+                .any(|endpoint| urls.contains(&crate::domain::url_key(&endpoint.base_url)));
             (same_key && same_address).then_some(entry.provider.id)
         }))
     }
@@ -437,42 +438,48 @@ impl ProviderService {
         Ok(provider)
     }
 
-    /// Once per database: share every pool provider with every app that can
-    /// use it (providers added before sharing was automatic).
-    pub fn share_pool_once(state: &AppState) -> Result<(), AppError> {
-        Self::rename_sign_on_cards_once(state)?;
-        Self::hide_native_subscription_cards(state)?;
-        Self::show_signed_in_subscriptions(state);
-        const KEY: &str = "pool_shared_with_every_app";
-        if state.db.get_setting(KEY)?.is_some() {
-            return Ok(());
-        }
-        for entry in state.db.list_pool()? {
-            Self::share_pool_provider(state, &entry.provider.id, None, None);
-        }
-        state.db.set_setting(KEY, "1")
+    /// The pool's provider ids, to tell later which providers are new.
+    pub(crate) fn pool_ids(state: &AppState) -> Result<HashSet<String>, AppError> {
+        Ok(state
+            .db
+            .list_pool()?
+            .into_iter()
+            .map(|entry| entry.provider.id)
+            .collect())
     }
 
-    /// Once per database: sign-in cards that still have their former default
-    /// name ("OpenAI Official", "xAI (Grok)"…) are renamed "… Sign On".
-    fn rename_sign_on_cards_once(state: &AppState) -> Result<(), AppError> {
-        const KEY: &str = "sign_on_names";
-        if state.db.get_setting(KEY)?.is_some() {
-            return Ok(());
-        }
-        let mut renamed = false;
-        for entry in state.db.list_pool()? {
-            if let Some(name) =
-                crate::domain::renamed_sign_on(&entry.provider.credential, &entry.provider.name)
-            {
-                state.db.rename_pool_provider(&entry.provider.id, name)?;
-                renamed = true;
+    /// Share the providers that entered the pool since `before` with every app
+    /// that can use them. Start-up imports each app's own config first and
+    /// shares afterwards, so an entry found in two apps' configs is one
+    /// provider rather than an import plus a shared copy.
+    pub(crate) fn share_new_pool_providers(state: &AppState, before: &HashSet<String>) {
+        let entries = match state.db.list_pool() {
+            Ok(entries) => entries,
+            Err(error) => {
+                log::warn!("share imported providers: {error}");
+                return;
+            }
+        };
+        let mut shared = false;
+        for entry in entries {
+            if !before.contains(&entry.provider.id) {
+                Self::share_pool_provider(state, &entry.provider.id, None, None);
+                shared = true;
             }
         }
-        if renamed {
-            state.reload_config_snapshot_from_db()?;
+        if shared {
+            if let Err(error) = state.reload_config_snapshot_from_db() {
+                log::warn!("reload after sharing imported providers: {error}");
+            }
         }
-        state.db.set_setting(KEY, "1")
+    }
+
+    /// At start-up: subscription cards follow the sign-ins, hiding the
+    /// cards of a sign-in that is gone and showing those that are signed in.
+    pub fn reconcile_sign_on_cards(state: &AppState) -> Result<(), AppError> {
+        Self::hide_native_subscription_cards(state)?;
+        Self::show_signed_in_subscriptions(state);
+        Ok(())
     }
 
     /// Show the subscriptions that are signed in: ChatGPT (cc-switch-tui's
@@ -1019,13 +1026,13 @@ pub(crate) fn effective_preset(
     };
     let vendor: Vec<String> = crate::provider_preset_builtin::preset_endpoints(preset)
         .iter()
-        .map(|endpoint| normalized_url(&endpoint.base_url))
+        .map(|endpoint| crate::domain::url_key(&endpoint.base_url))
         .collect();
     crate::pool::split(app_type, provider, None)
         .0
         .endpoints
         .iter()
-        .any(|endpoint| vendor.contains(&normalized_url(&endpoint.base_url)))
+        .any(|endpoint| vendor.contains(&crate::domain::url_key(&endpoint.base_url)))
         .then_some(preset)
 }
 
@@ -1107,10 +1114,6 @@ fn carry_model_choices(app: &AppType, from: &Provider, to: &mut Provider) {
         }
         _ => {}
     }
-}
-
-fn normalized_url(url: &str) -> String {
-    url.trim().trim_end_matches('/').to_ascii_lowercase()
 }
 
 fn not_found(id: &str) -> AppError {
