@@ -1390,3 +1390,34 @@ async fn web_pages_cannot_use_the_proxy() {
     assert_eq!(upstream.seen().len(), 1);
     proxy.stop().await;
 }
+
+/// A provider whose URL names the proxy itself would loop every request
+/// back in; the proxy refuses it instead of forwarding.
+#[tokio::test]
+async fn a_provider_pointing_at_the_proxy_is_refused() {
+    let upstream = Upstream::start().await;
+    let spec = Spec::new("primary", Up::OpenAiResponses, &upstream.base("primary")).model(MODEL);
+    let proxy = Proxy::start(AppType::Codex, vec![spec::provider(AppType::Codex, &spec)]).await;
+    let looped = Spec::new(
+        "primary",
+        Up::OpenAiResponses,
+        &format!("{}/v1", proxy.origin),
+    )
+    .model(MODEL);
+    let mut provider = spec::provider(AppType::Codex, &looped);
+    provider.sort_index = Some(0);
+    proxy
+        .db
+        .save_provider(AppType::Codex.as_str(), &provider)
+        .expect("point the provider at the proxy");
+    let body = proto::client_request(Format::Responses, MODEL, Ask::default());
+    let reply = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        proxy.post("/v1/responses", &[], &body),
+    )
+    .await
+    .expect("the proxy answers instead of looping");
+    assert_eq!(reply.status, 400, "{}", reply.body);
+    assert!(reply.body.contains("own proxy"), "{}", reply.body);
+    proxy.stop().await;
+}

@@ -19,6 +19,7 @@ pub mod providers;
 pub(crate) mod reasoning_owner;
 pub mod response;
 pub mod response_handler;
+pub mod self_forward;
 pub mod server;
 pub mod session;
 pub mod sse;

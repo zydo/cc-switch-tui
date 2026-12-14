@@ -709,6 +709,7 @@ async fn build_request(
     } else {
         adapter.build_url(base_url, endpoint)
     };
+    super::super::self_forward::refuse_self_forwarding(&url).await?;
     #[cfg(feature = "test-hooks")]
     let url = crate::test_hooks::rewrite_upstream_url(url);
     let mut request = client.post(url);

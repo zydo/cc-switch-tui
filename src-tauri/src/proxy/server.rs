@@ -311,6 +311,7 @@ impl ProxyServer {
             .map_err(|e| format!("read proxy listener address failed: {e}"))?;
 
         super::http_client::set_proxy_port(local_addr.port());
+        super::self_forward::set_listener(local_addr);
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         *self.shutdown_tx.write().await = Some(shutdown_tx);
