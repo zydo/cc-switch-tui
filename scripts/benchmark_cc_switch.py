@@ -372,30 +372,6 @@ def checkpoint_db(paths: Paths) -> None:
 def ensure_tables(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
-        CREATE TABLE IF NOT EXISTS providers (
-            id TEXT NOT NULL,
-            app_type TEXT NOT NULL,
-            name TEXT NOT NULL,
-            settings_config TEXT NOT NULL,
-            website_url TEXT,
-            category TEXT,
-            created_at INTEGER,
-            sort_index INTEGER,
-            notes TEXT,
-            icon TEXT,
-            icon_color TEXT,
-            meta TEXT NOT NULL DEFAULT '{}',
-            is_current BOOLEAN NOT NULL DEFAULT 0,
-            in_failover_queue BOOLEAN NOT NULL DEFAULT 0,
-            PRIMARY KEY (id, app_type)
-        );
-        CREATE TABLE IF NOT EXISTS provider_endpoints (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            provider_id TEXT NOT NULL,
-            app_type TEXT NOT NULL,
-            url TEXT NOT NULL,
-            added_at INTEGER
-        );
         CREATE TABLE IF NOT EXISTS mcp_servers (
             id TEXT PRIMARY KEY,
             name TEXT NOT NULL,
@@ -508,7 +484,6 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
     )
     for ddl in [
         "ALTER TABLE proxy_config ADD COLUMN live_takeover_active INTEGER NOT NULL DEFAULT 0",
-        "ALTER TABLE providers ADD COLUMN in_failover_queue BOOLEAN NOT NULL DEFAULT 0",
         "ALTER TABLE proxy_request_logs ADD COLUMN request_model TEXT",
         "ALTER TABLE proxy_request_logs ADD COLUMN provider_type TEXT",
         "ALTER TABLE proxy_request_logs ADD COLUMN session_id TEXT",
@@ -518,7 +493,10 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
             conn.execute(ddl)
         except sqlite3.Error:
             pass
-    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    # Stamp only a database created here; the binary migrates it from this
+    # version on first use. An existing database keeps its own version.
+    if conn.execute("PRAGMA user_version").fetchone()[0] == 0:
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     for app, retries in [("claude", 6), ("codex", 3), ("gemini", 5)]:
         conn.execute(
             """
@@ -532,57 +510,6 @@ def ensure_tables(conn: sqlite3.Connection) -> None:
         )
 
 
-def usage_meta(api_format: str) -> dict:
-    return {
-        "apiFormat": api_format,
-        "commonConfigEnabled": False,
-        "usage_script": {
-            "enabled": False,
-            "language": "javascript",
-            "code": "return { success: true, data: [{ planName: 'bench', remaining: 1, total: 1, unit: 'credit' }] };",
-            "timeout": 2,
-            "templateType": "custom",
-            "autoQueryInterval": 0,
-        },
-    }
-
-
-def claude_settings(provider_id: str) -> dict:
-    suffix = provider_id.removeprefix(f"{BENCH}-claude-")
-    return {
-        "env": {
-            "ANTHROPIC_AUTH_TOKEN": f"sk-bench-claude-{suffix}",
-            "ANTHROPIC_BASE_URL": f"https://bench-claude-{suffix}.example.com",
-            "ANTHROPIC_DEFAULT_SONNET_MODEL": "claude-3-5-sonnet-bench",
-            "ANTHROPIC_DEFAULT_HAIKU_MODEL": "claude-3-haiku-bench",
-            "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-3-opus-bench",
-        },
-        "permissions": {"allow": ["Bash(ls)", "Read(**)"]},
-        "includeCoAuthoredBy": False,
-    }
-
-
-def codex_config(provider_id: str) -> str:
-    suffix = provider_id.removeprefix(f"{BENCH}-codex-")
-    return f'''model = "gpt-5-bench"
-model_provider = "{provider_id}"
-
-[model_providers."{provider_id}"]
-name = "Bench Codex {suffix}"
-base_url = "https://bench-codex-{suffix}.example.com/v1"
-wire_api = "responses"
-env_key = "OPENAI_API_KEY"
-'''
-
-
-def codex_settings(provider_id: str) -> dict:
-    suffix = provider_id.removeprefix(f"{BENCH}-codex-")
-    return {
-        "auth": {"OPENAI_API_KEY": f"sk-bench-codex-{suffix}"},
-        "config": codex_config(provider_id),
-    }
-
-
 def bench_provider_name(app: str, suffix: str) -> str:
     normalized = suffix.replace(" ", "").replace("-", "").title()
     return f"Bench{app.title()}{normalized}"
@@ -592,37 +519,38 @@ def bench_provider_copy_name(app: str, suffix: str) -> str:
     return f"{bench_provider_name(app, suffix)} copy"
 
 
-def seed_providers(conn: sqlite3.Connection, app: str, count: int) -> None:
+def bench_provider_ids(app: str, count: int) -> list[str]:
     ids = [f"{BENCH}-{app}-a", f"{BENCH}-{app}-b"]
     ids.extend(f"{BENCH}-{app}-{idx:03d}" for idx in range(max(0, count - 2)))
-    now_ms = int(time.time() * 1000)
-    for sort_index, provider_id in enumerate(ids):
-        settings = claude_settings(provider_id) if app == "claude" else codex_settings(provider_id)
-        meta = usage_meta("anthropic" if app == "claude" else "openai_responses")
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO providers
-            (id, app_type, name, settings_config, website_url, category, created_at,
-             sort_index, notes, icon, icon_color, meta, is_current, in_failover_queue)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-            """,
-            (
-                provider_id,
-                app,
-                bench_provider_name(app, provider_id.rsplit("-", 1)[-1]),
-                json.dumps(settings, separators=(",", ":")),
-                f"https://bench-{app}.example.com/{provider_id}",
-                "custom",
-                now_ms + sort_index,
-                sort_index,
-                "cc-switch-tui benchmark provider",
-                None,
-                None,
-                json.dumps(meta, separators=(",", ":")),
-                1 if provider_id.endswith("-a") else 0,
-            ),
-        )
-    conn.execute("UPDATE providers SET is_current = CASE WHEN id = ? THEN 1 ELSE 0 END WHERE app_type = ?", (f"{BENCH}-{app}-a", app))
+    return ids
+
+
+def seed_providers(binary: Path, app: str, count: int) -> None:
+    """Adds the benchmark providers through the CLI, so they are stored the
+    way the current schema stores them (the provider pool)."""
+    for sort_index, provider_id in enumerate(bench_provider_ids(app, count)):
+        suffix = provider_id.removeprefix(f"{BENCH}-{app}-")
+        args = [
+            str(binary), "--app", app, "provider", "add",
+            "--id", provider_id,
+            "--name", bench_provider_name(app, provider_id.rsplit("-", 1)[-1]),
+            "--base-url", f"https://bench-{app}-{suffix}.example.com" + ("" if app == "claude" else "/v1"),
+            "--api-key", f"sk-bench-{app}-{suffix}",
+            "--website-url", f"https://bench-{app}.example.com/{provider_id}",
+            "--notes", "cc-switch-tui benchmark provider",
+            "--sort-index", str(sort_index),
+        ]
+        if app == "claude":
+            args += [
+                "--sonnet-model", "claude-3-5-sonnet-bench",
+                "--haiku-model", "claude-3-haiku-bench",
+                "--opus-model", "claude-3-opus-bench",
+            ]
+        else:
+            args += ["--model", "gpt-5-bench"]
+        result = subprocess.run(args, capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        if result.returncode != 0:
+            raise RuntimeError(f"failed to add {app} provider {provider_id}: {result.stderr or result.stdout}")
 
 
 def seed_mcp_and_skills(conn: sqlite3.Connection, paths: Paths, mcp_rows: int, skill_rows: int) -> None:
@@ -868,11 +796,9 @@ def update_settings(paths: Paths) -> None:
     write_json(paths.settings_path, settings)
 
 
-def seed_data(paths: Paths, providers_per_app: int, usage_rows: int, sessions_per_app: int, mcp_rows: int, skill_rows: int) -> tuple[str, str]:
+def seed_data(binary: Path, paths: Paths, providers_per_app: int, usage_rows: int, sessions_per_app: int, mcp_rows: int, skill_rows: int) -> tuple[str, str]:
     with connect_db(paths) as conn:
         ensure_tables(conn)
-        conn.execute("DELETE FROM provider_endpoints WHERE provider_id LIKE ?", (f"{BENCH}-%",))
-        conn.execute("DELETE FROM providers WHERE id LIKE ?", (f"{BENCH}-%",))
         conn.execute("DELETE FROM mcp_servers WHERE id LIKE ?", (f"{BENCH}-%",))
         conn.execute("DELETE FROM skills WHERE id LIKE ?", (f"{BENCH}-%",))
         conn.execute("DELETE FROM proxy_request_logs WHERE request_id LIKE ?", (f"{BENCH}-%",))
@@ -881,10 +807,12 @@ def seed_data(paths: Paths, providers_per_app: int, usage_rows: int, sessions_pe
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('official_providers_seeded', 'true')")
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('common_config_upstream_semantics_migrated_v1', 'true')")
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('skills_ssot_migration_pending', 'false')")
-        seed_providers(conn, "claude", providers_per_app)
-        seed_providers(conn, "codex", providers_per_app)
         seed_mcp_and_skills(conn, paths, mcp_rows, skill_rows)
         seed_usage(conn, usage_rows)
+    # The first CLI run migrates the database; providers go in after it.
+    remove_bench_providers(paths, binary)
+    for app in ("claude", "codex"):
+        seed_providers(binary, app, providers_per_app)
     first_sessions = seed_sessions(paths, sessions_per_app)
     update_settings(paths)
     return first_sessions
@@ -1316,7 +1244,7 @@ class Metrics:
 
 def current_provider(paths: Paths, app: str) -> str | None:
     with connect_db(paths) as conn:
-        row = conn.execute("SELECT id FROM providers WHERE app_type = ? AND is_current = 1 LIMIT 1", (app,)).fetchone()
+        row = conn.execute("SELECT provider_id FROM app_bindings WHERE app_type = ? AND is_current = 1 LIMIT 1", (app,)).fetchone()
         return row[0] if row else None
 
 
@@ -1333,7 +1261,7 @@ def effective_current_provider(paths: Paths, app: str) -> str | None:
 
 def provider_exists(paths: Paths, app: str, provider_id: str) -> bool:
     with connect_db(paths) as conn:
-        row = conn.execute("SELECT 1 FROM providers WHERE app_type = ? AND id = ?", (app, provider_id)).fetchone()
+        row = conn.execute("SELECT 1 FROM app_bindings WHERE app_type = ? AND provider_id = ?", (app, provider_id)).fetchone()
         return row is not None
 
 
@@ -1341,9 +1269,9 @@ def find_provider_by_name_prefix(paths: Paths, app: str, name: str, id_prefix: s
     with connect_db(paths) as conn:
         row = conn.execute(
             """
-            SELECT id FROM providers
-            WHERE app_type = ? AND name = ? AND id LIKE ?
-            ORDER BY created_at DESC, id DESC
+            SELECT b.provider_id FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+            WHERE b.app_type = ? AND p.name = ? AND b.provider_id LIKE ?
+            ORDER BY p.created_at DESC, b.provider_id DESC
             LIMIT 1
             """,
             (app, name, f"{id_prefix}%"),
@@ -1355,9 +1283,9 @@ def find_provider_by_prefix(paths: Paths, app: str, id_prefix: str) -> str | Non
     with connect_db(paths) as conn:
         row = conn.execute(
             """
-            SELECT id FROM providers
-            WHERE app_type = ? AND id LIKE ?
-            ORDER BY created_at DESC, id DESC
+            SELECT b.provider_id FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+            WHERE b.app_type = ? AND b.provider_id LIKE ?
+            ORDER BY p.created_at DESC, b.provider_id DESC
             LIMIT 1
             """,
             (app, f"{id_prefix}%"),
@@ -1365,25 +1293,34 @@ def find_provider_by_prefix(paths: Paths, app: str, id_prefix: str) -> str | Non
         return row[0] if row else None
 
 
+def remove_bindings(conn: sqlite3.Connection, app: str, pattern: str) -> None:
+    """Removes `app`'s bindings matching `pattern`, and the pool providers
+    left with no binding."""
+    conn.execute("DELETE FROM app_bindings WHERE app_type = ? AND provider_id LIKE ?", (app, pattern))
+    conn.execute("DELETE FROM pool_providers WHERE id NOT IN (SELECT pool_id FROM app_bindings)")
+
+
 def remove_provider_prefix_direct(paths: Paths, app: str, provider_id_prefix: str) -> None:
     with connect_db(paths) as conn:
-        conn.execute(
-            "DELETE FROM provider_endpoints WHERE app_type = ? AND provider_id LIKE ?",
-            (app, f"{provider_id_prefix}%"),
-        )
-        conn.execute(
-            "DELETE FROM providers WHERE app_type = ? AND id LIKE ?",
-            (app, f"{provider_id_prefix}%"),
-        )
+        remove_bindings(conn, app, f"{provider_id_prefix}%")
+
+
+def remove_bench_providers(paths: Paths, binary: Path) -> None:
+    """Migrates the database (any CLI read does) and removes providers left
+    by an earlier benchmark run."""
+    subprocess.run([str(binary), "--app", "claude", "provider", "list"], capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+    with connect_db(paths) as conn:
+        for app in ("claude", "codex"):
+            remove_bindings(conn, app, f"{BENCH}-%")
 
 
 def provider_row_index(paths: Paths, app: str, provider_id: str) -> int:
     with connect_db(paths) as conn:
         rows = conn.execute(
             """
-            SELECT id FROM providers
-            WHERE app_type = ?
-            ORDER BY COALESCE(sort_index, 999999), created_at ASC, id ASC
+            SELECT b.provider_id FROM app_bindings b JOIN pool_providers p ON p.id = b.pool_id
+            WHERE b.app_type = ?
+            ORDER BY COALESCE(p.sort_index, 999999), p.created_at ASC, p.id ASC
             """,
             (app,),
         ).fetchall()
@@ -1395,8 +1332,7 @@ def provider_row_index(paths: Paths, app: str, provider_id: str) -> int:
 
 def remove_provider_direct(paths: Paths, app: str, provider_id: str) -> None:
     with connect_db(paths) as conn:
-        conn.execute("DELETE FROM provider_endpoints WHERE app_type = ? AND provider_id = ?", (app, provider_id))
-        conn.execute("DELETE FROM providers WHERE app_type = ? AND id = ?", (app, provider_id))
+        remove_bindings(conn, app, provider_id)
 
 
 def wait_until(predicate: Callable[[], bool], timeout: float = 10.0) -> float:
@@ -2195,7 +2131,7 @@ def main() -> int:
             log(f"Snapshot stored at {snap.root}")
 
         log("Seeding benchmark providers, usage, sessions, MCP servers, and skills...")
-        first_sessions = seed_data(paths, args.providers_per_app, args.usage_rows, args.sessions_per_app, args.mcp_rows, args.skill_rows)
+        first_sessions = seed_data(binary, paths, args.providers_per_app, args.usage_rows, args.sessions_per_app, args.mcp_rows, args.skill_rows)
         try:
             if not args.skip_cli:
                 log("Running CLI benchmarks...")
