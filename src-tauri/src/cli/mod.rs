@@ -220,6 +220,19 @@ mod tests {
     }
 
     #[test]
+    fn health_global_app_labels_round_trip() {
+        for app in AppType::all() {
+            let parsed =
+                Cli::try_parse_from(["cc-switch-tui", "--app", app.as_str(), "provider", "list"])
+                    .unwrap();
+            assert_eq!(parsed.app, Some(app));
+        }
+        for alias in ["open-code", "open-claw"] {
+            Cli::try_parse_from(["cc-switch-tui", "--app", alias, "provider", "list"]).unwrap();
+        }
+    }
+
+    #[test]
     fn parses_use_shortcut_with_app_global() {
         let cli = Cli::parse_from(["cc-switch-tui", "--app", "codex", "use", "demo"]);
 

@@ -362,8 +362,10 @@ pub enum AppType {
     GrokBuild,
     #[cfg_attr(feature = "cli", value(name = "agy", aliases = ["antigravity", "antigravity-cli"]))]
     Agy,
+    #[cfg_attr(feature = "cli", value(name = "opencode", alias = "open-code"))]
     OpenCode,
     Hermes,
+    #[cfg_attr(feature = "cli", value(name = "openclaw", alias = "open-claw"))]
     OpenClaw,
     Pi,
 }

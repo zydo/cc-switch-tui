@@ -36,7 +36,7 @@ cc-switch-tui --app grokbuild provider list # Manage Grok Build providers
 cc-switch-tui --app agy provider list       # Manage Antigravity official accounts
 cc-switch-tui --app pi provider list        # Manage Pi providers
 
-# Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `opencode`, `hermes`, `openclaw`, `pi`
+# Supported apps: `claude` (default), `codex`, `gemini`, `grokbuild`, `agy`, `opencode`, `hermes`, `openclaw`, `pi`
 ```
 
 On macOS/Linux, use `cc-switch-tui start` when you want different providers in multiple terminals. It only affects the Claude or Codex session launched by that command; `provider switch` and `use` still change the global provider. In the TUI, select a provider on the Providers page and press `o` for the same behavior.
@@ -162,7 +162,7 @@ cc-switch-tui skills info <name>         # Show skill information
 cc-switch-tui skills sync                # Sync enabled skills to app dirs
 cc-switch-tui skills sync-method [m]     # Show/set sync method (auto|symlink|copy)
 cc-switch-tui skills scan-unmanaged      # Scan unmanaged skills in app dirs
-cc-switch-tui skills import-from-apps    # Import unmanaged skills into SSOT
+cc-switch-tui skills import-from-apps <directory> # Import a directory listed by scan-unmanaged
 cc-switch-tui skills repos list          # List skill repositories
 cc-switch-tui skills repos add <repo>    # Add repo (owner/name[@branch] or GitHub URL)
 cc-switch-tui skills repos remove <repo> # Remove repo (owner/name or GitHub URL)
