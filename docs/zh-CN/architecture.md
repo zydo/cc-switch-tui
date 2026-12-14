@@ -54,6 +54,45 @@ Gemini CLI 暂不使用其他订阅。
 
 **代理不接管的应用。**OpenCode、Hermes、OpenClaw 和 Pi 从它们自己的配置文件读取供应商。订阅卡片在这些应用里写的是它在本地代理上的地址 `http://127.0.0.1:<端口>/p/<应用>/<卡片 ID>/v1` 和一个占位 Key；代理在这个地址上用该卡片的订阅应答。这个地址是订阅卡工作进程的端口，默认 15826：只要这些应用中有任何一个的配置里写着订阅卡片，代理守护进程就在 `127.0.0.1` 的这个端口运行一个专门应答卡片地址的工作进程，都不再使用时停止。它不接管任何应用。cc-switch-tui 在启动时（TUI 或 `provider` 命令）、订阅登录时，在别处登录后切换应用时，以及卡片被加入应用配置时启动它；在最后一张这样的卡片被移出配置或删除时，或卡片被隐藏后的下一个上述时机停止它。早期版本按主端口（15821）写入的卡片条目，会在同样的时机改写为这个地址。卡片地址只应答来自本机的连接。Windows 没有守护进程，这些应用使用订阅时请运行 `cc-switch-tui proxy serve --listen-port 15826`。
 
+<a id="format-conversion-and-dialects"></a>
+
+## 格式转换与方言
+
+本地代理支持四种线路格式：Anthropic Messages、OpenAI Chat Completions、OpenAI Responses 和 Gemini。每个请求都走同一条固定路径，因此路由是直接算出来的，而不是去查找某个转换器：
+
+```
+客户端方言  → 客户端格式 → IR → 上游格式    → 上游方言
+Claude Code → Anthropic  → IR → OpenAI Chat → DeepSeek
+Codex       → Responses  →      Responses   → xAI        （格式相同：不经过 IR）
+```
+
+- **同一个中间表示。** IR（`src-tauri/src/proxy/hub/`）以 [Open Responses](https://www.openresponses.org/specification) 为模型，标准里没有字段的内容用带类型的厂商扩展表示。每种线路格式只有一个编解码器，负责解码进 IR、从 IR 编码出去，完整回复和流式回复都覆盖。客户端和上游格式相同时跳过 IR；方言也相同时，请求原样转发。
+- **方言。** 方言描述某个厂商在标准格式之外还接受什么：怎样开启推理、怎样指定推理强度、是否要回传之前的推理内容、提示缓存标记、托管工具类型、会拒绝的字段、是否只返回流式回复（`src-tauri/src/domain/dialect.rs`）。编码器在编码时读取这些能力，所以厂商需要的信息不会在得知之前就被丢掉。已知方言包括 OpenAI、Codex 登录使用的 ChatGPT 后端、xAI、GitHub Copilot、DeepSeek、Kimi、GLM、Qwen、MiniMax、MiMo、StepFun、OpenRouter、SiliconFlow、OpenCode Zen 和 Bedrock；其他一律是 Standard，只发送格式本身定义的内容。
+- **方言从哪里来。** 每个端点都保存自己的方言。厂商预设会设定它；不是从预设创建的端点，按主机地址推断；不再根据模型名猜测。可以用 `cc-switch-tui provider dialect <id> [dialect|auto]` 或 TUI 供应商列表里的 `D` 修改（见[供应商池与方言](cli.md#provider-pool-and-dialects)）。
+- **推理内容跟着供应商走。** 不透明的推理内容（带签名的 thinking、加密的 reasoning 条目）绑定到产生它的供应商，只回传给这个供应商。故障转移或切换供应商时，不会把一家厂商的推理内容发给另一家。
+- **用量。** 按线路格式而不是按应用读取 token 用量，所有额度查询返回同一种结果结构。
+
+中枢需要遵守的规则以及检查这些规则的测试（`src-tauri/tests/ir_cases.rs`、`src-tauri/tests/route_matrix.rs`）列在 [IR hub 验收清单](../maintenance/ir-hub-acceptance.md)中（英文）。
+
+<a id="the-v0-1-4-redesign"></a>
+
+## v0.1.4 架构改造
+
+v0.1.4 重做了供应商的存储方式和代理的转换方式。与 v0.1.3 相比：
+
+| 方面 | v0.1.3 及以前 | v0.1.4 起 |
+|---|---|---|
+| 存储 | 每个应用有自己的供应商记录；同一个 key 用在三个应用里就是三个供应商，要分别编辑 | 一个共享池（数据库 schema v28：`pool_providers`、`pool_endpoints`、`app_bindings`）；供应商只需编辑一次，所有能用它的应用都会列出它 |
+| API key 供应商 | 每个应用条目一个 Base URL、一种协议 | 一份凭据加一到四个端点，每种线路格式一个，各带方言；各应用自己的设置（模型、模型映射、窗口、推理）保存在该应用的绑定里 |
+| 格式转换 | 每对格式一个转换器，外加各厂商的特殊处理 | 一个以 Open Responses 为模型的 IR 中枢，每种格式一个编解码器，厂商行为由声明的方言描述 |
+| 厂商行为 | 部分根据模型名推断 | 来自预设或端点的主机地址，可按端点修改 |
+| 订阅 | 每个应用一个 OAuth 条目，在里面选账号 | 每个已登录账号一张 Sign On 卡，在它能服务的每个应用里显示对应账号 |
+| OpenCode、Hermes、OpenClaw、Pi | 不能使用订阅 | 订阅卡使用本地卡片地址，由守护进程在 `127.0.0.1:15826` 上的工作进程应答 |
+
+**从 v0.1.3 升级。** v0.1.4 首次启动时会先备份数据库，再迁移到 schema v28。供应商从旧记录和各应用自己的配置中读取；在多个应用里找到的同一地址、同一 key，会合并为一个供应商，并共享给所有能用它的应用。随后 Sign On 卡会与已登录的账号对应起来。各应用自己的配置文件格式不变：cc-switch-tui 仍写入各应用的原生设置，只是改为由池生成。
+
+**不再导入。** 上游 cc-switch 的 `ccswitch://` 深链和 SQL 备份，以及旧 v1 结构的 `config.json`，都不再导入。请使用 `ccswitch-tui://` 链接和本项目自己的导出。
+
 <a id="configuration-files"></a>
 
 ## 配置文件

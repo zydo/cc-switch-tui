@@ -80,6 +80,8 @@ cc-switch-tui provider export <id> --output ~/.claude/settings-demo.json # Custo
 
 `stream-check` 只探测端点连通性；收到 HTTP 响应不代表 API Key 有效、模型可用或推理成功。
 
+<a id="provider-pool-and-dialects"></a>
+
 ### 供应商池与方言
 
 所有供应商都保存在同一个池中。在一个应用中添加的供应商，会出现在所有能使用它的应用中：应用支持它某个端点的格式时直连，否则通过本地代理路由。各应用的副本共享密钥和端点，在任一应用中编辑，其他应用会同步更新，正在使用它的应用的 live 配置也会一并更新。从一个应用中删除不影响其他应用。

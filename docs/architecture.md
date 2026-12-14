@@ -50,6 +50,41 @@ Gemini CLI does not use other subscriptions yet.
 
 **Apps the proxy does not take over.** OpenCode, Hermes, OpenClaw and Pi read their providers from their own config files. A subscription card there names its address at the local proxy, `http://127.0.0.1:<port>/p/<app>/<card id>/v1`, with a placeholder key; the proxy answers that address with the card's subscription. The address is the card worker's port, 15826 by default: while any of these apps has a subscription card in its config, the proxy daemon runs a worker for card addresses on `127.0.0.1` there, and stops it when none does. It takes over no app. cc-switch-tui starts it when it starts (TUI or a `provider` command), when a subscription is signed in, and when you switch apps after signing in elsewhere, and when a card is added to an app's config; it stops it when the last such card is removed from the configs or deleted, or at the next of those points after the cards are hidden. A card entry still written for the main port (15821, by an earlier version) is rewritten to this address at the same points. Card addresses answer only connections from this machine. On Windows, which has no daemon, run `cc-switch-tui proxy serve --listen-port 15826` while these apps use a subscription.
 
+## Format conversion and dialects
+
+The local proxy speaks four wire formats: Anthropic Messages, OpenAI Chat Completions, OpenAI Responses and Gemini. Every request takes the same fixed path, so routing computes it instead of searching for a converter:
+
+```
+client dialect → client format → IR → upstream format → upstream dialect
+Claude Code    → Anthropic     → IR → OpenAI Chat     → DeepSeek
+Codex          → Responses     →      Responses       → xAI          (same format: no IR)
+```
+
+- **One intermediate representation.** The IR (`src-tauri/src/proxy/hub/`) is modelled on [Open Responses](https://www.openresponses.org/specification), with typed vendor extensions for what the standard has no field for. Each wire format has one codec that decodes into the IR and encodes out of it, for whole replies and for streams. When the client and upstream formats match, the IR is skipped; when the dialects match too, the request passes through unchanged.
+- **Dialects.** A dialect is what one vendor accepts beyond the standard format: how reasoning is switched on and how much effort is asked for, whether earlier reasoning is sent back, prompt-cache markers, hosted tool types, fields it rejects, stream-only replies (`src-tauri/src/domain/dialect.rs`). The encoder reads these capabilities while it encodes, so nothing a vendor needs is dropped before it is known. Known dialects include OpenAI, the ChatGPT backend used by Codex logins, xAI, GitHub Copilot, DeepSeek, Kimi, GLM, Qwen, MiniMax, MiMo, StepFun, OpenRouter, SiliconFlow, OpenCode Zen and Bedrock; anything else is Standard, which sends only what the format itself defines.
+- **Where a dialect comes from.** Each endpoint stores its dialect. A vendor preset sets it; an endpoint not made from a preset gets the dialect its host implies; model names are not used to guess it. `cc-switch-tui provider dialect <id> [dialect|auto]`, or `D` in the TUI's provider list, overrides it (see [Provider pool and dialects](cli.md#provider-pool-and-dialects)).
+- **Reasoning stays with its provider.** Opaque reasoning (signed thinking, encrypted reasoning items) is bound to the provider that produced it and is replayed only to that provider, so a failover or a switch never sends one vendor's reasoning to another.
+- **Usage.** Token usage is read by wire format, not by app, and every quota query returns one shared result shape.
+
+The rules the hub keeps, and the tests that check them (`src-tauri/tests/ir_cases.rs`, `src-tauri/tests/route_matrix.rs`), are listed in the [IR hub acceptance inventory](maintenance/ir-hub-acceptance.md).
+
+## The v0.1.4 redesign
+
+v0.1.4 rebuilt how providers are stored and how the proxy converts requests. What changed, compared with v0.1.3:
+
+| Area | Up to v0.1.3 | From v0.1.4 |
+|---|---|---|
+| Storage | Each app had its own provider rows; the same key used in three apps was three providers, edited separately | One shared pool (database schema v28: `pool_providers`, `pool_endpoints`, `app_bindings`); a provider is edited once and every app that can use it lists it |
+| API-key provider | One base URL and one protocol per app entry | One credential with one to four endpoints, one per wire format, each with its dialect; per-app settings (models, model mapping, windows, reasoning) live in the app's binding |
+| Format conversion | Separate converters for each pair of formats, plus special cases for vendors | One IR hub modelled on Open Responses, one codec per format, vendor behaviour as declared dialects |
+| Vendor behaviour | Partly inferred from model names | Taken from the preset or the endpoint's host, and overridable per endpoint |
+| Subscriptions | One OAuth entry per app with an account picker inside | One Sign On card per signed-in account, shown with its account in every app it may serve |
+| OpenCode, Hermes, OpenClaw, Pi | No subscription use | Subscription cards at a local card address, answered by a daemon worker on `127.0.0.1:15826` |
+
+**Upgrading from v0.1.3.** The first start of v0.1.4 backs up the database and migrates it to schema v28. Providers are read from the old rows and from every app's own config; the same key at the same address, found in several apps, becomes one provider shared with each app that can use it. Sign On cards are then matched with the accounts that are signed in. The apps' own config files keep their format: cc-switch-tui still writes each app's native settings, now generated from the pool.
+
+**No longer imported.** Upstream cc-switch's `ccswitch://` deep links and its SQL backups, and `config.json` files in the old v1 shape, are not imported. Use `ccswitch-tui://` links and this project's own exports.
+
 ## Configuration Files
 
 **CC-Switch TUI Storage** (default: `~/.cc-switch-tui`, override: `CC_SWITCH_TUI_CONFIG_DIR`):
