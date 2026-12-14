@@ -262,29 +262,24 @@ fn list_installed() -> Result<(), AppError> {
     }
 
     let mut table = create_table();
-    table.set_header(vec![
-        crate::t!("Directory", "目录"),
-        crate::t!("Name", "名称"),
-        "Claude",
-        "Codex",
-        "Gemini",
-        "Grok",
-        "OpenCode",
-        "Hermes",
-        "Pi",
-    ]);
+    let apps: Vec<_> = SkillService::supported_skill_apps().collect();
+    let mut header = vec![crate::t!("Directory", "目录"), crate::t!("Name", "名称")];
+    header.extend(
+        apps.iter()
+            .map(crate::services::visible_apps::app_display_name),
+    );
+    table.set_header(header);
     for skill in skills {
-        table.add_row(vec![
-            skill.directory,
-            skill.name,
-            if skill.apps.claude { "✓" } else { " " }.to_string(),
-            if skill.apps.codex { "✓" } else { " " }.to_string(),
-            if skill.apps.gemini { "✓" } else { " " }.to_string(),
-            if skill.apps.grokbuild { "✓" } else { " " }.to_string(),
-            if skill.apps.opencode { "✓" } else { " " }.to_string(),
-            if skill.apps.hermes { "✓" } else { " " }.to_string(),
-            if skill.apps.pi { "✓" } else { " " }.to_string(),
-        ]);
+        let mut row = vec![skill.directory, skill.name];
+        row.extend(apps.iter().map(|app| {
+            if skill.apps.is_enabled_for(app) {
+                "✓"
+            } else {
+                " "
+            }
+            .to_string()
+        }));
+        table.add_row(row);
     }
 
     println!("{}", table);
@@ -680,29 +675,17 @@ fn show_skill_info(spec: &str) -> Result<(), AppError> {
             )
         );
     }
-    println!(
-        "{}",
-        crate::t!(
+    let flags = SkillService::supported_skill_apps()
+        .map(|app| {
             format!(
-                "Enabled:   claude={} codex={} gemini={} opencode={} hermes={} pi={}",
-                enabled_label(record.apps.claude),
-                enabled_label(record.apps.codex),
-                enabled_label(record.apps.gemini),
-                enabled_label(record.apps.opencode),
-                enabled_label(record.apps.hermes),
-                record.apps.pi
-            ),
-            format!(
-                "启用状态：claude={} codex={} gemini={} opencode={} hermes={} pi={}",
-                enabled_label(record.apps.claude),
-                enabled_label(record.apps.codex),
-                enabled_label(record.apps.gemini),
-                enabled_label(record.apps.opencode),
-                enabled_label(record.apps.hermes),
-                record.apps.pi
+                "{}={}",
+                app.as_str(),
+                enabled_label(record.apps.is_enabled_for(&app))
             )
-        )
-    );
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    println!("{}{}", crate::t!("Enabled:   ", "启用状态："), flags);
 
     Ok(())
 }

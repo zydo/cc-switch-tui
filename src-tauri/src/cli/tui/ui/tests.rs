@@ -7148,7 +7148,7 @@ fn skills_page_renders_sync_method_and_installed_rows() {
     let buf = render(&app, &data);
     let all = all_text(&buf);
 
-    assert!(all.contains(&texts::tui_skills_installed_counts(1, 0, 0, 0, 0, 0)));
+    assert!(all.contains("Claude: 1 Codex: 0 Gemini: 0 Grok: 0 OpenCode: 0 Hermes: 0 Pi: 0 agy: 0"));
     assert!(!all.contains(texts::tui_header_directory()));
     assert!(all.contains(AppType::Claude.as_str()));
     assert!(all.contains(AppType::Codex.as_str()));
@@ -7208,7 +7208,7 @@ fn skills_page_empty_state_keeps_summary_and_shows_guidance() {
 
     // The summary bar stays; the blank table body is replaced with the
     // shared empty-state guidance (same style as MCP/Prompts/Providers).
-    assert!(all.contains(&texts::tui_skills_installed_counts(0, 0, 0, 0, 0, 0)));
+    assert!(all.contains("Claude: 0 Codex: 0 Gemini: 0 Grok: 0 OpenCode: 0 Hermes: 0 Pi: 0 agy: 0"));
     assert!(all.contains(texts::tui_skills_empty_title()));
     assert!(all.contains(texts::tui_skills_empty_subtitle()));
 }
@@ -7341,6 +7341,19 @@ fn skill_detail_page_shows_opencode_enabled_state() {
     assert!(all.contains(texts::tui_label_enabled_for()));
     assert!(all.contains("OpenCode"));
     assert!(!all.contains("opencode=true"));
+}
+
+#[test]
+fn skill_detail_lists_grok_build_and_antigravity() {
+    let apps = SkillApps {
+        grokbuild: true,
+        agy: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        super::skills::enabled_skill_apps_text(&apps),
+        "Grok Build, Antigravity"
+    );
 }
 
 #[test]

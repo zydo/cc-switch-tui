@@ -973,3 +973,17 @@ fn app_sync_rejects_an_ssot_alias_without_deleting_the_skill() {
 
     assert!(skill.join("SKILL.md").is_file());
 }
+
+#[test]
+fn health_antigravity_bulk_skill_lifecycle() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let home = ensure_test_home();
+    write_skill_md(&home.join(".claude/skills/demo"), "demo", "fixture");
+    register_managed_skill("demo", SkillApps::only(&AppType::Claude));
+    let deployed = home.join(".gemini/config/skills/demo");
+    SkillService::set_apps("demo", SkillApps::only(&AppType::Agy)).unwrap();
+    assert!(deployed.join("SKILL.md").is_file());
+    SkillService::uninstall("demo").unwrap();
+    assert!(deployed.symlink_metadata().is_err());
+}

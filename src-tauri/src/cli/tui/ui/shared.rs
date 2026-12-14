@@ -1,6 +1,22 @@
 use super::*;
 use crate::cli::tui::data;
 
+pub(super) fn app_counts(
+    apps: impl Iterator<Item = crate::AppType>,
+    count: impl Fn(&crate::AppType) -> usize,
+) -> String {
+    apps.map(|app| {
+        let label = match app {
+            crate::AppType::GrokBuild => "Grok",
+            crate::AppType::Agy => "agy",
+            _ => crate::services::visible_apps::app_display_name(&app),
+        };
+        format!("{label}: {}", count(&app))
+    })
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
 pub(super) fn pane_border_style(app: &App, pane: Focus, theme: &super::theme::Theme) -> Style {
     if app.focus == pane {
         Style::default()

@@ -633,16 +633,7 @@ impl SkillService {
     }
 
     pub fn supported_skill_apps() -> impl Iterator<Item = AppType> {
-        [
-            AppType::Claude,
-            AppType::Codex,
-            AppType::Gemini,
-            AppType::GrokBuild,
-            AppType::OpenCode,
-            AppType::Hermes,
-            AppType::Pi,
-        ]
-        .into_iter()
+        AppType::all().filter(Self::app_supports_skills)
     }
 
     fn skill_source_apps() -> impl Iterator<Item = AppType> {

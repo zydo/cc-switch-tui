@@ -20,16 +20,11 @@ pub(super) fn render_skills_installed(
 
     let visible = skills_installed_filtered(app, data);
 
-    let header = Row::new(vec![
-        Cell::from(texts::header_name()),
-        Cell::from(crate::app_config::AppType::Claude.as_str()),
-        Cell::from(crate::app_config::AppType::Codex.as_str()),
-        Cell::from(crate::app_config::AppType::Gemini.as_str()),
-        Cell::from(crate::app_config::AppType::GrokBuild.as_str()),
-        Cell::from(crate::app_config::AppType::OpenCode.as_str()),
-        Cell::from(crate::app_config::AppType::Hermes.as_str()),
-        Cell::from(crate::app_config::AppType::Pi.as_str()),
-    ])
+    let apps: Vec<_> = crate::SkillService::supported_skill_apps().collect();
+    let header = Row::new(
+        std::iter::once(Cell::from(texts::header_name()))
+            .chain(apps.iter().map(|app| Cell::from(app.as_str()))),
+    )
     .style(Style::default().fg(theme.dim).add_modifier(Modifier::BOLD));
 
     let rows = visible.iter().map(|skill| {
@@ -39,35 +34,23 @@ pub(super) fn render_skills_installed(
         } else {
             display_name.to_string()
         };
-        Row::new(vec![
-            Cell::from(display_name),
-            Cell::from(skill_marker(skill.apps.claude)),
-            Cell::from(skill_marker(skill.apps.codex)),
-            Cell::from(skill_marker(skill.apps.gemini)),
-            Cell::from(skill_marker(skill.apps.grokbuild)),
-            Cell::from(skill_marker(skill.apps.opencode)),
-            Cell::from(skill_marker(skill.apps.hermes)),
-            Cell::from(skill_marker(skill.apps.pi)),
-        ])
+        Row::new(
+            std::iter::once(Cell::from(display_name)).chain(
+                apps.iter()
+                    .map(|app| Cell::from(skill_marker(skill.apps.is_enabled_for(app)))),
+            ),
+        )
     });
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Percentage(50),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(10),
-            Constraint::Length(8),
-            Constraint::Length(5),
-        ],
-    )
-    .header(header)
-    .block(Block::default().borders(Borders::NONE))
-    .row_highlight_style(selection_style(theme))
-    .highlight_symbol(highlight_symbol(theme));
+    let widths = std::iter::once(Constraint::Min(10)).chain(
+        apps.iter()
+            .map(|app| Constraint::Length(app.as_str().len() as u16)),
+    );
+    let table = Table::new(rows, widths)
+        .header(header)
+        .block(Block::default().borders(Borders::NONE))
+        .row_highlight_style(selection_style(theme))
+        .highlight_symbol(highlight_symbol(theme));
 
     if data.skills.installed.is_empty() {
         render_empty_state(
@@ -86,46 +69,13 @@ pub(super) fn render_skills_installed(
 }
 
 fn installed_summary(app: &App, data: &UiData) -> String {
-    let enabled_claude = data
-        .skills
-        .installed
-        .iter()
-        .filter(|s| s.apps.claude)
-        .count();
-    let enabled_codex = data
-        .skills
-        .installed
-        .iter()
-        .filter(|s| s.apps.codex)
-        .count();
-    let enabled_gemini = data
-        .skills
-        .installed
-        .iter()
-        .filter(|s| s.apps.gemini)
-        .count();
-    let enabled_opencode = data
-        .skills
-        .installed
-        .iter()
-        .filter(|s| s.apps.opencode)
-        .count();
-    let enabled_hermes = data
-        .skills
-        .installed
-        .iter()
-        .filter(|s| s.apps.hermes)
-        .count();
-    let enabled_pi = data.skills.installed.iter().filter(|s| s.apps.pi).count();
-
-    let counts = texts::tui_skills_installed_counts(
-        enabled_claude,
-        enabled_codex,
-        enabled_gemini,
-        enabled_opencode,
-        enabled_hermes,
-        enabled_pi,
-    );
+    let counts = app_counts(crate::SkillService::supported_skill_apps(), |target| {
+        data.skills
+            .installed
+            .iter()
+            .filter(|s| s.apps.is_enabled_for(target))
+            .count()
+    });
     if app.skill_updates.is_empty() {
         counts
     } else {

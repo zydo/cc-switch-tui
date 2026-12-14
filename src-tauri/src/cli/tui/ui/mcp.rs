@@ -23,80 +23,34 @@ pub(super) fn render_mcp(
 ) {
     let visible = mcp_rows_filtered(app, data);
 
-    let header = Row::new(vec![
-        Cell::from(texts::header_name()),
-        Cell::from(crate::app_config::AppType::Claude.as_str()),
-        Cell::from(crate::app_config::AppType::Codex.as_str()),
-        Cell::from(crate::app_config::AppType::Gemini.as_str()),
-        Cell::from(crate::app_config::AppType::OpenCode.as_str()),
-        Cell::from(crate::app_config::AppType::Hermes.as_str()),
-    ])
+    let apps: Vec<_> = crate::McpService::supported_mcp_apps().collect();
+    let header = Row::new(
+        std::iter::once(Cell::from(texts::header_name()))
+            .chain(apps.iter().map(|app| Cell::from(app.as_str()))),
+    )
     .style(Style::default().fg(theme.dim).add_modifier(Modifier::BOLD));
 
     let rows = visible.iter().map(|row| {
-        Row::new(vec![
-            Cell::from(row.server.name.clone()),
-            Cell::from(if row.server.apps.claude {
-                texts::tui_marker_active()
-            } else {
-                texts::tui_marker_inactive()
-            }),
-            Cell::from(if row.server.apps.codex {
-                texts::tui_marker_active()
-            } else {
-                texts::tui_marker_inactive()
-            }),
-            Cell::from(if row.server.apps.gemini {
-                texts::tui_marker_active()
-            } else {
-                texts::tui_marker_inactive()
-            }),
-            Cell::from(if row.server.apps.opencode {
-                texts::tui_marker_active()
-            } else {
-                texts::tui_marker_inactive()
-            }),
-            Cell::from(if row.server.apps.hermes {
-                texts::tui_marker_active()
-            } else {
-                texts::tui_marker_inactive()
-            }),
-        ])
+        Row::new(
+            std::iter::once(Cell::from(row.server.name.clone())).chain(apps.iter().map(|app| {
+                Cell::from(if row.server.apps.is_enabled_for(app) {
+                    texts::tui_marker_active()
+                } else {
+                    texts::tui_marker_inactive()
+                })
+            })),
+        )
     });
 
     let keys = crate::cli::tui::keymap::mcp::key_bar_items(app, data);
-    let summary = texts::tui_mcp_server_counts(
+    let counts = app_counts(crate::McpService::supported_mcp_apps(), |target| {
         data.mcp
             .rows
             .iter()
-            .filter(|row| row.server.apps.claude)
-            .count(),
-        data.mcp
-            .rows
-            .iter()
-            .filter(|row| row.server.apps.codex)
-            .count(),
-        data.mcp
-            .rows
-            .iter()
-            .filter(|row| row.server.apps.gemini)
-            .count(),
-        data.mcp
-            .rows
-            .iter()
-            .filter(|row| row.server.apps.grokbuild)
-            .count(),
-        data.mcp
-            .rows
-            .iter()
-            .filter(|row| row.server.apps.opencode)
-            .count(),
-        data.mcp
-            .rows
-            .iter()
-            .filter(|row| row.server.apps.hermes)
-            .count(),
-    );
+            .filter(|row| row.server.apps.is_enabled_for(target))
+            .count()
+    });
+    let summary = format!("{} · {counts}", crate::t!("Installed", "已安装"));
     let body = render_page_frame(
         frame,
         area,
@@ -107,22 +61,15 @@ pub(super) fn render_mcp(
         Some(summary),
     );
 
-    let table = Table::new(
-        rows,
-        [
-            Constraint::Percentage(50),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(8),
-            Constraint::Length(10),
-            Constraint::Length(8),
-        ],
-    )
-    .header(header)
-    .block(Block::default().borders(Borders::NONE))
-    .row_highlight_style(selection_style(theme))
-    .highlight_symbol(highlight_symbol(theme));
+    let widths = std::iter::once(Constraint::Min(10)).chain(
+        apps.iter()
+            .map(|app| Constraint::Length(app.as_str().len() as u16)),
+    );
+    let table = Table::new(rows, widths)
+        .header(header)
+        .block(Block::default().borders(Borders::NONE))
+        .row_highlight_style(selection_style(theme))
+        .highlight_symbol(highlight_symbol(theme));
 
     if data.mcp.rows.is_empty() {
         render_empty_state(
