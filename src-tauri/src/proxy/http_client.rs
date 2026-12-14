@@ -44,6 +44,11 @@ pub fn set_proxy_port(port: u16) {
     }
 }
 
+/// The port this process's proxy listens on (15821 until one starts).
+pub fn current_proxy_port() -> u16 {
+    get_proxy_port()
+}
+
 fn get_proxy_port() -> u16 {
     CC_SWITCH_TUI_PROXY_PORT
         .get()

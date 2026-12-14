@@ -259,7 +259,92 @@ struct RequestConfig {
 }
 
 /// 发送 HTTP 请求
+/// Largest usage response read, so a broken or hostile endpoint cannot
+/// exhaust memory.
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+/// The ports cc-switch-tui's local proxy answers on: every app route, the
+/// card worker, and this process's own listener.
+fn local_proxy_ports() -> Vec<u16> {
+    let mut ports = vec![crate::proxy::http_client::current_proxy_port()];
+    let db = crate::Database::open_readonly_current_schema().ok();
+    for key in ["claude", "codex", "gemini", "grokbuild", "agy", "cards"] {
+        let port = db
+            .as_ref()
+            .and_then(|db| db.get_app_proxy_preferred_port(key).ok())
+            .unwrap_or(match key {
+                "claude" => 15821,
+                "codex" => 15822,
+                "gemini" => 15823,
+                "grokbuild" => 15824,
+                "agy" => 15825,
+                _ => 15826,
+            });
+        ports.push(port);
+    }
+    ports
+}
+
+/// The proxy adds stored keys and sign-ins to whatever reaches it, so a
+/// usage script (one imported by a link, say) may not call it and spend
+/// another provider's quota.
+fn refuse_local_proxy(url: &str, ports: &[u16]) -> Result<(), AppError> {
+    let Ok(parsed) = Url::parse(url) else {
+        return Ok(());
+    };
+    let local = is_loopback_host(&parsed)
+        || matches!(parsed.host(), Some(Host::Ipv4(ip)) if ip.is_unspecified())
+        || matches!(parsed.host(), Some(Host::Ipv6(ip)) if ip.is_unspecified());
+    if local
+        && parsed
+            .port_or_known_default()
+            .is_some_and(|port| ports.contains(&port))
+    {
+        return Err(AppError::localized(
+            "usage_script.local_proxy_refused",
+            "用量查询不能访问 cc-switch-tui 的本地代理",
+            "Usage queries may not call cc-switch-tui's local proxy",
+        ));
+    }
+    Ok(())
+}
+
+/// Reads a response body up to `MAX_RESPONSE_BYTES`.
+async fn read_limited(mut resp: reqwest::Response) -> Result<String, AppError> {
+    let too_large = || {
+        AppError::localized(
+            "usage_script.response_too_large",
+            format!("响应超过 {} MiB 上限", MAX_RESPONSE_BYTES / 1024 / 1024),
+            format!(
+                "The response exceeds the {} MiB limit",
+                MAX_RESPONSE_BYTES / 1024 / 1024
+            ),
+        )
+    };
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_RESPONSE_BYTES as u64)
+    {
+        return Err(too_large());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(|e| {
+        AppError::localized(
+            "usage_script.read_response_failed",
+            format!("读取响应失败: {e}"),
+            format!("Failed to read response: {e}"),
+        )
+    })? {
+        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err(too_large());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
 async fn send_http_request(config: &RequestConfig, timeout_secs: u64) -> Result<String, AppError> {
+    refuse_local_proxy(&config.url, &local_proxy_ports())?;
     let client = crate::proxy::http_client::get();
     let request_timeout = std::time::Duration::from_secs(timeout_secs.clamp(2, 30));
 
@@ -296,13 +381,7 @@ async fn send_http_request(config: &RequestConfig, timeout_secs: u64) -> Result<
     })?;
 
     let status = resp.status();
-    let text = resp.text().await.map_err(|e| {
-        AppError::localized(
-            "usage_script.read_response_failed",
-            format!("读取响应失败: {e}"),
-            format!("Failed to read response: {e}"),
-        )
-    })?;
+    let text = read_limited(resp).await?;
 
     if !status.is_success() {
         let preview = if text.len() > 200 {
@@ -579,7 +658,10 @@ fn validate_single_usage(result: &Value) -> Result<(), AppError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{execute_usage_script, send_http_request, validate_request_url, RequestConfig};
+    use super::{
+        execute_usage_script, refuse_local_proxy, send_http_request, validate_request_url,
+        RequestConfig, MAX_RESPONSE_BYTES,
+    };
     use axum::{http::StatusCode, routing::get, Router};
     use serde_json::json;
     use std::collections::HashMap;
@@ -590,6 +672,74 @@ mod tests {
         LOCK.get_or_init(|| Mutex::new(()))
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[test]
+    fn usage_scripts_may_not_call_the_local_proxy() {
+        let ports = [15821, 15826];
+        for url in [
+            "http://127.0.0.1:15821/v1/messages",
+            "http://localhost:15826/p/opencode/card/v1/responses",
+            "http://[::1]:15821/v1/responses",
+            "http://0.0.0.0:15821/v1/models",
+        ] {
+            assert!(refuse_local_proxy(url, &ports).is_err(), "{url}");
+        }
+        for url in [
+            "http://127.0.0.1:8080/usage",
+            "https://api.example.com:15821/usage",
+            "https://api.example.com/usage",
+        ] {
+            assert!(refuse_local_proxy(url, &ports).is_ok(), "{url}");
+        }
+    }
+
+    #[tokio::test]
+    #[expect(
+        clippy::await_holding_lock,
+        reason = "test serializes global proxy client state"
+    )]
+    async fn send_http_request_refuses_oversized_responses() {
+        let _guard = proxy_test_lock();
+        crate::proxy::http_client::apply_proxy(None).expect("reset proxy to direct");
+
+        let body = "x".repeat(MAX_RESPONSE_BYTES + 1);
+        let app = Router::new().route(
+            "/",
+            get(move || {
+                let body = body.clone();
+                async move {
+                    // Streamed without a length, so the cap applies while reading.
+                    let stream = futures::stream::iter(
+                        body.into_bytes()
+                            .chunks(64 * 1024)
+                            .map(|chunk| Ok::<_, std::io::Error>(chunk.to_vec()))
+                            .collect::<Vec<_>>(),
+                    );
+                    axum::body::Body::from_stream(stream)
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind test listener");
+        let address = listener.local_addr().expect("listener local addr");
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("server should run");
+        });
+
+        let request = RequestConfig {
+            url: format!("http://{address}/"),
+            method: "GET".to_string(),
+            headers: HashMap::new(),
+            body: None,
+        };
+        let err = send_http_request(&request, 5)
+            .await
+            .expect_err("an oversized response is refused");
+        assert!(err.to_string().contains("MiB"), "{err}");
+
+        server.abort();
     }
 
     #[tokio::test]
