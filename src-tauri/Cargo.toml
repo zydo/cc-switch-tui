@@ -114,7 +114,7 @@ rquickjs = { version = "0.8", features = ["array-buffer", "classes"] }
 zip = "9.0.5"
 url = "2.5"
 percent-encoding = "2.3"
-unicode-width = { version = "0.1", optional = true }
+unicode-width = { version = "0.2", optional = true }
 tachyonfx = { version = "0.25", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
