@@ -80,6 +80,30 @@ pub(crate) fn project_current_restored_state_best_effort(context: &str) -> Optio
     }
 }
 
+/// A step that runs after the local snapshot is already committed. Its
+/// failure is a warning, not a command failure.
+pub(crate) fn fold_post_commit_warning(
+    current: Option<String>,
+    step: Result<(), AppError>,
+    context: &str,
+) -> Option<String> {
+    match step {
+        Ok(()) => current,
+        Err(error) => {
+            log::warn!("{context}: {error}");
+            merge_warnings(current, Some(error.to_string()))
+        }
+    }
+}
+
+pub(crate) fn merge_warnings(current: Option<String>, extra: Option<String>) -> Option<String> {
+    match (current, extra) {
+        (Some(left), Some(right)) if !right.is_empty() => Some(format!("{left}; {right}")),
+        (Some(left), _) => Some(left),
+        (None, right) => right,
+    }
+}
+
 pub(crate) fn localized(
     key: &'static str,
     zh: impl Into<String>,
@@ -510,6 +534,26 @@ pub(crate) fn normalize_device_name(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_after_the_local_commit_stays_a_warning() {
+        let warning = fold_post_commit_warning(
+            None,
+            Err(AppError::Message("upload failed".to_string())),
+            "post-commit",
+        );
+        assert_eq!(warning.as_deref(), Some("upload failed"));
+        let warning = fold_post_commit_warning(
+            Some("live sync failed".to_string()),
+            Err(AppError::Message("refresh failed".to_string())),
+            "post-commit",
+        );
+        assert_eq!(warning.as_deref(), Some("live sync failed; refresh failed"));
+        assert_eq!(
+            fold_post_commit_warning(Some("kept".to_string()), Ok(()), "post-commit").as_deref(),
+            Some("kept")
+        );
+    }
 
     #[test]
     fn synchronous_restore_can_run_async_helpers_while_holding_sync_lock() {

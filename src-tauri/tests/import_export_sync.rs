@@ -1719,7 +1719,9 @@ fn health_failed_refresh_does_not_prune_prior_backups() {
         let _guard = state.config.write().unwrap();
         panic!("simulate interrupted state update");
     }));
-    assert!(ConfigService::import_config_from_path(&input, &state).is_err());
+    // The SQL import is already committed. A poisoned in-memory refresh is a
+    // warning, and it must not prune the backups taken before that refresh.
+    assert!(ConfigService::import_config_from_path(&input, &state).is_ok());
     for i in 0..10 {
         assert!(dir.join(format!("prior_{i}.sql")).is_file());
     }

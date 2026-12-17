@@ -110,12 +110,20 @@ v0.1.4 重做了供应商的存储方式和代理的转换方式。与 v0.1.3 �
 
 **实时配置：**
 - Claude: `~/.claude/settings.json`（供应商 / 通用配置）, `~/.claude.json`（MCP）, `~/.claude/CLAUDE.md`（提示词）
+  - 目录优先级：`CLAUDE_CONFIG_DIR`，然后是 CC-Switch TUI 设置中的 `claudeConfigDir`，最后是 `~/.claude`。
+  - MCP 文件在设置了 `claudeConfigDir` 时跟随该目录（同级的 `<目录名>.json`）；否则为 `~/.claude.json`。`CLAUDE_CONFIG_DIR` 不会移动 MCP 文件。
 - Codex: `~/.codex/auth.json`（认证状态）, `~/.codex/config.toml`（供应商 / 通用配置 + MCP）, `~/.codex/AGENTS.md`（提示词）
-  - Codex 配置目录优先使用 CC-Switch TUI 的手动覆盖设置；未配置覆盖时，如果 `$CODEX_HOME` 指向已存在的目录则跟随 Codex 使用它，否则使用 `$HOME/.codex`。
+  - 目录优先级：CC-Switch TUI 设置中的 `codexConfigDir`，然后是指向已存在目录的 `$CODEX_HOME`，否则是 `$HOME/.codex`。
 - Gemini: `~/.gemini/.env`（供应商环境变量）, `~/.gemini/settings.json`（设置 + MCP）, `~/.gemini/GEMINI.md`（提示词）
+  - 目录优先级：CC-Switch TUI 设置中的 `geminiConfigDir`，然后是 `~/.gemini`。
 - Grok Build: `~/.grok/config.toml`（模型档案、默认模型和 MCP）
-- Antigravity：`~/.gemini/config/`（MCP、提示词、技能），`~/.gemini/antigravity-cli/`（原生会话和设置）。原生凭据保留在 Antigravity 的系统钥匙串或其文件存储模式中；托管账号副本保存在 CC-Switch TUI 私有目录。
+  - 目录优先级：CC-Switch TUI 设置中的 `grokConfigDir`，然后是 `~/.grok`。
+- Antigravity：`~/.gemini/config/`（MCP、提示词、技能），`~/.gemini/antigravity-cli/`（原生会话和设置）。原生凭据保留在 Antigravity 的系统钥匙串或其文件存储模式中；托管账号副本保存在 CC-Switch TUI 私有目录。这些路径使用主目录下的 `~/.gemini`，不跟随 Gemini 的 `geminiConfigDir` 覆盖。
 - OpenCode: `~/.config/opencode/opencode.json`（供应商 + MCP + 运行时配置）, `~/.config/opencode/AGENTS.md`（提示词）
+  - 目录优先级：CC-Switch TUI 设置中的 `opencodeConfigDir`，然后是 `~/.config/opencode`。
 - Hermes: `<Hermes home>/config.yaml`（供应商、MCP 和内存设置）、`AGENTS.md`（提示词）、`skills/` 和 `memories/`。目录优先级依次为 CC-Switch TUI 设置中的 `hermesConfigDir`、非空的 `HERMES_HOME`、平台默认路径（macOS/Linux 为 `~/.hermes`，Windows 为 `%LOCALAPPDATA%\hermes`）。启动 CC-Switch TUI 时，请使用与 Hermes 相同的 `HERMES_HOME` 环境变量。
 - OpenClaw: `~/.openclaw/openclaw.json`（供应商 + Env/Tools/Agents Defaults）, `~/.openclaw/AGENTS.md`（提示词）
+  - 目录优先级：CC-Switch TUI 设置中的 `openclawConfigDir`，然后是 `~/.openclaw`。
 - Pi: `~/.pi/agent/models.json`（增量供应商）, `~/.pi/agent/settings.json`（只读默认项 / 会话位置）, `~/.pi/agent/AGENTS.md`、`SYSTEM.md`、`APPEND_SYSTEM.md`、`prompts/`、`skills/` 与 `sessions/`
+  - Agent 目录优先级：CC-Switch TUI 设置中的 `piConfigDir`，然后是 `PI_CODING_AGENT_DIR`，最后是 `~/.pi/agent`。
+  - 会话目录：若设置了 `PI_CODING_AGENT_SESSION_DIR` 则使用它，否则使用 Pi 自身设置中的 `sessionDir`。

@@ -1361,6 +1361,7 @@ impl ProviderService {
                 }
                 if prepared.action.activate_provider
                     && matches!(prepared.action.app_type, AppType::Hermes)
+                    && crate::sync_policy::should_sync_live(&AppType::Hermes)
                 {
                     crate::hermes_config::set_current_provider(
                         &prepared.action.provider.id,
@@ -3861,6 +3862,11 @@ impl ProviderService {
                 false,
             ),
             AppType::OpenCode => {
+                // Safe Live Sync: a restore or switch must not create
+                // `~/.config/opencode` when OpenCode has never been installed.
+                if !crate::sync_policy::should_sync_live(app_type) {
+                    return Ok(PreparedLiveWrite::Noop);
+                }
                 let config_to_write = if let Some(obj) = provider.settings_config.as_object() {
                     if obj.contains_key("$schema") || obj.contains_key("provider") {
                         obj.get("provider")
@@ -3905,6 +3911,11 @@ impl ProviderService {
                         "Hermes 配置必须是 JSON 对象",
                         "Hermes configuration must be a JSON object",
                     ));
+                }
+                // Safe Live Sync: a restore or switch must not create `~/.hermes`
+                // when Hermes has never been installed.
+                if !crate::sync_policy::should_sync_live(app_type) {
+                    return Ok(PreparedLiveWrite::Noop);
                 }
                 let providers = crate::hermes_config::prepare_provider(
                     &provider.id,

@@ -18,7 +18,7 @@ use crate::settings::{
 };
 
 use super::sync_protocol::{
-    apply_snapshot_with_restore_guard, build_local_snapshot, localized,
+    apply_snapshot_with_restore_guard, build_local_snapshot, fold_post_commit_warning, localized,
     project_current_restored_state_best_effort, run_with_sync_lock, sha256_hex,
     validate_artifact_size_limit, validate_manifest_compat, verify_artifact, ArtifactMeta,
     RemoteLayout, SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES,
@@ -561,8 +561,13 @@ async fn migrate_v1_to_v2() -> Result<(WebDavSyncSummary, Option<String>), AppEr
     apply_snapshot_with_restore_guard(&db_sql, &skills_zip).await?;
     let warning = project_current_restored_state_best_effort("WebDAV V1 migration");
 
-    // 4. 重新上传为 V2 格式（upload 内部会 best-effort 清理 V1 远端数据）
-    upload().await?;
+    // 4. 重新上传为 V2 格式（upload 内部会 best-effort 清理 V1 远端数据）。
+    // 本地快照已经提交，上传失败只作为警告，不再把迁移报成失败。
+    let warning = fold_post_commit_warning(
+        warning,
+        upload().await.map(|_| ()),
+        "[WebDAV] V1 migration applied locally but V2 upload failed",
+    );
 
     Ok((
         WebDavSyncSummary {

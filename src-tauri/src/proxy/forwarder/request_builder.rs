@@ -707,7 +707,15 @@ async fn build_request(
     } else if codex_responses_to_chat {
         append_endpoint_to_base_url(base_url, endpoint)
     } else {
-        adapter.build_url(base_url, endpoint)
+        let built = adapter.build_url(base_url, endpoint);
+        // Gemini and Antigravity append the client path. Reject a join that
+        // the URL parser would resolve above the provider base, and do not
+        // send the stored key.
+        if matches!(adapter.name(), "Gemini" | "Antigravity") {
+            super::super::url_scope::scope_upstream_url(base_url, &built)?
+        } else {
+            built
+        }
     };
     super::super::self_forward::refuse_self_forwarding(&url).await?;
     #[cfg(feature = "test-hooks")]

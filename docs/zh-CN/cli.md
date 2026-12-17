@@ -67,7 +67,7 @@ cc-switch-tui provider list              # List all providers
 cc-switch-tui provider current           # Show current provider
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add               # Add new provider
+cc-switch-tui provider add --name <name> # Add a provider; the TUI adds one interactively
 cc-switch-tui provider edit <id>         # Edit existing provider
 cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider
@@ -155,9 +155,9 @@ cc-switch-tui --app pi prompts templates list     # List Pi prompt templates
 
 ## Skills 管理
 
-通过社区技能扩展 Claude Code/Codex/Gemini/OpenCode/Hermes/Pi 的能力。
+通过社区技能扩展 Claude Code/Codex/Antigravity/Gemini/Grok Build/OpenCode/Hermes/Pi 的能力。
 
-**功能：** SSOT 技能仓库、多应用启用/禁用、同步到应用目录、手动检查/执行更新、扫描/导入未管理技能、仓库发现。
+**功能：** SSOT 技能仓库、多应用启用/禁用、同步到应用目录、手动检查/执行更新、扫描/导入未管理技能、仓库发现、skills.sh 市场搜索。
 
 ```bash
 cc-switch-tui skills list                # List installed skills
@@ -194,7 +194,7 @@ TUI 首页按应用与模型展示响应式的 30 天视图，包括 token/cost 
 
 查看历史会话，一键 resume，删除旧会话，并将本地会话日志导入 token / cost 统计，方便管理用量。
 
-**功能：** 完整历史分页、跨应用扫描、消息预览、可复制的 resume 命令、安全删除、JSON 输出、当前页 token/cost，以及 Claude、Codex、Gemini、OpenCode、Pi 的用量同步。Hermes cost 可用时也会显示。
+**功能：** 完整历史分页、跨应用扫描、消息预览、可复制的 resume 命令、安全删除、JSON 输出、当前页 token/cost，以及 Claude、Codex、Gemini、Antigravity、OpenCode、Pi 的用量同步。Hermes cost 可用时也会显示。
 
 ```bash
 cc-switch-tui sessions list --all        # List saved sessions across supported apps
@@ -208,7 +208,7 @@ cc-switch-tui sessions sync-usage --all  # Sync local logs into usage statistics
 
 ## 环境与本地工具
 
-检查环境变量冲突，以及 Claude/Codex/Gemini/OpenCode/Hermes/OpenClaw/Pi CLI 是否已经装好。
+检查环境变量冲突，以及 Claude/Codex/Antigravity/Gemini/Grok/OpenCode/Hermes/OpenClaw/Pi CLI 是否已经装好。
 
 ```bash
 cc-switch-tui env check                  # Check environment conflicts

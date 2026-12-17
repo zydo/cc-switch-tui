@@ -6,6 +6,7 @@ use serde_json::json;
 use std::io::Write;
 
 use super::*;
+use crate::proxy::error::ProxyError;
 
 async fn buffered_body(response: Response) -> Bytes {
     to_bytes(response.into_body(), usize::MAX)
@@ -127,7 +128,8 @@ fn decode_buffered_response_body_decompresses_gzip_and_strips_entity_headers() {
     );
     headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
-    let body = decode_buffered_response_body(&mut headers, Bytes::from(compressed));
+    let body = decode_buffered_response_body(&mut headers, Bytes::from(compressed))
+        .expect("small gzip response stays under the cap");
 
     assert_eq!(body, Bytes::from_static(payload));
     assert!(!headers.contains_key(reqwest::header::CONTENT_ENCODING));
@@ -139,6 +141,49 @@ fn decode_buffered_response_body_decompresses_gzip_and_strips_entity_headers() {
             .and_then(|value| value.to_str().ok()),
         Some("application/json")
     );
+}
+
+#[test]
+fn buffered_response_stops_before_a_gzip_bomb_expands() {
+    let payload = vec![0u8; 1024 * 1024];
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder.write_all(&payload).expect("write gzip bomb");
+    let compressed = encoder.finish().expect("finish gzip bomb");
+    assert!(compressed.len() < 64 * 1024);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        reqwest::header::CONTENT_ENCODING,
+        HeaderValue::from_static("gzip"),
+    );
+
+    let error =
+        decode_buffered_response_body_limited(&mut headers, Bytes::from(compressed), 64 * 1024)
+            .expect_err("a gzip bomb must not be expanded");
+    assert!(matches!(error, ProxyError::RequestFailed(_)));
+}
+
+#[tokio::test]
+async fn collect_limited_body_stops_at_the_byte_cap() {
+    let stream = futures::stream::unfold(0u8, |step| async move {
+        match step {
+            0 => Some((Ok(Bytes::from_static(b"abcd")), 1)),
+            1 => Some((Ok(Bytes::from_static(b"e")), 2)),
+            _ => panic!("the collector read past the chunk that crossed the cap"),
+        }
+    });
+    tokio::pin!(stream);
+    let error = collect_limited_body(stream, 4)
+        .await
+        .expect_err("the second chunk crosses the cap");
+    assert!(matches!(error, LimitedBodyError::TooLarge(4)));
+
+    let exact = futures::stream::iter(std::iter::once(Ok::<_, reqwest::Error>(
+        Bytes::from_static(b"abcd"),
+    )));
+    let body = collect_limited_body(exact, 4)
+        .await
+        .expect("a body at the cap is kept");
+    assert_eq!(body, Bytes::from_static(b"abcd"));
 }
 
 #[tokio::test]

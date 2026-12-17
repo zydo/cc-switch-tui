@@ -29,6 +29,12 @@ fn opencode_config_path(home: &std::path::Path) -> std::path::PathBuf {
     home.join(".config").join("opencode").join("opencode.json")
 }
 
+/// OpenCode is installed when its directory already exists. Live sync must
+/// not create that directory for an app that has never been installed.
+fn install_opencode(home: &std::path::Path) {
+    std::fs::create_dir_all(home.join(".config").join("opencode")).expect("install opencode");
+}
+
 fn read_opencode_live(path: &std::path::Path) -> serde_json::Value {
     serde_json::from_str(&std::fs::read_to_string(path).expect("read opencode live config"))
         .expect("parse opencode live config")
@@ -41,6 +47,7 @@ fn additive_switch_preserves_sibling_providers() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
+    install_opencode(home);
 
     let state = state_from_config(MultiAppConfig::default());
 
@@ -83,6 +90,7 @@ fn opencode_provider_modalities_round_trips_to_live_config() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
+    install_opencode(home);
 
     let state = state_from_config(MultiAppConfig::default());
     let modalities = json!({ "input": ["text", "image"] });
@@ -128,6 +136,7 @@ fn opencode_provider_without_modalities_omits_modalities_and_extra_keys() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
+    install_opencode(home);
 
     let state = state_from_config(MultiAppConfig::default());
     let provider = opencode_provider("text-only", "Text Only", "https://text.example.com/v1");
@@ -213,6 +222,7 @@ fn opencode_add_syncs_all_providers_to_live_config() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
+    install_opencode(home);
 
     let app_type = AppType::from_str("opencode").expect("opencode app type should parse");
     let state = state_from_config(MultiAppConfig::default());
@@ -483,6 +493,7 @@ fn opencode_remove_from_live_config_marks_db_only_until_readded() {
     let _guard = lock_test_mutex();
     reset_test_fs();
     let home = ensure_test_home();
+    install_opencode(home);
 
     let state = state_from_config(MultiAppConfig::default());
     ProviderService::add(

@@ -16,7 +16,10 @@ use super::{
     providers::gemini_shadow::GeminiShadowStore,
     providers::get_adapter,
     reasoning_owner::{self, ReasoningOwners},
-    response::decode_buffered_response_body,
+    response::{
+        decode_buffered_response_body, read_limited_response_body, response_too_large,
+        LimitedBodyError,
+    },
     thinking_budget_rectifier::{rectify_thinking_budget, should_rectify_thinking_budget},
     thinking_rectifier::{
         normalize_thinking_type, rectify_anthropic_request, should_rectify_thinking_signature,
@@ -1127,28 +1130,24 @@ impl RequestForwarder {
                                         request_timeout_error(request_timeout),
                                     ));
                                 }
-                                tokio::time::timeout(remaining_timeout, response.bytes())
-                                    .await
-                                    .map_err(|_| {
-                                        BufferedRequestError::AfterResponse(request_timeout_error(
-                                            request_timeout,
-                                        ))
-                                    })?
-                                    .map_err(|error| {
-                                        BufferedRequestError::AfterResponse(map_request_send_error(
-                                            error,
-                                            Some(request_timeout),
-                                        ))
-                                    })?
+                                read_capped_response_body(
+                                    response,
+                                    Some(request_timeout),
+                                    Some((
+                                        remaining_timeout,
+                                        request_timeout_error(request_timeout),
+                                    )),
+                                )
+                                .await
+                                .map_err(BufferedRequestError::AfterResponse)?
                             }
-                            None => response.bytes().await.map_err(|error| {
-                                BufferedRequestError::AfterResponse(map_request_send_error(
-                                    error, None,
-                                ))
-                            })?,
+                            None => read_capped_response_body(response, None, None)
+                                .await
+                                .map_err(BufferedRequestError::AfterResponse)?,
                         };
                         let response_body =
-                            decode_buffered_response_body(&mut response_headers, response_body);
+                            decode_buffered_response_body(&mut response_headers, response_body)
+                                .map_err(BufferedRequestError::AfterResponse)?;
 
                         let buffered_response = BufferedResponse {
                             status,
@@ -1641,17 +1640,19 @@ async fn read_streaming_error_response(
                 return Err(stream_first_byte_timeout_error(request_timeout));
             }
 
-            tokio::time::timeout(remaining_timeout, response.bytes())
-                .await
-                .map_err(|_| stream_first_byte_timeout_error(request_timeout))?
-                .map_err(|error| map_request_send_error(error, Some(request_timeout)))?
+            read_capped_response_body(
+                response,
+                Some(request_timeout),
+                Some((
+                    remaining_timeout,
+                    stream_first_byte_timeout_error(request_timeout),
+                )),
+            )
+            .await?
         }
-        None => response
-            .bytes()
-            .await
-            .map_err(|error| map_request_send_error(error, None))?,
+        None => read_capped_response_body(response, None, None).await?,
     };
-    let body = decode_buffered_response_body(&mut headers, body);
+    let body = decode_buffered_response_body(&mut headers, body)?;
 
     Ok(BufferedResponse {
         status,
@@ -1719,6 +1720,34 @@ fn uses_internal_transport_retry(app_type: &AppType) -> bool {
 
 fn is_retryable_transport_error(error: &reqwest::Error) -> bool {
     error.is_timeout() || error.is_connect()
+}
+
+fn map_limited_body_error(
+    error: LimitedBodyError,
+    request_timeout: Option<Duration>,
+) -> ProxyError {
+    match error {
+        LimitedBodyError::Transport(error) => map_request_send_error(error, request_timeout),
+        LimitedBodyError::TooLarge(limit) => response_too_large(limit),
+    }
+}
+
+async fn read_capped_response_body(
+    response: reqwest::Response,
+    request_timeout: Option<Duration>,
+    remaining_timeout: Option<(Duration, ProxyError)>,
+) -> Result<Bytes, ProxyError> {
+    let read = read_limited_response_body(
+        response,
+        super::content_encoding::MAX_DECOMPRESSED_BODY_BYTES,
+    );
+    let result = match remaining_timeout {
+        Some((remaining_timeout, timeout_error)) => tokio::time::timeout(remaining_timeout, read)
+            .await
+            .map_err(|_| timeout_error)?,
+        None => read.await,
+    };
+    result.map_err(|error| map_limited_body_error(error, request_timeout))
 }
 
 fn map_request_send_error(error: reqwest::Error, request_timeout: Option<Duration>) -> ProxyError {

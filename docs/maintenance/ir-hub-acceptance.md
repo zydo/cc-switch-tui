@@ -2,11 +2,11 @@
 
 English-only maintenance note for the proxy's format-conversion rewrite.
 
-The proxy's former pairwise format converters (`src-tauri/src/proxy/providers/transform*.rs`, `streaming*.rs`, `agy_anthropic.rs`, `reasoning_bridge.rs`, `gemini_schema.rs` and the namespace/xAI sanitizers) were replaced by one intermediate representation in `src-tauri/src/proxy/hub/`, modelled on [Open Responses](https://www.openresponses.org/specification), with typed vendor extensions and one codec per wire format. Those modules carried about 510 unit tests, most of them a fix for a real client or upstream. This inventory restates them as format-neutral rules, so the hub is accepted against behaviour rather than against the old function names; each rule is covered by cases in the acceptance corpus (`tests/ir_cases.rs` over `tests/ir_cases/`); media handling stays in `src-tauri/src/proxy/tool_media.rs`. The test names in the last column refer to the removed modules and are kept as the record of where each rule came from.
+The proxy's former pairwise format converters (`src-tauri/src/proxy/providers/transform*.rs`, `streaming*.rs`, `agy_anthropic.rs`, `reasoning_bridge.rs`, `gemini_schema.rs` and the namespace/xAI sanitizers) were replaced by one intermediate representation in `src-tauri/src/proxy/hub/`, modelled on [Open Responses](https://www.openresponses.org/specification), with typed vendor extensions and one codec per wire format. Those modules carried about 510 unit tests, most of them a fix for a real client or upstream. This inventory restates them as format-neutral rules, so the hub is accepted against behaviour rather than against the old function names; each rule is covered by cases in the acceptance corpus (`src-tauri/tests/ir_cases.rs` over `src-tauri/tests/ir_cases/`); media handling stays in `src-tauri/src/proxy/tool_media.rs`. The test names in the last column refer to the removed modules and are kept as the record of where each rule came from.
 
 The inherited notes [codex-additional-tools.md](codex-additional-tools.md), [legacy-function-call-streaming.md](legacy-function-call-streaming.md), [codex-request-compression.md](codex-request-compression.md) and [claude-fallback-one-m.md](claude-fallback-one-m.md) explain the background of several rules below.
 
-The HTTP-level suites (`tests/route_matrix.rs` and `tests/proxy_*.rs`) already test through the proxy and stay as they are.
+The HTTP-level suites (`src-tauri/tests/route_matrix.rs` and `src-tauri/tests/proxy_*.rs`) already test through the proxy and stay as they are.
 
 ## Conversion model
 
@@ -174,11 +174,11 @@ Agreed on 2026-12-09. Cases for rules that reference a decision follow it, not t
 
 ## Test corpus
 
-1. Rules tagged `hub`, `codec:*`, `ext:*`, `cap:*`, `dialect:*` and `client:*` are data cases under `src-tauri/tests/ir_cases/<rule-id>/`, run by `tests/ir_cases.rs` (the format is documented at the top of that file). A case names the app, upstream node and optionally the dialect, gives the client request and the scripted upstream reply (JSON, SSE, raw chunks or text, one or more turns), and checks the request the upstream received and the reply the client got with subset matchers. Cases run through the real proxy over HTTP, like the route matrix, so they do not depend on the converters' API and hold unchanged for the hub.
+1. Rules tagged `hub`, `codec:*`, `ext:*`, `cap:*`, `dialect:*` and `client:*` are data cases under `src-tauri/tests/ir_cases/<rule-id>/`, run by `src-tauri/tests/ir_cases.rs` (the format is documented at the top of that file). A case names the app, upstream node and optionally the dialect, gives the client request and the scripted upstream reply (JSON, SSE, raw chunks or text, one or more turns), and checks the request the upstream received and the reply the client got with subset matchers. Cases run through the real proxy over HTTP, like the route matrix, so they do not depend on the converters' API and hold unchanged for the hub.
 2. Every case was checked against the pairwise converters. A case whose rule the current proxy breaks carries `pending` with the reason; the runner counts it but does not fail on it, and reports a pending case that starts passing so the marker is removed. `IR_CASES=<substring>` runs a subset.
 3. Rules tagged `state` and `transport` stay unit tests of the rewritten stores and transport hooks, as do rules whose input the HTTP runner cannot express: R7 and R8 (vendor detection by base URL), the Gemini part of R10, ST2's "without waiting for EOF", ST7 (covered by the route matrix's log checks), SS1, SS2 and D7. Basic per-codec mapping (S5) is the route matrix's job.
 4. Every codec also gets a round-trip property: decoding a native body into the IR and encoding it back yields the same body. Combined with H10 this enforces losslessness and prefix stability.
-5. The route matrix and `tests/proxy_*.rs` run unchanged at the end; nothing is released until they, the corpus and the full suite pass.
+5. The route matrix and `src-tauri/tests/proxy_*.rs` run unchanged at the end; nothing is released until they, the corpus and the full suite pass.
 
 ### Pending against the pairwise converters
 

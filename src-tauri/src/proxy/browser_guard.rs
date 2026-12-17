@@ -1,9 +1,13 @@
 //! Refuses requests that a web page makes, so an open browser tab cannot
 //! spend the keys and sign-ins the proxy adds to whatever reaches it.
 //!
-//! Two checks, on every route:
+//! Three checks, on every route:
 //! - A request carrying `Origin` comes from a page (browsers send it on
 //!   cross-origin and non-GET requests; agents never do).
+//! - A request carrying `Sec-Fetch-Site`, `Sec-Fetch-Mode` or
+//!   `Sec-Fetch-Dest` comes from a browser. Those headers are on image,
+//!   script and navigation requests that omit `Origin`. Agents do not send
+//!   them.
 //! - A request from this machine must name the proxy by a local name in
 //!   `Host`. A page that rebinds its own domain to 127.0.0.1 (DNS
 //!   rebinding) is same-origin to itself and keeps its domain in `Host`.
@@ -76,7 +80,7 @@ pub async fn guard(request: Request, next: Next) -> Response {
 }
 
 fn check(headers: &HeaderMap, peer: Option<PeerAddrs>) -> Result<(), &'static str> {
-    if headers.contains_key(header::ORIGIN) {
+    if headers.contains_key(header::ORIGIN) || browser_fetch_metadata(headers) {
         return Err("requests from web pages are refused");
     }
     if peer.is_some_and(|peer| peer.is_same_host()) {
@@ -88,6 +92,14 @@ fn check(headers: &HeaderMap, peer: Option<PeerAddrs>) -> Result<(), &'static st
         }
     }
     Ok(())
+}
+
+/// Browsers attach at least one of these on fetches, including a same-origin
+/// GET that has no `Origin`.
+fn browser_fetch_metadata(headers: &HeaderMap) -> bool {
+    ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"]
+        .iter()
+        .any(|name| headers.contains_key(*name))
 }
 
 /// The host of a `Host` value: lowercased, without port, brackets or a
@@ -150,6 +162,15 @@ mod tests {
             );
         }
         assert_eq!(check(&HeaderMap::new(), loopback), Ok(()));
+    }
+
+    #[test]
+    fn browser_fetch_metadata_is_refused_without_origin() {
+        let loopback = peer("127.0.0.1:50000", "127.0.0.1:15821");
+        for name in ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest"] {
+            let h = headers(&[("host", "127.0.0.1:15821"), (name, "same-origin")]);
+            assert!(check(&h, loopback).is_err(), "{name}");
+        }
     }
 
     #[test]

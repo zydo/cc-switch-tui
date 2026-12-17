@@ -67,7 +67,7 @@ cc-switch-tui provider list              # List all providers
 cc-switch-tui provider current           # Show current provider
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add               # Add new provider
+cc-switch-tui provider add --name <name> # Add a provider; the TUI adds one interactively
 cc-switch-tui provider edit <id>         # Edit existing provider
 cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider
@@ -155,7 +155,7 @@ cc-switch-tui --app pi prompts templates list     # List Pi prompt templates
 
 ## スキル管理
 
-コミュニティのスキルで、Claude Code/Codex/Gemini/OpenCode/Hermes/Pi の機能を管理・拡張します。
+コミュニティのスキルで、Claude Code/Codex/Antigravity/Gemini/Grok Build/OpenCode/Hermes/Pi の機能を管理・拡張します。
 
 **主な機能：** 単一の管理元（SSOT）を持つスキルストア、アプリごとの有効化・無効化、アプリのディレクトリへの同期、手動での更新確認と更新、未管理スキルの検出・インポート、リポジトリ内のスキル検索、skills.sh マーケットプレイス検索。
 
@@ -194,7 +194,7 @@ TUI のホーム画面では、アプリ別・モデル別の過去 30 日間の
 
 保存済みのアシスタントセッションの確認、コマンド 1 つでの再開、古い記録の削除、ローカルのセッションログからトークン使用量・コスト統計への取り込みを行えます。
 
-**主な機能：** 全履歴のページ送り表示、アプリ横断のスキャン、メッセージのプレビュー、再開コマンドのコピー、安全な削除、JSON 出力、表示中のページのトークン使用量・コスト詳細、Claude、Codex、Gemini、OpenCode、Pi の使用量同期。Hermes のコストは、情報を取得できる場合に表示されます。
+**主な機能：** 全履歴のページ送り表示、アプリ横断のスキャン、メッセージのプレビュー、再開コマンドのコピー、安全な削除、JSON 出力、表示中のページのトークン使用量・コスト詳細、Claude、Codex、Gemini、Antigravity、OpenCode、Pi の使用量同期。Hermes のコストは、情報を取得できる場合に表示されます。
 
 ```bash
 cc-switch-tui sessions list --all        # List saved sessions across supported apps

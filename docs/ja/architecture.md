@@ -112,12 +112,20 @@ v0.1.4 では、プロバイダーの保存方法とプロキシの変換方法�
 **各アプリの実設定ファイル：**
 
 - Claude：`~/.claude/settings.json`（プロバイダー・共通設定）、`~/.claude.json`（MCP）、`~/.claude/CLAUDE.md`（プロンプト）
+  - ディレクトリは `CLAUDE_CONFIG_DIR`、CC-Switch TUI 設定の `claudeConfigDir`、`~/.claude` の順です。
+  - MCP ファイルは `claudeConfigDir` が設定されているとき、そのディレクトリの隣の `<ディレクトリ名>.json` です。未設定なら `~/.claude.json` です。`CLAUDE_CONFIG_DIR` は MCP ファイルを移動しません。
 - Codex：`~/.codex/auth.json`（認証状態）、`~/.codex/config.toml`（プロバイダー・共通設定・MCP）、`~/.codex/AGENTS.md`（プロンプト）
-  - Codex の設定ディレクトリは、CC-Switch TUI で手動指定したパスを優先します。指定がなければ、Codex の `$CODEX_HOME` が既存のディレクトリを指している場合はその場所を使用し、それ以外は `$HOME/.codex` を使用します。
+  - ディレクトリは CC-Switch TUI 設定の `codexConfigDir`、既存ディレクトリを指す `$CODEX_HOME`、それ以外は `$HOME/.codex` の順です。
 - Gemini：`~/.gemini/.env`（プロバイダーの環境変数）、`~/.gemini/settings.json`（設定・MCP）、`~/.gemini/GEMINI.md`（プロンプト）
+  - ディレクトリは CC-Switch TUI 設定の `geminiConfigDir`、次に `~/.gemini` です。
 - Grok Build：`~/.grok/config.toml`（モデルプロファイル、デフォルトモデル、MCP）
-- Antigravity：`~/.gemini/config/`（MCP、プロンプト、スキル）、`~/.gemini/antigravity-cli/`（ネイティブセッションと設定）。ネイティブ認証情報は Antigravity の OS キーチェーンまたは専用のファイル保存モードに残り、管理アカウントのコピーは CC-Switch TUI の専用ディレクトリに保存されます。
+  - ディレクトリは CC-Switch TUI 設定の `grokConfigDir`、次に `~/.grok` です。
+- Antigravity：`~/.gemini/config/`（MCP、プロンプト、スキル）、`~/.gemini/antigravity-cli/`（ネイティブセッションと設定）。ネイティブ認証情報は Antigravity の OS キーチェーンまたは専用のファイル保存モードに残り、管理アカウントのコピーは CC-Switch TUI の専用ディレクトリに保存されます。これらのパスはホームディレクトリの `~/.gemini` を使い、Gemini の `geminiConfigDir` には従いません。
 - OpenCode：`~/.config/opencode/opencode.json`（プロバイダー・MCP・実行時設定）、`~/.config/opencode/AGENTS.md`（プロンプト）
+  - ディレクトリは CC-Switch TUI 設定の `opencodeConfigDir`、次に `~/.config/opencode` です。
 - Hermes：`<Hermes home>/config.yaml`（プロバイダー・MCP・メモリ設定）、`AGENTS.md`（プロンプト）、`skills/`、`memories/`。ディレクトリは、CC-Switch TUI 設定内の `hermesConfigDir`、空でない `HERMES_HOME`、プラットフォームのデフォルト（macOS/Linux では `~/.hermes`、Windows では `%LOCALAPPDATA%\hermes`）の順に優先します。Hermes と同じ `HERMES_HOME` をエクスポートした環境から CC-Switch TUI を起動してください。
 - OpenClaw：`~/.openclaw/openclaw.json`（プロバイダー・環境変数・ツール・エージェントのデフォルト設定）、`~/.openclaw/AGENTS.md`（プロンプト）
+  - ディレクトリは CC-Switch TUI 設定の `openclawConfigDir`、次に `~/.openclaw` です。
 - Pi：`~/.pi/agent/models.json`（追加型のプロバイダー設定）、`~/.pi/agent/settings.json`（デフォルト設定とセッションの場所。読み取りのみ）、`~/.pi/agent/AGENTS.md`、`SYSTEM.md`、`APPEND_SYSTEM.md`、`prompts/`、`skills/`、`sessions/`
+  - エージェントのディレクトリは CC-Switch TUI 設定の `piConfigDir`、`PI_CODING_AGENT_DIR`、`~/.pi/agent` の順です。
+  - セッションのディレクトリは `PI_CODING_AGENT_SESSION_DIR` が設定されていればそれを使い、なければ Pi 自身の設定の `sessionDir` です。

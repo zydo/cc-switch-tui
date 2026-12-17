@@ -63,7 +63,7 @@ cc-switch-tui provider list              # List all providers
 cc-switch-tui provider current           # Show current provider
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add               # Add new provider
+cc-switch-tui provider add --name <name> # Add a provider; the TUI adds one interactively
 cc-switch-tui provider edit <id>         # Edit existing provider
 cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider

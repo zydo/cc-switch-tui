@@ -294,7 +294,7 @@ fn refuse_local_proxy(url: &str, ports: &[u16]) -> Result<(), AppError> {
     };
     let local = is_loopback_host(&parsed)
         || matches!(parsed.host(), Some(Host::Ipv4(ip)) if ip.is_unspecified())
-        || matches!(parsed.host(), Some(Host::Ipv6(ip)) if ip.is_unspecified());
+        || matches!(parsed.host(), Some(Host::Ipv6(ip)) if ip.to_canonical().is_unspecified());
     if local
         && parsed
             .port_or_known_default()
@@ -541,7 +541,7 @@ fn is_loopback_host(url: &Url) -> bool {
     match url.host() {
         Some(Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
         Some(Host::Ipv4(ip)) => ip.is_loopback(),
-        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.to_canonical().is_loopback(),
         _ => false,
     }
 }
@@ -681,6 +681,8 @@ mod tests {
             "http://127.0.0.1:15821/v1/messages",
             "http://localhost:15826/p/opencode/card/v1/responses",
             "http://[::1]:15821/v1/responses",
+            "http://[::ffff:127.0.0.1]:15821/v1/responses",
+            "http://[::ffff:0.0.0.0]:15821/v1/models",
             "http://0.0.0.0:15821/v1/models",
         ] {
             assert!(refuse_local_proxy(url, &ports).is_err(), "{url}");

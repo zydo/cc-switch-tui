@@ -100,12 +100,20 @@ When `CC_SWITCH_TUI_CONFIG_DIR` is set, CC-Switch TUI uses that directory as its
 
 **Live Configs:**
 - Claude: `~/.claude/settings.json` (provider/common config), `~/.claude.json` (MCP), `~/.claude/CLAUDE.md` (prompts)
+  - Directory: `CLAUDE_CONFIG_DIR`, then `claudeConfigDir` in CC-Switch TUI settings, then `~/.claude`.
+  - The MCP file follows `claudeConfigDir` when that override is set (a sibling `<directory name>.json`). Otherwise it is `~/.claude.json`. `CLAUDE_CONFIG_DIR` does not move the MCP file.
 - Codex: `~/.codex/auth.json` (auth state), `~/.codex/config.toml` (provider/common config + MCP), `~/.codex/AGENTS.md` (prompts)
-  - Codex config directory uses CC-Switch TUI's manual override first. If no override is configured, CC-Switch TUI follows Codex's `$CODEX_HOME` when it points to an existing directory, otherwise it uses `$HOME/.codex`.
+  - Directory: `codexConfigDir` in CC-Switch TUI settings, then `$CODEX_HOME` when it points to an existing directory, otherwise `$HOME/.codex`.
 - Gemini: `~/.gemini/.env` (provider env), `~/.gemini/settings.json` (settings + MCP), `~/.gemini/GEMINI.md` (prompts)
+  - Directory: `geminiConfigDir` in CC-Switch TUI settings, then `~/.gemini`.
 - Grok Build: `~/.grok/config.toml` (model profiles, default model, and MCP)
-- Antigravity: `~/.gemini/config/` (MCP, prompts and skills), `~/.gemini/antigravity-cli/` (native sessions and settings). Native credentials remain in Antigravity’s OS keychain or its own file-storage mode; managed account copies remain in CC-Switch TUI’s private directory.
+  - Directory: `grokConfigDir` in CC-Switch TUI settings, then `~/.grok`.
+- Antigravity: `~/.gemini/config/` (MCP, prompts and skills), `~/.gemini/antigravity-cli/` (native sessions and settings). Native credentials remain in Antigravity’s OS keychain or its own file-storage mode; managed account copies remain in CC-Switch TUI’s private directory. These paths use `~/.gemini` under the home directory. They do not follow the Gemini `geminiConfigDir` override.
 - OpenCode: `~/.config/opencode/opencode.json` (providers + MCP + runtime config), `~/.config/opencode/AGENTS.md` (prompts)
+  - Directory: `opencodeConfigDir` in CC-Switch TUI settings, then `~/.config/opencode`.
 - Hermes: `<Hermes home>/config.yaml` (providers + MCP + memory settings), `AGENTS.md` (prompts), `skills/`, and `memories/`. Directory priority: `hermesConfigDir` in CC-Switch TUI settings, then nonblank `HERMES_HOME`, then the platform default (`~/.hermes` on macOS/Linux; `%LOCALAPPDATA%\hermes` on Windows). Launch CC-Switch TUI from an environment that exports the same `HERMES_HOME` as Hermes.
 - OpenClaw: `~/.openclaw/openclaw.json` (providers + env/tools/agents defaults), `~/.openclaw/AGENTS.md` (prompts)
+  - Directory: `openclawConfigDir` in CC-Switch TUI settings, then `~/.openclaw`.
 - Pi: `~/.pi/agent/models.json` (additive providers), `~/.pi/agent/settings.json` (read-only defaults/session location), `~/.pi/agent/AGENTS.md`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `prompts/`, `skills/`, and `sessions/`
+  - Agent directory: `piConfigDir` in CC-Switch TUI settings, then `PI_CODING_AGENT_DIR`, then `~/.pi/agent`.
+  - Session directory: `PI_CODING_AGENT_SESSION_DIR` when it is set, otherwise `sessionDir` in Pi's own settings.

@@ -222,6 +222,26 @@ mod tests {
     }
 
     #[test]
+    fn catch_all_join_rejects_a_path_that_leaves_the_base() {
+        let adapter = GeminiAdapter::new();
+        let base = "https://generativelanguage.googleapis.com/v1beta";
+        for endpoint in [
+            "../v1/models",
+            "/%2e%2e/v1/models",
+            "/v1beta/../../private",
+            r"/..\admin",
+        ] {
+            let built = adapter.build_url(base, endpoint);
+            assert!(
+                crate::proxy::url_scope::scope_upstream_url(base, &built).is_err(),
+                "{endpoint} -> {built}"
+            );
+        }
+        let built = adapter.build_url(base, "/v1beta/models/gemini-2.0-flash:generateContent");
+        assert!(crate::proxy::url_scope::scope_upstream_url(base, &built).is_ok());
+    }
+
+    #[test]
     fn oauth_access_token_is_trimmed_and_classified() {
         let adapter = GeminiAdapter::new();
         let provider = create_provider(json!({

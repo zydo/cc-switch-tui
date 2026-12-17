@@ -3,7 +3,6 @@ use bytes::Bytes;
 use futures::stream::StreamExt;
 use serde_json::Value;
 use std::{
-    io::Read,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -105,30 +104,44 @@ pub fn is_sse_headers(headers: &reqwest::header::HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-fn decompress_body(content_encoding: &str, body: &[u8]) -> Result<Vec<u8>, std::io::Error> {
-    match content_encoding {
-        "gzip" | "x-gzip" => {
-            let mut decoder = flate2::read::GzDecoder::new(body);
-            let mut decompressed = Vec::new();
-            decoder.read_to_end(&mut decompressed)?;
-            Ok(decompressed)
+pub(crate) fn response_too_large(limit: usize) -> ProxyError {
+    ProxyError::RequestFailed(format!("buffered response exceeds {limit} bytes"))
+}
+
+#[derive(Debug)]
+pub(crate) enum LimitedBodyError {
+    Transport(reqwest::Error),
+    TooLarge(usize),
+}
+
+/// Stop reading once `limit` bytes are in hand. A later chunk is not appended,
+/// and the rest of the stream is left unread.
+pub(crate) async fn collect_limited_body(
+    mut stream: impl futures::Stream<Item = Result<Bytes, reqwest::Error>> + Unpin,
+    limit: usize,
+) -> Result<Bytes, LimitedBodyError> {
+    let mut body = bytes::BytesMut::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(LimitedBodyError::Transport)?;
+        if body.len().saturating_add(chunk.len()) > limit {
+            return Err(LimitedBodyError::TooLarge(limit));
         }
-        "deflate" => {
-            let mut decoder = flate2::read::DeflateDecoder::new(body);
-            let mut decompressed = Vec::new();
-            decoder.read_to_end(&mut decompressed)?;
-            Ok(decompressed)
-        }
-        "br" => {
-            let mut decompressed = Vec::new();
-            brotli::BrotliDecompress(&mut std::io::Cursor::new(body), &mut decompressed)?;
-            Ok(decompressed)
-        }
-        _ => {
-            log::warn!("unknown content-encoding: {content_encoding}, skipping decompression");
-            Ok(body.to_vec())
-        }
+        body.extend_from_slice(&chunk);
     }
+    Ok(body.freeze())
+}
+
+pub(crate) async fn read_limited_response_body(
+    response: reqwest::Response,
+    limit: usize,
+) -> Result<Bytes, LimitedBodyError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(LimitedBodyError::TooLarge(limit));
+    }
+    collect_limited_body(response.bytes_stream(), limit).await
 }
 
 fn content_encoding(headers: &reqwest::header::HeaderMap) -> Option<String> {
@@ -142,17 +155,42 @@ fn content_encoding(headers: &reqwest::header::HeaderMap) -> Option<String> {
 pub(crate) fn decode_buffered_response_body(
     headers: &mut reqwest::header::HeaderMap,
     raw_body: Bytes,
-) -> Bytes {
+) -> Result<Bytes, ProxyError> {
+    decode_buffered_response_body_limited(
+        headers,
+        raw_body,
+        super::content_encoding::MAX_DECOMPRESSED_BODY_BYTES,
+    )
+}
+
+pub(crate) fn decode_buffered_response_body_limited(
+    headers: &mut reqwest::header::HeaderMap,
+    raw_body: Bytes,
+    max_output_bytes: usize,
+) -> Result<Bytes, ProxyError> {
+    if raw_body.len() > max_output_bytes {
+        return Err(response_too_large(max_output_bytes));
+    }
     let mut body = raw_body.clone();
     let mut decoded = false;
 
     if let Some(encoding) = content_encoding(headers) {
-        match decompress_body(&encoding, &raw_body) {
-            Ok(decompressed) => {
+        match super::content_encoding::decompress_body_with_limit(
+            &encoding,
+            &raw_body,
+            max_output_bytes,
+        ) {
+            Ok(Some(decompressed)) => {
                 body = Bytes::from(decompressed);
                 decoded = true;
             }
-            Err(error) => {
+            Ok(None) => {
+                log::warn!("unknown content-encoding: {encoding}, skipping decompression");
+            }
+            Err(super::content_encoding::DecompressError::TooLarge { limit }) => {
+                return Err(response_too_large(limit));
+            }
+            Err(super::content_encoding::DecompressError::Io(error)) => {
                 log::warn!("failed to decompress upstream response ({encoding}): {error}");
             }
         }
@@ -164,7 +202,7 @@ pub(crate) fn decode_buffered_response_body(
         headers.remove(reqwest::header::TRANSFER_ENCODING);
     }
 
-    body
+    Ok(body)
 }
 
 pub async fn build_passthrough_response(
@@ -468,15 +506,17 @@ async fn read_buffered_body(
     timeout_duration: Option<Duration>,
 ) -> Result<Bytes, ProxyError> {
     let read = async move {
-        let mut stream = response.bytes_stream();
-        let mut body = bytes::BytesMut::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|error| {
+        collect_limited_body(
+            response.bytes_stream(),
+            super::content_encoding::MAX_DECOMPRESSED_BODY_BYTES,
+        )
+        .await
+        .map_err(|error| match error {
+            LimitedBodyError::Transport(error) => {
                 ProxyError::RequestFailed(format!("read response body failed: {error}"))
-            })?;
-            body.extend_from_slice(&chunk);
-        }
-        Ok(body.freeze())
+            }
+            LimitedBodyError::TooLarge(limit) => response_too_large(limit),
+        })
     };
 
     match timeout_duration {
@@ -493,7 +533,7 @@ async fn read_decoded_buffered_response(
 ) -> Result<(reqwest::header::HeaderMap, Bytes), ProxyError> {
     let mut headers = response.headers().clone();
     let body = read_buffered_body(response, timeout_duration).await?;
-    let body = decode_buffered_response_body(&mut headers, body);
+    let body = decode_buffered_response_body(&mut headers, body)?;
     Ok((headers, body))
 }
 

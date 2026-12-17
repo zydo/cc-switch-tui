@@ -29,6 +29,7 @@ pub mod thinking_optimizer;
 pub mod thinking_rectifier;
 pub(crate) mod tool_media;
 pub mod types;
+pub(crate) mod url_scope;
 pub mod usage;
 
 pub use server::ProxyServer;

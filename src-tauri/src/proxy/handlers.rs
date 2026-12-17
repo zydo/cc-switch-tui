@@ -1,6 +1,4 @@
-use super::content_encoding::{
-    decompress_body, get_content_encoding, is_supported_content_encoding,
-};
+use super::content_encoding::{get_content_encoding, is_supported_content_encoding};
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode, Uri},
@@ -138,7 +136,24 @@ fn decode_codex_request_body(
     headers: &mut axum::http::HeaderMap,
     body_bytes: Bytes,
 ) -> Result<Bytes, ProxyError> {
+    decode_request_body_limited(
+        headers,
+        body_bytes,
+        super::content_encoding::MAX_DECOMPRESSED_BODY_BYTES,
+    )
+}
+
+fn decode_request_body_limited(
+    headers: &mut axum::http::HeaderMap,
+    body_bytes: Bytes,
+    max_output_bytes: usize,
+) -> Result<Bytes, ProxyError> {
     let Some(encoding) = get_content_encoding(headers) else {
+        if body_bytes.len() > max_output_bytes {
+            return Err(ProxyError::InvalidRequest(format!(
+                "request body exceeds {max_output_bytes} bytes"
+            )));
+        }
         return Ok(body_bytes);
     };
 
@@ -149,7 +164,11 @@ fn decode_codex_request_body(
     }
 
     log::debug!("[Codex] 解压请求体: content-encoding={encoding}");
-    let decompressed = match decompress_body(&encoding, &body_bytes) {
+    let decompressed = match super::content_encoding::decompress_body_with_limit(
+        &encoding,
+        &body_bytes,
+        max_output_bytes,
+    ) {
         Ok(Some(decompressed)) => decompressed,
         // is_supported_content_encoding 已确保编码受支持，正常不会返回 None；
         // 防御性兜底：宁可报错，也不能把压缩字节当 JSON 透传下去。
@@ -158,10 +177,15 @@ fn decode_codex_request_body(
                 "Unsupported request content-encoding: {encoding}"
             )));
         }
-        Err(e) => {
-            log::warn!("[Codex] 请求体解压失败 ({encoding}): {e}");
+        Err(super::content_encoding::DecompressError::TooLarge { limit }) => {
             return Err(ProxyError::InvalidRequest(format!(
-                "Failed to decompress request body ({encoding}): {e}"
+                "decompressed request body exceeds {limit} bytes"
+            )));
+        }
+        Err(error) => {
+            log::warn!("[Codex] 请求体解压失败 ({encoding}): {error}");
+            return Err(ProxyError::InvalidRequest(format!(
+                "Failed to decompress request body ({encoding}): {error}"
             )));
         }
     };
@@ -417,14 +441,27 @@ pub async fn handle_agy_models(State(state): State<ProxyServerState>, uri: Uri) 
         let adapter=super::providers::agy::AgyAdapter;
         let path = super::providers::agy::rewrite_effort_variant(path, &mut Value::Null).map(|(path,_)|path).unwrap_or_else(||path.to_owned());
         let endpoint=uri.query().map(|q|format!("{path}?{q}")).unwrap_or(path);
-        let url=adapter.build_url(&adapter.extract_base_url(provider)?,&endpoint);
+        let base=adapter.extract_base_url(provider)?;
+        let url=super::url_scope::scope_upstream_url(&base,&adapter.build_url(&base,&endpoint))?;
         let auth=adapter.extract_auth(provider).ok_or_else(||ProxyError::ConfigError(crate::t!("Antigravity gateway API key is missing", "缺少 Antigravity 网关 API 密钥").into()))?;
         let mut request=adapter.add_auth_headers(super::http_client::get().get(url).timeout(Duration::from_secs(30)),&auth);
         request=super::providers::agy::apply_upstream_headers(request,provider);
         let response=request.send().await.map_err(|e|ProxyError::Internal(e.to_string()))?;
         let status=response.status();
         let content_type=response.headers().get("content-type").cloned();
-        let bytes=response.bytes().await.map_err(|e|ProxyError::Internal(e.to_string()))?;
+        let bytes = super::response::read_limited_response_body(
+            response,
+            super::content_encoding::MAX_DECOMPRESSED_BODY_BYTES,
+        )
+        .await
+        .map_err(|error| match error {
+            super::response::LimitedBodyError::TooLarge(limit) => {
+                super::response::response_too_large(limit)
+            }
+            super::response::LimitedBodyError::Transport(error) => {
+                ProxyError::Internal(error.to_string())
+            }
+        })?;
         let mut response=(status,bytes).into_response();
         if let Some(value)=content_type {response.headers_mut().insert("content-type",value);}
         Ok(response)
@@ -1625,6 +1662,35 @@ fn upstream_error_as_responses_error(body: Option<&Value>) -> Value {
             "param": param,
         }
     })
+}
+
+#[cfg(test)]
+mod request_body_limit_tests {
+    use super::decode_request_body_limited;
+    use axum::http::HeaderMap;
+    use bytes::Bytes;
+
+    use crate::proxy::error::ProxyError;
+
+    fn gzip(payload: &[u8]) -> Vec<u8> {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut encoder, payload).expect("write gzip");
+        encoder.finish().expect("finish gzip")
+    }
+
+    #[test]
+    fn compressed_request_over_the_cap_is_rejected() {
+        let compressed = gzip(&vec![0u8; 1024 * 1024]);
+        assert!(compressed.len() < 64 * 1024);
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::CONTENT_ENCODING,
+            "gzip".parse().unwrap(),
+        );
+        let error = decode_request_body_limited(&mut headers, Bytes::from(compressed), 64 * 1024)
+            .expect_err("gzip bomb");
+        assert!(matches!(error, ProxyError::InvalidRequest(_)));
+    }
 }
 
 #[cfg(test)]

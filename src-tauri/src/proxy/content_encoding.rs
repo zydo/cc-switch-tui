@@ -158,13 +158,18 @@ pub(crate) fn decompress_body_with_limit(
     Ok(data)
 }
 
-/// 无输出上限的 [`decompress_body_with_limit`] 版本，供请求侧等已有自身
-/// 体积约束的调用方使用。
-pub(crate) fn decompress_body(
-    content_encoding: &str,
-    body: &[u8],
-) -> Result<Option<Vec<u8>>, std::io::Error> {
-    decompress_body_with_limit(content_encoding, body, usize::MAX).map_err(Into::into)
+/// Largest decompressed body the proxy will materialize. Matches the
+/// compressed request limit in `server` (`DefaultBodyLimit`).
+pub(crate) const MAX_DECOMPRESSED_BODY_BYTES: usize = 200 * 1024 * 1024;
+
+/// [`decompress_body_with_limit`] at [`MAX_DECOMPRESSED_BODY_BYTES`].
+///
+/// The encoding round-trip tests use this. Callers that must tell a size cap
+/// from a corrupt body use [`decompress_body_with_limit`].
+#[cfg(test)]
+fn decompress_body(content_encoding: &str, body: &[u8]) -> Result<Option<Vec<u8>>, std::io::Error> {
+    decompress_body_with_limit(content_encoding, body, MAX_DECOMPRESSED_BODY_BYTES)
+        .map_err(Into::into)
 }
 
 /// 该 content-encoding（含堆叠，如 `gzip, zstd`）是否全部可被解压。
@@ -178,7 +183,7 @@ pub(crate) fn is_supported_content_encoding(content_encoding: &str) -> bool {
 /// 从 header 提取 content-encoding（合并重复头，忽略 identity 与空值）。
 ///
 /// HTTP 允许重复 content-encoding 头，语义等同逗号拼接，故用 `get_all` 合并；
-/// 返回值可能含多个逗号分隔的 coding，交由 [`decompress_body`] 反向解码。
+/// 返回值可能含多个逗号分隔的 coding，交由 [`decompress_body_with_limit`] 反向解码。
 pub(crate) fn get_content_encoding(headers: &HeaderMap) -> Option<String> {
     let combined = headers
         .get_all("content-encoding")

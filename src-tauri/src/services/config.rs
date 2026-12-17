@@ -281,12 +281,37 @@ impl ConfigService {
                 state.db.import_sql_string(&sql)?;
                 (dir, backup_id)
             };
-            state.refresh_config_from_db()?;
-            let warning = crate::services::sync_protocol::project_restored_state_best_effort(
-                state,
-                "Configuration import",
+            // The SQL import is already committed. A later refresh or
+            // common-config migration failure must not report the import as
+            // failed. Reload the committed rows so memory matches the database
+            // even when that migration cannot finish.
+            let refresh = state.refresh_config_from_db();
+            // A poisoned or failed in-memory update must not delete older
+            // backups. Prune only after the committed rows are back in memory.
+            let mut memory_updated = refresh.is_ok();
+            if refresh.is_err() {
+                match state.reload_config_snapshot_from_db() {
+                    Ok(()) => memory_updated = true,
+                    Err(error) => log::warn!(
+                        "Configuration import committed but reloading the database snapshot failed: {error}"
+                    ),
+                }
+            }
+            let warning = crate::services::sync_protocol::fold_post_commit_warning(
+                None,
+                refresh,
+                "Configuration import committed but refreshing the database snapshot failed",
             );
-            Self::cleanup_old_backups(&dir, &backup_id, Some(file_path));
+            let warning = crate::services::sync_protocol::merge_warnings(
+                warning,
+                crate::services::sync_protocol::project_restored_state_best_effort(
+                    state,
+                    "Configuration import",
+                ),
+            );
+            if memory_updated {
+                Self::cleanup_old_backups(&dir, &backup_id, Some(file_path));
+            }
             Ok((backup_id, warning))
         })
     }

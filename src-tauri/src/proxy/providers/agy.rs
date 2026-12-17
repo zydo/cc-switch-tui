@@ -351,6 +351,21 @@ mod tests {
     }
 
     #[test]
+    fn catch_all_join_rejects_a_path_that_leaves_the_base() {
+        let adapter = AgyAdapter;
+        let base = "https://api.example/anthropic/v1";
+        for endpoint in ["../admin", "/%2e%2e/admin", "/v1/../../secret"] {
+            let built = adapter.build_url(base, endpoint);
+            assert!(
+                crate::proxy::url_scope::scope_upstream_url(base, &built).is_err(),
+                "{endpoint} -> {built}"
+            );
+        }
+        let built = adapter.build_url(base, "/v1/messages");
+        assert!(crate::proxy::url_scope::scope_upstream_url(base, &built).is_ok());
+    }
+
+    #[test]
     fn nonstandard_openai_base_and_anthropic_auth_follow_upstream_contract() {
         let provider = row(
             json!({"env":{"GEMINI_API_KEY":"fixture","GOOGLE_GEMINI_BASE_URL":"https://api.z.ai/api/coding/paas/v4"},"gateway":{"wireProtocol":"openai"}}),

@@ -3,7 +3,6 @@ use once_cell::sync::OnceCell;
 use reqwest::Client;
 use std::collections::HashMap;
 use std::env;
-use std::net::IpAddr;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -287,14 +286,15 @@ fn system_proxy_points_to_loopback() -> bool {
 }
 
 fn proxy_points_to_loopback(value: &str) -> bool {
-    fn host_is_loopback(host: &str) -> bool {
-        if host.eq_ignore_ascii_case("localhost") {
-            return true;
+    fn url_host_is_loopback(url: &url::Url) -> bool {
+        match url.host() {
+            Some(url::Host::Domain(domain)) => domain.eq_ignore_ascii_case("localhost"),
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            // `host_str()` keeps the brackets (`[::1]`), which `IpAddr::parse`
+            // rejects. `::ffff:127.0.0.1` is loopback only after canonical form.
+            Some(url::Host::Ipv6(ip)) => ip.to_canonical().is_loopback(),
+            None => false,
         }
-
-        host.parse::<IpAddr>()
-            .map(|ip| ip.is_loopback())
-            .unwrap_or(false)
     }
 
     fn is_cc_switch_proxy_port(port: Option<u16>) -> bool {
@@ -302,17 +302,12 @@ fn proxy_points_to_loopback(value: &str) -> bool {
     }
 
     if let Ok(parsed) = url::Url::parse(value) {
-        if let Some(host) = parsed.host_str() {
-            return host_is_loopback(host) && is_cc_switch_proxy_port(parsed.port());
-        }
-        return false;
+        return url_host_is_loopback(&parsed) && is_cc_switch_proxy_port(parsed.port());
     }
 
     let with_scheme = format!("http://{value}");
     if let Ok(parsed) = url::Url::parse(&with_scheme) {
-        if let Some(host) = parsed.host_str() {
-            return host_is_loopback(host) && is_cc_switch_proxy_port(parsed.port());
-        }
+        return url_host_is_loopback(&parsed) && is_cc_switch_proxy_port(parsed.port());
     }
 
     false
@@ -542,6 +537,8 @@ mod tests {
         assert!(proxy_points_to_loopback("http://127.0.0.1:15821"));
         assert!(proxy_points_to_loopback("socks5://localhost:15821"));
         assert!(proxy_points_to_loopback("127.0.0.1:15821"));
+        assert!(proxy_points_to_loopback("http://[::1]:15821"));
+        assert!(proxy_points_to_loopback("http://[::ffff:127.0.0.1]:15821"));
 
         assert!(!proxy_points_to_loopback("http://127.0.0.1:7890"));
         assert!(!proxy_points_to_loopback("socks5://localhost:1080"));

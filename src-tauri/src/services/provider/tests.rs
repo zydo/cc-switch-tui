@@ -8290,3 +8290,79 @@ fn entries_left_in_an_apps_config_are_not_imported_twice() {
         .collect();
     assert_eq!(api_keys, vec!["deepseek".to_string()], "{api_keys:?}");
 }
+
+#[test]
+fn open_code_and_hermes_live_sync_does_not_create_missing_app_dirs() {
+    let home = tempfile::tempdir().expect("temp home");
+    let _env = TestEnvGuard::isolated(home.path());
+    let opencode = Provider::with_id(
+        "example".into(),
+        "Example".into(),
+        json!({
+            "npm": "@ai-sdk/openai-compatible",
+            "name": "Example",
+            "options": {"baseURL": "https://api.example.com/v1", "apiKey": "test-key"}
+        }),
+        None,
+    );
+    ProviderService::write_live_snapshot(&AppType::OpenCode, &opencode, None, true)
+        .expect("skip OpenCode when its directory is absent");
+    let opencode_dir = home.path().join(".config").join("opencode");
+    assert!(
+        !opencode_dir.exists(),
+        "missing OpenCode directory must not be created"
+    );
+
+    let hermes = Provider::with_id(
+        "deepseek".into(),
+        "DeepSeek".into(),
+        json!({
+            "name": "deepseek",
+            "base_url": "https://api.deepseek.com",
+            "api_key": "test-key",
+            "api_mode": "chat_completions"
+        }),
+        None,
+    );
+    ProviderService::write_live_snapshot(&AppType::Hermes, &hermes, None, true)
+        .expect("skip Hermes when its directory is absent");
+    let hermes_dir = home.path().join(".hermes");
+    assert!(
+        !hermes_dir.exists(),
+        "missing Hermes directory must not be created"
+    );
+    let state = state_from_config(MultiAppConfig::default());
+    ProviderService::add(&state, AppType::Hermes, hermes.clone()).expect("add Hermes");
+    ProviderService::switch(&state, AppType::Hermes, "deepseek").expect("switch Hermes");
+    assert!(
+        !hermes_dir.exists(),
+        "switching Hermes must not create a missing directory"
+    );
+
+    std::fs::create_dir_all(&opencode_dir).expect("install OpenCode");
+    ProviderService::write_live_snapshot(&AppType::OpenCode, &opencode, None, true)
+        .expect("write OpenCode once the directory exists");
+    assert!(opencode_dir.join("opencode.json").is_file());
+
+    std::fs::create_dir_all(&hermes_dir).expect("install Hermes");
+    ProviderService::write_live_snapshot(&AppType::Hermes, &hermes, None, true)
+        .expect("write Hermes once the directory exists");
+    assert!(hermes_dir.join("config.yaml").is_file());
+    assert_eq!(
+        crate::hermes_config::get_model_config()
+            .expect("read model before switch")
+            .and_then(|model| model.provider),
+        None,
+        "writing the provider list must not mark a current Hermes provider"
+    );
+    ProviderService::switch(&state, AppType::Hermes, "deepseek")
+        .expect("switch Hermes once the directory exists");
+    assert_eq!(
+        crate::hermes_config::get_model_config()
+            .expect("read model after switch")
+            .and_then(|model| model.provider)
+            .as_deref(),
+        Some("deepseek"),
+        "an installed Hermes app still receives the active provider"
+    );
+}

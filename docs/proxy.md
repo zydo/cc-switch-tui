@@ -25,7 +25,7 @@ cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; r
 
 **Listen address.** The proxy listens on `127.0.0.1` by default. It adds your stored API keys and signed-in subscriptions to every request it receives and asks clients for no key, so `proxy config --listen-address 0.0.0.0` (or another non-local address) lets every device that can reach this machine use them. Subscription card addresses (`/p/…`) answer only this machine either way.
 
-**Web pages and loops.** Every route refuses requests from web pages: a request carrying an `Origin` header, or one from this machine whose `Host` header names something other than a local name (DNS rebinding), gets 403, so an open browser tab cannot spend your keys. Agents send neither. A provider whose URL points back at the proxy's own listener is refused with 400 instead of looping, and usage scripts may not call the proxy's ports.
+**Web pages and loops.** Every route refuses requests from web pages: a request carrying an `Origin` header or a `Sec-Fetch-Site`, `Sec-Fetch-Mode` or `Sec-Fetch-Dest` header, or one from this machine whose `Host` header names something other than a local name (DNS rebinding), gets 403, so an open browser tab cannot spend your keys. Agents send none of these. A provider whose URL points back at the proxy's own listener is refused with 400 instead of looping, and usage scripts may not call the proxy's ports.
 
 Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The daemon auto-starts when the first app proxy route is activated, runs one worker per active supported app (Claude, Codex, Gemini, Grok Build, Antigravity), and exits automatically when no proxy routes remain active.
 
