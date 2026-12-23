@@ -1,0 +1,45 @@
+name: README badges
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [in_progress, completed]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: main-ci-badge
+  cancel-in-progress: false
+
+jobs:
+  badge:
+    if: github.repository == 'zydo/cc-switch-tui' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: assets/badges
+      - name: Render badges from main CI, the latest release and the license
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 assets/badges/render.py
+      - name: Publish SVGs on the badge branch
+        shell: bash
+        run: |
+          tree=$(for svg in ci.svg license.svg platform.svg rust.svg version.svg; do
+            printf '100644 blob %s\t%s\n' "$(git hash-object -w "$svg")" "$svg"
+          done | git mktree)
+          parent=()
+          if git ls-remote --exit-code origin refs/heads/ci-badge; then
+            git fetch --depth=1 origin refs/heads/ci-badge
+            if [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]; then exit 0; fi
+            parent=(-p FETCH_HEAD)
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Refresh README badges")
+          git push origin "$commit:refs/heads/ci-badge"

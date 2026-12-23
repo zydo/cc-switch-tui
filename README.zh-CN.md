@@ -2,11 +2,11 @@
 
 ## CC-Switch TUI
 
-[![CI](https://img.shields.io/github/actions/workflow/status/zydo/cc-switch-tui/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://github.com/zydo/cc-switch-tui/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/github/v/release/zydo/cc-switch-tui?label=Version&logo=github&logoColor=white&color=2563eb&style=for-the-badge&labelColor=1f2328)](https://github.com/zydo/cc-switch-tui/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8b5cf6?style=for-the-badge&labelColor=1f2328)](docs/zh-CN/installation.md)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-e57324?logo=rust&logoColor=white&style=for-the-badge&labelColor=1f2328)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/github/license/zydo/cc-switch-tui?label=License&logo=opensourceinitiative&logoColor=white&color=16a34a&style=for-the-badge&labelColor=1f2328)](LICENSE)
+[![CI](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/ci.svg)](https://github.com/zydo/cc-switch-tui/actions/workflows/ci.yml)
+[![Version](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/version.svg)](https://github.com/zydo/cc-switch-tui/releases/latest)
+[![Platform](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/platform.svg)](docs/zh-CN/installation.md)
+[![Built with Rust](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/rust.svg)](https://www.rust-lang.org/)
+[![License](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/license.svg)](LICENSE)
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md)
 
