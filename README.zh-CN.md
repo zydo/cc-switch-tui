@@ -2,11 +2,11 @@
 
 ## CC-Switch TUI
 
-[![CI](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/ci.svg)](https://github.com/zydo/cc-switch-tui/actions/workflows/ci.yml)
-[![Version](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/version.svg)](https://github.com/zydo/cc-switch-tui/releases/latest)
-[![Platform](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/platform.svg)](docs/zh-CN/installation.md)
-[![Built with Rust](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/rust.svg)](https://www.rust-lang.org/)
-[![License](https://raw.githubusercontent.com/zydo/cc-switch-tui/ci-badge/license.svg)](LICENSE)
+[![CI](https://raw.githubusercontent.com/zydo/cc-switch-tui/main/assets/badges/ci.svg)](https://github.com/zydo/cc-switch-tui/actions/workflows/ci.yml)
+[![Version](https://raw.githubusercontent.com/zydo/cc-switch-tui/main/assets/badges/version.svg)](https://github.com/zydo/cc-switch-tui/releases/latest)
+[![Platform](https://raw.githubusercontent.com/zydo/cc-switch-tui/main/assets/badges/platform.svg)](docs/zh-CN/installation.md)
+[![Built with Rust](https://raw.githubusercontent.com/zydo/cc-switch-tui/main/assets/badges/rust.svg)](https://www.rust-lang.org/)
+[![License](https://raw.githubusercontent.com/zydo/cc-switch-tui/main/assets/badges/license.svg)](LICENSE)
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md)
 

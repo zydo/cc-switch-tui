@@ -2,7 +2,7 @@ name: README badges
 on:
   workflow_run:
     workflows: [CI, Release]
-    types: [in_progress, completed]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: main-ci-badge
+  group: readme-badges
   cancel-in-progress: false
 
 jobs:
@@ -27,19 +27,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 assets/badges/render.py
-      - name: Publish SVGs on the badge branch
+      - name: Update changed badges on main
+        id: publish
         shell: bash
         run: |
-          tree=$(for svg in ci.svg license.svg platform.svg rust.svg version.svg; do
-            printf '100644 blob %s\t%s\n' "$(git hash-object -w "$svg")" "$svg"
-          done | git mktree)
-          parent=()
-          if git ls-remote --exit-code origin refs/heads/ci-badge; then
-            git fetch --depth=1 origin refs/heads/ci-badge
-            if [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]; then exit 0; fi
-            parent=(-p FETCH_HEAD)
-          fi
+          mv ci.svg license.svg platform.svg rust.svg version.svg assets/badges/
+          cd assets/badges
+          git add -- ci.svg license.svg platform.svg rust.svg version.svg
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Refresh README badges")
-          git push origin "$commit:refs/heads/ci-badge"
+          git commit -m "Refresh README badges"
+          git push origin HEAD:main
+      - name: Preserve generated SVGs if branch protection rejects the push
+        if: failure() && steps.publish.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: readme-badges
+          path: assets/badges/*.svg
+          include-hidden-files: true
