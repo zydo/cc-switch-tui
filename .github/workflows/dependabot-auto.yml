@@ -2,9 +2,8 @@ name: Dependabot auto-merge
 on:
   workflow_run:
     workflows: ["CI"]
-    # Approve and enable auto-merge when CI starts; branch protection then
-    # waits for Required CI. Runs for other branches never start this workflow.
-    types: [requested]
+    # Wait for Required CI even when main has no branch protection.
+    types: [completed]
     branches: ['dependabot/**']
 concurrency:
   group: dependabot-auto-${{ github.event.workflow_run.head_sha }}
@@ -14,12 +13,17 @@ permissions:
   pull-requests: write
 jobs:
   approve:
-    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.actor.login == 'dependabot[bot]' && github.event.workflow_run.pull_requests[0].number != null
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].number != null
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       # Metadata only: no PR checkout, downloaded artifacts, or PR-controlled code.
-      - name: Validate dependency scope; native branch protection decides merge readiness
+      - name: Validate dependency scope and merge the tested head
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -90,7 +94,35 @@ jobs:
           require(current['head']['sha'] == expected and current['base']['ref'] == 'main' and current['base']['sha'] == base)
           subprocess.run(['gh', 'api', '--method', 'POST', f'repos/{repo}/pulls/{number}/reviews',
                           '-f', 'event=APPROVE', '-f', f'commit_id={expected}',
-                          '-f', 'body=Dependency-only scope validated. Approval is not a CI attestation; protected GitHub checks must pass before merge.'], check=True)
-          subprocess.run(['gh', 'pr', 'merge', str(number), '--repo', repo, '--auto', '--merge',
+                          '-f', 'body=Dependency scope and CI verified for this commit.'], check=True)
+          subprocess.run(['gh', 'pr', 'merge', str(number), '--repo', repo, '--merge',
                           '--match-head-commit', expected, '--subject', f'Merge Dependabot update #{number}', '--body', ''], check=True)
           PY
+      - name: Delete the merged Dependabot branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          # A branch name can be reused. Delete only the merged head, even if
+          # another update arrives between the ref lookup and the push.
+          merged=$(gh api "repos/$REPO/pulls/$PR")
+          if ! jq -e --arg sha "$SHA" --arg repo "$REPO" '
+            .merged == true and .user.login == "dependabot[bot]" and
+            .base.ref == "main" and .head.repo.full_name == $repo and
+            .head.sha == $sha and (.head.ref | startswith("dependabot/"))
+          ' <<<"$merged" >/dev/null; then
+            echo "No matching merged Dependabot head to remove."
+            exit 0
+          fi
+          ref="refs/heads/$(jq -r '.head.ref' <<<"$merged")"
+          remote="$GITHUB_SERVER_URL/$REPO.git"
+          git init --bare --quiet "$RUNNER_TEMP/cleanup.git"
+          cd "$RUNNER_TEMP/cleanup.git"
+          git config credential.helper '!gh auth git-credential'
+          current=$(git ls-remote --heads "$remote" "$ref")
+          if [[ "$current" == "$SHA"$'\t'"$ref" ]]; then
+            git push --force-with-lease="$ref:$SHA" "$remote" ":$ref"
+          fi

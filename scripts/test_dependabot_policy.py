@@ -54,7 +54,9 @@ class PolicyTests(unittest.TestCase):
             self.assertIn('commit_id=' + SHA, writes.call_args_list[0].args[0])
             merge = writes.call_args_list[1].args[0]
             self.assertIn('--match-head-commit', merge)
-            self.assertIn('--auto', merge)
+            self.assertNotIn('--auto', merge)
+            self.assertIn('--merge', merge)
+            self.assertIn(SHA, merge)
             self.assertNotIn('--admin', merge)
 
     def test_valid_action_pins_and_app_lockfile_scope(self):
@@ -89,13 +91,15 @@ class PolicyTests(unittest.TestCase):
         for new in [swapped, old.replace('  - uses:', '    - uses:'), old + '  - run: arbitrary-command\n']:
             with self.subTest(new=new), self.assertRaises(ValueError): self.evaluate(repo, pr, files, old=old, new=new)
 
-    def test_native_merge_is_authority_and_no_pr_code_executes(self):
+    def test_verified_ci_is_required_and_no_pr_code_executes(self):
         self.assertNotRegex(WORKFLOW, r'(?m)^\s*-\s*uses:')
         self.assertIn('workflow_run:', WORKFLOW)
         self.assertNotIn('pull_request_target:', WORKFLOW)
         self.assertIn("github.event.workflow_run.actor.login == 'dependabot[bot]'", WORKFLOW)
         self.assertNotIn('run_started_at', WORKFLOW)
-        self.assertIn('Approval is not a CI attestation', WORKFLOW)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", WORKFLOW)
+        self.assertIn(".merged == true", WORKFLOW)
+        self.assertIn('--force-with-lease="$ref:$SHA"', WORKFLOW)
         self.assertNotIn('--admin', WORKFLOW)
 
 
@@ -274,10 +278,10 @@ class CiEfficiencyTests(unittest.TestCase):
         for job in ['rust', 'tooling']:
             self.assertIn(f"  {job}:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'\n", ci)
 
-    def test_dependabot_merge_runs_only_for_dependabot_ci_starts(self):
-        self.assertIn('types: [requested]', WORKFLOW)
+    def test_dependabot_merge_runs_only_after_ci_finishes(self):
+        self.assertIn('types: [completed]', WORKFLOW)
         self.assertIn("branches: ['dependabot/**']", WORKFLOW)
-        self.assertNotIn('completed', WORKFLOW)
+        self.assertNotIn('requested', WORKFLOW)
 
     def test_every_job_on_a_runner_has_a_timeout(self):
         import re
