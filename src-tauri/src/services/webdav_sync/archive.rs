@@ -38,7 +38,7 @@ fn io_context_localized(
 // ---------------------------------------------------------------------------
 
 pub struct SkillsBackup {
-    _tmp: TempDir,
+    tmp: TempDir,
     backup_path: PathBuf,
     ssot_dir: PathBuf,
 }
@@ -60,17 +60,38 @@ impl SkillsBackup {
             copy_dir_recursive(&ssot, &backup_path)?;
         }
         Ok(Self {
-            _tmp: tmp,
+            tmp,
             backup_path,
             ssot_dir: ssot,
         })
     }
 
     pub fn restore(self) -> Result<(), AppError> {
+        if let Err(error) = self.restore_files() {
+            if self.backup_path.try_exists().unwrap_or(true) {
+                // TempDir would otherwise delete the last recovery copy on return.
+                let _ = self.tmp.keep();
+                let path = self.backup_path.display();
+                return Err(localized(
+                    "sync.skills_rollback_backup_retained",
+                    format!("技能回滚失败：{error}。已保留恢复副本：{path}"),
+                    format!("Skill rollback failed: {error}. Recovery copy retained at {path}"),
+                ));
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn restore_files(&self) -> Result<(), AppError> {
+        let has_backup = self
+            .backup_path
+            .try_exists()
+            .map_err(|e| AppError::io(&self.backup_path, e))?;
         if self.ssot_dir.exists() {
             fs::remove_dir_all(&self.ssot_dir).map_err(|e| AppError::io(&self.ssot_dir, e))?;
         }
-        if self.backup_path.exists() {
+        if has_backup {
             create_managed_config_dir_all(&self.ssot_dir)?;
             copy_dir_recursive(&self.backup_path, &self.ssot_dir)?;
         }
@@ -238,6 +259,15 @@ pub fn zip_dir_recursive(
                 })?;
             zip_dir_recursive(root, &real_path, writer, options, visited)?;
         } else {
+            #[cfg(unix)]
+            let options = {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = fs::metadata(&real_path)
+                    .map_err(|e| AppError::io(&real_path, e))?
+                    .permissions()
+                    .mode();
+                options.unix_permissions(mode & 0o755)
+            };
             writer.start_file(&rel_str, options).map_err(|e| {
                 localized(
                     "webdav.sync.zip_start_file_failed",
@@ -323,7 +353,9 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
         }
-        let mut out = fs::File::create(&out_path).map_err(|e| AppError::io(&out_path, e))?;
+        // Reject aliases before publishing the tree. Truncating an earlier entry
+        // would let a later payload inherit its executable permissions.
+        let mut out = fs::File::create_new(&out_path).map_err(|e| AppError::io(&out_path, e))?;
         let _written = copy_entry_with_total_limit(
             &mut entry,
             &mut out,
@@ -331,6 +363,19 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
             MAX_ZIP_EXTRACT_BYTES,
             &out_path,
         )?;
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode().filter(|_| !entry.is_symlink()) {
+            use std::os::unix::fs::PermissionsExt;
+            // Never restore special bits or grant new readers beyond the local umask.
+            let local = out
+                .metadata()
+                .map_err(|e| AppError::io(&out_path, e))?
+                .permissions()
+                .mode();
+            let safe = 0o600 | (mode & local & 0o044) | (mode & 0o111 & (local >> 2));
+            out.set_permissions(fs::Permissions::from_mode(safe))
+                .map_err(|e| AppError::io(&out_path, e))?;
+        }
     }
 
     let ssot = SkillService::get_ssot_dir()?;
@@ -349,22 +394,44 @@ pub fn restore_skills_zip(raw: &[u8]) -> Result<(), AppError> {
     }
 
     // 原子替换：先 rename 到 .bak，再 copy，失败则回滚
-    if ssot.exists() {
+    let had_original = ssot.try_exists().map_err(|e| AppError::io(&ssot, e))?;
+    if had_original {
         fs::rename(&ssot, &bak).map_err(|e| AppError::io(&ssot, e))?;
     }
 
-    if let Err(e) =
+    if let Err(error) =
         create_managed_config_dir_all(&ssot).and_then(|_| copy_dir_recursive(&extracted, &ssot))
     {
-        if bak.exists() {
-            let _ = fs::remove_dir_all(&ssot);
-            let _ = fs::rename(&bak, &ssot);
+        if had_original {
+            return Err(rollback_extraction(&ssot, &bak, error));
         }
-        return Err(e);
+        return Err(error);
     }
 
-    let _ = fs::remove_dir_all(&bak);
+    if had_original {
+        let _ = fs::remove_dir_all(&bak);
+    }
     Ok(())
+}
+
+fn rollback_extraction(ssot: &Path, backup: &Path, failure: AppError) -> AppError {
+    let restore = || -> std::io::Result<()> {
+        if ssot.try_exists()? {
+            fs::remove_dir_all(ssot)?;
+        }
+        fs::rename(backup, ssot)
+    };
+    match restore() {
+        Ok(()) => failure,
+        Err(error) => {
+            let path = backup.display();
+            localized(
+                "sync.skills_extraction_rollback_failed",
+                format!("恢复技能失败：{failure}。回滚失败：{error}。原目录保留在 {path}"),
+                format!("Skill restore failed: {failure}. Rollback failed: {error}. Original directory retained at {path}"),
+            )
+        }
+    }
 }
 
 /// 带总量限制的流式复制，在写入前检查大小是否超限。
@@ -521,6 +588,91 @@ mod tests {
             .read_to_string(&mut content)
             .unwrap();
         assert_eq!(content, "instructions");
+    }
+
+    #[test]
+    fn rollback_reports_original_directory_when_replacement_cannot_be_removed() {
+        let root = tempdir().unwrap();
+        let backup = root.path().join("skills.bak");
+        fs::create_dir(&backup).unwrap();
+        fs::write(backup.join("keep"), "original").unwrap();
+        let dest = root.path().join("skills");
+        fs::write(&dest, "unrelated").unwrap();
+        let error = rollback_extraction(&dest, &backup, AppError::Message("copy failed".into()));
+        let message = error.to_string();
+        assert!(message.contains("copy failed"));
+        assert!(message.contains(&backup.display().to_string()));
+        assert_eq!(fs::read_to_string(backup.join("keep")).unwrap(), "original");
+        assert_eq!(fs::read_to_string(dest).unwrap(), "unrelated");
+    }
+
+    #[test]
+    fn rollback_failure_keeps_the_only_recovery_copy() {
+        let root = tempdir().unwrap();
+        let tmp = tempfile::tempdir_in(root.path()).unwrap();
+        let backup_path = tmp.path().join("skills-backup");
+        fs::create_dir(&backup_path).unwrap();
+        fs::write(backup_path.join("keep"), "original").unwrap();
+        let ssot_dir = root.path().join("blocked");
+        fs::write(&ssot_dir, "occupied").unwrap();
+        let backup = SkillsBackup {
+            tmp,
+            backup_path: backup_path.clone(),
+            ssot_dir,
+        };
+        let error = backup.restore().unwrap_err();
+        assert_eq!(
+            fs::read_to_string(backup_path.join("keep")).unwrap(),
+            "original"
+        );
+        assert!(error
+            .to_string()
+            .contains(&backup_path.display().to_string()));
+    }
+
+    #[test]
+    #[serial_test::serial(home_settings)]
+    fn archive_rejects_aliased_paths_before_replacing_local_skills() {
+        let root = tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(root.path());
+        let original = SkillService::get_ssot_dir().unwrap().join("original");
+        fs::write(&original, "keep").unwrap();
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for name in ["run", "./run"] {
+            zip.start_file(name, zip_file_options()).unwrap();
+            zip.write_all(name.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        let error = restore_skills_zip(&bytes).unwrap_err();
+        assert!(
+            matches!(error, AppError::Io { source, .. } if source.kind() == std::io::ErrorKind::AlreadyExists)
+        );
+        assert_eq!(fs::read_to_string(original).unwrap(), "keep");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[serial_test::serial(home_settings)]
+    fn skill_archive_preserves_safe_execute_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::isolated(root.path());
+        let source = root.path().join("source");
+        fs::create_dir(&source).unwrap();
+        let script = source.join("run");
+        fs::write(&script, "#!/bin/sh").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o6750)).unwrap();
+        let path = root.path().join("skills.zip");
+        let mut zip = zip_test_dir(&source, &path);
+        assert_eq!(
+            zip.by_name("run").unwrap().unix_mode().unwrap() & 0o7777,
+            0o750
+        );
+        restore_skills_zip(&fs::read(path).unwrap()).unwrap();
+        let out = SkillService::get_ssot_dir().unwrap().join("run");
+        let restored = fs::metadata(out).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(restored & 0o700, 0o700);
+        assert_eq!(restored & !0o750, 0, "respect restrictive umasks");
     }
 
     #[test]
