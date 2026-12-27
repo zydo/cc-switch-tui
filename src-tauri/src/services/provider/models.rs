@@ -19,6 +19,48 @@ const KNOWN_COMPAT_SUFFIXES: &[&str] = &[
     "/claude",
 ];
 
+fn parse_provider_models(json: &Value) -> Vec<String> {
+    fn field<'a>(item: &'a Value, key: &str) -> Option<&'a str> {
+        item.get(key)?
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    // Prefer OpenAI's data array, then Gemini/New API, then a bare array.
+    for (rows, named) in [
+        (json.get("data"), false),
+        (json.get("models"), true),
+        (Some(json), false),
+    ] {
+        let Some(rows) = rows.and_then(Value::as_array) else {
+            continue;
+        };
+        let mut seen = HashSet::new();
+        let models: Vec<String> = rows
+            .iter()
+            .filter_map(|item| {
+                if !named {
+                    return field(item, "id");
+                }
+                field(item, "slug")
+                    .or_else(|| field(item, "id"))
+                    .or_else(|| {
+                        let name = field(item, "name")?;
+                        let id = name.strip_prefix("models/").unwrap_or(name).trim();
+                        (!id.is_empty()).then_some(id)
+                    })
+            })
+            .filter(|id| seen.insert(*id))
+            .map(str::to_owned)
+            .collect();
+        if !models.is_empty() {
+            return models;
+        }
+    }
+    Vec::new()
+}
+
 impl ProviderService {
     /// 尝试从远端拉取模型列表
     pub async fn fetch_provider_models(
@@ -55,46 +97,8 @@ impl ProviderService {
                 Ok(resp) => {
                     if resp.status().is_success() {
                         if let Ok(json) = resp.json::<Value>().await {
-                            let mut models = Vec::new();
-
-                            // 测试格式 1: OpenAI 兼容格式 {"data": [{"id": "gpt-4o"}]}
-                            if let Some(data) = json.get("data").and_then(|d| d.as_array()) {
-                                for item in data {
-                                    if let Some(id) = item.get("id").and_then(|i| i.as_str()) {
-                                        models.push(id.to_string());
-                                    }
-                                }
-                            }
-
-                            // 测试格式 2: Gemini 格式 {"models": [{"name": "models/gemini-pro"}]}
-                            if models.is_empty() {
-                                if let Some(data) = json.get("models").and_then(|d| d.as_array()) {
-                                    for item in data {
-                                        if let Some(name) =
-                                            item.get("name").and_then(|i| i.as_str())
-                                        {
-                                            let id = name.strip_prefix("models/").unwrap_or(name);
-                                            models.push(id.to_string());
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 测试格式 3: 直接的数组格式 [{"id": "llama-3"}]
-                            if models.is_empty() {
-                                if let Some(arr) = json.as_array() {
-                                    for item in arr {
-                                        if let Some(id) = item.get("id").and_then(|i| i.as_str()) {
-                                            models.push(id.to_string());
-                                        }
-                                    }
-                                }
-                            }
-
+                            let models = parse_provider_models(&json);
                             if !models.is_empty() {
-                                // 保序去重，避免非相邻重复项残留。
-                                let mut seen = HashSet::new();
-                                models.retain(|model| seen.insert(model.clone()));
                                 return Ok(models);
                             } else {
                                 last_err_zh =
@@ -188,7 +192,30 @@ fn strip_compat_suffix(base: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::build_provider_model_candidate_urls;
+    use super::{build_provider_model_candidate_urls, parse_provider_models};
+    use serde_json::json;
+
+    #[test]
+    fn model_ids_keep_order_and_skip_blank_candidates() {
+        let response = json!({"data":[{"id":" "}], "models":[
+            {"slug":"alpha","id":"wrong","name":"wrong"},
+            {"slug":"","id":"beta","name":"wrong"},
+            {"name":"models/gamma"}, {"name":"delta"}, {"name":"models/"},
+            {"id":"alpha"}, {"name":"  "}, null
+        ]});
+        assert_eq!(
+            parse_provider_models(&response),
+            ["alpha", "beta", "gamma", "delta"]
+        );
+        assert_eq!(
+            parse_provider_models(&json!({"data":[{"id":"x"}],"models":[{"id":"y"}]})),
+            ["x"]
+        );
+        assert_eq!(
+            parse_provider_models(&json!([{"id":"a"},{"id":""},{"id":"b"},{"id":"a"}])),
+            ["a", "b"]
+        );
+    }
 
     #[test]
     fn model_candidates_strip_deepseek_anthropic_suffix() {
