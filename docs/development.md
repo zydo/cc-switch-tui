@@ -55,6 +55,8 @@ src-tauri/src/
 
 Contributions to this independently maintained fork are welcome. Both interactive TUI and scriptable CLI workflows are in scope.
 
+By submitting a new original contribution, you agree to license it under [MITNC-1.0](../LICENSE). Submit only work you have the right to license. Identify any upstream or third-party material and preserve its notices. In a patch to an MIT file, only your new original work takes the new license.
+
 **Before submitting PRs:**
 - Pass format check: `cargo fmt --check`
 - Pass linter: `cargo clippy`

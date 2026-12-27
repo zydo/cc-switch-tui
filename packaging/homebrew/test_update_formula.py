@@ -35,6 +35,19 @@ class FormulaTests(unittest.TestCase):
                 self.assertEqual(request.get_header("Authorization"), expected)
                 self.assertNotIn("Authorization", request.headers)
 
+    def test_license_tracks_the_release_boundary(self):
+        sums = "\n".join("a" * 64 + "  " + name for name in module.ASSETS.values())
+        for version in ("0.1.0", "0.1.4"):
+            text = module.formula(version, sums)
+            self.assertIn("  license :cannot_represent\n", text)
+            self.assertIn("Stable releases through v0.1.4 are MIT", text)
+            self.assertIn("HEAD includes both MIT and MITNC-1.0", text)
+            self.assertNotIn('  license "MIT"\n', text)
+        for version in ("0.1.5", "0.1.10", "0.2.0"):
+            self.assertIn(
+                'license all_of: ["MIT", :cannot_represent]', module.formula(version, sums)
+            )
+
     def test_stable_formula_uses_immutable_assets_and_checksums(self):
         sums = "\n".join("a" * 64 + "  " + name for name in module.ASSETS.values())
         result = module.formula("0.1.0", sums)

@@ -150,7 +150,9 @@ Press `?` for contextual help. For scripts and individual commands, see the
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+[MIT](LICENSE) continues to cover CC-Switch, CC-Switch CLI and this fork’s changes through `dc1c2c1f`, including releases through v0.1.4. Only new original contributions after that commit use [MITNC-1.0](LICENSE), a source-available license that excludes Anthropic. Third-party material keeps its own terms.
+
+The [crawler policy](robots.txt) asks ClaudeBot to skip training collection. Search and user-requested browsing remain enabled. This preference does not narrow the license exclusions.
 
 Copyright © 2025 Jason Young, © 2025 saladday, and © 2026 zydo.
 

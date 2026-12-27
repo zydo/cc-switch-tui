@@ -90,6 +90,17 @@ def formula(version, sums):
             + f'sha256 "{digests[name]}"'
         )
 
+    # Homebrew has one license field for both stable and HEAD. It cannot
+    # express different terms per spec or an SPDX identifier for MITNC.
+    legacy = tuple(map(int, version.split("."))) <= (0, 1, 4)
+    license_dsl = ":cannot_represent" if legacy else 'all_of: ["MIT", :cannot_represent]'
+    caveats = ""
+    if legacy:
+        caveats = """
+  def caveats
+    "Stable releases through v0.1.4 are MIT. HEAD includes both MIT and MITNC-1.0."
+  end
+"""
     requirement = Path(__file__).with_name("rust_requirement.rb").read_text()
     return (
         requirement
@@ -97,7 +108,7 @@ def formula(version, sums):
   desc "Independent TUI manager for coding assistant configurations"
   homepage "https://github.com/{REPOSITORY}"
   version "{version}"
-  license "MIT"
+  license {license_dsl}
 
   on_macos do
 {entry("mac", 4)}
@@ -130,7 +141,7 @@ def formula(version, sums):
     generate_completions_from_executable(bin/"cc-switch-tui", "completions",
                                          shells: [:bash, :zsh, :fish])
   end
-
+{caveats}
   test do
     ENV["HOME"] = testpath
     ENV["CC_SWITCH_TUI_CONFIG_DIR"] = testpath/".cc-switch-tui"

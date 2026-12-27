@@ -14,7 +14,11 @@
       ];
       forAllSystems = f:
         nixpkgs.lib.genAttrs systems (system:
-          f system (import nixpkgs { inherit system; }));
+          f system (import nixpkgs {
+            inherit system;
+            # MITNC is non-free. Limit the exception to this flake's own package.
+            config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == cargoManifest.package.name;
+          }));
     in
     {
       packages = forAllSystems (system: pkgs:
@@ -40,11 +44,23 @@
             # intended to build and install the CLI on NixOS without depending on
             # host-specific assistant CLIs or live config fixtures during checkPhase.
             doCheck = false;
+            postInstall = ''
+              install -Dm644 ${./LICENSE} "$out/share/doc/cc-switch-tui/LICENSE"
+            '';
 
             meta = with pkgs.lib; {
               description = "CLI and TUI for managing coding assistant providers, prompts, skills, and MCP servers";
               homepage = "https://github.com/zydo/cc-switch-tui";
-              license = licenses.mit;
+              license = [
+                licenses.mit
+                {
+                  shortName = "MITNC-1.0";
+                  fullName = "MIT + NO CLAUDE License";
+                  url = "https://github.com/zydo/cc-switch-tui/blob/main/LICENSE";
+                  free = false;
+                  redistributable = true;
+                }
+              ];
               mainProgram = "cc-switch-tui";
               platforms = platforms.unix;
             };

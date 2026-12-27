@@ -147,7 +147,9 @@ cc-switch-tui
 
 ## 许可证
 
-采用 [MIT 许可证](LICENSE)。
+CC-Switch、CC-Switch CLI 以及本分支截至 `dc1c2c1f`（含）的改动继续适用 [MIT 许可证](LICENSE)，包括 v0.1.4 及此前的发行版。仅在此提交之后新增的原创贡献适用 [MITNC-1.0](LICENSE)。该许可证允许查看源码，但不向 Anthropic 授权。第三方材料保留各自的许可条款。
+
+[爬虫规则](robots.txt)仅要求 ClaudeBot 停止采集训练数据，保留搜索和用户主动发起的浏览功能。该规则不缩小许可证的排除范围。
 
 版权所有 © 2025 Jason Young、© 2025 saladday、© 2026 zydo。
 

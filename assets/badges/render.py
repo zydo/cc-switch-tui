@@ -113,7 +113,7 @@ def api(path):
     )
 
 
-def render(result, version, license_id):
+def render(result, version):
     return {
         "ci": status("CI", result),
         "version": badge("Version", version, BLUE),
@@ -121,7 +121,8 @@ def render(result, version, license_id):
             "Platform", "Windows | macOS | Linux", ("#8B5CF6", "#090C10")
         ),
         "rust": badge("Built with", "Rust", ("#DEA584", "#1F2328")),
-        "license": badge("License", license_id, GRAY),
+        # GitHub's single SPDX field cannot describe the contribution cutoff.
+        "license": badge("License", "MIT + MITNC-1.0", GRAY),
     }
 
 
@@ -130,6 +131,5 @@ if __name__ == "__main__":
     runs = api("actions/workflows/ci.yml/runs?branch=main&per_page=20")["workflow_runs"]
     run = next(r for r in runs if r["event"] in ("push", "workflow_dispatch"))
     version = api("releases/latest")["tag_name"]
-    license_id = api("license")["license"]["spdx_id"]
-    for name, svg in render(run["conclusion"], version, license_id).items():
+    for name, svg in render(run["conclusion"], version).items():
         Path(f"{name}.svg").write_text(svg, encoding="utf-8")

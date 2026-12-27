@@ -4,7 +4,7 @@
 
 Icons in `assets/agents/` identify supported third-party products. Brand names,
 logos, and trademarks belong to their respective owners. Their use does not imply
-affiliation, sponsorship, or endorsement. The project's MIT license does not grant
+affiliation, sponsorship, or endorsement. The project's licenses do not grant
 rights to third-party trademarks.
 
 Assets are copied without recoloring or changing their geometry. GitHub's theme

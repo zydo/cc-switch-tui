@@ -2,12 +2,17 @@
 
 ## Lineage and scope
 
-This independent MIT-licensed distribution starts at CC-Switch CLI **v5.11.4**, commit
+This independent distribution started from the MIT-licensed CC-Switch CLI **v5.11.4**, commit
 `9a2bdf5accd010d9f661370cf043dfe2828394b4`. Preserve the original copyright and license.
 The original changelog and release notes remain in the fixed upstream-base archive
 branch, not in this project's main-branch release documents. Upstream schema fixtures
 retain their original attribution. None of these are this fork's release history.
 Unmerged feature branches are not implicitly included in the fork foundation.
+
+The last fully MIT project snapshot is `dc1c2c1f0cc4db1a6c2438a795b4e66897da95d0`.
+Only new original contributions after that point use MITNC-1.0. Keep the scope
+notice and both texts together in [LICENSE](../LICENSE). The installer accepts a
+single license file in release archives. Preserve upstream licenses on imports.
 
 Local starting references:
 
