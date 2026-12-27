@@ -121,7 +121,9 @@ fn other_vendor_endpoints(
         XiaomiMimo => &[(OpenAiChat, "https://api.xiaomimimo.com/v1")],
         XiaomiMimoTokenPlan => &[(OpenAiChat, "https://token-plan-cn.xiaomimimo.com/v1")],
         OpenRouter => &[(OpenAiChat, "https://openrouter.ai/api/v1")],
-        DeepSeek | ZhipuGlm | ZhipuGlmEn | ModelScope | OpenCodeGo => &[],
+        ZhipuGlm => &[(OpenAiChat, "https://open.bigmodel.cn/api/coding/paas/v4")],
+        ZhipuGlmEn => &[(OpenAiChat, "https://api.z.ai/api/coding/paas/v4")],
+        DeepSeek | ModelScope | OpenCodeGo => &[],
     }
 }
 
@@ -252,7 +254,30 @@ fn agy_provider_preset(preset: BuiltinProviderPresetId) -> Option<Value> {
             "anthropic",
         )
     };
-    seed["settingsConfig"] = json!({"env":{"GEMINI_API_KEY":"","GOOGLE_GEMINI_BASE_URL":base},"gateway":{"wireProtocol":protocol,"models":[model],"defaultModel":model}});
+    // Native gateway limits differ from the working window in a Codex profile.
+    let (context, output) = match preset {
+        DeepSeek => (1_048_576, 393_216),
+        ZhipuGlm | ZhipuGlmEn => (1_048_576, 131_072),
+        // agy reserves at least half of the context for input.
+        Kimi => (1_048_576, 524_288),
+        Qwen => (1_000_000, 131_072),
+        _ => return None,
+    };
+    seed["settingsConfig"] = json!({
+        "env": {"GEMINI_API_KEY": "", "GOOGLE_GEMINI_BASE_URL": base},
+        "gateway": {
+            "wireProtocol": protocol,
+            "models": [model],
+            "defaultModel": model,
+            "modelOptions": {
+                (model): {
+                    "maxTokens": context,
+                    "maxOutputTokens": output,
+                    "supportsThinking": true,
+                },
+            },
+        },
+    });
     seed.as_object_mut()?.remove("meta");
     Some(seed)
 }
@@ -329,15 +354,16 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
     match preset {
         Kimi | Qwen => {
             let (name, website, base, model, icon) = compatible_vendor_info(preset);
+            let long_model = format!("{model}[1M]");
             let mut seed = claude_provider(
                 name,
                 website,
                 base,
                 "ANTHROPIC_AUTH_TOKEN",
+                &long_model,
                 model,
-                model,
-                model,
-                model,
+                &long_model,
+                &long_model,
                 "cn_official",
                 icon,
                 "#6366F1",
@@ -365,10 +391,10 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://open.bigmodel.cn",
             "https://open.bigmodel.cn/api/anthropic",
             "ANTHROPIC_AUTH_TOKEN",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
+            "glm-5.4[1M]",
+            "glm-5.3-flash",
+            "glm-5.4[1M]",
+            "glm-5.4[1M]",
             "cn_official",
             "zhipu",
             "#0F62FE",
@@ -379,10 +405,10 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://z.ai",
             "https://api.z.ai/api/anthropic",
             "ANTHROPIC_AUTH_TOKEN",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
+            "glm-5.4[1M]",
+            "glm-5.3-flash",
+            "glm-5.4[1M]",
+            "glm-5.4[1M]",
             "cn_official",
             "zhipu",
             "#0F62FE",
@@ -407,10 +433,10 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://platform.minimaxi.com",
             "https://api.minimaxi.com/anthropic",
             "ANTHROPIC_AUTH_TOKEN",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3[1M]",
+            "MiniMax-M4[1M]",
+            "MiniMax-M3.1-Flash",
+            "MiniMax-M4[1M]",
+            "MiniMax-M4[1M]",
             "cn_official",
             "minimax",
             "#FF6B6B",
@@ -466,10 +492,10 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://openrouter.ai",
             "https://openrouter.ai/api",
             "ANTHROPIC_AUTH_TOKEN",
-            "anthropic/claude-sonnet-5.5",
+            "anthropic/claude-sonnet-5.6",
             "anthropic/claude-haiku-5.5",
-            "anthropic/claude-sonnet-5.5",
-            "anthropic/claude-opus-5.5",
+            "anthropic/claude-sonnet-5.6",
+            "anthropic/claude-opus-5.6",
             "aggregator",
             "openrouter",
             "#6566F1",
@@ -478,19 +504,22 @@ fn claude_provider_preset(preset: BuiltinProviderPresetId) -> Value {
     }
 }
 
-fn codex_config(provider_name: &str, base_url: &str, model: &str) -> String {
+fn codex_config(provider_name: &str, base_url: &str, model: &str, effort: &str) -> String {
     let context = if matches!(
         model.strip_prefix("openai/").unwrap_or(model),
         "gpt-6.2-sol" | "gpt-6.2-astra" | "gpt-6.3-astra"
     ) {
         "model_context_window = 1000000\n"
+    } else if provider_name == "zhipu_glm" && model == "glm-5.4" {
+        // BigModel recommends this working window within the 1M catalog limit.
+        "model_context_window = 512000\n"
     } else {
         ""
     };
     format!(
         r#"{context}model_provider = "custom"
 model = "{model}"
-model_reasoning_effort = "high"
+model_reasoning_effort = "{effort}"
 disable_response_storage = true
 
 [model_providers.custom]
@@ -523,8 +552,14 @@ fn codex_provider(
         meta.insert("codexChatReasoning".to_string(), reasoning);
     }
 
+    // A hard-coded TOML effort overrides the selected catalog entry in Codex.
+    let effort = model_catalog
+        .iter()
+        .find(|entry| entry["model"] == model)
+        .and_then(|entry| entry["defaultReasoningLevel"].as_str())
+        .unwrap_or("high");
     let mut settings = json!({
-        "config": codex_config(provider_name, base_url, model),
+        "config": codex_config(provider_name, base_url, model, effort),
     });
     if !model_catalog.is_empty() {
         settings["modelCatalog"] = json!({ "models": model_catalog });
@@ -561,6 +596,19 @@ fn chat_reasoning(
         reasoning["effortValueMode"] = json!(mode);
     }
     reasoning
+}
+
+// 2026-12-26: Z.ai and BigModel Coding Plan use Responses for Codex.
+fn glm_catalog_entry(model: &str, name: &str, input: &[&str]) -> Value {
+    json!({
+        "model": model,
+        "displayName": name,
+        "contextWindow": 1_048_576,
+        "inputModalities": input,
+        "supportsParallelToolCalls": true,
+        "reasoningLevels": ["low", "high", "max"],
+        "defaultReasoningLevel": "max",
+    })
 }
 
 fn mimo_catalog(include_ultraspeed: bool) -> Vec<Value> {
@@ -618,7 +666,13 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
                 icon,
                 "#6366F1",
                 Some("openai_chat"),
-                vec![json!({"model":model,"displayName":model})],
+                // Chat transport supports a thinking toggle, not the Responses effort menu.
+                vec![json!({
+                    "model": model,
+                    "displayName": if preset == Qwen { "Qwen3.8 Max" } else { "Kimi K3.1 Pro" },
+                    "contextWindow": if preset == Qwen { 983_616 } else { 1_048_576 },
+                    "inputModalities": ["text", "image"],
+                })],
                 None,
             )
         }
@@ -647,14 +701,14 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
                     "Zhipu GLM",
                     "https://open.bigmodel.cn",
                     "zhipu_glm",
-                    "https://open.bigmodel.cn/api/coding/paas/v4",
+                    "https://open.bigmodel.cn/api/v1",
                 )
             } else {
                 (
                     "Zhipu GLM en",
                     "https://z.ai",
                     "zhipu_glm_en",
-                    "https://api.z.ai/api/coding/paas/v4",
+                    "https://api.z.ai/api/v1",
                 )
             };
             codex_provider(
@@ -662,18 +716,17 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
                 website,
                 provider_name,
                 base_url,
-                "glm-5.3",
+                "glm-5.4",
                 "cn_official",
                 "zhipu",
                 "#0F62FE",
-                Some("openai_chat"),
-                vec![json!({
-                    "model": "glm-5.3",
-                    "displayName": "GLM-5.3",
-                    "contextWindow": 1_048_576,
-                    "reasoningLevels": ["none", "high"],
-                })],
-                Some(chat_reasoning("thinking", false, None)),
+                Some("openai_responses"),
+                vec![
+                    glm_catalog_entry("glm-5.4", "GLM-5.4", &["text", "image"]),
+                    glm_catalog_entry("glm-5.3", "GLM-5.3", &["text"]),
+                    glm_catalog_entry("glm-5.3-flash", "GLM-5.3-Flash", &["text", "image"]),
+                ],
+                None,
             )
         }
         ModelScope => codex_provider(
@@ -698,12 +751,22 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://platform.minimaxi.com",
             "minimax",
             "https://api.minimaxi.com/v1",
-            "MiniMax-M3.1-Flash",
+            "MiniMax-M4",
             "cn_official",
             "minimax",
             "#FF6B6B",
             Some("openai_responses"),
             vec![
+                json!({
+                    "model": "MiniMax-M4",
+                    "displayName": "MiniMax-M4",
+                    "contextWindow": 1_000_000,
+                    "reasoningLevels": ["low", "medium", "high", "xhigh", "max"],
+                    "defaultReasoningLevel": "max",
+                    "supportsParallelToolCalls": true,
+                    "inputModalities": ["text", "image"],
+                    "baseInstructions": "You are Codex, a coding agent based on MiniMax-M4. You and the user share the same workspace and collaborate to achieve the user's goals.",
+                }),
                 json!({
                     "model": "MiniMax-M3.1-Flash",
                     "displayName": "MiniMax-M3.1-Flash",
@@ -760,12 +823,13 @@ fn codex_provider_preset(preset: BuiltinProviderPresetId) -> Value {
             "https://opencode.ai/go",
             "opencode_go",
             "https://opencode.ai/zen/go/v1",
-            "glm-5.3",
+            "glm-5.4",
             "third_party",
             "opencode",
             "#211E1E",
             Some("openai_chat"),
             vec![
+                json!({ "model": "glm-5.4", "displayName": "GLM 5.4", "contextWindow": 1_000_000, "inputModalities": ["text", "image"], "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "high" }),
                 json!({ "model": "glm-5.3", "displayName": "GLM 5.3", "contextWindow": 1_000_000, "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "high" }),
                 json!({ "model": "glm-5.3-flash", "displayName": "GLM 5.3 Flash", "contextWindow": 1_000_000, "inputModalities": ["text", "image"], "reasoningLevels": ["low", "high", "max"], "defaultReasoningLevel": "high" }),
                 json!({ "model": "kimi-k3.1-pro", "displayName": "Kimi K3.1 Pro", "contextWindow": 1_048_576, "inputModalities": ["text", "image"], "reasoningLevels": ["max"] }),

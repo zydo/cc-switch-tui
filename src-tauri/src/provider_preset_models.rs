@@ -6,7 +6,7 @@ pub(crate) const CODEX_OAUTH_FAST_MODEL: &str = "gpt-6-luna";
 // Haiku slot is gpt-6-luna (272K). Keep the shared window at that maximum.
 pub(crate) const CODEX_OAUTH_CONTEXT_TOKENS: &str = "272000";
 
-pub(crate) const GEMINI_DEFAULT_MODEL: &str = "gemini-3.8-flash";
+pub(crate) const GEMINI_DEFAULT_MODEL: &str = "gemini-helium";
 
 /// Placeholder credential stored in cross-app subscription cards. The proxy
 /// takeover replaces it with its own token, so a card must never be treated as
@@ -35,7 +35,7 @@ mod tests {
     fn upstream_default_model_ids_are_pinned() {
         assert_eq!(CODEX_DEFAULT_MODEL, "gpt-6.2-sol");
         assert_eq!(CODEX_OAUTH_FAST_MODEL, "gpt-6-luna");
-        assert_eq!(GEMINI_DEFAULT_MODEL, "gemini-3.8-flash");
+        assert_eq!(GEMINI_DEFAULT_MODEL, "gemini-helium");
     }
 
     #[test]

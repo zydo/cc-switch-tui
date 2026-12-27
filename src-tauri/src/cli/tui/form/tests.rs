@@ -190,19 +190,19 @@ fn provider_add_form_claude_builtin_presets_match_upstream_fields() {
         (
             "Zhipu GLM",
             "https://open.bigmodel.cn/api/anthropic",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
+            "glm-5.4[1M]",
+            "glm-5.3-flash",
+            "glm-5.4[1M]",
+            "glm-5.4[1M]",
             ClaudeApiKeyField::AuthToken,
         ),
         (
             "Zhipu GLM en",
             "https://api.z.ai/api/anthropic",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
-            "glm-5.3[1M]",
+            "glm-5.4[1M]",
+            "glm-5.3-flash",
+            "glm-5.4[1M]",
+            "glm-5.4[1M]",
             ClaudeApiKeyField::AuthToken,
         ),
         (
@@ -217,10 +217,10 @@ fn provider_add_form_claude_builtin_presets_match_upstream_fields() {
         (
             "MiniMax",
             "https://api.minimaxi.com/anthropic",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3.1-Flash[1M]",
-            "MiniMax-M3[1M]",
+            "MiniMax-M4[1M]",
+            "MiniMax-M3.1-Flash",
+            "MiniMax-M4[1M]",
+            "MiniMax-M4[1M]",
             ClaudeApiKeyField::AuthToken,
         ),
         (
@@ -253,10 +253,10 @@ fn provider_add_form_claude_builtin_presets_match_upstream_fields() {
         (
             "OpenRouter",
             "https://openrouter.ai/api",
-            "anthropic/claude-sonnet-5.5",
+            "anthropic/claude-sonnet-5.6",
             "anthropic/claude-haiku-5.5",
-            "anthropic/claude-sonnet-5.5",
-            "anthropic/claude-opus-5.5",
+            "anthropic/claude-sonnet-5.6",
+            "anthropic/claude-opus-5.6",
             ClaudeApiKeyField::AuthToken,
         ),
     ];
@@ -304,18 +304,18 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
         (
             "Zhipu GLM",
             "zhipu_glm",
-            "https://open.bigmodel.cn/api/coding/paas/v4",
-            "glm-5.3",
-            "openai_chat",
-            1,
+            "https://open.bigmodel.cn/api/v1",
+            "glm-5.4",
+            "openai_responses",
+            3,
         ),
         (
             "Zhipu GLM en",
             "zhipu_glm_en",
-            "https://api.z.ai/api/coding/paas/v4",
-            "glm-5.3",
-            "openai_chat",
-            1,
+            "https://api.z.ai/api/v1",
+            "glm-5.4",
+            "openai_responses",
+            3,
         ),
         (
             "ModelScope",
@@ -329,9 +329,9 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
             "MiniMax",
             "minimax",
             "https://api.minimaxi.com/v1",
-            "MiniMax-M3.1-Flash",
+            "MiniMax-M4",
             "openai_responses",
-            2,
+            3,
         ),
         (
             "Xiaomi MiMo",
@@ -353,9 +353,9 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
             "OpenCode Go",
             "opencode_go",
             "https://opencode.ai/zen/go/v1",
-            "glm-5.3",
+            "glm-5.4",
             "openai_chat",
-            5,
+            6,
         ),
         (
             "OpenRouter",
@@ -392,6 +392,28 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
         assert!(config.contains(&format!("model = \"{model}\"")), "{label}");
         assert!(config.contains("wire_api = \"responses\""), "{label}");
         assert_eq!(models.len(), catalog_len, "{label}");
+        let toml: toml::Value = config.parse().unwrap();
+        if let Some(default) = models
+            .first()
+            .and_then(|m| m["defaultReasoningLevel"].as_str())
+        {
+            assert_eq!(
+                toml["model_reasoning_effort"].as_str(),
+                Some(default),
+                "{label}"
+            );
+        }
+        if model == "glm-5.4" && api_format == "openai_responses" {
+            assert_eq!(models[0]["contextWindow"], 1_048_576);
+            assert_eq!(models[0]["inputModalities"], json!(["text", "image"]));
+            assert_eq!(models[0]["reasoningLevels"], json!(["low", "high", "max"]));
+            assert_eq!(models[0]["supportsParallelToolCalls"], true);
+            assert_eq!(toml["model_reasoning_effort"].as_str(), Some("max"));
+            assert_eq!(models[1]["inputModalities"], json!(["text"]));
+            if provider_name == "zhipu_glm" {
+                assert_eq!(toml["model_context_window"].as_integer(), Some(512_000));
+            }
+        }
         assert!(provider.get("apiKeyUrl").is_none(), "{label}");
     }
 
@@ -415,7 +437,7 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
         "zen"
     );
     assert_eq!(
-        opencode["settingsConfig"]["modelCatalog"]["models"][3]["reasoningLevels"],
+        opencode["settingsConfig"]["modelCatalog"]["models"][4]["reasoningLevels"],
         json!(["low", "high", "max"])
     );
 
@@ -427,9 +449,9 @@ fn provider_add_form_codex_builtin_presets_match_upstream_fields() {
     assert_eq!(minimax_model["inputModalities"], json!(["text", "image"]));
     assert_eq!(
         minimax_model["baseInstructions"],
-        "You are Codex, a coding agent based on MiniMax-M3.1-Flash. You and the user share the same workspace and collaborate to achieve the user's goals."
+        "You are Codex, a coding agent based on MiniMax-M4. You and the user share the same workspace and collaborate to achieve the user's goals."
     );
-    let m3 = &minimax["settingsConfig"]["modelCatalog"]["models"][1];
+    let m3 = &minimax["settingsConfig"]["modelCatalog"]["models"][2];
     assert_eq!(m3["model"], "MiniMax-M3");
     assert_eq!(m3["reasoningLevels"], json!(["none", "high"]));
     assert_eq!(m3["contextWindow"], 1_000_000);
@@ -6903,7 +6925,16 @@ fn agy_vendor_templates_match_cli_and_keep_upstream_protocol_after_editing() {
             cli.settings_config["gateway"]["defaultModel"]
         );
         let provider: Provider = serde_json::from_value(value).unwrap();
-        crate::agy_config::projection(&provider).unwrap();
+        let projected = crate::agy_config::projection(&provider).unwrap();
+        let entry = &projected.top["models"]["list"][0];
+        let (context, output) = match template {
+            ProviderAddTemplate::Deepseek => (1_048_576, 393_216),
+            ProviderAddTemplate::Kimi => (1_048_576, 524_288),
+            ProviderAddTemplate::Qwen => (1_000_000, 131_072),
+            _ => (1_048_576, 131_072),
+        };
+        assert_eq!(entry["maxTokens"], context, "{label}");
+        assert_eq!(entry["maxOutputTokens"], output, "{label}");
         assert_eq!(
             crate::pool::requires_routing(&AppType::Agy, &provider),
             protocol == "anthropic"

@@ -2092,10 +2092,19 @@ impl Database {
                 "1.00",
                 "12.50",
             ),
+            ("claude-opus-5-6", "Claude Opus 5.6", "4", "20", "0.20", "5"),
             // Claude Opus 5.5（2026-09-23 发布；缓存读为 0.05x = $0.20，非常规 0.1x）
             ("claude-opus-5-5", "Claude Opus 5.5", "4", "20", "0.20", "5"),
             // Claude Opus 5（与 Opus 4.8 同价位；fast mode $10/$50 不入表）
             ("claude-opus-5", "Claude Opus 5", "5", "25", "0.50", "6.25"),
+            (
+                "claude-sonnet-5-6",
+                "Claude Sonnet 5.6",
+                "2",
+                "10",
+                "0.10",
+                "2.50",
+            ),
             // Claude Sonnet 5.5（缓存读 0.05x = $0.10，非 Sonnet 5 的 $0.20）
             (
                 "claude-sonnet-5-5",
@@ -2473,6 +2482,14 @@ impl Database {
             ("gpt-4.1", "GPT-4.1", "2", "8", "0.50", "0"),
             ("gpt-4.1-mini", "GPT-4.1 Mini", "0.40", "1.60", "0.10", "0"),
             ("gpt-4.1-nano", "GPT-4.1 Nano", "0.10", "0.40", "0.025", "0"),
+            (
+                "gemini-helium",
+                "Gemini Helium",
+                "1.50",
+                "7.50",
+                "0.075",
+                "0",
+            ),
             // Gemini 3.8 Flash introduction pricing, valid through 2026-12-31;
             // list price from 2027-01-01 is 1.50/7.50/0.15.
             (
@@ -2852,6 +2869,7 @@ impl Database {
                 "0.375",
             ),
             // MiniMax 官方 PAYG 标准档（≤512K）；长上下文阶梯价格暂不由静态目录表达。
+            ("minimax-m4", "MiniMax M4", "0.80", "3.10", "0.05", "0"),
             ("minimax-m3", "MiniMax M3", "0.30", "1.20", "0.06", "0"),
             (
                 "minimax-m3.1-flash",
@@ -2869,6 +2887,7 @@ impl Database {
             ("glm-5.2", "GLM-5.2", "1.4", "4.4", "0.26", "0"),
             ("glm-5-turbo", "GLM-5-Turbo", "1.2", "4", "0.24", "0"),
             ("glm-5v-turbo", "GLM-5V-Turbo", "1.2", "4", "0.24", "0"),
+            ("glm-5.4", "GLM-5.4", "1.4", "4.4", "0.26", "0"),
             ("glm-5.3", "GLM-5.3", "1.4", "4.4", "0.26", "0"),
             (
                 "glm-5.3-flash",

@@ -311,7 +311,7 @@ fn a_vendor_preset_serves_every_app_from_its_own_endpoint() {
     let id = claude.id.clone();
     ProviderService::add(&state, AppType::Claude, claude).unwrap();
 
-    // One pool provider with both of the vendor's endpoints.
+    // One pool provider with all three vendor endpoints.
     let pool = ProviderService::pool(&state).unwrap();
     assert_eq!(pool.len(), 1);
     let formats: Vec<_> = pool[0]
@@ -323,10 +323,18 @@ fn a_vendor_preset_serves_every_app_from_its_own_endpoint() {
     assert!(formats.contains(&WireFormat::Anthropic), "{formats:?}");
     assert!(formats.contains(&WireFormat::OpenAiChat), "{formats:?}");
 
-    // Codex uses the OpenAI-compatible endpoint with its own preset's models.
+    assert!(
+        formats.contains(&WireFormat::OpenAiResponses),
+        "{formats:?}"
+    );
+
+    // Codex uses Responses while Chat stays available for other clients.
     let codex = ProviderService::list(&state, AppType::Codex).unwrap()[&id].clone();
     let config = codex.settings_config["config"].as_str().unwrap();
-    assert!(config.contains("/api/coding/paas/v4"), "{config}");
+    assert!(
+        config.contains("https://open.bigmodel.cn/api/v1"),
+        "{config}"
+    );
     assert!(!config.contains("/api/anthropic"), "{config}");
     assert_eq!(
         codex.settings_config["auth"]["OPENAI_API_KEY"],

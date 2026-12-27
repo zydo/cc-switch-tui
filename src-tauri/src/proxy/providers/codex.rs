@@ -1039,6 +1039,7 @@ wire_api = "chat"
             "high".to_string(),
             "max".to_string(),
         ]);
+        assert_eq!(levels("glm-5.4"), expected);
         assert_eq!(levels("glm-5.3"), expected);
         assert_eq!(levels("deepseek-v4.1-flash"), expected);
         assert!(levels("mimo-v2.6-pro").is_none());

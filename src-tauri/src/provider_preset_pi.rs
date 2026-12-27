@@ -123,11 +123,23 @@ fn claude_adaptive(name: &str, id: &str) -> Value {
 }
 
 fn claude_sonnet(id: &str) -> Value {
-    claude_model("Claude Sonnet 5.5", id)
+    claude_model("Claude Sonnet 5.6", id)
 }
 
 fn claude_opus(id: &str) -> Value {
-    claude_adaptive("Claude Opus 5.5", id)
+    claude_adaptive("Claude Opus 5.6", id)
+}
+
+fn glm_5_4(context: u32) -> Value {
+    json!({
+        "name": "GLM-5.4",
+        "reasoning": true,
+        "input": ["text", "image"],
+        "contextWindow": context,
+        "maxTokens": 131_072,
+        "id": "glm-5.4",
+        "thinkingLevelMap": {},
+    })
 }
 
 fn glm_5_3() -> Value {
@@ -176,7 +188,7 @@ fn zhipu_glm_settings() -> Value {
         "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
         "api": "openai-completions",
         "apiKey": "",
-        "models": [glm_5_3()],
+        "models": [glm_5_4(1_048_576), glm_5_3()],
     })
 }
 
@@ -186,7 +198,7 @@ fn zhipu_glm_en_settings() -> Value {
         "baseUrl": "https://api.z.ai/api/coding/paas/v4",
         "api": "openai-completions",
         "apiKey": "",
-        "models": [glm_5_3()],
+        "models": [glm_5_4(1_048_576), glm_5_3()],
     })
 }
 
@@ -208,29 +220,33 @@ fn modelscope_settings() -> Value {
     })
 }
 
+fn minimax_model(id: &str) -> Value {
+    json!({
+        "name": id,
+        "reasoning": true,
+        "input": ["text", "image"],
+        "contextWindow": 1_000_000,
+        "maxTokens": 131_072,
+        "id": id,
+        "thinkingLevelMap": {
+            "off": null,
+            "minimal": null,
+            "low": "low",
+            "medium": "medium",
+            "high": "high",
+            "xhigh": "xhigh",
+            "max": "max",
+        },
+    })
+}
+
 fn minimax_settings() -> Value {
     json!({
         "name": "MiniMax",
         "baseUrl": "https://api.minimaxi.com/v1",
         "api": "openai-completions",
         "apiKey": "",
-        "models": [{
-            "name": "MiniMax-M3.1-Flash",
-            "reasoning": true,
-            "input": ["text", "image"],
-            "contextWindow": 1_000_000,
-            "maxTokens": 131_072,
-            "id": "MiniMax-M3.1-Flash",
-            "thinkingLevelMap": {
-                "off": null,
-                "minimal": null,
-                "low": "low",
-                "medium": "medium",
-                "high": "high",
-                "xhigh": "xhigh",
-                "max": "max",
-            },
-        }],
+        "models": [minimax_model("MiniMax-M4"), minimax_model("MiniMax-M3.1-Flash")],
     })
 }
 
@@ -315,12 +331,15 @@ fn opencode_go_settings() -> Value {
         "high": "high",
         "max": "max",
     });
+    let mut glm = glm_5_4(1_000_000);
+    glm["compat"] = opencode_compat(json!({}));
     json!({
         "name": "OpenCode Go",
         "baseUrl": "https://opencode.ai/zen/go/v1",
         "api": "openai-completions",
         "apiKey": "",
         "models": [
+            glm,
             {
                 "name": "GLM-5.3",
                 "reasoning": true,
@@ -413,8 +432,8 @@ fn openrouter_settings() -> Value {
         "api": "anthropic-messages",
         "apiKey": "",
         "models": [
-            claude_opus("anthropic/claude-opus-5.5"),
-            claude_sonnet("anthropic/claude-sonnet-5.5"),
+            claude_opus("anthropic/claude-opus-5.6"),
+            claude_sonnet("anthropic/claude-sonnet-5.6"),
             claude_model("Claude Haiku 5.5", "anthropic/claude-haiku-5.5"),
             claude_adaptive("Claude Fable 5.2", "anthropic/claude-fable-5.2"),
         ],
