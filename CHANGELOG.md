@@ -5,6 +5,15 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 ## Unreleased
 
+## 0.1.5 — 2026-12-26
+
+- Refresh provider presets for GLM-5.4, MiniMax M4, Claude Opus and Sonnet 5.6, and Gemini Helium. Use the selected catalog model’s default reasoning effort in new Codex configurations.
+- Verify the subscription card worker before publishing local addresses, fix localhost binding and route reporting, and limit decompressed proxy request sizes.
+- Preserve restore inputs, keep SQL exports private, and report follow-up failures separately when local changes have already succeeded.
+- Include Antigravity in bulk skill changes, show all skill and MCP targets, and accept the documented CLI app names.
+- Reject directory targets in installers. Document S3 sync, snapshot replacement and safe development commands in all three languages.
+- Apply MITNC-1.0 to new original contributions after `dc1c2c1f`. Earlier MIT work retains its license. See [LICENSE](LICENSE) for the scope and both texts.
+
 ## 0.1.4 — 2026-12-13
 
 - Convert every pair of wire formats (Anthropic Messages, OpenAI Chat, OpenAI Responses, Gemini) through one intermediate representation modelled on Open Responses, replacing the pairwise converters.
