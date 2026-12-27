@@ -13,16 +13,20 @@ This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-swi
 
 ## Commands
 
+Run these commands from the repository root. Building, formatting and linting are safe on the host.
+
 ```bash
-cd src-tauri
+(cd src-tauri && cargo build --release)
+(cd src-tauri && cargo fmt --check)
+(cd src-tauri && cargo clippy)
+```
 
-cargo run                            # Development mode
-cargo run -- provider list           # Run specific command
-cargo build --release                # Build release
+**Use the Docker sandbox for the app and tests.** Even `provider list` can import live configurations or recover proxy settings at startup. Tests can also write to your home directory. The sandbox uses an isolated home and copies only Git-tracked files. Include new source files with `git add -N <path>`.
 
-cargo fmt                            # Format code
-cargo clippy                         # Lint code
-cargo test                           # Run tests
+```bash
+scripts/sandbox.sh -- cargo run
+scripts/sandbox.sh -- cargo run -- provider list
+scripts/sandbox.sh
 ```
 
 ## Library-only Builds
@@ -60,7 +64,7 @@ By submitting a new original contribution, you agree to license it under [MITNC-
 **Before submitting PRs:**
 - Pass format check: `cargo fmt --check`
 - Pass linter: `cargo clippy`
-- Pass tests: `cargo test`
+- Pass tests: `scripts/sandbox.sh`
 - Open an issue for discussion first
 
 ## GitHub workflows

@@ -12,22 +12,29 @@ Inspect and control daemon-managed per-app proxy routes for supported apps.
 
 The local proxy can route Claude Code, Codex, Gemini, Grok Build, and Antigravity API providers through CC-Switch TUI, adapt OpenAI Responses API and Chat Completions providers, let Codex use Anthropic Messages-compatible providers, and connect mainstream OpenAI-compatible models such as DeepSeek, Kimi, Qwen, OpenRouter, xAI, Groq, and Mistral where supported.
 
+On macOS and Linux, use `proxy show` to check active routes. Before changing an active route’s port, stop it with `cc-switch-tui --app <app> proxy disable`. This example starts with both routes stopped.
+
 ```bash
-cc-switch-tui proxy show                              # Show proxy configuration, routes, and daemon worker status
-cc-switch-tui proxy enable                            # Enable the Claude proxy route (default app)
-cc-switch-tui --app codex proxy enable                # Enable the Codex proxy route
-cc-switch-tui --app gemini proxy disable              # Disable the Gemini proxy route
-cc-switch-tui --app grokbuild proxy disable           # Disable the Grok Build proxy route
+cc-switch-tui proxy show
 cc-switch-tui --app claude proxy config --listen-port 15821
 cc-switch-tui --app codex proxy config --listen-port 15822
-cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
+cc-switch-tui --app claude proxy enable
+cc-switch-tui --app codex proxy enable
+```
+
+For foreground debugging, first disable **all** managed routes. If only the two routes above are active, run the following commands.
+
+```bash
+cc-switch-tui --app claude proxy disable
+cc-switch-tui --app codex proxy disable
+cc-switch-tui proxy serve --takeover claude
 ```
 
 **Listen address.** The proxy listens on `127.0.0.1` by default. It adds your stored API keys and signed-in subscriptions to every request it receives and asks clients for no key, so `proxy config --listen-address 0.0.0.0` (or another non-local address) lets every device that can reach this machine use them. Subscription card addresses (`/p/…`) answer only this machine either way.
 
 **Web pages and loops.** Every route refuses requests from web pages: a request carrying an `Origin` header or a `Sec-Fetch-Site`, `Sec-Fetch-Mode` or `Sec-Fetch-Dest` header, or one from this machine whose `Host` header names something other than a local name (DNS rebinding), gets 403, so an open browser tab cannot spend your keys. Agents send none of these. A provider whose URL points back at the proxy's own listener is refused with 400 instead of looping, and usage scripts may not call the proxy's ports.
 
-Normal CLI/TUI proxy enable/disable actions are routed through the daemon. The daemon auto-starts when the first app proxy route is activated, runs one worker per active supported app (Claude, Codex, Gemini, Grok Build, Antigravity), and exits automatically when no proxy routes remain active.
+The daemon starts on demand and runs one worker per active route for Claude, Codex, Gemini, Grok Build or Antigravity. Subscription cards configured in OpenCode, Hermes, OpenClaw or Pi use a separate worker. That worker can keep the daemon running even when `proxy show` lists no active routes. The daemon exits when the last worker stops.
 
 > **Platform support:** The daemon-managed proxy relies on a Unix-domain-socket supervisor and is available **only on macOS and Linux**. On Windows, the CLI omits the `daemon` subcommand, and `proxy enable` reports `managed sessions are only supported on unix`. To run the local proxy on Windows, use the foreground mode instead, which starts the relay without the supervisor:
 >

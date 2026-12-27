@@ -17,16 +17,20 @@
 
 ## コマンド
 
+以下のコマンドはリポジトリのルートで実行します。ビルド、フォーマットの確認、静的解析はホストで実行できます。
+
 ```bash
-cd src-tauri
+(cd src-tauri && cargo build --release)
+(cd src-tauri && cargo fmt --check)
+(cd src-tauri && cargo clippy)
+```
 
-cargo run                            # Development mode
-cargo run -- provider list           # Run specific command
-cargo build --release                # Build release
+**アプリの実行とテストには Docker サンドボックスを使ってください。** `provider list` だけでも、起動時に実際の設定を取り込んだり、プロキシ設定を復元したりすることがあります。テストもホームディレクトリに書き込むことがあります。サンドボックスは専用のホームを使い、Git が追跡するファイルだけをコピーします。新しいソースファイルは `git add -N <path>` で追加してください。
 
-cargo fmt                            # Format code
-cargo clippy                         # Lint code
-cargo test                           # Run tests
+```bash
+scripts/sandbox.sh -- cargo run
+scripts/sandbox.sh -- cargo run -- provider list
+scripts/sandbox.sh
 ```
 
 <a id="library-only-builds"></a>
@@ -70,7 +74,7 @@ src-tauri/src/
 
 - フォーマットチェックに合格すること：`cargo fmt --check`
 - 静的解析に合格すること：`cargo clippy`
-- テストに合格すること：`cargo test`
+- テストに合格すること：`scripts/sandbox.sh`
 - まず Issue を作成して議論してください
 
 ## GitHub ワークフロー

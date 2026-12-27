@@ -10,7 +10,7 @@ This guide tracks `main`; see the [release notes](https://github.com/zydo/cc-swi
 
 Manage configuration backups, imports, and exports.
 
-**Features:** Custom backup naming, interactive backup selection, automatic rotation (keep 10), import/export, common snippets, WebDAV sync.
+**Features:** Custom backup naming, interactive backup selection, automatic rotation (keep 10), import/export, common snippets, WebDAV and S3-compatible sync.
 
 ```bash
 cc-switch-tui config show                # Display configuration
@@ -39,6 +39,14 @@ cc-switch-tui config restore --file <path>    # Restore from external file
 cc-switch-tui config export <path>       # Export to external file
 cc-switch-tui config import <path>       # Import from external file
 
+cc-switch-tui config reset               # Reset to default configuration
+```
+
+Choose one backend. Use `config s3 set --help` for bucket, region, credentials and custom endpoint options. The commands below are alternatives, so run only the operation you intend.
+
+**Before downloading**, back up your local database and skills directory. Both `webdav download` and `s3 download` apply the remote snapshot immediately, replacing synced database records and local skill files without a confirmation prompt. An upload writes the local snapshot to the remote store.
+
+```bash
 # WebDAV sync
 cc-switch-tui config webdav show
 cc-switch-tui config webdav set --base-url <url> --username <user> --password <password> --enable
@@ -48,7 +56,12 @@ cc-switch-tui config webdav upload
 cc-switch-tui config webdav download
 cc-switch-tui config webdav migrate-v1-to-v2
 
-cc-switch-tui config reset               # Reset to default configuration
+# S3-compatible sync
+cc-switch-tui config s3 show
+cc-switch-tui config s3 set --help
+cc-switch-tui config s3 check-connection
+cc-switch-tui config s3 upload
+cc-switch-tui config s3 download
 ```
 
 See [architecture and storage](architecture.md) for the state model and configuration file locations.

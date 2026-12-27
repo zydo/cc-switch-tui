@@ -17,16 +17,20 @@
 
 ## 开发命令
 
+以下命令均从仓库根目录执行。构建、格式检查和静态分析可以在宿主机上运行。
+
 ```bash
-cd src-tauri
+(cd src-tauri && cargo build --release)
+(cd src-tauri && cargo fmt --check)
+(cd src-tauri && cargo clippy)
+```
 
-cargo run                            # Development mode
-cargo run -- provider list           # Run specific command
-cargo build --release                # Build release
+**运行程序和测试时请使用 Docker 沙箱。** 即使只运行 `provider list`，启动时也可能导入实际配置或恢复代理设置。测试也可能写入你的主目录。沙箱使用独立的主目录，只复制 Git 跟踪的文件。新增源码请先执行 `git add -N <path>`。
 
-cargo fmt                            # Format code
-cargo clippy                         # Lint code
-cargo test                           # Run tests
+```bash
+scripts/sandbox.sh -- cargo run
+scripts/sandbox.sh -- cargo run -- provider list
+scripts/sandbox.sh
 ```
 
 <a id="library-only-builds"></a>
@@ -70,7 +74,7 @@ src-tauri/src/
 **提交 PR 前：**
 - 通过格式检查：`cargo fmt --check`
 - 通过代码检查：`cargo clippy`
-- 通过测试：`cargo test`
+- 通过测试：`scripts/sandbox.sh`
 - 先开 issue 讨论
 
 ## GitHub 工作流

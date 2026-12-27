@@ -62,12 +62,14 @@ Pi TUI 延续其他应用的表格、表单与快捷键交互，并将预设、�
 
 **功能：** 一键切换、Claude 独立 settings 导出、多端点支持、API 密钥管理、远端模型发现，以及按应用提供的速度测试、端点连通性检查等诊断能力。
 
+添加自定义 Claude 供应商时，可用 `--config-file` 指定仅本人可读的供应商配置 JSON 文件（包含 `env.ANTHROPIC_BASE_URL` 和 `env.ANTHROPIC_API_KEY`），也可同时提供 `--base-url` 和 `--api-key`。TUI 还支持交互式添加。
+
 ```bash
 cc-switch-tui provider list              # List all providers
 cc-switch-tui provider current           # Show current provider
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add --name <name> # Add a provider; the TUI adds one interactively
+cc-switch-tui provider add --name "My Claude" --config-file ./claude-provider.json
 cc-switch-tui provider edit <id>         # Edit existing provider
 cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider

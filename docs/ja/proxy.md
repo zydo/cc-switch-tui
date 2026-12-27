@@ -12,22 +12,29 @@
 
 ローカルプロキシは、Claude Code、Codex、Gemini、Grok Build、Antigravity API プロバイダーの通信を CC-Switch TUI 経由にできます。OpenAI Responses API と Chat Completions のプロバイダーに対応し、Codex から Anthropic Messages 互換のプロバイダーを使うこともできます。また、対応する構成では DeepSeek、Kimi、Qwen、OpenRouter、xAI、Groq、Mistral などの主要な OpenAI 互換モデルに接続できます。
 
+macOS と Linux では、`proxy show` で稼働中のルートを確認します。ポートを変更する前に `cc-switch-tui --app <app> proxy disable` で対象のルートを停止してください。以下の例では両方のルートが停止していることを前提とします。
+
 ```bash
-cc-switch-tui proxy show                              # Show proxy configuration, routes, and daemon worker status
-cc-switch-tui proxy enable                            # Enable the Claude proxy route (default app)
-cc-switch-tui --app codex proxy enable                # Enable the Codex proxy route
-cc-switch-tui --app gemini proxy disable              # Disable the Gemini proxy route
-cc-switch-tui --app grokbuild proxy disable           # Disable the Grok Build proxy route
+cc-switch-tui proxy show
 cc-switch-tui --app claude proxy config --listen-port 15821
 cc-switch-tui --app codex proxy config --listen-port 15822
-cc-switch-tui proxy serve --takeover claude           # Foreground debug mode; refused while daemon-managed routes are active
+cc-switch-tui --app claude proxy enable
+cc-switch-tui --app codex proxy enable
+```
+
+フォアグラウンドでデバッグするには、まず管理対象のルートを**すべて**停止します。上記の 2 つだけが稼働している場合は、次のコマンドを実行します。
+
+```bash
+cc-switch-tui --app claude proxy disable
+cc-switch-tui --app codex proxy disable
+cc-switch-tui proxy serve --takeover claude
 ```
 
 **待ち受けアドレス。**プロキシは既定で `127.0.0.1` で待ち受けます。受け取ったすべてのリクエストに保存済みの API キーとサインイン済みのサブスクリプションを付け、クライアントにキーを求めないため、`proxy config --listen-address 0.0.0.0`（またはローカル以外のアドレス）にすると、このマシンに到達できるすべての端末がそれらを使えます。サブスクリプションカードのアドレス（`/p/…`）はどの場合もこのマシンにだけ応答します。
 
 **Web ページとループ。**すべてのルートは Web ページからのリクエストを拒否します。`Origin` ヘッダー、または `Sec-Fetch-Site`、`Sec-Fetch-Mode`、`Sec-Fetch-Dest` のいずれかを含むリクエスト、あるいはこのマシンから送られ `Host` ヘッダーがローカル名以外を指すリクエスト（DNS リバインディング）には 403 を返すため、開いているブラウザのタブがキーを使うことはできません。エージェントはこれらのヘッダーを送りません。プロバイダーの URL がプロキシ自身の待ち受けアドレスを指している場合は、ループせずに 400 で拒否します。使用量スクリプトもプロキシのポートにはアクセスできません。
 
-通常の CLI/TUI からのプロキシの有効化・無効化は、デーモンを通じて実行されます。最初のアプリのプロキシルートを有効にするとデーモンが自動起動し、有効な対応アプリ（Claude、Codex、Gemini、Grok Build、Antigravity）ごとに 1 つのワーカーを実行します。有効なプロキシルートがなくなると、自動的に終了します。
+デーモンは必要に応じて起動し、Claude、Codex、Gemini、Grok Build、Antigravity の稼働中のルートごとにワーカーを 1 つ実行します。OpenCode、Hermes、OpenClaw、Pi に設定したサブスクリプションカードは別のワーカーを使います。このため、`proxy show` に稼働中のルートが表示されなくても、デーモンが動作し続ける場合があります。最後のワーカーが停止するとデーモンは自動的に終了します。
 
 > **対応プラットフォーム：** デーモン管理のプロキシは Unix ドメインソケットを使うスーパーバイザーに依存しており、**macOS と Linux でのみ利用可能**です。Windows CLI には `daemon` サブコマンドが含まれず、`proxy enable` は `managed sessions are only supported on unix` を返します。Windows でローカルプロキシを動かすには、スーパーバイザーなしで中継を開始するフォアグラウンドモードを使用してください。
 >

@@ -127,7 +127,7 @@ cc-switch-tui
   [セッションガイド](docs/ja/cli.md#session-history--usage-statistics)
 - **ローカルプロキシ** — アプリごとのルート管理と、対応する API 形式間の中継。
   [プロキシガイド](docs/ja/proxy.md)
-- **設定と同期** — 設定のバックアップ、インポート、エクスポート、WebDAV 同期。
+- **設定と同期** — 設定のバックアップ、インポート、エクスポート、WebDAV または S3 互換ストレージでの同期。
   [設定ガイド](docs/ja/configuration.md)
 
 ## ドキュメント

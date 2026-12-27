@@ -127,7 +127,7 @@ cc-switch-tui
   [会话指南](docs/zh-CN/cli.md#session-history--usage-statistics)
 - **本地代理** — 管理各应用路由，在支持的 API 格式之间进行转发。
   [代理指南](docs/zh-CN/proxy.md)
-- **配置与同步** — 备份、导入、导出配置，并通过 WebDAV 同步。
+- **配置与同步** — 备份、导入、导出配置，并通过 WebDAV 或 S3 兼容存储同步。
   [配置指南](docs/zh-CN/configuration.md)
 
 ## 文档

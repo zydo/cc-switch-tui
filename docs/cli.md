@@ -58,12 +58,14 @@ The Pi TUI keeps the same table/form/shortcut conventions as the other apps and 
 
 **Features:** One-click switching, standalone Claude settings export, multi-endpoint support, API key management, remote model discovery, and per-app diagnostics such as speed testing or endpoint connectivity checks where supported.
 
+For a custom Claude provider, use `--config-file` with a private JSON file containing the provider settings (including `env.ANTHROPIC_BASE_URL` and `env.ANTHROPIC_API_KEY`), or supply both `--base-url` and `--api-key`. The TUI also supports interactive setup.
+
 ```bash
 cc-switch-tui provider list              # List all providers
 cc-switch-tui provider current           # Show current provider
 cc-switch-tui provider switch <id>       # Switch provider
 cc-switch-tui use <id>                   # Switch provider (shortcut)
-cc-switch-tui provider add --name <name> # Add a provider; the TUI adds one interactively
+cc-switch-tui provider add --name "My Claude" --config-file ./claude-provider.json
 cc-switch-tui provider edit <id>         # Edit existing provider
 cc-switch-tui provider duplicate <id>    # Duplicate a provider
 cc-switch-tui provider delete <id>       # Delete provider

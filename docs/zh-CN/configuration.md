@@ -12,7 +12,7 @@
 
 管理配置文件的备份、导入和导出。
 
-**功能：** 自定义备份命名、交互式备份选择、自动轮换（保留 10 个）、导入/导出、通用配置片段、WebDAV 同步。
+**功能：** 自定义备份命名、交互式备份选择、自动轮换（保留 10 个）、导入/导出、通用配置片段、WebDAV 和 S3 兼容存储同步。
 
 ```bash
 cc-switch-tui config show                # Display configuration
@@ -41,6 +41,14 @@ cc-switch-tui config restore --file <path>    # Restore from external file
 cc-switch-tui config export <path>       # Export to external file
 cc-switch-tui config import <path>       # Import from external file
 
+cc-switch-tui config reset               # Reset to default configuration
+```
+
+请选择一种同步方式。运行 `config s3 set --help` 可查看存储桶、区域、凭据和自定义端点选项。下列命令供单独选用，请勿依次执行。
+
+**下载前请备份本地数据库和技能目录。** `webdav download` 和 `s3 download` 均会立即应用远端快照，替换参与同步的数据库记录和本地技能文件，不会再次要求确认。上传则将本地快照写入远端。
+
+```bash
 # WebDAV sync
 cc-switch-tui config webdav show
 cc-switch-tui config webdav set --base-url <url> --username <user> --password <password> --enable
@@ -50,7 +58,12 @@ cc-switch-tui config webdav upload
 cc-switch-tui config webdav download
 cc-switch-tui config webdav migrate-v1-to-v2
 
-cc-switch-tui config reset               # Reset to default configuration
+# S3-compatible sync
+cc-switch-tui config s3 show
+cc-switch-tui config s3 set --help
+cc-switch-tui config s3 check-connection
+cc-switch-tui config s3 upload
+cc-switch-tui config s3 download
 ```
 
 状态模型和配置文件位置见[架构与存储](architecture.md)。

@@ -130,7 +130,7 @@ Press `?` for contextual help. For scripts and individual commands, see the
   [Session guide](docs/cli.md#session-history--usage-statistics)
 - **Local proxy** — manage per-app routes and relay between supported API formats.
   [Proxy guide](docs/proxy.md)
-- **Configuration and sync** — back up, import, export, and sync settings with WebDAV.
+- **Configuration and sync** — back up, import, export, and sync settings with WebDAV or S3-compatible storage.
   [Configuration guide](docs/configuration.md)
 
 ## Documentation

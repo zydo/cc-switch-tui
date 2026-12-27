@@ -12,7 +12,7 @@
 
 設定のバックアップ、インポート、エクスポートを管理します。
 
-**主な機能：** バックアップ名の指定、対話式のバックアップ選択、自動ローテーション（10 件保持）、インポート・エクスポート、共通設定スニペット、WebDAV 同期。
+**主な機能：** バックアップ名の指定、対話式のバックアップ選択、自動ローテーション（10 件保持）、インポート・エクスポート、共通設定スニペット、WebDAV および S3 互換ストレージでの同期。
 
 ```bash
 cc-switch-tui config show                # Display configuration
@@ -41,6 +41,14 @@ cc-switch-tui config restore --file <path>    # Restore from external file
 cc-switch-tui config export <path>       # Export to external file
 cc-switch-tui config import <path>       # Import from external file
 
+cc-switch-tui config reset               # Reset to default configuration
+```
+
+同期先を 1 つ選びます。`config s3 set --help` でバケット、リージョン、認証情報、カスタムエンドポイントの指定方法を確認できます。以下のコマンドは必要なものだけを個別に実行してください。
+
+**ダウンロード前にローカルのデータベースとスキルディレクトリをバックアップしてください。** `webdav download` と `s3 download` は確認を求めずにリモートのスナップショットを適用し、同期対象のデータベースレコードとローカルのスキルファイルを置き換えます。アップロードはローカルのスナップショットをリモートに書き込みます。
+
+```bash
 # WebDAV sync
 cc-switch-tui config webdav show
 cc-switch-tui config webdav set --base-url <url> --username <user> --password <password> --enable
@@ -50,7 +58,12 @@ cc-switch-tui config webdav upload
 cc-switch-tui config webdav download
 cc-switch-tui config webdav migrate-v1-to-v2
 
-cc-switch-tui config reset               # Reset to default configuration
+# S3-compatible sync
+cc-switch-tui config s3 show
+cc-switch-tui config s3 set --help
+cc-switch-tui config s3 check-connection
+cc-switch-tui config s3 upload
+cc-switch-tui config s3 download
 ```
 
 状態モデルと設定ファイルの場所は[アーキテクチャと保存先](architecture.md)をご覧ください。
