@@ -9,7 +9,6 @@ from pathlib import Path
 # Background and foreground pairs with at least 4.5:1 contrast.
 GREEN = ("#44BB00", "#1F2328")
 RED = ("#E05D44", "#090C10")
-AMBER = ("#D97706", "#1F2328")
 GRAY = ("#6E7781", "#FFFFFF")
 BLUE = ("#2563EB", "#FFFFFF")
 
@@ -97,14 +96,17 @@ def badge(label, value, colors, height=28):
     )
 
 
-def status(label, conclusion):
-    if conclusion == "success":
-        return badge(label, "passing", GREEN)
-    if conclusion in {"failure", "timed_out", "action_required", "startup_failure"}:
-        return badge(label, "failing", RED)
-    if conclusion in {None, "pending", "queued", "in_progress", "waiting"}:
-        return badge(label, "pending", AMBER)
-    return badge(label, conclusion or "unknown", GRAY)
+def latest_ci_badge():
+    # A newer push may already be queued when an earlier run finishes.
+    runs = api("actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100")
+    for run in runs["workflow_runs"]:
+        if run["event"] not in ("push", "workflow_dispatch"):
+            continue
+        if run["conclusion"] == "success":
+            return badge("CI", "passing", GREEN)
+        if run["conclusion"] in ("failure", "timed_out", "startup_failure"):
+            return badge("CI", "failure", RED)
+    return None
 
 
 def api(path):
@@ -113,9 +115,8 @@ def api(path):
     )
 
 
-def render(result, version):
+def render(version):
     return {
-        "ci": status("CI", result),
         "version": badge("Version", version, BLUE),
         "platform": badge(
             "Platform", "Windows | macOS | Linux", ("#8B5CF6", "#090C10")
@@ -127,9 +128,9 @@ def render(result, version):
 
 
 if __name__ == "__main__":
-    # Docs-only pushes skip CI. Keep the latest main run in that case.
-    runs = api("actions/workflows/ci.yml/runs?branch=main&per_page=20")["workflow_runs"]
-    run = next(r for r in runs if r["event"] in ("push", "workflow_dispatch"))
-    version = api("releases/latest")["tag_name"]
-    for name, svg in render(run["conclusion"], version).items():
+    badges = render(api("releases/latest")["tag_name"])
+    ci = latest_ci_badge()
+    if ci is not None:
+        badges["ci"] = ci
+    for name, svg in badges.items():
         Path(f"{name}.svg").write_text(svg, encoding="utf-8")

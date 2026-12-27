@@ -15,7 +15,13 @@ concurrency:
 
 jobs:
   badge:
-    if: github.repository == 'zydo/cc-switch-tui' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+    if: >-
+      github.repository == 'zydo/cc-switch-tui' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.name == 'Release' && github.event.workflow_run.event == 'push') ||
+       (github.event.workflow_run.name == 'CI' && github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event) &&
+        contains(fromJSON('["success","failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion)))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -26,12 +32,12 @@ jobs:
       - name: Render badges from main CI, the latest release and the license
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 assets/badges/render.py
+        working-directory: assets/badges
+        run: python3 render.py
       - name: Update changed badges on main
         id: publish
         shell: bash
         run: |
-          mv ci.svg license.svg platform.svg rust.svg version.svg assets/badges/
           cd assets/badges
           git add -- ci.svg license.svg platform.svg rust.svg version.svg
           if git diff --cached --quiet; then exit 0; fi
