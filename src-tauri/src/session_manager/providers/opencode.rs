@@ -73,34 +73,68 @@ fn sqlite_table_exists(conn: &Connection, table: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Read the V1→V2 migration marker timestamp (`migration.v1-v2`) from the `kv` table.
-fn get_v2_migration_marker_ts(conn: &Connection) -> Option<i64> {
-    if !sqlite_table_exists(conn, "kv") {
-        return None;
-    }
-    conn.query_row(
-        "SELECT max(coalesce(time_created, 0), coalesce(time_updated, 0)) \
+// Only a completed migration makes older V1-only rows stale. An interrupted
+// migration can leave the only copy of a conversation in the legacy tables.
+fn legacy_session_filter(conn: &Connection) -> String {
+    let marker = conn.query_row(
+        "SELECT value, MAX(COALESCE(time_created,0), COALESCE(time_updated,0))
          FROM kv WHERE key = 'migration.v1-v2'",
         [],
-        |row| row.get(0),
-    )
-    .ok()
-    .filter(|&ts| ts > 0)
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+    );
+    if let Ok((raw, timestamp)) = marker {
+        if serde_json::from_str::<Value>(&raw).is_ok_and(|v| v["phase"] == "completed")
+            && timestamp > 0
+        {
+            return format!(" AND s.time_updated > {timestamp}");
+        }
+    }
+    String::new()
 }
 
-// Match upstream's per-session fallback for databases containing both layouts.
+// A title edit can make a session newer without adding messages. Choose the
+// transcript from actual conversation activity, preferring V2 on ties.
 pub(crate) fn sqlite_session_uses_v2(conn: &Connection, session_id: &str) -> bool {
     if detect_schema(conn) != OpenCodeSchema::V2 {
         return false;
     }
-    let in_v2 = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM session_v2 WHERE id = ?1)",
-            [session_id],
-            |row| row.get::<_, bool>(0),
-        )
-        .unwrap_or(false);
-    in_v2 || !sqlite_table_exists(conn, "message")
+    if !sqlite_table_exists(conn, "message") {
+        return true;
+    }
+    // Some older tables expose only creation time. All identifiers here are
+    // fixed schema names, never values taken from a session.
+    let activity = |table: &str| {
+        let has_updated = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name='time_updated')",
+                [table],
+                |row| row.get::<_, bool>(0),
+            )
+            .unwrap_or(false);
+        let timestamp = if has_updated {
+            "MAX(time_created, COALESCE(time_updated, 0))"
+        } else {
+            "time_created"
+        };
+        format!("SELECT MAX({timestamp}) AS ts FROM {table} WHERE session_id = ?1")
+    };
+    let mut legacy = activity("message");
+    if sqlite_table_exists(conn, "part") {
+        legacy.push_str(" UNION ALL ");
+        legacy.push_str(&activity("part"));
+    }
+    let current = activity("session_message");
+    let sql = format!(
+        "SELECT EXISTS(SELECT 1 FROM session_v2 WHERE id = ?1),
+            (SELECT MAX(ts) FROM ({legacy})), ({current})"
+    );
+    conn.query_row(&sql, [session_id], |row| {
+        let exists: bool = row.get(0)?;
+        let legacy: Option<i64> = row.get(1)?;
+        let current: Option<i64> = row.get(2)?;
+        Ok(exists && current >= legacy)
+    })
+    .unwrap_or(false)
 }
 
 pub(crate) fn stream_sessions_cancellable(
@@ -246,13 +280,18 @@ fn sqlite_stream_decodable_contains(
 ) -> Result<bool, ()> {
     // Probe only this session's primary key, not the full message aggregation.
     let (table, filter) = if detect_schema(conn) == OpenCodeSchema::V2 {
-        if sqlite_session_uses_v2(conn, session_id) {
+        if !sqlite_table_exists(conn, "session")
+            || conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM session_v2 WHERE id=?1)",
+                    [session_id],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(|_| ())?
+        {
             ("session_v2", String::new())
         } else {
-            let Some(marker) = get_v2_migration_marker_ts(conn) else {
-                return Ok(false);
-            };
-            ("session", format!(" AND s.time_updated > {marker}"))
+            ("session", legacy_session_filter(conn))
         }
     } else {
         ("session", String::new())
@@ -300,16 +339,22 @@ fn sqlite_session_metadata_query(conn: &Connection, ordered: bool) -> rusqlite::
             )
         ),
     };
-    // Upstream only includes V1-only sessions updated after the migration marker.
     if detect_schema(conn) == OpenCodeSchema::V2 && sqlite_table_exists(conn, "session") {
-        if let Some(marker_ts) = get_v2_migration_marker_ts(conn) {
-            sql.push_str(&format!(
-                " UNION ALL SELECT {} FROM session s
-                  WHERE NOT EXISTS (SELECT 1 FROM session_v2 WHERE session_v2.id = s.id)
-                    AND s.time_updated > {marker_ts}",
-                sqlite_metadata_select_list("s", "s.time_updated")
-            ));
-        }
+        let legacy = sqlite_metadata_select_list("s", "s.time_updated");
+        let filter = legacy_session_filter(conn);
+        // Rank metadata separately from the transcript. Keep the newest title
+        // and directory, with only one listing for a session in both layouts.
+        sql = format!(
+            "WITH candidates(id, title, directory, created, updated, layout) AS (
+                SELECT *, 2 FROM ({sql})
+                UNION ALL SELECT {legacy}, 1 FROM session s WHERE 1=1{filter}
+             )
+             SELECT id, title, directory, created, updated FROM (
+                SELECT *, ROW_NUMBER() OVER (
+                    PARTITION BY id ORDER BY updated DESC, layout DESC
+                ) AS position FROM candidates
+             ) WHERE position = 1"
+        );
     }
     if ordered {
         sql.push_str(" ORDER BY 5 DESC");
@@ -720,17 +765,30 @@ fn v2_message_select() -> String {
         "SELECT type, time_created,
                 CASE WHEN length(CAST(data AS BLOB)) <= {MAX_METADATA_FILE_BYTES}
                      THEN CAST(data AS TEXT) ELSE NULL END,
-                length(CAST(data AS BLOB))
+                length(CAST(data AS BLOB)), id
          FROM session_message WHERE session_id = ?1"
     )
 }
 
-fn decode_v2_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<(Option<SessionMessage>, bool)> {
-    decode_v2_message_with_limit(row, SESSION_MESSAGE_PREVIEW_MAX_MESSAGE_BYTES)
+// Query only parts of the requested message. Loading every part of a long
+// conversation for a single transcript page would defeat the page bound.
+fn v2_parts(conn: &Connection) -> rusqlite::Result<Option<rusqlite::Statement<'_>>> {
+    if !sqlite_table_exists(conn, "session_part") {
+        return Ok(None);
+    }
+    conn.prepare(&format!(
+        "SELECT type, CASE WHEN length(CAST(data AS BLOB)) <= {MAX_METADATA_FILE_BYTES}
+                       THEN CAST(data AS TEXT) END
+         FROM session_part WHERE session_id = ?1 AND message_id = ?2 ORDER BY ordinal LIMIT ?3"
+    ))
+    .map(Some)
 }
 
 fn decode_v2_message_with_limit(
     row: &rusqlite::Row<'_>,
+    session_id: &str,
+    split: &mut Option<rusqlite::Statement<'_>>,
+    is_cancelled: &(dyn Fn() -> bool + Sync),
     content_limit: usize,
 ) -> rusqlite::Result<(Option<SessionMessage>, bool)> {
     let role: String = row.get(0)?;
@@ -749,20 +807,58 @@ fn decode_v2_message_with_limit(
             items.iter().filter_map(extract_part_text).collect()
         }
         ("user", _, Some(Value::String(text))) => vec![text.clone()],
-        ("assistant", Some(text), _) => vec![text.to_string()],
+        ("assistant", Some(text), _) if !text.trim().is_empty() => vec![text.to_string()],
         _ => Vec::new(),
     };
     let mut content = String::new();
     let mut truncated = truncated;
-    for part in parts {
-        if !content.is_empty() && append_utf8_bounded(&mut content, "\n", content_limit) {
-            truncated = true;
-            break;
+    let mut append = |part: &str| {
+        (!content.is_empty() && append_utf8_bounded(&mut content, "\n", content_limit))
+            || append_utf8_bounded(&mut content, part, content_limit)
+    };
+    if let Some(stmt) = split
+        .as_mut()
+        .filter(|_| role == "assistant" && parts.is_empty())
+    {
+        let preview = content_limit == SESSION_MESSAGE_PREVIEW_MAX_MESSAGE_BYTES;
+        let row_limit = if preview {
+            (SESSION_MESSAGE_PREVIEW_MAX_MESSAGES + 1) as i64
+        } else {
+            -1
+        };
+        let mut rows = stmt.query(rusqlite::params![
+            session_id,
+            row.get::<_, String>(4)?,
+            row_limit
+        ])?;
+        let mut count = 0;
+        while let Some(part) = rows.next()? {
+            if is_cancelled() {
+                return Err(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+                    Some("Session part read was cancelled".into()),
+                ));
+            }
+            if preview && count >= SESSION_MESSAGE_PREVIEW_MAX_MESSAGES {
+                truncated = true;
+                break;
+            }
+            count += 1;
+            let Some(data) = part.get::<_, Option<String>>(1)? else {
+                truncated = true;
+                continue;
+            };
+            let Ok(Value::Object(mut fields)) = serde_json::from_str::<Value>(&data) else {
+                continue;
+            };
+            fields.insert("type".into(), Value::String(part.get(0)?));
+            if extract_part_text(&Value::Object(fields)).is_some_and(|text| append(&text)) {
+                truncated = true;
+                break;
+            }
         }
-        if append_utf8_bounded(&mut content, &part, content_limit) {
-            truncated = true;
-            break;
-        }
+    } else {
+        truncated |= parts.iter().any(|part| append(part));
     }
     Ok((
         (!content.trim().is_empty()).then_some(SessionMessage {
@@ -779,6 +875,7 @@ fn load_messages_sqlite_v2(
     session_id: &str,
     is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<SessionMessageBatch, String> {
+    let mut split = v2_parts(conn).map_err(|e| format!("Failed to prepare V2 parts: {e}"))?;
     let mut stmt = conn
         .prepare(&format!(
             "{} AND type IN ('user', 'assistant', 'system') ORDER BY seq DESC, rowid DESC LIMIT {}",
@@ -787,7 +884,15 @@ fn load_messages_sqlite_v2(
         ))
         .map_err(|e| format!("Failed to prepare V2 message query: {e}"))?;
     let rows = stmt
-        .query_map([session_id], decode_v2_message)
+        .query_map([session_id], |row| {
+            decode_v2_message_with_limit(
+                row,
+                session_id,
+                &mut split,
+                is_cancelled,
+                SESSION_MESSAGE_PREVIEW_MAX_MESSAGE_BYTES,
+            )
+        })
         .map_err(|e| format!("Failed to query V2 messages: {e}"))?;
     let mut batch = SessionMessageBatchBuilder::new();
     for (index, row) in rows.enumerate() {
@@ -819,6 +924,7 @@ fn load_transcript_sqlite_v2(
     rowids: &[i64],
     is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(Vec<Option<SessionMessage>>, bool), String> {
+    let mut split = v2_parts(conn).map_err(|e| format!("Failed to prepare V2 parts: {e}"))?;
     let mut stmt = conn
         .prepare(&format!("{} AND rowid = ?2", v2_message_select()))
         .map_err(|e| format!("Failed to prepare V2 message query: {e}"))?;
@@ -829,7 +935,15 @@ fn load_transcript_sqlite_v2(
             return Err("Session message page was cancelled".to_string());
         }
         let (message, row_truncated) = stmt
-            .query_row(rusqlite::params![session_id, rowid], decode_v2_message)
+            .query_row(rusqlite::params![session_id, rowid], |row| {
+                decode_v2_message_with_limit(
+                    row,
+                    session_id,
+                    &mut split,
+                    is_cancelled,
+                    SESSION_MESSAGE_PREVIEW_MAX_MESSAGE_BYTES,
+                )
+            })
             .optional()
             .map_err(|e| format!("Failed to query V2 message: {e}"))?
             .unwrap_or((None, true));
@@ -845,6 +959,7 @@ fn search_session_sqlite_v2(
     needle: &str,
     is_cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Vec<SearchSnippet>> {
+    let mut split = v2_parts(conn).ok()?;
     let mut stmt = conn
         .prepare(&format!(
             "{} ORDER BY seq ASC, rowid ASC",
@@ -853,7 +968,13 @@ fn search_session_sqlite_v2(
         .ok()?;
     let rows = stmt
         .query_map([session_id], |row| {
-            decode_v2_message_with_limit(row, MAX_METADATA_FILE_BYTES)
+            decode_v2_message_with_limit(
+                row,
+                session_id,
+                &mut split,
+                is_cancelled,
+                MAX_METADATA_FILE_BYTES,
+            )
         })
         .ok()?;
     let mut snippets = Vec::new();
@@ -3017,6 +3138,101 @@ mod tests {
             std::env::remove_var("XDG_DATA_HOME");
         }
     }
+    #[test]
+    fn mixed_history_tracks_migration_and_newer_messages() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_sqlite_schema(&conn);
+        create_sqlite_schema_v2(&conn);
+        conn.execute_batch(r#"
+            CREATE TABLE kv(key TEXT PRIMARY KEY,value TEXT,time_created INTEGER,time_updated INTEGER);
+            INSERT INTO kv VALUES ('migration.v1-v2','{"phase":"running"}',30,40);
+            INSERT INTO session VALUES ('old','before','/old',1,10), ('both','continued','/v1',1,60);
+            INSERT INTO session_v2 VALUES ('both','migrated','/v2',1,25);
+            INSERT INTO session_message VALUES ('new','both','user',1,'{"text":"hello"}',20,25);
+            INSERT INTO message VALUES ('m','both',15,15,'{"role":"user"}');
+        "#).unwrap();
+        let list = || {
+            let sql = sqlite_session_metadata_query(&conn, true).unwrap();
+            let mut stmt = conn.prepare(&sql).unwrap();
+            stmt.query_map([], |row| decode_sqlite_meta(row, "test"))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        assert_eq!(list().len(), 2);
+        assert!(sqlite_stream_decodable_contains(&conn, "test", "old").unwrap());
+        assert!(
+            sqlite_session_uses_v2(&conn, "both"),
+            "a title edit is not a message"
+        );
+        conn.execute_batch("UPDATE message SET time_updated=51")
+            .unwrap();
+        assert!(!sqlite_session_uses_v2(&conn, "both"));
+        conn.execute_batch("UPDATE message SET time_updated=15")
+            .unwrap();
+        conn.execute_batch(
+            r#"
+            UPDATE kv SET value='{"phase":"completed"}';
+            INSERT INTO part VALUES ('p','both','m',55,'{"type":"text","text":"continued"}');
+        "#,
+        )
+        .unwrap();
+        assert!(!sqlite_session_uses_v2(&conn, "both"));
+        assert!(!sqlite_stream_decodable_contains(&conn, "test", "old").unwrap());
+        let rows = list();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title.as_deref(), Some("continued"));
+        assert_eq!(rows[0].last_active_at, Some(60));
+    }
+
+    #[test]
+    fn v2_split_parts_in_preview_page_and_search() {
+        let conn = Connection::open_in_memory().unwrap();
+        create_sqlite_schema_v2(&conn);
+        conn.execute_batch(r#"
+            CREATE TABLE session_part(session_id TEXT, message_id TEXT, ordinal INTEGER, type TEXT, data TEXT);
+            INSERT INTO session_v2 VALUES ('s','Title','/tmp',1,2);
+            INSERT INTO session_message VALUES ('a','s','assistant',1,'{"content":[]}',1,2),
+              ('b','s','assistant',2,'{"content":[{"type":"text","text":"inline"}]}',2,3);
+            INSERT INTO session_part VALUES
+              ('s','a',2,'tool','{"name":"read"}'), ('s','a',1,'text','{"text":"first"}'),
+              ('other','a',3,'text','{"text":"wrong session"}'), ('s','b',1,'text','{"text":"duplicate"}');
+        "#).unwrap();
+        let batch = load_messages_sqlite_v2(&conn, "s", &|| false).unwrap();
+        assert_eq!(batch.messages.len(), 2);
+        assert_eq!(batch.messages[0].content, "first\n[Tool: read]");
+        assert_eq!(batch.messages[1].content, "inline");
+        let (page, truncated) = load_transcript_sqlite_v2(&conn, "s", &[2, 1], &|| false).unwrap();
+        assert!(!truncated);
+        assert_eq!(page[1].as_ref().unwrap().content, batch.messages[0].content);
+        assert_eq!(
+            search_session_sqlite_v2(&conn, "s", "first", &|| false)
+                .unwrap()
+                .len(),
+            1
+        );
+        conn.execute_batch(r#"UPDATE session_message SET data='{"text":" "}' WHERE id='a'"#)
+            .unwrap();
+        let (page, _) = load_transcript_sqlite_v2(&conn, "s", &[1], &|| false).unwrap();
+        assert_eq!(page[0].as_ref().unwrap().content, "first\n[Tool: read]");
+        for n in 0..SESSION_MESSAGE_PREVIEW_MAX_MESSAGES {
+            conn.execute(
+                "INSERT INTO session_part VALUES ('s','a',?1,'other','{}')",
+                [-(n as i64)],
+            )
+            .unwrap();
+        }
+        let (page, truncated) = load_transcript_sqlite_v2(&conn, "s", &[1], &|| false).unwrap();
+        assert!(truncated);
+        assert!(page[0].is_none());
+        assert_eq!(
+            search_session_sqlite_v2(&conn, "s", "first", &|| false)
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
     #[test]
     fn v2_search_preview_bounds_and_cancellation() {
         let temp = tempdir().unwrap();

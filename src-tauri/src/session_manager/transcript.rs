@@ -1743,11 +1743,19 @@ fn index_opencode_sqlite(
     )
     .map_err(|error| format!("Failed to open OpenCode database: {error}"))?;
     super::providers::utils::with_sqlite_cancellation(&conn, is_cancelled, || {
-        let sql = if opencode::sqlite_session_uses_v2(&conn, &session_id) {
-            "SELECT rowid FROM session_message WHERE session_id = ?1
-             AND type IN ('user', 'assistant', 'system') ORDER BY seq ASC, rowid ASC"
+        // Rowids are local to a table. A mixed-layout conversation can change
+        // tables while retaining the very same sequence of rowids.
+        let (namespace, sql) = if opencode::sqlite_session_uses_v2(&conn, &session_id) {
+            (
+                "opencode-sqlite-v2",
+                "SELECT rowid FROM session_message WHERE session_id = ?1
+             AND type IN ('user', 'assistant', 'system') ORDER BY seq ASC, rowid ASC",
+            )
         } else {
-            "SELECT rowid FROM message WHERE session_id = ?1 ORDER BY time_created ASC, id ASC"
+            (
+                "opencode-sqlite-v1",
+                "SELECT rowid FROM message WHERE session_id = ?1 ORDER BY time_created ASC, id ASC",
+            )
         };
         let mut stmt = conn
             .prepare(sql)
@@ -1769,7 +1777,7 @@ fn index_opencode_sqlite(
                 text: String::new(),
                 offset: rowid,
                 length: 0,
-                message_key: message_identity("opencode-sqlite", &rowid.to_le_bytes()),
+                message_key: message_identity(namespace, &rowid.to_le_bytes()),
             })?;
             sequence = sequence.saturating_add(1);
         }
@@ -2205,6 +2213,8 @@ fn source_fast_revision(
     if provider_id == "opencode" && source_path.starts_with("sqlite:") {
         let (path, _) = opencode::parse_sqlite_source(source_path)
             .ok_or_else(|| "Invalid OpenCode SQLite source".to_string())?;
+        // Force a one-time locator check for indexes built before mixed-layout selection.
+        hash_length_prefixed(&mut hasher, b"opencode-mixed-layout-v1");
         hash_sqlite_fast_revision(&mut hasher, &path)?;
     } else if provider_id == "hermes" && source_path.starts_with("sqlite:") {
         let (path, _) = hermes::parse_sqlite_source(source_path)
@@ -2283,6 +2293,9 @@ impl LocatorFingerprint {
         hasher.update(candidate.sort_primary.to_le_bytes());
         hash_length_prefixed(&mut hasher, candidate.sort_tie.as_bytes());
         hasher.update(candidate.kind.to_le_bytes());
+        if candidate.kind == LOCATOR_OPENCODE_SQLITE {
+            hash_length_prefixed(&mut hasher, candidate.message_key.as_bytes());
+        }
         hash_length_prefixed(&mut hasher, candidate.text.as_bytes());
         hasher.update(candidate.offset.to_le_bytes());
         hasher.update(candidate.length.to_le_bytes());
@@ -3930,6 +3943,27 @@ mod tests {
         assert_eq!(page.messages[0].content, "question");
         assert_eq!(page.messages[1].content, "answer needle");
         assert!(reader.load_page(0, &|| true).is_err());
+    }
+
+    #[test]
+    fn opencode_revision_distinguishes_identical_rowids_in_different_layouts() {
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("opencode.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE session_v2(id TEXT PRIMARY KEY);
+             INSERT INTO session_v2 VALUES ('ses_mixed');
+             CREATE TABLE session_message(id TEXT,session_id TEXT,type TEXT,seq INTEGER,time_created INTEGER);
+             INSERT INTO session_message VALUES ('a','ses_mixed','assistant',1,10);
+             CREATE TABLE message(id TEXT, session_id TEXT, time_created INTEGER);
+             INSERT INTO message VALUES ('b','ses_mixed',5);"
+        ).unwrap();
+        let source = format!("sqlite:{}:ses_mixed", path.display());
+        let fingerprint = || source_locator_fingerprint("opencode", &source, &|| false).unwrap();
+        let initial = fingerprint();
+        conn.execute("UPDATE message SET time_created=20", [])
+            .unwrap();
+        assert_ne!(initial, fingerprint());
     }
 
     #[test]
