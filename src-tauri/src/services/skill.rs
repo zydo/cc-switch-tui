@@ -1691,13 +1691,19 @@ impl SkillService {
     /// Best-effort sync for live-flow triggers (provider switch etc).
     pub fn sync_all_enabled_best_effort() -> Result<(), AppError> {
         let mut index = Self::load_index()?;
-        let _ = Self::migrate_ssot_if_pending(&mut index);
+        let mut failures = Vec::new();
+        if let Err(err) = Self::migrate_ssot_if_pending(&mut index) {
+            failures.push(format!("Migration: {err}"));
+        }
         let _state_guard = skill_state_read_guard();
         let index = Self::load_index_unlocked()?;
         for app in Self::supported_skill_apps() {
-            if let Err(e) = Self::sync_to_app_unlocked(&index, &app) {
-                log::warn!("同步 Skill 到 {app:?} 失败: {e}");
+            if let Err(err) = Self::sync_to_app_unlocked(&index, &app) {
+                failures.push(format!("{app}: {err}"));
             }
+        }
+        if !failures.is_empty() {
+            return Err(AppError::Message(failures.join(", ")));
         }
         Ok(())
     }

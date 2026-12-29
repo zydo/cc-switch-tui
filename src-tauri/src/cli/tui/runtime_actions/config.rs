@@ -60,17 +60,14 @@ pub(super) fn import(ctx: &mut RuntimeActionContext<'_>, path: String) -> Result
         )));
     }
     let state = load_state()?;
-    let backup_id = ConfigService::import_config_from_path(&source, &state)?;
-    if backup_id.is_empty() {
-        ctx.app
-            .push_toast(texts::tui_toast_imported_config(), ToastKind::Success);
+    let (backup_id, warning) =
+        ConfigService::import_config_from_path_with_warning(&source, &state)?;
+    let message = if backup_id.is_empty() {
+        texts::tui_toast_imported_config().to_string()
     } else {
-        ctx.app.push_toast(
-            texts::tui_toast_imported_with_backup(&backup_id),
-            ToastKind::Success,
-        );
-    }
-    *ctx.data = UiData::load(&ctx.app.app_type)?;
+        texts::tui_toast_imported_with_backup(&backup_id)
+    };
+    ctx.app.finish_restore(ctx.data, message, warning);
     Ok(())
 }
 
@@ -96,17 +93,13 @@ pub(super) fn restore_backup(
     id: String,
 ) -> Result<(), AppError> {
     let state = load_state()?;
-    let pre_backup = ConfigService::restore_from_backup_id(&id, &state)?;
-    if pre_backup.is_empty() {
-        ctx.app
-            .push_toast(texts::tui_toast_restored_from_backup(), ToastKind::Success);
+    let (pre_backup, warning) = ConfigService::restore_from_backup_id_with_warning(&id, &state)?;
+    let message = if pre_backup.is_empty() {
+        texts::tui_toast_restored_from_backup().to_string()
     } else {
-        ctx.app.push_toast(
-            texts::tui_toast_restored_with_pre_backup(&pre_backup),
-            ToastKind::Success,
-        );
-    }
-    *ctx.data = UiData::load(&ctx.app.app_type)?;
+        texts::tui_toast_restored_with_pre_backup(&pre_backup)
+    };
+    ctx.app.finish_restore(ctx.data, message, warning);
     Ok(())
 }
 

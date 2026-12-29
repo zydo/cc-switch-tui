@@ -541,11 +541,13 @@ pub(crate) enum WebDavDone {
         message: String,
     },
     Downloaded {
+        warning: Option<String>,
         decision: SyncDecision,
         message: String,
     },
     #[allow(dead_code)]
     V1Migrated {
+        warning: Option<String>,
         message: String,
     },
     JianguoyunConfigured,
@@ -559,6 +561,7 @@ pub(crate) enum WebDavDone {
         message: String,
     },
     S3Downloaded {
+        warning: Option<String>,
         decision: SyncDecision,
         message: String,
     },

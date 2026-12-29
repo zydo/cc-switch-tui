@@ -1697,7 +1697,11 @@ pub(crate) fn handle_webdav_msg(
                         };
                         app.push_toast(msg, ToastKind::Success);
                     }
-                    WebDavDone::Downloaded { decision, message } => match decision {
+                    WebDavDone::Downloaded {
+                        decision,
+                        message,
+                        warning,
+                    } => match decision {
                         SyncDecision::V1MigrationNeeded => {
                             app.overlay = Overlay::Confirm(ConfirmOverlay {
                                 title: texts::tui_webdav_v1_migration_title().to_string(),
@@ -1712,14 +1716,19 @@ pub(crate) fn handle_webdav_msg(
                                 }
                                 _ => message,
                             };
-                            app.push_toast(msg, ToastKind::Success);
+                            app.finish_restore(data, msg, warning);
                         }
                     },
-                    WebDavDone::V1Migrated { message: _ } => {
-                        app.push_toast(
-                            texts::tui_toast_webdav_v1_migration_ok(),
-                            ToastKind::Success,
-                        );
+                    WebDavDone::V1Migrated { warning, .. } => {
+                        let message = if warning.is_some() {
+                            crate::t!(
+                                "WebDAV V1 snapshot restored locally.",
+                                "WebDAV V1 快照已在本地恢复。"
+                            )
+                        } else {
+                            texts::tui_toast_webdav_v1_migration_ok()
+                        };
+                        app.finish_restore(data, message.to_string(), warning);
                     }
                     WebDavDone::JianguoyunConfigured => {
                         app.push_toast(
@@ -1786,16 +1795,20 @@ pub(crate) fn handle_webdav_msg(
                         };
                         app.push_toast(message, ToastKind::Success);
                     }
-                    WebDavDone::S3Downloaded { decision, message } => {
+                    WebDavDone::S3Downloaded {
+                        decision,
+                        message,
+                        warning,
+                    } => {
                         let message = if matches!(decision, SyncDecision::Download) {
                             texts::tui_toast_s3_restore_ok().to_string()
                         } else {
                             message
                         };
-                        app.push_toast(message, ToastKind::Success);
+                        app.finish_restore(data, message, warning);
                     }
                 }
-                if !matches!(done_invalidation, CacheInvalidation::None) {
+                if matches!(done_invalidation, CacheInvalidation::DataReloaded) {
                     *data = UiData::load(&app.app_type)?;
                 }
                 Ok(done_invalidation)
@@ -2417,6 +2430,58 @@ mod tests {
                 ..
             } if indices == &[1, 2]
         ));
+    }
+
+    #[test]
+    #[serial_test::serial]
+    fn committed_restore_warnings_survive_worker_completion() {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = crate::test_support::TestEnvGuard::set_home(temp.path());
+        for (req, done) in [
+            (
+                WebDavReqKind::MigrateV1ToV2,
+                WebDavDone::V1Migrated {
+                    message: String::new(),
+                    warning: Some("V2 upload failed".into()),
+                },
+            ),
+            (
+                WebDavReqKind::Download,
+                WebDavDone::Downloaded {
+                    decision: SyncDecision::Download,
+                    message: String::new(),
+                    warning: Some("MCP sync failed".into()),
+                },
+            ),
+            (
+                WebDavReqKind::S3Download,
+                WebDavDone::S3Downloaded {
+                    decision: SyncDecision::Download,
+                    message: String::new(),
+                    warning: Some("MCP sync failed".into()),
+                },
+            ),
+        ] {
+            let mut app = App::new(Some(AppType::Claude));
+            let mut data = UiData::default();
+            let mut requests = RequestTracker::default();
+            let request_id = requests.start();
+            let invalidation = handle_webdav_msg(
+                &mut app,
+                &mut data,
+                &mut requests,
+                WebDavMsg::Finished {
+                    request_id,
+                    req,
+                    result: Ok(done),
+                },
+            )
+            .unwrap();
+            assert!(matches!(invalidation, CacheInvalidation::AppStateRecreated));
+            let toast = app.toast.unwrap();
+            assert!(matches!(toast.kind, ToastKind::Warning));
+            assert!(toast.persistent && toast.message.contains("failed"));
+        }
     }
 
     #[test]

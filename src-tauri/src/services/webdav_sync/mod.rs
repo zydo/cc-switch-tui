@@ -6,6 +6,9 @@
 
 pub(crate) mod archive;
 
+#[cfg(test)]
+use super::sync_protocol::ArtifactMeta;
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use chrono::Utc;
@@ -19,10 +22,10 @@ use crate::settings::{
 
 use super::sync_protocol::{
     apply_snapshot_with_restore_guard, build_local_snapshot, fold_post_commit_warning, localized,
-    project_current_restored_state_best_effort, run_with_sync_lock, sha256_hex,
-    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, ArtifactMeta,
-    RemoteLayout, SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES,
-    PROTOCOL_FORMAT, PROTOCOL_VERSION, REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
+    run_with_sync_lock, sha256_hex, validate_artifact_size_limit, validate_manifest_compat,
+    verify_artifact, RemoteLayout, SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES,
+    MAX_SYNC_ARTIFACT_BYTES, PROTOCOL_FORMAT, PROTOCOL_VERSION, REMOTE_DB_SQL, REMOTE_MANIFEST,
+    REMOTE_SKILLS_ZIP,
 };
 
 #[cfg(test)]
@@ -85,15 +88,7 @@ impl WebDavSyncService {
     }
 
     pub(crate) fn download_with_warning() -> Result<(WebDavSyncSummary, Option<String>), AppError> {
-        run_http(run_with_sync_lock(async {
-            let summary = download().await?;
-            let warning = if matches!(summary.decision, SyncDecision::V1MigrationNeeded) {
-                None
-            } else {
-                project_current_restored_state_best_effort("WebDAV restore")
-            };
-            Ok((summary, warning))
-        }))
+        run_http(run_with_sync_lock(download()))
     }
 
     /// 用户确认后调用：下载 V1 数据 → 应用 → 上传 V2 → 删除 V1
@@ -127,15 +122,22 @@ async fn upload() -> Result<WebDavSyncSummary, AppError> {
     let auth = webdav::auth_from_credentials(&settings.username, &settings.password);
 
     let dir_segments = remote_dir_segments(&settings, RemoteLayout::Current);
+    let snapshot = build_local_snapshot()?;
     webdav::ensure_remote_directories(&settings.base_url, &dir_segments, &auth).await?;
 
-    let snapshot = build_local_snapshot()?;
-
     // 上传 artifacts
-    let db_url = build_artifact_url(&settings, RemoteLayout::Current, REMOTE_DB_SQL)?;
+    let db_url = build_artifact_url(
+        &settings,
+        RemoteLayout::Current,
+        &snapshot.manifest.artifact_file(REMOTE_DB_SQL),
+    )?;
     webdav::put_bytes(&db_url, &auth, snapshot.db_sql, "application/sql").await?;
 
-    let skills_url = build_artifact_url(&settings, RemoteLayout::Current, REMOTE_SKILLS_ZIP)?;
+    let skills_url = build_artifact_url(
+        &settings,
+        RemoteLayout::Current,
+        &snapshot.manifest.artifact_file(REMOTE_SKILLS_ZIP),
+    )?;
     webdav::put_bytes(&skills_url, &auth, snapshot.skills_zip, "application/zip").await?;
 
     // 上传 manifest（最后上传，确保 artifacts 已就绪）
@@ -165,7 +167,7 @@ async fn upload() -> Result<WebDavSyncSummary, AppError> {
     })
 }
 
-async fn download() -> Result<WebDavSyncSummary, AppError> {
+async fn download() -> Result<(WebDavSyncSummary, Option<String>), AppError> {
     let mut settings = load_webdav_settings(true)?;
     let auth = webdav::auth_from_credentials(&settings.username, &settings.password);
 
@@ -178,7 +180,7 @@ async fn download() -> Result<WebDavSyncSummary, AppError> {
             &auth,
             snapshot.layout,
             REMOTE_DB_SQL,
-            &snapshot.manifest.artifacts,
+            &snapshot.manifest,
         )
         .await?;
         let skills_zip = download_and_verify(
@@ -186,23 +188,30 @@ async fn download() -> Result<WebDavSyncSummary, AppError> {
             &auth,
             snapshot.layout,
             REMOTE_SKILLS_ZIP,
-            &snapshot.manifest.artifacts,
+            &snapshot.manifest,
         )
         .await?;
 
-        apply_snapshot_with_restore_guard(&db_sql, &skills_zip).await?;
+        let warning =
+            apply_snapshot_with_restore_guard(&db_sql, &skills_zip, "WebDAV restore").await?;
         persist_sync_success_best_effort(&mut settings, &manifest_hash, snapshot.manifest_etag);
         cleanup_v1_remote(&settings, &auth).await;
 
-        Ok(WebDavSyncSummary {
-            decision: SyncDecision::Download,
-            message: "WebDAV download completed".to_string(),
-        })
+        Ok((
+            WebDavSyncSummary {
+                decision: SyncDecision::Download,
+                message: "WebDAV download completed".to_string(),
+            },
+            warning,
+        ))
     } else if detect_v1_manifest(&settings, &auth).await?.is_some() {
-        Ok(WebDavSyncSummary {
-            decision: SyncDecision::V1MigrationNeeded,
-            message: String::new(),
-        })
+        Ok((
+            WebDavSyncSummary {
+                decision: SyncDecision::V1MigrationNeeded,
+                message: String::new(),
+            },
+            None,
+        ))
     } else {
         Err(localized(
             "webdav.sync.remote_empty",
@@ -306,9 +315,9 @@ async fn download_and_verify(
     auth: &webdav::WebDavAuth,
     layout: RemoteLayout,
     artifact_name: &str,
-    artifacts: &BTreeMap<String, ArtifactMeta>,
+    manifest: &SyncManifest,
 ) -> Result<Vec<u8>, AppError> {
-    let meta = artifacts.get(artifact_name).ok_or_else(|| {
+    let meta = manifest.artifacts.get(artifact_name).ok_or_else(|| {
         localized(
             "webdav.sync.manifest_missing_artifact",
             format!("manifest 中缺少 artifact: {artifact_name}"),
@@ -318,7 +327,7 @@ async fn download_and_verify(
 
     validate_artifact_size_limit(artifact_name, meta.size)?;
 
-    let url = build_artifact_url(settings, layout, artifact_name)?;
+    let url = build_artifact_url(settings, layout, &manifest.artifact_file(artifact_name))?;
     let (bytes, _) = webdav::get_bytes(&url, auth, Some(MAX_SYNC_ARTIFACT_BYTES))
         .await?
         .ok_or_else(|| {
@@ -558,8 +567,8 @@ async fn migrate_v1_to_v2() -> Result<(WebDavSyncSummary, Option<String>), AppEr
     .await?;
 
     // 3. 应用到本地
-    apply_snapshot_with_restore_guard(&db_sql, &skills_zip).await?;
-    let warning = project_current_restored_state_best_effort("WebDAV V1 migration");
+    let warning =
+        apply_snapshot_with_restore_guard(&db_sql, &skills_zip, "WebDAV V1 migration").await?;
 
     // 4. 重新上传为 V2 格式（upload 内部会 best-effort 清理 V1 远端数据）。
     // 本地快照已经提交，上传失败只作为警告，不再把迁移报成失败。
@@ -696,6 +705,7 @@ mod tests {
 
     fn manifest_with(format: &str, version: u32, db_compat_version: Option<u32>) -> SyncManifest {
         SyncManifest {
+            generation_files: false,
             format: format.to_string(),
             version,
             db_compat_version,
@@ -1097,6 +1107,7 @@ mod tests {
     #[test]
     fn manifest_serialization_uses_device_name_only() {
         let manifest = SyncManifest {
+            generation_files: false,
             format: PROTOCOL_FORMAT.to_string(),
             version: PROTOCOL_VERSION,
             db_compat_version: Some(DB_COMPAT_VERSION),

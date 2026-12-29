@@ -1,7 +1,5 @@
 //! S3-compatible implementation of the shared v2 cloud-sync protocol.
 
-use std::collections::BTreeMap;
-
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
@@ -12,9 +10,8 @@ use crate::settings::{
 
 use super::s3::{self, S3Credentials};
 use super::sync_protocol::{
-    apply_snapshot_with_restore_guard, build_local_snapshot, localized,
-    project_current_restored_state_best_effort, run_with_sync_lock, sha256_hex,
-    validate_artifact_size_limit, validate_manifest_compat, verify_artifact, ArtifactMeta,
+    apply_snapshot_with_restore_guard, build_local_snapshot, localized, run_with_sync_lock,
+    sha256_hex, validate_artifact_size_limit, validate_manifest_compat, verify_artifact,
     RemoteLayout, SyncManifest, DB_COMPAT_VERSION, MAX_MANIFEST_BYTES, MAX_SYNC_ARTIFACT_BYTES,
     PROTOCOL_VERSION, REMOTE_DB_SQL, REMOTE_MANIFEST, REMOTE_SKILLS_ZIP,
 };
@@ -73,11 +70,7 @@ impl S3SyncService {
     }
 
     pub(crate) fn download_with_warning() -> Result<(S3SyncSummary, Option<String>), AppError> {
-        let result = run_http(run_with_sync_lock(async {
-            let summary = download().await?;
-            let warning = project_current_restored_state_best_effort("S3 restore");
-            Ok((summary, warning))
-        }));
+        let result = run_http(run_with_sync_lock(download()));
         if let Err(error) = &result {
             persist_sync_error_best_effort(error, "manual");
         }
@@ -95,7 +88,7 @@ async fn upload() -> Result<S3SyncSummary, AppError> {
     let credentials = credentials_for(&settings);
     let snapshot = build_local_snapshot()?;
 
-    let database_key = s3_key(&settings, REMOTE_DB_SQL);
+    let database_key = s3_key(&settings, &snapshot.manifest.artifact_file(REMOTE_DB_SQL));
     s3::put_object(
         &credentials,
         &database_key,
@@ -104,7 +97,10 @@ async fn upload() -> Result<S3SyncSummary, AppError> {
     )
     .await?;
 
-    let skills_key = s3_key(&settings, REMOTE_SKILLS_ZIP);
+    let skills_key = s3_key(
+        &settings,
+        &snapshot.manifest.artifact_file(REMOTE_SKILLS_ZIP),
+    );
     s3::put_object(
         &credentials,
         &skills_key,
@@ -138,7 +134,7 @@ async fn upload() -> Result<S3SyncSummary, AppError> {
     })
 }
 
-async fn download() -> Result<S3SyncSummary, AppError> {
+async fn download() -> Result<(S3SyncSummary, Option<String>), AppError> {
     let mut settings = load_s3_settings(true)?;
     settings.validate()?;
     let credentials = credentials_for(&settings);
@@ -159,24 +155,20 @@ async fn download() -> Result<S3SyncSummary, AppError> {
         })?;
     validate_manifest_compat(&manifest, RemoteLayout::Current)?;
 
-    let database =
-        download_and_verify(&settings, &credentials, REMOTE_DB_SQL, &manifest.artifacts).await?;
-    let skills = download_and_verify(
-        &settings,
-        &credentials,
-        REMOTE_SKILLS_ZIP,
-        &manifest.artifacts,
-    )
-    .await?;
+    let database = download_and_verify(&settings, &credentials, REMOTE_DB_SQL, &manifest).await?;
+    let skills = download_and_verify(&settings, &credentials, REMOTE_SKILLS_ZIP, &manifest).await?;
 
-    apply_snapshot_with_restore_guard(&database, &skills).await?;
+    let warning = apply_snapshot_with_restore_guard(&database, &skills, "S3 restore").await?;
 
     let manifest_hash = sha256_hex(&manifest_bytes);
     persist_sync_success_best_effort(&mut settings, &manifest_hash, etag);
-    Ok(S3SyncSummary {
-        decision: SyncDecision::Download,
-        message: "S3 download completed".to_string(),
-    })
+    Ok((
+        S3SyncSummary {
+            decision: SyncDecision::Download,
+            message: "S3 download completed".to_string(),
+        },
+        warning,
+    ))
 }
 
 async fn fetch_remote_info() -> Result<Option<S3RemoteInfo>, AppError> {
@@ -214,9 +206,9 @@ async fn download_and_verify(
     settings: &S3SyncSettings,
     credentials: &S3Credentials,
     artifact_name: &str,
-    artifacts: &BTreeMap<String, ArtifactMeta>,
+    manifest: &SyncManifest,
 ) -> Result<Vec<u8>, AppError> {
-    let metadata = artifacts.get(artifact_name).ok_or_else(|| {
+    let metadata = manifest.artifacts.get(artifact_name).ok_or_else(|| {
         localized(
             "s3.sync.manifest_missing_artifact",
             format!("manifest 中缺少 artifact: {artifact_name}"),
@@ -225,7 +217,7 @@ async fn download_and_verify(
     })?;
     validate_artifact_size_limit(artifact_name, metadata.size)?;
 
-    let key = s3_key(settings, artifact_name);
+    let key = s3_key(settings, &manifest.artifact_file(artifact_name));
     let (bytes, _) = s3::get_object(credentials, &key, MAX_SYNC_ARTIFACT_BYTES as usize)
         .await?
         .ok_or_else(|| {

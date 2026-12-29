@@ -4072,6 +4072,45 @@ mod tests {
 
     #[test]
     #[serial]
+    fn local_import_shows_backup_id_and_post_commit_projection_failure() {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = TestEnvGuard::isolated(temp.path());
+        let mut app = App::new(Some(AppType::Claude));
+        let mut data = UiData::load(&app.app_type).unwrap();
+        let state = crate::AppState::try_new().unwrap();
+        let server: crate::McpServer = serde_json::from_value(
+            json!({"id":"sample","name":"Test","server":{"command":"echo"},"apps":{"codex":true}}),
+        )
+        .unwrap();
+        state.db.save_mcp_server(&server).unwrap();
+        let path = temp.path().join("restore.sql");
+        crate::ConfigService::export_config_to_path(&path).unwrap();
+        let codex = crate::get_codex_config_path();
+        std::fs::create_dir_all(codex.parent().unwrap()).unwrap();
+        std::fs::write(&codex, "[broken").unwrap();
+        run_runtime_action(
+            &mut app,
+            &mut data,
+            Action::ConfigImport {
+                path: path.display().to_string(),
+            },
+        )
+        .unwrap();
+        let toast = app.toast.unwrap();
+        assert!(
+            matches!(toast.kind, ToastKind::Warning),
+            "{}",
+            toast.message
+        );
+        assert!(
+            toast.message.contains("backup_") && toast.message.contains("MCP"),
+            "{}",
+            toast.message
+        );
+    }
+
+    #[test]
+    #[serial]
     fn mcp_picker_merges_unrelated_background_changes() {
         let temp = tempfile::tempdir().unwrap();
         let _env = TestEnvGuard::isolated(temp.path());

@@ -545,6 +545,31 @@ impl App {
         true
     }
 
+    /// A successful import stays committed even if projection or refresh failed.
+    pub(crate) fn finish_restore(
+        &mut self,
+        data: &mut crate::cli::tui::data::UiData,
+        message: String,
+        mut warning: Option<String>,
+    ) {
+        match crate::cli::tui::data::UiData::load(&self.app_type) {
+            Ok(fresh) => *data = fresh,
+            Err(err) => {
+                let refresh =
+                    crate::t!(format!("Refresh failed: {err}"), format!("刷新失败: {err}"));
+                warning = Some(match warning {
+                    Some(previous) => format!("{previous}. {refresh}"),
+                    None => refresh,
+                });
+            }
+        }
+        if let Some(detail) = warning {
+            self.push_persistent_toast(format!("{message} — {detail}"), ToastKind::Warning);
+        } else {
+            self.push_toast(message, ToastKind::Success);
+        }
+    }
+
     pub fn push_toast(&mut self, message: impl Into<String>, kind: ToastKind) {
         self.toast = Some(Toast::new(message, kind));
     }

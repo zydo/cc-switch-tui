@@ -641,8 +641,8 @@ fn restore_config(backup_id: Option<&str>, file_path: Option<&Path>) -> Result<(
 
 fn print_post_restore_warning(error: Option<&str>) {
     let Some(error) = error else { return };
-    let en = format!("Live config sync after restore failed: {error}");
-    let zh = format!("恢复后同步 live 配置失败: {error}");
+    let en = format!("Restore committed. {error}");
+    let zh = format!("恢复已提交。{error}");
     println!("{}", warning(crate::t!(&en, &zh)));
 }
 

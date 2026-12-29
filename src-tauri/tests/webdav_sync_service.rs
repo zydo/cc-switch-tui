@@ -70,6 +70,7 @@ enum ManifestHeadBehavior {
 
 #[derive(Debug, Default)]
 struct ServerState {
+    fail_put_at: Option<usize>,
     directories: HashSet<String>,
     files: HashMap<String, Vec<u8>>,
     put_paths: Vec<String>,
@@ -239,6 +240,9 @@ async fn handle_webdav_request(State(state): State<AppState>, request: Request<B
                 .expect("read PUT body")
                 .to_vec();
             let mut inner = state.inner.lock().expect("lock PUT state");
+            if inner.fail_put_at == Some(inner.put_paths.len()) {
+                return StatusCode::INSUFFICIENT_STORAGE.into_response();
+            }
             inner.put_paths.push(path.clone());
             inner.files.insert(path, bytes);
             StatusCode::CREATED.into_response()
@@ -353,15 +357,20 @@ fn seed_claude_live() {
 }
 
 fn assert_upload_artifact_puts(snapshot: &ServerSnapshot) {
+    let root = "/dav/sync-root/v2/db-v6/default-profile/";
+    assert_eq!(snapshot.put_paths.len(), 3);
+    let generation = snapshot.put_paths[0]
+        .strip_prefix(root)
+        .unwrap()
+        .strip_suffix("-db.sql")
+        .unwrap();
+    assert_eq!(generation.len(), 64);
+    assert!(generation.bytes().all(|b| b.is_ascii_hexdigit()));
     assert_eq!(
-        snapshot.put_paths,
-        vec![
-            "/dav/sync-root/v2/db-v6/default-profile/db.sql".to_string(),
-            "/dav/sync-root/v2/db-v6/default-profile/skills.zip".to_string(),
-            "/dav/sync-root/v2/db-v6/default-profile/manifest.json".to_string()
-        ],
-        "unexpected upload PUT sequence: {snapshot:?}"
+        snapshot.put_paths[1],
+        format!("{root}{generation}-skills.zip")
     );
+    assert_eq!(snapshot.put_paths[2], format!("{root}manifest.json"));
 }
 
 #[test]
@@ -717,4 +726,142 @@ fn webdav_download_rejects_when_takeover_artifacts_exist_even_if_enabled_flag_is
             .await
             .expect("clear takeover artifacts for cleanup");
     });
+}
+
+#[test]
+fn interrupted_publication_keeps_the_last_snapshot_restorable() {
+    let _guard = lock_test_mutex();
+    for failed_put in 0..3 {
+        reset_test_fs();
+        let server = TestWebDavServer::start();
+        set_webdav_sync_settings(Some(sample_settings(&server.base_url))).unwrap();
+        let state = CcAppState::try_new().unwrap();
+        WebDavSyncService::upload().unwrap();
+        seed_claude_remote_provider(&state);
+        server.state.lock().unwrap().fail_put_at = Some(3 + failed_put);
+        assert!(WebDavSyncService::upload().is_err());
+        WebDavSyncService::download().expect("restore original generation");
+        assert!(state
+            .db
+            .get_provider_by_id("claude-provider", "claude")
+            .unwrap()
+            .is_none());
+    }
+}
+
+#[test]
+fn upload_rejects_too_many_skill_entries_before_put() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let server = TestWebDavServer::start();
+    set_webdav_sync_settings(Some(sample_settings(&server.base_url))).unwrap();
+    let dir = ensure_test_home().join(".cc-switch-tui/skills/sample");
+    std::fs::create_dir_all(&dir).unwrap();
+    for i in 0..10_000 {
+        std::fs::write(dir.join(format!("{i}")), b"").unwrap();
+    }
+    let err = WebDavSyncService::upload().unwrap_err();
+    assert!(err.to_string().contains("10000"), "{err}");
+    assert!(server.snapshot().put_paths.is_empty());
+}
+
+#[test]
+fn local_restore_refuses_takeover_without_losing_recovery_data() {
+    use cc_switch_lib::ConfigService;
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let state = CcAppState::try_new().unwrap();
+    let file = ensure_test_home().join("prior.sql");
+    ConfigService::export_config_to_path(&file).unwrap();
+    let db = cc_switch_lib::get_app_config_dir().join("cc-switch-tui.db");
+    let id = ConfigService::create_backup(&db, None).unwrap();
+    seed_claude_remote_provider(&state);
+    seed_claude_live();
+    let path = cc_switch_lib::get_claude_settings_path();
+    let before = std::fs::read(&path).unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        set_claude_proxy_free_port(&state).await;
+        state
+            .proxy_service
+            .set_takeover_for_app("claude", true)
+            .await
+            .unwrap();
+        assert!(state.db.has_any_live_backup().await.unwrap());
+    });
+    assert!(ConfigService::import_config_from_path(&file, &state).is_err());
+    assert!(ConfigService::restore_from_backup_id(&id, &state).is_err());
+    rt.block_on(async {
+        assert!(state.db.has_any_live_backup().await.unwrap());
+        state
+            .proxy_service
+            .set_takeover_for_app("claude", false)
+            .await
+            .unwrap();
+        let _ = state.proxy_service.stop().await;
+    });
+    assert_eq!(before, std::fs::read(&path).unwrap());
+}
+
+#[test]
+fn interrupted_s3_publication_keeps_the_last_snapshot_restorable() {
+    use cc_switch_lib::{set_s3_sync_settings, S3SyncService, S3SyncSettings};
+    let _guard = lock_test_mutex();
+    for failed_put in 0..3 {
+        reset_test_fs();
+        let server = TestWebDavServer::start();
+        server
+            .state
+            .lock()
+            .unwrap()
+            .directories
+            .insert("/dav/sync-root/v2/db-v6/default-profile".into());
+        set_s3_sync_settings(Some(S3SyncSettings {
+            enabled: true,
+            region: "us-east-1".into(),
+            bucket: "dav".into(),
+            access_key_id: "fixture".into(),
+            secret_access_key: "fixture".into(),
+            endpoint: server.base_url.trim_end_matches("/dav").into(),
+            remote_root: "sync-root".into(),
+            profile: "default-profile".into(),
+            ..Default::default()
+        }))
+        .unwrap();
+        let state = CcAppState::try_new().unwrap();
+        S3SyncService::upload().unwrap();
+        assert_upload_artifact_puts(&server.snapshot());
+        seed_claude_remote_provider(&state);
+        server.state.lock().unwrap().fail_put_at = Some(3 + failed_put);
+        assert!(S3SyncService::upload().is_err());
+        S3SyncService::download().expect("restore original generation");
+        assert!(state
+            .db
+            .get_provider_by_id("claude-provider", "claude")
+            .unwrap()
+            .is_none());
+    }
+}
+
+#[test]
+fn stopped_takeover_backups_block_local_restore_for_every_proxy_app() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let state = CcAppState::try_new().unwrap();
+    let file = ensure_test_home().join("snapshot.sql");
+    cc_switch_lib::ConfigService::export_config_to_path(&file).unwrap();
+    for app in cc_switch_lib::AppType::all().filter(cc_switch_lib::AppType::supports_failover) {
+        futures::executor::block_on(state.db.save_live_backup(app.as_str(), "{}")).unwrap();
+        let err = cc_switch_lib::ConfigService::import_config_from_path(&file, &state)
+            .expect_err("takeover");
+        assert!(
+            err.to_string().contains("takeover") || err.to_string().contains("接管"),
+            "{err}"
+        );
+        assert!(futures::executor::block_on(state.db.has_any_live_backup()).unwrap());
+        futures::executor::block_on(state.db.delete_live_backup(app.as_str())).unwrap();
+    }
 }

@@ -479,6 +479,7 @@ impl PromptService {
     }
 
     pub fn sync_all_active_to_live_best_effort(state: &AppState) -> Result<(), AppError> {
+        let mut failures = Vec::new();
         let mut active_prompts = Vec::new();
 
         for app in AppType::all() {
@@ -499,16 +500,19 @@ impl PromptService {
             let target_path = match prompt_file_path(&app) {
                 Ok(path) => path,
                 Err(err) => {
-                    log::warn!("同步 {app} 提示词 live 文件时解析路径失败: {err}");
+                    failures.push(format!("{app}: {err}"));
                     continue;
                 }
             };
 
             if let Err(err) = write_text_file(&target_path, &content) {
-                log::warn!("同步 {app} 提示词到 live 文件失败: {err}");
+                failures.push(format!("{app}: {err}"));
             }
         }
 
+        if !failures.is_empty() {
+            return Err(AppError::Message(failures.join(", ")));
+        }
         Ok(())
     }
 }

@@ -271,15 +271,23 @@ impl ConfigService {
         }
 
         crate::services::sync_protocol::run_with_sync_lock_sync(|| {
+            let guard =
+                crate::blocking::run_async(crate::services::sync_protocol::begin_restore())?;
             // Backup and import form one Skills mutation: no local Skills change may
             // fall into the gap and then be absent from both the database and backup.
-            let (dir, backup_id) = {
+            let (dir, backup_id, migration_warning) = {
                 let _skill_state_guard = crate::services::skill::skill_state_write_guard();
                 let sql = Database::read_sql_for_import(file_path)?;
                 let (dir, backup_id) = Self::write_backup(&db_path, None)?;
                 // Import SQL into DB (also performs an internal binary snapshot backup).
                 state.db.import_sql_string(&sql)?;
-                (dir, backup_id)
+                let migration_warning = crate::services::sync_protocol::extract_sql_user_version(&sql)
+                    .filter(|version| (1..crate::services::sync_protocol::POOL_SCHEMA_VERSION).contains(version))
+                    .map(|_| crate::t!(
+                        "This backup predates the provider pool. Migration discarded the old provider rows. Re-enter saved-only providers using a copy of the backup with a compatible older version.",
+                        "此备份早于供应商池。迁移已丢弃旧供应商记录。请使用兼容的旧版程序读取备份副本，重新添加仅保存在数据库中的供应商。"
+                    ).to_string());
+                (dir, backup_id, migration_warning)
             };
             // The SQL import is already committed. A later refresh or
             // common-config migration failure must not report the import as
@@ -298,16 +306,27 @@ impl ConfigService {
                 }
             }
             let warning = crate::services::sync_protocol::fold_post_commit_warning(
-                None,
+                migration_warning,
                 refresh,
                 "Configuration import committed but refreshing the database snapshot failed",
             );
             let warning = crate::services::sync_protocol::merge_warnings(
                 warning,
-                crate::services::sync_protocol::project_restored_state_best_effort(
-                    state,
-                    "Configuration import",
-                ),
+                if memory_updated {
+                    crate::services::sync_protocol::project_restored_state_best_effort(
+                        state,
+                        "Configuration import",
+                        &guard,
+                    )
+                } else {
+                    Some(
+                        crate::t!(
+                            "Live config sync skipped because reloading failed.",
+                            "重新加载失败，已跳过实时配置同步。"
+                        )
+                        .to_string(),
+                    )
+                },
             );
             if memory_updated {
                 Self::cleanup_old_backups(&dir, &backup_id, Some(file_path));

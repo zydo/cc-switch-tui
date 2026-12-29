@@ -393,14 +393,16 @@ fn webdav_worker_loop(rx: mpsc::Receiver<WebDavReq>, tx: mpsc::Sender<WebDavMsg>
                     message: summary.message,
                 })
                 .map_err(|e| WebDavErr::Generic(e.to_string())),
-            WebDavReqKind::Download => WebDavSyncService::download()
-                .map(|summary| WebDavDone::Downloaded {
+            WebDavReqKind::Download => WebDavSyncService::download_with_warning()
+                .map(|(summary, warning)| WebDavDone::Downloaded {
+                    warning,
                     decision: summary.decision,
                     message: summary.message,
                 })
                 .map_err(|e| WebDavErr::Generic(e.to_string())),
-            WebDavReqKind::MigrateV1ToV2 => WebDavSyncService::migrate_v1_to_v2()
-                .map(|summary| WebDavDone::V1Migrated {
+            WebDavReqKind::MigrateV1ToV2 => WebDavSyncService::migrate_v1_to_v2_with_warning()
+                .map(|(summary, warning)| WebDavDone::V1Migrated {
+                    warning,
                     message: summary.message,
                 })
                 .map_err(|e| WebDavErr::Generic(e.to_string())),
@@ -429,8 +431,9 @@ fn webdav_worker_loop(rx: mpsc::Receiver<WebDavReq>, tx: mpsc::Sender<WebDavMsg>
                     message: summary.message,
                 })
                 .map_err(|e| WebDavErr::Generic(e.to_string())),
-            WebDavReqKind::S3Download => S3SyncService::download()
-                .map(|summary| WebDavDone::S3Downloaded {
+            WebDavReqKind::S3Download => S3SyncService::download_with_warning()
+                .map(|(summary, warning)| WebDavDone::S3Downloaded {
+                    warning,
                     decision: summary.decision,
                     message: summary.message,
                 })

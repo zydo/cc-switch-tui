@@ -190,12 +190,45 @@ fn mark_visited_dir(path: &Path, visited: &mut HashSet<PathBuf>) -> Result<bool,
     Ok(visited.insert(canonical))
 }
 
+struct ArchiveBudget {
+    entries_left: usize,
+    bytes: u64,
+}
+
+impl ArchiveBudget {
+    fn add_entry(&mut self) -> Result<(), AppError> {
+        self.entries_left = self.entries_left.checked_sub(1).ok_or_else(|| {
+            localized(
+                "webdav.sync.skills_zip_too_many_entries",
+                format!("skills.zip 条目数超过上限 {MAX_ZIP_ENTRIES}"),
+                format!("skills.zip has too many entries, limit is {MAX_ZIP_ENTRIES}"),
+            )
+        })?;
+        Ok(())
+    }
+}
+
 pub fn zip_dir_recursive(
     root: &Path,
     current: &Path,
     writer: &mut zip::ZipWriter<fs::File>,
     options: SimpleFileOptions,
     visited: &mut HashSet<PathBuf>,
+) -> Result<(), AppError> {
+    let mut budget = ArchiveBudget {
+        entries_left: MAX_ZIP_ENTRIES,
+        bytes: 0,
+    };
+    zip_dir_with_budget(root, current, writer, options, visited, &mut budget)
+}
+
+fn zip_dir_with_budget(
+    root: &Path,
+    current: &Path,
+    writer: &mut zip::ZipWriter<fs::File>,
+    options: SimpleFileOptions,
+    visited: &mut HashSet<PathBuf>,
+    budget: &mut ArchiveBudget,
 ) -> Result<(), AppError> {
     let mut entries = fs::read_dir(current)
         .map_err(|e| AppError::io(current, e))?
@@ -248,6 +281,7 @@ pub fn zip_dir_recursive(
                 );
                 continue;
             }
+            budget.add_entry()?;
             writer
                 .add_directory(format!("{rel_str}/"), options)
                 .map_err(|e| {
@@ -257,7 +291,7 @@ pub fn zip_dir_recursive(
                         format!("Failed to write ZIP directory entry: {e}"),
                     )
                 })?;
-            zip_dir_recursive(root, &real_path, writer, options, visited)?;
+            zip_dir_with_budget(root, &real_path, writer, options, visited, budget)?;
         } else {
             #[cfg(unix)]
             let options = {
@@ -268,6 +302,7 @@ pub fn zip_dir_recursive(
                     .mode();
                 options.unix_permissions(mode & 0o755)
             };
+            budget.add_entry()?;
             writer.start_file(&rel_str, options).map_err(|e| {
                 localized(
                     "webdav.sync.zip_start_file_failed",
@@ -276,16 +311,13 @@ pub fn zip_dir_recursive(
                 )
             })?;
             let mut f = fs::File::open(&real_path).map_err(|e| AppError::io(&real_path, e))?;
-            let mut buf = Vec::new();
-            f.read_to_end(&mut buf)
-                .map_err(|e| AppError::io(&real_path, e))?;
-            writer.write_all(&buf).map_err(|e| {
-                localized(
-                    "webdav.sync.zip_write_file_failed",
-                    format!("写入 ZIP 文件内容失败: {e}"),
-                    format!("Failed to write ZIP file content: {e}"),
-                )
-            })?;
+            copy_entry_with_total_limit(
+                &mut f,
+                writer,
+                &mut budget.bytes,
+                MAX_ZIP_EXTRACT_BYTES,
+                &real_path,
+            )?;
         }
     }
     Ok(())

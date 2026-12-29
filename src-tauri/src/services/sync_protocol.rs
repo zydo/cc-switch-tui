@@ -60,22 +60,15 @@ pub(crate) fn run_with_sync_lock_sync<T>(
 pub(crate) fn project_restored_state_best_effort(
     state: &AppState,
     context: &str,
+    guard: &super::state_coordination::RestoreMutationGuard,
 ) -> Option<String> {
-    match super::ProviderService::sync_current_to_live(state) {
+    match super::ProviderService::project_restored_to_live(state, guard) {
         Ok(()) => None,
         Err(error) => {
             log::warn!("{context} completed but live config sync failed: {error}");
-            Some(error.to_string())
-        }
-    }
-}
-
-pub(crate) fn project_current_restored_state_best_effort(context: &str) -> Option<String> {
-    match AppState::try_new() {
-        Ok(state) => project_restored_state_best_effort(&state, context),
-        Err(error) => {
-            log::warn!("{context} completed but state reload failed: {error}");
-            Some(error.to_string())
+            Some(format!(
+                "{context} completed but live config sync failed: {error}"
+            ))
         }
     }
 }
@@ -91,7 +84,7 @@ pub(crate) fn fold_post_commit_warning(
         Ok(()) => current,
         Err(error) => {
             log::warn!("{context}: {error}");
-            merge_warnings(current, Some(error.to_string()))
+            merge_warnings(current, Some(format!("{context}: {error}")))
         }
     }
 }
@@ -137,6 +130,9 @@ pub(crate) struct SyncManifest {
     pub created_at: String,
     pub artifacts: BTreeMap<String, ArtifactMeta>,
     pub snapshot_id: String,
+    /// Older v2 manifests refer to fixed filenames.
+    #[serde(default)]
+    pub generation_files: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -145,7 +141,19 @@ pub(crate) struct ArtifactMeta {
     pub size: u64,
 }
 
+impl SyncManifest {
+    /// Derive paths locally. An untrusted manifest must never supply a path.
+    pub(crate) fn artifact_file(&self, name: &str) -> String {
+        if self.generation_files {
+            format!("{}-{name}", compute_snapshot_id(&self.artifacts))
+        } else {
+            name.to_owned()
+        }
+    }
+}
+
 pub(crate) struct LocalSnapshot {
+    pub manifest: SyncManifest,
     pub db_sql: Vec<u8>,
     pub skills_zip: Vec<u8>,
     pub manifest_bytes: Vec<u8>,
@@ -174,6 +182,7 @@ pub(crate) fn build_local_snapshot() -> Result<LocalSnapshot, AppError> {
     let _skill_state_guard = skill_state_read_guard();
     let db_sql = db.export_sql_string_for_sync()?.into_bytes();
 
+    validate_artifact_size_limit(REMOTE_DB_SQL, db_sql.len() as u64)?;
     let temp = tempdir().map_err(|error| {
         io_context_localized(
             "sync.snapshot_tmpdir_failed",
@@ -184,6 +193,10 @@ pub(crate) fn build_local_snapshot() -> Result<LocalSnapshot, AppError> {
     })?;
     let skills_zip_path = temp.path().join(REMOTE_SKILLS_ZIP);
     zip_skills_ssot(&skills_zip_path)?;
+    let size = std::fs::metadata(&skills_zip_path)
+        .map_err(|err| AppError::io(&skills_zip_path, err))?
+        .len();
+    validate_artifact_size_limit(REMOTE_SKILLS_ZIP, size)?;
     let skills_zip =
         std::fs::read(&skills_zip_path).map_err(|error| AppError::io(&skills_zip_path, error))?;
 
@@ -209,6 +222,7 @@ pub(crate) fn build_local_snapshot() -> Result<LocalSnapshot, AppError> {
         db_compat_version: Some(DB_COMPAT_VERSION),
         device_name: detect_system_device_name().unwrap_or_else(|| "Unknown Device".to_string()),
         created_at: Utc::now().to_rfc3339(),
+        generation_files: true,
         snapshot_id: compute_snapshot_id(&artifacts),
         artifacts,
     };
@@ -217,6 +231,7 @@ pub(crate) fn build_local_snapshot() -> Result<LocalSnapshot, AppError> {
     let manifest_hash = sha256_hex(&manifest_bytes);
 
     Ok(LocalSnapshot {
+        manifest,
         db_sql,
         skills_zip,
         manifest_bytes,
@@ -387,42 +402,53 @@ pub(crate) fn apply_snapshot(db_sql: &[u8], skills_zip: &[u8]) -> Result<(), App
 pub(crate) async fn apply_snapshot_with_restore_guard(
     db_sql: &[u8],
     skills_zip: &[u8],
-) -> Result<(), AppError> {
-    let _guard = super::state_coordination::acquire_restore_mutation_guard()
+    context: &str,
+) -> Result<Option<String>, AppError> {
+    let guard = begin_restore().await?;
+    apply_snapshot(db_sql, skills_zip)?;
+    let warning = match Database::init()
+        .and_then(|db| AppState::from_initialized_db(std::sync::Arc::new(db)))
+    {
+        Ok(state) => project_restored_state_best_effort(&state, context, &guard),
+        Err(error) => Some(format!(
+            "{context} completed but state reload failed: {error}"
+        )),
+    };
+    Ok(warning)
+}
+
+pub(crate) async fn begin_restore(
+) -> Result<super::state_coordination::RestoreMutationGuard, AppError> {
+    let guard = super::state_coordination::acquire_restore_mutation_guard()
         .await
         .map_err(AppError::Message)?;
     ensure_restore_allowed().await?;
-    apply_snapshot(db_sql, skills_zip)
+    Ok(guard)
 }
 
 async fn ensure_restore_allowed() -> Result<(), AppError> {
     let db = std::sync::Arc::new(Database::init()?);
-    let proxy_service = super::ProxyService::new(db);
+    let proxy_service = super::ProxyService::new(db.clone());
     if proxy_service.get_status().await.running {
         return Err(localized(
             "sync.restore_proxy_running",
-            "本地代理正在运行，请先停止代理后再执行云同步恢复",
-            "The local proxy is running. Stop it before restoring a cloud-sync snapshot.",
+            "本地代理正在运行，请先停止代理后再恢复配置",
+            "The local proxy is running. Stop it before restoring configuration.",
         ));
     }
 
-    let takeover_active = proxy_service
-        .is_app_takeover_active(&crate::AppType::Claude)
-        .await
-        .map_err(AppError::Message)?
-        || proxy_service
-            .is_app_takeover_active(&crate::AppType::Codex)
-            .await
-            .map_err(AppError::Message)?
-        || proxy_service
-            .is_app_takeover_active(&crate::AppType::Gemini)
+    let mut takeover_active = db.has_any_live_backup().await?;
+    for app in crate::AppType::all().filter(crate::AppType::supports_failover) {
+        takeover_active |= proxy_service
+            .is_app_takeover_active(&app)
             .await
             .map_err(AppError::Message)?;
+    }
     if takeover_active {
         return Err(localized(
             "sync.restore_takeover_active",
-            "当前仍有应用处于代理接管状态，请先关闭接管后再执行云同步恢复",
-            "An app takeover is still active. Disable takeover before restoring a cloud-sync snapshot.",
+            "当前仍有应用处于代理接管状态，请先关闭接管后再恢复配置",
+            "An app takeover is still active. Disable takeover before restoring configuration.",
         ));
     }
     Ok(())
@@ -466,7 +492,7 @@ fn reject_pre_pool_snapshot(sql: &str) -> Result<(), AppError> {
     }
 }
 
-const POOL_SCHEMA_VERSION: i32 = 28;
+pub(crate) const POOL_SCHEMA_VERSION: i32 = 28;
 
 pub(crate) fn extract_sql_user_version(sql: &str) -> Option<i32> {
     sql.lines().find_map(|line| {
@@ -542,13 +568,16 @@ mod tests {
             Err(AppError::Message("upload failed".to_string())),
             "post-commit",
         );
-        assert_eq!(warning.as_deref(), Some("upload failed"));
+        assert_eq!(warning.as_deref(), Some("post-commit: upload failed"));
         let warning = fold_post_commit_warning(
             Some("live sync failed".to_string()),
             Err(AppError::Message("refresh failed".to_string())),
             "post-commit",
         );
-        assert_eq!(warning.as_deref(), Some("live sync failed; refresh failed"));
+        assert_eq!(
+            warning.as_deref(),
+            Some("live sync failed; post-commit: refresh failed")
+        );
         assert_eq!(
             fold_post_commit_warning(Some("kept".to_string()), Ok(()), "post-commit").as_deref(),
             Some("kept")
@@ -614,6 +643,7 @@ mod tests {
 
     fn manifest(db_compat_version: Option<u32>) -> SyncManifest {
         SyncManifest {
+            generation_files: false,
             format: PROTOCOL_FORMAT.to_string(),
             version: PROTOCOL_VERSION,
             db_compat_version,
@@ -622,6 +652,51 @@ mod tests {
             artifacts: BTreeMap::new(),
             snapshot_id: "snapshot".to_string(),
         }
+    }
+
+    #[test]
+    fn generation_paths_isolate_interleaved_uploads_and_support_legacy_files() {
+        let mut a = manifest(Some(DB_COMPAT_VERSION));
+        let mut legacy = serde_json::to_value(&a).unwrap();
+        legacy.as_object_mut().unwrap().remove("generationFiles");
+        let legacy: SyncManifest = serde_json::from_value(legacy).unwrap();
+        assert_eq!(legacy.artifact_file(REMOTE_DB_SQL), REMOTE_DB_SQL);
+        a.generation_files = true;
+        a.snapshot_id = "../ignore".into();
+        let mut b = a.clone();
+        let mut remote = BTreeMap::new();
+        for (generation, payload) in [(&mut a, "first"), (&mut b, "second")] {
+            for name in [REMOTE_DB_SQL, REMOTE_SKILLS_ZIP] {
+                generation.artifacts.insert(
+                    name.into(),
+                    ArtifactMeta {
+                        size: payload.len() as u64,
+                        sha256: sha256_hex(payload.as_bytes()),
+                    },
+                );
+            }
+        }
+        for name in [REMOTE_DB_SQL, REMOTE_SKILLS_ZIP] {
+            for (generation, payload) in [(&a, "first"), (&b, "second")] {
+                let file = generation.artifact_file(name);
+                assert!(!file.contains('/'));
+                assert!(remote.insert(file, payload).is_none());
+            }
+        }
+        for manifest in [a, b] {
+            for name in [REMOTE_DB_SQL, REMOTE_SKILLS_ZIP] {
+                verify_artifact(
+                    remote[&manifest.artifact_file(name)].as_bytes(),
+                    name,
+                    &manifest.artifacts[name],
+                )
+                .unwrap();
+            }
+        }
+        assert!(validate_artifact_size_limit(REMOTE_DB_SQL, MAX_SYNC_ARTIFACT_BYTES).is_ok());
+        assert!(
+            validate_artifact_size_limit(REMOTE_SKILLS_ZIP, MAX_SYNC_ARTIFACT_BYTES + 1).is_err()
+        );
     }
 
     #[test]
