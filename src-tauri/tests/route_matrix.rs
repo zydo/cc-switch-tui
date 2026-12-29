@@ -1421,3 +1421,98 @@ async fn a_provider_pointing_at_the_proxy_is_refused() {
     assert!(reply.body.contains("own proxy"), "{}", reply.body);
     proxy.stop().await;
 }
+
+#[tokio::test]
+async fn native_history_stays_isolated_after_switching() {
+    for stream in [false, true] {
+        for route in [
+            Route::new("claude", Format::Anthropic, Up::Anthropic),
+            Route::new("codex", Format::Responses, Up::OpenAiResponses),
+        ] {
+            let upstream = Upstream::start().await;
+            let providers = ["primary", "secondary"]
+                .into_iter()
+                .map(|id| {
+                    spec::provider(
+                        route.app(),
+                        &Spec::new(id, route.upstream, &upstream.base(id)).model(MODEL),
+                    )
+                })
+                .collect();
+            let proxy = Proxy::start(route.app(), providers).await;
+            let format = route.upstream_format();
+            for answer in [
+                Answer::ReasoningThenToolCall,
+                Answer::Text,
+                Answer::Text,
+                Answer::Text,
+            ] {
+                let (json, sse) = proto::upstream_reply(format, MODEL, answer, proto::TOOL);
+                upstream.reply(Script::ByStream(json, sse));
+            }
+            let request = proto::client_request(
+                route.client,
+                route.client_model(),
+                Ask {
+                    stream,
+                    tools: true,
+                    reasoning: true,
+                    ..Ask::default()
+                },
+            );
+            let first = proxy
+                .post(
+                    &route.client_path(stream),
+                    &route.client_headers(),
+                    &request,
+                )
+                .await;
+            first.ok();
+            let mut next = proto::followup(route.client, &request, &first);
+            proxy
+                .db
+                .set_current_provider(route.app_key, "secondary")
+                .unwrap();
+            let second = proxy
+                .post(&route.client_path(false), &route.client_headers(), &next)
+                .await;
+            second.ok();
+            if route.app_key == "claude" {
+                let items = next["messages"].as_array_mut().unwrap();
+                items.push(
+                    serde_json::json!({"role":"assistant", "content":second.json()["content"]}),
+                );
+                items.push(serde_json::json!({"role":"user","content":"Next question"}));
+            } else {
+                let items = next["input"].as_array_mut().unwrap();
+                items.extend(second.json()["output"].as_array().unwrap().iter().cloned());
+                items.push(serde_json::json!({"role":"user","content":"Next question"}));
+            }
+            proxy
+                .post(&route.client_path(false), &route.client_headers(), &next)
+                .await
+                .ok();
+            proxy
+                .db
+                .set_current_provider(route.app_key, "primary")
+                .unwrap();
+            proxy
+                .post(&route.client_path(false), &route.client_headers(), &next)
+                .await
+                .ok();
+            let seen = upstream.seen();
+            assert_eq!(seen.len(), 4);
+            for (turn, request) in seen[1..].iter().enumerate() {
+                let path = if turn < 2 { "/secondary" } else { "/primary" };
+                assert!(request.path.starts_with(path));
+                let summary = proto::upstream_request(format, request);
+                assert!(
+                    summary.history_reasoning_tokens.is_empty(),
+                    "{route:?} turn {}: {summary:?}",
+                    turn + 2
+                );
+            }
+            proxy.stop().await;
+        }
+    }
+}

@@ -10,54 +10,85 @@
 //! Gemini thought signatures are tied to the model, not the account, and
 //! stay.
 
-use std::{collections::HashMap, sync::Mutex};
+use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::thinking_rectifier::rectify_anthropic_request;
+use super::{hub::scope::is_bound, thinking_rectifier::rectify_except};
 
-/// Sessions remembered at once; the map is cleared when it grows past this.
+/// Keep a bounded session history, scoped to the client app.
 const CAPACITY: usize = 4096;
+
+#[derive(Debug)]
+enum History {
+    Single(String),
+    Mixed,
+}
 
 #[derive(Debug, Default)]
 pub struct ReasoningOwners {
-    owners: Mutex<HashMap<String, String>>,
+    owners: Mutex<indexmap::IndexMap<String, History>>,
 }
 
 impl ReasoningOwners {
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, indexmap::IndexMap<String, History>> {
         self.owners
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The provider whose native reasoning `session` holds, if known.
-    pub fn owner(&self, session: &str) -> Option<String> {
-        self.lock().get(session).cloned()
+    pub fn foreign(&self, session: &str, provider_id: &str, untrusted_if_unknown: bool) -> bool {
+        match self.lock().get(session) {
+            Some(History::Single(id)) => id != provider_id,
+            Some(History::Mixed) => true,
+            None => untrusted_if_unknown,
+        }
     }
 
-    /// Record that `provider_id` served `session` on a same-format route.
-    pub fn record(&self, session: &str, provider_id: &str) {
-        if session.is_empty() {
-            return;
-        }
+    /// A successful switch cannot transfer ownership of older turns. Once
+    /// mixed, native history stays ambiguous for the rest of the session.
+    pub fn record(&self, session: &str, provider_id: &str, failover: bool) {
         let mut owners = self.lock();
-        if owners.len() >= CAPACITY && !owners.contains_key(session) {
-            owners.clear();
+        let history = match owners.shift_remove(session) {
+            Some(History::Single(id)) if id == provider_id => History::Single(id),
+            None if !failover => History::Single(provider_id.to_owned()),
+            _ => History::Mixed,
+        };
+        if owners.len() >= CAPACITY {
+            owners.shift_remove_index(0);
         }
-        owners.insert(session.to_string(), provider_id.to_string());
+        owners.insert(session.to_owned(), history);
     }
 }
 
-/// Whether native reasoning in the history must go before it reaches
-/// `provider_id`: it was produced by another provider, or, with no record,
-/// this is a failover attempt and the history came from the provider tried
-/// first.
-pub fn foreign(owner: Option<&str>, provider_id: &str, failover: bool) -> bool {
-    match owner {
-        Some(owner) => owner != provider_id,
-        None => failover,
-    }
+/// A resumed session may begin with history that predates this process.
+pub fn has_native(body: &Value) -> bool {
+    body.get("input")
+        .and_then(Value::as_array)
+        .is_some_and(|items| {
+            items.iter().any(|item| {
+                item["type"] == "reasoning"
+                    && item.get("encrypted_content").is_some()
+                    && !is_bound(item)
+            })
+        })
+        || body
+            .get("messages")
+            .and_then(Value::as_array)
+            .is_some_and(|messages| {
+                messages.iter().any(|msg| {
+                    msg.get("content")
+                        .and_then(Value::as_array)
+                        .is_some_and(|blocks| {
+                            blocks.iter().any(|block| {
+                                matches!(
+                                    block.get("type").and_then(Value::as_str),
+                                    Some("thinking" | "redacted_thinking")
+                                ) && !is_bound(block)
+                            })
+                        })
+                })
+            })
 }
 
 /// Remove native reasoning from a same-format request body. Returns whether
@@ -67,13 +98,14 @@ pub fn strip_native(body: &mut Value) -> bool {
     if body.get("messages").is_some() {
         // Anthropic Messages: thinking blocks, and `thinking` itself when the
         // open tool turn has lost its leading thinking block.
-        removed |= rectify_anthropic_request(body).applied;
+        removed |= rectify_except(body, is_bound).applied;
     }
     if let Some(items) = body.get_mut("input").and_then(Value::as_array_mut) {
         let before = items.len();
         items.retain(|item| {
             item.get("type").and_then(Value::as_str) != Some("reasoning")
                 || item.get("encrypted_content").is_none()
+                || is_bound(item)
         });
         removed |= items.len() != before;
     }
@@ -86,25 +118,26 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn foreign_follows_the_owner_then_the_attempt() {
-        assert!(!foreign(Some("a"), "a", true));
-        assert!(foreign(Some("a"), "b", false));
-        assert!(!foreign(None, "a", false));
-        assert!(foreign(None, "b", true));
-    }
-
-    #[test]
-    fn store_records_and_bounds_sessions() {
+    fn mixed_sessions_stay_ambiguous_and_capacity_is_bounded() {
         let owners = ReasoningOwners::default();
-        owners.record("", "a");
-        assert_eq!(owners.owner(""), None);
-        owners.record("s", "a");
-        owners.record("s", "b");
-        assert_eq!(owners.owner("s").as_deref(), Some("b"));
+        assert!(owners.foreign("s", "b", true));
+        owners.record("s", "a", false);
+        assert!(!owners.foreign("s", "a", true));
+        assert!(owners.foreign("s", "b", false));
+        owners.record("s", "b", false);
+        owners.record("s", "b", false);
+        assert!(owners.foreign("s", "b", false));
+        assert!(owners.foreign("s", "a", false));
+        owners.record("new", "b", true);
+        assert!(owners.foreign("new", "b", false));
         for index in 0..CAPACITY {
-            owners.record(&format!("x{index}"), "a");
+            owners.record(&format!("x{index}"), "a", false);
         }
-        assert!(owners.lock().len() <= CAPACITY);
+        assert_eq!(owners.lock().len(), CAPACITY);
+        assert!(
+            owners.foreign("s", "b", true),
+            "evicted history is untrusted"
+        );
     }
 
     #[test]

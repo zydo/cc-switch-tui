@@ -224,26 +224,43 @@ impl RequestForwarder {
         self
     }
 
-    /// The client session, when the client named it (a generated id never
-    /// recurs, so nothing is remembered for it).
-    fn known_session(&self) -> Option<&str> {
-        (self.session_client_provided && !self.session_id.is_empty())
-            .then_some(self.session_id.as_str())
+    /// Anonymous requests retain first-attempt passthrough. Remember their
+    /// switches in a separate app-wide bucket, never under a generated id.
+    fn history_key(&self, app: &AppType) -> String {
+        if self.session_client_provided && !self.session_id.is_empty() {
+            format!("{app}:{}", self.session_id)
+        } else {
+            app.to_string()
+        }
+    }
+
+    // The Claude-to-Chat codec consumes visible thinking text on a tool
+    // turn (R6), never the native signature. Allow that conversion when
+    // resuming a conversation. Known switches and retries still strip it.
+    fn untrusted_history(&self, app: &AppType, provider: &Provider, body: &Value) -> bool {
+        self.session_client_provided
+            && !(matches!(app, AppType::Claude)
+                && super::providers::get_claude_api_format(provider) == "openai_chat")
+            && reasoning_owner::has_native(body)
     }
 
     /// The request body for `provider`: native reasoning another provider
     /// produced is removed (see `reasoning_owner`).
     fn body_for_provider<'a>(
         &self,
+        app: &AppType,
         provider: &Provider,
         body: &'a Value,
         failover: bool,
     ) -> std::borrow::Cow<'a, Value> {
-        let owner = self
-            .known_session()
-            .zip(self.reasoning_owners.as_ref())
-            .and_then(|(session, owners)| owners.owner(session));
-        if !reasoning_owner::foreign(owner.as_deref(), &provider.id, failover) {
+        let foreign = self.reasoning_owners.as_ref().map_or(failover, |owners| {
+            owners.foreign(
+                &self.history_key(app),
+                &provider.id,
+                failover || self.untrusted_history(app, provider, body),
+            )
+        });
+        if !foreign {
             return std::borrow::Cow::Borrowed(body);
         }
         let mut body = body.clone();
@@ -256,11 +273,22 @@ impl RequestForwarder {
         std::borrow::Cow::Owned(body)
     }
 
-    /// Remember that `provider_id` served this session on a same-format
-    /// route, so its native reasoning is kept for it alone.
-    fn record_reasoning_owner(&self, provider_id: &str) {
-        if let (Some(session), Some(owners)) = (self.known_session(), &self.reasoning_owners) {
-            owners.record(session, provider_id);
+    /// Track switches even when a converted turn returns only text.
+    fn record_reasoning_owner(
+        &self,
+        app: &AppType,
+        provider: &Provider,
+        failover: bool,
+        body: &Value,
+    ) {
+        if let Some(owners) = &self.reasoning_owners {
+            // With no prior owner, pre-existing named history cannot be
+            // attributed to the first provider reached after a restart.
+            owners.record(
+                &self.history_key(app),
+                &provider.id,
+                failover || self.untrusted_history(app, provider, body),
+            );
         }
     }
 
@@ -370,7 +398,8 @@ impl RequestForwarder {
             let provider_needs_transform = matches!(app_type, AppType::Claude)
                 && get_adapter(app_type).is_some_and(|adapter| adapter.needs_transform(&provider));
 
-            let provider_body = self.body_for_provider(&provider, &body, attempted_providers > 1);
+            let provider_body =
+                self.body_for_provider(app_type, &provider, &body, attempted_providers > 1);
             match self
                 .send_streaming_request(
                     app_type,
@@ -402,9 +431,12 @@ impl RequestForwarder {
                                 )
                                 .await;
                         }
-                        if exchange.is_none() {
-                            self.record_reasoning_owner(&provider.id);
-                        }
+                        self.record_reasoning_owner(
+                            app_type,
+                            &provider,
+                            attempted_providers > 1,
+                            &body,
+                        );
 
                         return Ok(ForwardedResponse {
                             provider,
@@ -661,7 +693,8 @@ impl RequestForwarder {
             let provider_needs_transform = matches!(app_type, AppType::Claude)
                 && get_adapter(app_type).is_some_and(|adapter| adapter.needs_transform(&provider));
 
-            let provider_body = self.body_for_provider(&provider, &body, attempted_providers > 1);
+            let provider_body =
+                self.body_for_provider(app_type, &provider, &body, attempted_providers > 1);
             match self
                 .send_buffered_request(
                     app_type,
@@ -693,9 +726,12 @@ impl RequestForwarder {
                                 )
                                 .await;
                         }
-                        if exchange.is_none() {
-                            self.record_reasoning_owner(&provider.id);
-                        }
+                        self.record_reasoning_owner(
+                            app_type,
+                            &provider,
+                            attempted_providers > 1,
+                            &body,
+                        );
 
                         return Ok(ForwardedResponse {
                             provider,

@@ -63,6 +63,10 @@ pub fn should_rectify_thinking_signature(
 }
 
 pub fn rectify_anthropic_request(body: &mut Value) -> RectifyResult {
+    rectify_except(body, |_| false)
+}
+
+pub(super) fn rectify_except(body: &mut Value, preserve: impl Fn(&Value) -> bool) -> RectifyResult {
     let mut result = RectifyResult::default();
 
     let messages = match body.get_mut("messages").and_then(|m| m.as_array_mut()) {
@@ -80,6 +84,10 @@ pub fn rectify_anthropic_request(body: &mut Value) -> RectifyResult {
         let mut modified = false;
 
         for block in content.iter() {
+            if preserve(block) {
+                new_content.push(block.clone());
+                continue;
+            }
             match block.get("type").and_then(|t| t.as_str()) {
                 Some("thinking") => {
                     result.removed_thinking_blocks += 1;

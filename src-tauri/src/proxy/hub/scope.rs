@@ -84,6 +84,20 @@ pub(crate) fn bind_value(value: Value, tag: &str) -> Value {
     serde_json::from_slice(&bound).unwrap_or(value)
 }
 
+/// Bound envelopes have their own provider check during hub admission.
+pub(crate) fn is_bound(value: &Value) -> bool {
+    ["signature", "data", "encrypted_content"]
+        .iter()
+        .any(|key| {
+            value.get(key).and_then(Value::as_str).is_some_and(|text| {
+                PREFIXES.iter().any(|prefix| {
+                    text.strip_prefix(prefix.trim_end_matches(':'))
+                        .is_some_and(|suffix| suffix.starts_with('@'))
+                })
+            })
+        })
+}
+
 fn filter(body: &mut Value, tag: Option<&str>) {
     // Anthropic Messages: thinking signatures and redacted thinking data.
     if let Some(messages) = body.get_mut("messages").and_then(Value::as_array_mut) {
