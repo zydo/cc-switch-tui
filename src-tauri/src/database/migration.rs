@@ -16,6 +16,7 @@ impl Database {
             .map_err(|e| AppError::Database(e.to_string()))?;
 
         Self::migrate_from_json_tx(&tx, config)?;
+        let baseline = super::snapshot::Baseline::after_migration(&tx, config)?;
 
         tx.commit().map_err(|e| {
             AppError::Database(crate::t!(
@@ -23,6 +24,8 @@ impl Database {
                 format!("提交迁移失败: {e}")
             ))
         })?;
+        drop(conn);
+        *config.persisted.lock().map_err(AppError::from)? = baseline;
         Ok(())
     }
 

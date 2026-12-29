@@ -711,6 +711,9 @@ mod tests {
             .db
             .add_to_failover_queue("claude", "p2")
             .expect("queue p2");
+        state
+            .reload_config_snapshot_from_db()
+            .expect("load queue snapshot");
 
         let outcome =
             move_provider_in_state(&state, AppType::Claude, "p1", FailoverMoveDirection::Down)

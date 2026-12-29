@@ -1075,7 +1075,7 @@ fn codex_switch_backfills_effective_current_and_preserves_runtime_projects() {
         let manager = config
             .get_manager_mut(&AppType::Codex)
             .expect("codex manager");
-        manager.current = "p2".to_string();
+        manager.current = "p1".to_string();
         manager.providers.insert(
             "p1".to_string(),
             Provider::with_id(
@@ -1103,10 +1103,15 @@ fn codex_switch_backfills_effective_current_and_preserves_runtime_projects() {
     }
 
     let state = state_from_config(config);
+    // Simulate a local selection ahead of the effective current provider.
+    // A competing database selection is a different case and must conflict.
     state
-        .db
-        .set_current_provider(AppType::Codex.as_str(), "p1")
-        .expect("set db current provider to p1");
+        .config
+        .write()
+        .unwrap()
+        .get_manager_mut(&AppType::Codex)
+        .expect("codex manager")
+        .current = "p2".into();
 
     crate::config::write_json_file(
         &get_codex_auth_path(),

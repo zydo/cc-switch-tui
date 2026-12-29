@@ -506,6 +506,9 @@ impl CommonConfigSnippets {
 /// 多应用配置结构（向后兼容）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MultiAppConfig {
+    /// Staged edits and their rollback copies share the last committed row fingerprints.
+    #[serde(skip)]
+    pub(crate) persisted: std::sync::Arc<std::sync::Mutex<crate::database::snapshot::Baseline>>,
     #[serde(default = "default_version")]
     pub version: u32,
     /// 应用管理器（claude/codex）
@@ -547,6 +550,7 @@ impl Default for MultiAppConfig {
 
         Self {
             version: 2,
+            persisted: Default::default(),
             apps,
             mcp: McpRoot::default(),
             prompts: PromptRoot::default(),

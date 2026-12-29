@@ -5121,3 +5121,217 @@ fn provider_service_sync_current_to_live_keeps_existing_prompt_file_without_acti
         "unmanaged prompt"
     );
 }
+
+#[test]
+fn switch_does_not_publish_a_stale_credential() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let path = cc_switch_lib::get_claude_settings_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, "{}").unwrap();
+    let writer = cc_switch_lib::AppState::try_new().unwrap();
+    let mut provider = cc_switch_lib::Provider::with_id(
+        "target".into(),
+        "Target".into(),
+        serde_json::json!({"env":{"ANTHROPIC_API_KEY":"old"}}),
+        None,
+    );
+    writer.db.save_provider("claude", &provider).unwrap();
+    let stale = cc_switch_lib::AppState::try_new().unwrap();
+    provider.settings_config["env"]["ANTHROPIC_API_KEY"] = serde_json::json!("new");
+    writer.db.save_provider("claude", &provider).unwrap();
+    assert!(ProviderService::switch(&stale, AppType::Claude, "target").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}");
+}
+
+#[test]
+fn rollback_after_live_failure_preserves_another_writers_credentials() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let dir = ensure_test_home().join(".config/opencode");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("opencode.json"), "{}").unwrap();
+    let writer = AppState::try_new().unwrap();
+    let mut provider = Provider::with_id(
+        "p".into(),
+        "P".into(),
+        json!({"env":{"ANTHROPIC_API_KEY":"first"}}),
+        None,
+    );
+    writer.db.save_provider("claude", &provider).unwrap();
+    let target = Provider::with_id(
+        "target".into(),
+        "Target".into(),
+        json!({"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"https://example.org/v1","apiKey":"test"},"models":{}}),
+        None,
+    );
+    writer.db.save_provider("opencode", &target).unwrap();
+    let server: McpServer = serde_json::from_value(
+        json!({"id":"broken","name":"Broken","server":{"type":"wat"},"apps":{"opencode":true}}),
+    )
+    .unwrap();
+    writer.db.save_mcp_server(&server).unwrap();
+    let stale = AppState::try_new().unwrap();
+    provider.settings_config["env"]["ANTHROPIC_API_KEY"] = json!("updated");
+    writer.db.save_provider("claude", &provider).unwrap();
+    let err = ProviderService::switch(&stale, AppType::OpenCode, "target").unwrap_err();
+    assert!(
+        err.to_string().contains("wat") || err.to_string().contains("MCP"),
+        "{err}"
+    );
+    let saved = writer
+        .db
+        .get_provider_by_id("p", "claude")
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.settings_config["env"]["ANTHROPIC_API_KEY"], "updated");
+}
+
+#[test]
+fn snippet_edit_cannot_publish_another_sessions_old_key() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let env = ensure_test_home().join(".gemini/.env");
+    std::fs::create_dir_all(env.parent().unwrap()).unwrap();
+    let writer = AppState::try_new().unwrap();
+    let mut provider = Provider::with_id(
+        "p".into(),
+        "P".into(),
+        json!({"env":{"GEMINI_API_KEY":"first"}}),
+        None,
+    );
+    writer.db.save_provider("gemini", &provider).unwrap();
+    writer.db.set_current_provider("gemini", "p").unwrap();
+    let stale = AppState::try_new().unwrap();
+    provider.settings_config["env"]["GEMINI_API_KEY"] = json!("updated");
+    writer.db.save_provider("gemini", &provider).unwrap();
+    std::fs::write(&env, "GEMINI_API_KEY=updated\n").unwrap();
+    assert!(ProviderService::set_common_config_snippet(
+        &stale,
+        AppType::Gemini,
+        Some(r#"{"X":"1"}"#.into())
+    )
+    .is_err());
+    assert_eq!(
+        std::fs::read_to_string(env).unwrap(),
+        "GEMINI_API_KEY=updated\n"
+    );
+}
+
+#[test]
+fn removed_gemini_migration_snippet_can_be_replaced_in_the_same_session() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let writer = AppState::try_new().unwrap();
+    writer
+        .db
+        .set_config_snippet("gemini", Some(r#"{"GOOGLE_API_KEY":"test"}"#.into()))
+        .unwrap();
+    writer
+        .db
+        .delete_setting("gemini_common_config_credentials_scrubbed_v1")
+        .unwrap();
+    let state = AppState::try_new().unwrap();
+    assert!(state.db.get_config_snippet("gemini").unwrap().is_none());
+    state.config.write().unwrap().common_config_snippets.gemini = Some(r#"{"X":"1"}"#.into());
+    state.save().unwrap();
+    assert!(state.db.get_config_snippet("gemini").unwrap().is_some());
+}
+
+#[test]
+fn independent_additions_keep_the_first_writers_selection() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let first = AppState::try_new().unwrap();
+    let second = AppState::try_new().unwrap();
+    for (state, id) in [(&first, "one"), (&second, "two")] {
+        let provider = Provider::with_id(
+            id.into(),
+            id.into(),
+            json!({"env":{
+                "ANTHROPIC_API_KEY":id,
+                "ANTHROPIC_BASE_URL":format!("https://{id}.example.org")
+            }}),
+            None,
+        );
+        ProviderService::add(state, AppType::Claude, provider).unwrap();
+    }
+    let providers = first.db.get_all_providers("claude").unwrap();
+    assert!(providers.contains_key("one") && providers.contains_key("two"));
+    assert_eq!(
+        first.db.get_current_provider("claude").unwrap().as_deref(),
+        Some("one")
+    );
+}
+
+#[test]
+fn identical_snippet_edit_is_not_owned_by_a_stale_writer() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let writer = AppState::try_new().unwrap();
+    let stale = AppState::try_new().unwrap();
+    let value = r#"{"X":"1"}"#;
+    writer
+        .db
+        .set_config_snippet("gemini", Some(value.into()))
+        .unwrap();
+    stale.config.write().unwrap().common_config_snippets.gemini = Some(value.into());
+    assert!(stale.save().is_err());
+    assert_eq!(
+        writer.db.get_config_snippet("gemini").unwrap().as_deref(),
+        Some(value)
+    );
+}
+
+#[test]
+fn stale_switch_cannot_displace_a_new_selection() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let writer = AppState::try_new().unwrap();
+    for id in ["a", "b", "c"] {
+        let provider = Provider::with_id(
+            id.into(),
+            id.into(),
+            json!({"env":{"ANTHROPIC_API_KEY":id}}),
+            None,
+        );
+        writer.db.save_provider("claude", &provider).unwrap();
+    }
+    writer.db.set_current_provider("claude", "a").unwrap();
+    let stale = AppState::try_new().unwrap();
+    writer.db.set_current_provider("claude", "b").unwrap();
+    assert!(ProviderService::switch(&stale, AppType::Claude, "c").is_err());
+    assert_eq!(
+        writer.db.get_current_provider("claude").unwrap().as_deref(),
+        Some("b")
+    );
+}
+
+#[test]
+fn stale_delete_leaves_an_updated_opencode_provider_live() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let writer = AppState::try_new().unwrap();
+    let mut provider = Provider::with_id(
+        "shared".into(),
+        "Shared".into(),
+        json!({"npm":"@ai-sdk/openai-compatible","options":{"baseURL":"https://example.org/v1","apiKey":"first"},"models":{}}),
+        None,
+    );
+    writer.db.save_provider("opencode", &provider).unwrap();
+    let stale = AppState::try_new().unwrap();
+    provider.settings_config["options"]["apiKey"] = json!("second");
+    writer.db.save_provider("opencode", &provider).unwrap();
+    let path = ensure_test_home().join(".config/opencode/opencode.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let live = json!({"provider":{"shared":provider.settings_config}}).to_string();
+    std::fs::write(&path, &live).unwrap();
+
+    assert!(ProviderService::delete(&stale, AppType::OpenCode, "shared").is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), live);
+    assert!(writer
+        .db
+        .get_provider_by_id("shared", "opencode")
+        .unwrap()
+        .is_some());
+}

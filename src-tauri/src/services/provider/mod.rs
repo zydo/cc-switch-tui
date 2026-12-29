@@ -980,6 +980,11 @@ impl ProviderService {
         };
         let mut candidate = original.clone();
         let (result, action) = f(&mut candidate)?;
+        if let Some(action) = &action {
+            state
+                .db
+                .check_live_source(&original, &action.app_type, &action.provider.id, false)?;
+        }
         let prepared = action
             .map(|action| Self::prepare_post_commit_action(state, action))
             .transpose()?;
@@ -1019,19 +1024,8 @@ impl ProviderService {
         };
 
         if let Err(save_err) = save_result {
-            let rollback_result = match preserved_current_apps {
-                Some(apps) => {
-                    Self::restore_config_only_preserving_current_providers(state, original, apps)
-                }
-                None => Self::restore_config_only(state, original),
-            };
-            if let Err(rollback_err) = rollback_result {
-                return Err(AppError::localized(
-                    "config.save.rollback_failed",
-                    format!("保存配置失败: {save_err}；回滚失败: {rollback_err}"),
-                    format!("Failed to save config: {save_err}; rollback failed: {rollback_err}"),
-                ));
-            }
+            // The SQLite transaction rolled back. Only memory needs restoring.
+            *state.config.write()? = original;
             return Err(save_err);
         }
 
@@ -1078,8 +1072,19 @@ impl ProviderService {
                 }
                 return Err(err);
             }
+            if prepared.uses_live_engine() {
+                let config = state.config.read()?;
+                state.db.record_published_selection(
+                    &config,
+                    &prepared.action.app_type,
+                    &prepared.action.provider.id,
+                )?;
+            }
         }
 
+        // A rollback must never include unrelated updates from another
+        // writer observed while refreshing shared provider views.
+        state.refresh_pool_bases()?;
         Ok(result)
     }
 
@@ -1921,7 +1926,8 @@ impl ProviderService {
         db: &crate::database::Database,
         config: &mut MultiAppConfig,
     ) -> Result<(), AppError> {
-        common_config::migrate_common_config_upstream_semantics_if_needed(db, config)
+        common_config::migrate_common_config_upstream_semantics_if_needed(db, config)?;
+        db.record_migrated_rows(config)
     }
 
     fn build_common_config_post_commit_action(
@@ -2378,17 +2384,19 @@ impl ProviderService {
         app_type: &AppType,
         db_providers: &IndexMap<String, Provider>,
     ) -> Result<(), AppError> {
+        let persisted = config.persisted.clone();
+        let mut base = persisted.lock()?;
         let manager = config
             .get_manager_mut(app_type)
             .ok_or_else(|| Self::app_not_found(app_type))?;
-
         for (provider_id, provider) in db_providers {
-            manager
-                .providers
-                .entry(provider_id.clone())
-                .or_insert_with(|| provider.clone());
+            if !manager.providers.contains_key(provider_id) {
+                base.refresh_provider(app_type.clone(), provider)?;
+                manager
+                    .providers
+                    .insert(provider_id.clone(), provider.clone());
+            }
         }
-
         Ok(())
     }
 
@@ -2481,20 +2489,19 @@ impl ProviderService {
             live_projection_ownership(state, &app_type)?
         };
 
+        // Hydrate before taking the rollback snapshot. These bindings
+        // already exist and must not be mistaken for additions by this edit.
+        if let Some(providers) = db_providers.as_ref() {
+            let mut config = state.config.write()?;
+            config.ensure_app(&app_type);
+            Self::hydrate_missing_provider_snapshots_from_db(&mut config, &app_type, providers)?;
+        }
+
         Self::run_transaction_preserving_current_providers(
             state,
             std::slice::from_ref(&app_type),
             move |config| {
                 config.ensure_app(&app_type_clone);
-
-                if let Some(db_providers) = db_providers.as_ref() {
-                    Self::hydrate_missing_provider_snapshots_from_db(
-                        config,
-                        &app_type_clone,
-                        db_providers,
-                    )?;
-                }
-
                 let old_snippet = config
                     .common_config_snippets
                     .get(&app_type_clone)
@@ -2664,7 +2671,10 @@ impl ProviderService {
             state.db.get_current_provider(app_type.as_str())?
         };
 
-        let preserved = (!sync_live).then(|| std::slice::from_ref(&app_type));
+        // Adding a non-current provider must never republish a selection
+        // loaded from a different writer, even when that binding is new.
+        let preserved = (!sync_live || stored_current_provider.is_some())
+            .then(|| std::slice::from_ref(&app_type));
         Self::run_staged_transaction(state, preserved, move |config| {
             let common_config_snippet = config.common_config_snippets.get(&app_type_clone).cloned();
             let mut provider_to_store = provider_clone.clone();
@@ -3484,13 +3494,27 @@ impl ProviderService {
     /// （`~/.codex/config.toml`、Claude `settings.json` 等）尚未同步。
     /// 对齐上游 `sync_current_to_live` 行为。
     pub fn sync_current_to_live(state: &AppState) -> Result<(), AppError> {
-        use crate::services::mcp::McpService;
-
-        let _mutation_guard = futures::executor::block_on(
+        let guard = futures::executor::block_on(
             crate::services::state_coordination::acquire_restore_mutation_guard(),
         )
         .map_err(AppError::Message)?;
+        Self::project_live(state, &guard, false)
+    }
 
+    pub(crate) fn project_restored_to_live(
+        state: &AppState,
+        guard: &crate::services::state_coordination::RestoreMutationGuard,
+    ) -> Result<(), AppError> {
+        Self::project_live(state, guard, true)
+    }
+
+    fn project_live(
+        state: &AppState,
+        _guard: &crate::services::state_coordination::RestoreMutationGuard,
+        report_failures: bool,
+    ) -> Result<(), AppError> {
+        use crate::services::mcp::McpService;
+        let mut failures = Vec::new();
         // 在读锁下收集所有需要的数据，避免持锁写文件
         let snapshots: Vec<(AppType, Provider, Option<String>)> = {
             let guard = state.config.read().map_err(AppError::from)?;
@@ -3534,6 +3558,7 @@ impl ProviderService {
         let openclaw_live_provider_ids = match Self::valid_openclaw_live_provider_ids() {
             Ok(provider_ids) => provider_ids,
             Err(err) => {
+                failures.push(format!("OpenClaw: {err}"));
                 log::warn!(
                     "sync_current_to_live: 读取 OpenClaw live providers 失败，跳过 OpenClaw 同步: {err}"
                 );
@@ -3550,15 +3575,22 @@ impl ProviderService {
                 continue;
             }
 
-            if app_type.is_additive_mode() {
-                Self::write_live_snapshot(app_type, provider, snippet.as_deref(), true)?;
+            let result = if app_type.is_additive_mode() {
+                Self::write_live_snapshot(app_type, provider, snippet.as_deref(), true)
             } else {
                 sync_provider_to_live_respecting_takeover(
                     state,
                     app_type.clone(),
                     provider,
                     snippet.as_deref(),
-                )?;
+                )
+                .map(|_| ())
+            };
+            if let Err(err) = result {
+                if !report_failures {
+                    return Err(err);
+                }
+                failures.push(format!("{app_type}: {err}"));
             }
         }
 
@@ -3566,16 +3598,22 @@ impl ProviderService {
             crate::services::prompt::PromptService::sync_all_active_to_live_best_effort(state)
         {
             log::warn!("sync_current_to_live: Prompt 同步失败: {e}");
+            failures.push(format!("Prompt: {e}"));
         }
 
         if let Err(e) = McpService::sync_all_enabled(state) {
             log::warn!("sync_current_to_live: MCP 同步失败: {e}");
+            failures.push(format!("MCP: {e}"));
         }
 
         if let Err(e) = crate::services::skill::SkillService::sync_all_enabled_best_effort() {
             log::warn!("sync_current_to_live: Skills 同步失败: {e}");
+            failures.push(format!("Skills: {e}"));
         }
 
+        if report_failures && !failures.is_empty() {
+            return Err(AppError::Message(failures.join(", ")));
+        }
         Ok(())
     }
 
@@ -3700,6 +3738,12 @@ impl ProviderService {
         if matches!(app_type, AppType::Pi) {
             return pi::enable(state, provider_id).map(|_| ());
         }
+        {
+            let config = state.config.read()?;
+            state
+                .db
+                .check_live_source(&config, &app_type, provider_id, true)?;
+        }
         if !app_type.is_additive_mode() {
             let providers = state.db.get_all_providers(app_type.as_str())?;
             let provider = providers.get(provider_id).ok_or_else(|| {
@@ -3732,6 +3776,9 @@ impl ProviderService {
                 if let Some(manager) = guard.get_manager_mut(&app_type) {
                     manager.current = provider_id.to_string();
                 }
+                state
+                    .db
+                    .record_published_selection(&guard, &app_type, provider_id)?;
                 return Ok(());
             }
 
@@ -4528,6 +4575,14 @@ impl ProviderService {
             })?
         };
 
+        // Check the binding before removing any live or legacy files.
+        {
+            let config = state.config.read()?;
+            state
+                .db
+                .check_live_source(&config, &app_type, provider_id, false)?;
+        }
+
         if app_type.is_additive_mode() {
             match app_type {
                 AppType::OpenCode => {
@@ -4617,7 +4672,21 @@ impl ProviderService {
             manager.providers.shift_remove(provider_id);
         }
 
-        state.save()
+        // Deleting an inactive binding never selects another provider.
+        // Correcting a drifted local pointer above is only a refresh.
+        state.save_preserving_current_providers(std::slice::from_ref(&app_type))?;
+        if let Some(id) = stored_current_provider {
+            let config = state.config.read()?;
+            if config
+                .get_manager(&app_type)
+                .is_some_and(|m| m.current == id)
+            {
+                state
+                    .db
+                    .record_published_selection(&config, &app_type, &id)?;
+            }
+        }
+        Ok(())
     }
 
     pub fn import_openclaw_providers_from_live(state: &AppState) -> Result<usize, AppError> {

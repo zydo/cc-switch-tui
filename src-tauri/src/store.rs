@@ -41,13 +41,7 @@ impl AppState {
             )
             .map_err(AppError::Message)?;
             crate::mode::operation::recover_on_startup_except(&db, &["agy"]);
-            let mut config = export_db_to_multi_app_config(&db)?;
-            migrate_legacy_codex_configs(&db, &mut config);
-            crate::services::provider::ProviderService::migrate_common_config_upstream_semantics_if_needed(
-                &db,
-                &mut config,
-            )?;
-            return Self::from_parts(db, config);
+            return Self::from_initialized_db(db);
         }
 
         // Validate legacy files before creating the database file.
@@ -99,6 +93,12 @@ impl AppState {
         // Initialize default repos once per database.
         let _ = db.init_default_skill_repos();
 
+        Self::from_initialized_db(db)
+    }
+
+    // The caller has already coordinated startup or restore. Do not run
+    // startup recovery while holding the non-reentrant restore guard.
+    pub(crate) fn from_initialized_db(db: Arc<Database>) -> Result<Self, AppError> {
         let mut config = export_db_to_multi_app_config(&db)?;
         migrate_legacy_codex_configs(&db, &mut config);
         crate::services::provider::ProviderService::migrate_common_config_upstream_semantics_if_needed(
@@ -391,15 +391,16 @@ impl AppState {
     }
 
     pub(crate) fn save_config_snapshot(&self, config: &MultiAppConfig) -> Result<(), AppError> {
-        persist_multi_app_config_to_db(&self.db, config)?;
-        self.refresh_pool_bases()
+        persist_multi_app_config_to_db(&self.db, config)
     }
 
     /// After a persist, each in-memory copy's pool fingerprints describe the
     /// pool as it now is, so a copy saved again later counts as unchanged
     /// unless it is edited again.
-    fn refresh_pool_bases(&self) -> Result<(), AppError> {
+    pub(crate) fn refresh_pool_bases(&self) -> Result<(), AppError> {
         let mut guard = self.config.write().map_err(AppError::from)?;
+        let persisted = guard.persisted.clone();
+        let mut baseline = persisted.lock().map_err(AppError::from)?;
         for (app_key, manager) in guard.apps.iter_mut() {
             let Ok(stored) = self.db.get_all_providers(app_key) else {
                 continue;
@@ -417,6 +418,7 @@ impl AppState {
                     // The pool changed under this copy (an edit here or in
                     // another app): the stored copy is the current one.
                     *provider = stored.clone();
+                    baseline.refresh_provider(app_key.parse()?, provider)?;
                 } else if let Some(meta) = provider.meta.as_mut() {
                     // A copy without meta stays without it (some callers read
                     // an absent meta as "never customised"); it then saves in
@@ -447,8 +449,7 @@ impl AppState {
         config: &MultiAppConfig,
         app_types: &[crate::app_config::AppType],
     ) -> Result<(), AppError> {
-        persist_multi_app_config_to_db_preserving_current_providers(&self.db, config, app_types)?;
-        self.refresh_pool_bases()
+        persist_multi_app_config_to_db_preserving_current_providers(&self.db, config, app_types)
     }
 
     /// 用数据库中的最新快照重建内存配置，供导入/恢复后的 live 同步流程复用。
@@ -616,6 +617,8 @@ fn export_db_to_multi_app_config(db: &Database) -> Result<MultiAppConfig, AppErr
     // mcp servers (unified)
     let servers = db.get_all_mcp_servers()?;
     config.mcp.servers = Some(servers.into_iter().collect());
+    *config.persisted.lock().map_err(AppError::from)? =
+        crate::database::snapshot::Baseline::loaded(&config)?;
 
     Ok(config)
 }
@@ -629,73 +632,7 @@ fn persist_multi_app_config_to_db_preserving_current_providers(
     config: &MultiAppConfig,
     app_types: &[crate::app_config::AppType],
 ) -> Result<(), AppError> {
-    use crate::app_config::AppType;
-
-    let preserved_current_apps = app_types
-        .iter()
-        .map(crate::app_config::AppType::as_str)
-        .collect::<std::collections::HashSet<_>>();
-
-    for app in [
-        AppType::Claude,
-        AppType::Codex,
-        AppType::Gemini,
-        AppType::GrokBuild,
-        AppType::Agy,
-        AppType::OpenCode,
-        AppType::Hermes,
-        AppType::OpenClaw,
-    ] {
-        let app_key = app.as_str();
-        let manager = config.get_manager(&app);
-
-        let desired = manager
-            .map(|m| {
-                m.providers
-                    .keys()
-                    .cloned()
-                    .collect::<std::collections::HashSet<_>>()
-            })
-            .unwrap_or_default();
-        let existing = db.get_all_providers(app_key)?;
-
-        // Upsert desired
-        if let Some(m) = manager {
-            // The snapshot holds every app's copy of a shared provider; only
-            // what a copy changed reaches the pool.
-            for provider in m.providers.values() {
-                db.save_provider_changes(app_key, provider)?;
-            }
-
-            if !preserved_current_apps.contains(app_key) && !m.current.trim().is_empty() {
-                db.set_current_provider(app_key, &m.current)?;
-            }
-        }
-
-        // Delete removed (only within supported apps)
-        for (id, _) in existing.iter() {
-            if !desired.contains(id) {
-                db.delete_provider(app_key, id)?;
-            }
-        }
-
-        // Common config snippets
-        db.set_config_snippet(app_key, config.common_config_snippets.get(&app).cloned())?;
-    }
-
-    // MCP servers (global, unified)
-    let desired_servers = config.mcp.servers.as_ref().cloned().unwrap_or_default();
-    let existing_servers = db.get_all_mcp_servers()?;
-    for server in desired_servers.values() {
-        db.save_mcp_server(server)?;
-    }
-    for (id, _) in existing_servers.iter() {
-        if !desired_servers.contains_key(id) {
-            db.delete_mcp_server(id)?;
-        }
-    }
-
-    Ok(())
+    db.save_snapshot_changes(config, app_types)
 }
 
 fn load_skills_index_for_migration(

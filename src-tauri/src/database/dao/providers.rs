@@ -418,6 +418,12 @@ impl Database {
     /// 获取当前激活的供应商 ID
     pub fn get_current_provider(&self, app_type: &str) -> Result<Option<String>, AppError> {
         let conn = lock_conn!(self.conn);
+        Self::current_in(&conn, app_type)
+    }
+    pub(crate) fn current_in(
+        conn: &rusqlite::Connection,
+        app_type: &str,
+    ) -> Result<Option<String>, AppError> {
         conn.query_row(
             "SELECT provider_id FROM app_bindings WHERE app_type = ?1 AND is_current = 1 LIMIT 1",
             params![app_type],
@@ -578,18 +584,6 @@ impl Database {
         self.store(app_type, provider, Save::Replace)
     }
 
-    /// Save an app copy that may predate another app's change: only the
-    /// shared fields it changed since it was projected reach the pool. The
-    /// whole-config persist uses this, so untouched copies of a provider in
-    /// other apps cannot undo an edit.
-    pub(crate) fn save_provider_changes(
-        &self,
-        app_type: &str,
-        provider: &Provider,
-    ) -> Result<(), AppError> {
-        self.store(app_type, provider, Save::Changes)
-    }
-
     fn store(&self, app_type: &str, provider: &Provider, save: Save) -> Result<(), AppError> {
         let mut conn = lock_conn!(self.conn);
         let tx = conn.transaction().map_err(db_error)?;
@@ -601,6 +595,16 @@ impl Database {
     /// app is using cannot go.
     pub fn delete_provider(&self, app_type: &str, id: &str) -> Result<(), AppError> {
         let mut conn = lock_conn!(self.conn);
+        let tx = conn.transaction().map_err(db_error)?;
+        Self::delete_provider_in(&tx, app_type, id)?;
+        tx.commit().map_err(db_error)
+    }
+
+    pub(crate) fn delete_provider_in(
+        conn: &rusqlite::Connection,
+        app_type: &str,
+        id: &str,
+    ) -> Result<(), AppError> {
         let (takeover, failover, queued, this_queued): (bool, bool, i64, bool) = conn
             .query_row(
                 "SELECT
@@ -620,8 +624,8 @@ impl Database {
         }
 
         // Remove the app's binding; the pool provider goes with its last one.
-        let tx = conn.transaction().map_err(db_error)?;
-        let Some(binding) = load_binding(&tx, app_type, id)? else {
+        let tx = conn;
+        let Some(binding) = load_binding(tx, app_type, id)? else {
             return Ok(());
         };
         for statement in [
@@ -648,7 +652,6 @@ impl Database {
                     .map_err(db_error)?;
             }
         }
-        tx.commit().map_err(db_error)?;
         Ok(())
     }
 
@@ -656,6 +659,15 @@ impl Database {
     pub fn set_current_provider(&self, app_type: &str, id: &str) -> Result<(), AppError> {
         let mut conn = lock_conn!(self.conn);
         let tx = conn.transaction().map_err(db_error)?;
+        Self::set_current_in(&tx, app_type, id)?;
+        tx.commit().map_err(db_error)
+    }
+
+    pub(crate) fn set_current_in(
+        tx: &rusqlite::Connection,
+        app_type: &str,
+        id: &str,
+    ) -> Result<(), AppError> {
         tx.execute(
             "UPDATE app_bindings SET is_current = 0 WHERE app_type = ?1",
             params![app_type],
@@ -666,7 +678,6 @@ impl Database {
             params![app_type, id],
         )
         .map_err(db_error)?;
-        tx.commit().map_err(db_error)?;
         Ok(())
     }
 
@@ -970,7 +981,7 @@ fn unique_id(base: &str, mut taken: impl FnMut(&str) -> bool) -> String {
         .expect("an unused id")
 }
 
-fn load_app_provider(
+pub(crate) fn load_app_provider(
     conn: &rusqlite::Connection,
     app_type: &str,
     id: &str,

@@ -2850,6 +2850,7 @@ fn schema_dry_run_does_not_write_to_disk() {
     apps.insert("claude".to_string(), ProviderManager::default());
 
     let config = MultiAppConfig {
+        persisted: Default::default(),
         version: 2,
         apps,
         mcp: Default::default(),
@@ -2900,6 +2901,7 @@ fn dry_run_validates_schema_compatibility() {
     apps.insert("claude".to_string(), manager);
 
     let config = MultiAppConfig {
+        persisted: Default::default(),
         version: 2,
         apps,
         mcp: Default::default(),

@@ -12,14 +12,20 @@ impl Database {
     /// 获取所有 MCP 服务器
     pub fn get_all_mcp_servers(&self) -> Result<IndexMap<String, McpServer>, AppError> {
         let conn = lock_conn!(self.conn);
+        Self::mcp_servers_in(&conn, None)
+    }
+    pub(crate) fn mcp_servers_in(
+        conn: &rusqlite::Connection,
+        id: Option<&str>,
+    ) -> Result<IndexMap<String, McpServer>, AppError> {
         let mut stmt = conn.prepare(
             "SELECT id, name, server_config, description, homepage, docs, tags, enabled_claude, enabled_codex, enabled_gemini, enabled_grokbuild, enabled_opencode, enabled_hermes, enabled_agy
-             FROM mcp_servers
+             FROM mcp_servers WHERE ?1 IS NULL OR id = ?1
              ORDER BY name ASC, id ASC"
         ).map_err(|e| AppError::Database(e.to_string()))?;
 
         let server_iter = stmt
-            .query_map([], |row| {
+            .query_map([id], |row| {
                 let id: String = row.get(0)?;
                 let name: String = row.get(1)?;
                 let server_config_str: String = row.get(2)?;
@@ -72,6 +78,12 @@ impl Database {
     /// 保存 MCP 服务器
     pub fn save_mcp_server(&self, server: &McpServer) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
+        Self::save_mcp_server_in(&conn, server)
+    }
+    pub(crate) fn save_mcp_server_in(
+        conn: &rusqlite::Connection,
+        server: &McpServer,
+    ) -> Result<(), AppError> {
         conn.execute(
             "INSERT INTO mcp_servers (
                 id, name, server_config, description, homepage, docs, tags,
@@ -118,6 +130,12 @@ impl Database {
     /// 删除 MCP 服务器
     pub fn delete_mcp_server(&self, id: &str) -> Result<(), AppError> {
         let conn = lock_conn!(self.conn);
+        Self::delete_mcp_server_in(&conn, id)
+    }
+    pub(crate) fn delete_mcp_server_in(
+        conn: &rusqlite::Connection,
+        id: &str,
+    ) -> Result<(), AppError> {
         conn.execute("DELETE FROM mcp_servers WHERE id = ?1", params![id])
             .map_err(|e| AppError::Database(e.to_string()))?;
         Ok(())

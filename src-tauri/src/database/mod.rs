@@ -27,6 +27,7 @@ mod backup;
 mod dao;
 mod migration;
 mod schema;
+pub(crate) mod snapshot;
 
 #[cfg(test)]
 mod tests;
