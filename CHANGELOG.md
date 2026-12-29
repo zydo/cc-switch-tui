@@ -5,6 +5,15 @@ Its version sequence is separate from upstream CC-Switch CLI.
 
 ## Unreleased
 
+## 0.1.6 — 2026-12-28
+
+- Keep native Claude and Codex reasoning isolated across provider switches, failover and subsequent turns.
+- Preserve unrelated edits from other sessions, flag conflicting changes and protect unreadable settings, Windows file replacements and oversized Pi configurations.
+- Block restores during proxy takeovers and show warnings when a restore succeeds but a later step fails.
+- Publish WebDAV and S3 snapshots with separate files per generation. Check restore limits before upload, retain recovery copies when rollback fails and preserve safe executable permissions for skills. Update all devices sharing a sync profile before uploading.
+- Save all seven MCP picker rows and let users retry incomplete removals after repairing a live configuration.
+- Read OpenCode transcripts and usage across both database layouts during migration. Recognize model slugs and skip empty identifiers during model discovery.
+
 ## 0.1.5 — 2026-12-26
 
 - Refresh provider presets for GLM-5.4, MiniMax M4, Claude Opus and Sonnet 5.6, and Gemini Helium. Use the selected catalog model’s default reasoning effort in new Codex configurations.
