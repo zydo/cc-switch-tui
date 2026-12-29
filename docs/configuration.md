@@ -46,6 +46,10 @@ Choose one backend. Use `config s3 set --help` for bucket, region, credentials a
 
 **Before downloading**, back up your local database and skills directory. Both `webdav download` and `s3 download` apply the remote snapshot immediately, replacing synced database records and local skill files without a confirmation prompt. An upload writes the local snapshot to the remote store.
 
+Stop the local proxy and disable app takeovers before importing, restoring or downloading. If a warning says the restore was committed, check the named step before retrying. The database may already contain the restored data.
+
+**Update every device that shares a sync profile before uploading.** New uploads give each snapshot its own files and publish `manifest.json` last. This version can still download snapshots that use fixed filenames. Older clients cannot reliably read new snapshots. Earlier and interrupted uploads retain data on the server and can increase storage use.
+
 ```bash
 # WebDAV sync
 cc-switch-tui config webdav show

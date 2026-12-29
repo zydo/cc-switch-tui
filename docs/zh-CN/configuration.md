@@ -48,6 +48,10 @@ cc-switch-tui config reset               # Reset to default configuration
 
 **下载前请备份本地数据库和技能目录。** `webdav download` 和 `s3 download` 均会立即应用远端快照，替换参与同步的数据库记录和本地技能文件，不会再次要求确认。上传则将本地快照写入远端。
 
+导入、恢复或下载前，请先停止本地代理并关闭应用接管。如果警告提示恢复已提交，请先检查提示中提到的步骤再重试。数据库中可能已经写入恢复的数据。
+
+**上传前请更新共用同一同步配置的所有设备。** 新版为每个快照单独保存文件，最后写入 `manifest.json`。本版仍能下载使用固定文件名的旧快照，但旧版客户端可能无法读取新快照。旧快照和中断上传的文件会保留在服务器上，并可能增加存储空间占用。
+
 ```bash
 # WebDAV sync
 cc-switch-tui config webdav show

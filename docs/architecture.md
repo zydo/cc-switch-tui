@@ -83,7 +83,7 @@ v0.1.4 rebuilt how providers are stored and how the proxy converts requests. Wha
 | Subscriptions | One OAuth entry per app with an account picker inside | One Sign On card per signed-in account, shown with its account in every app it may serve |
 | OpenCode, Hermes, OpenClaw, Pi | No subscription use | Subscription cards at a local card address, answered by a daemon worker on `127.0.0.1:15826` |
 
-**Upgrading from v0.1.3.** The first start of v0.1.4 backs up the database and migrates it to schema v28. Providers are read from the old rows and from every app's own config; the same key at the same address, found in several apps, becomes one provider shared with each app that can use it. Sign On cards are then matched with the accounts that are signed in. The apps' own config files keep their format: cc-switch-tui still writes each app's native settings, now generated from the pool.
+**Upgrading from v0.1.3.** The first start of v0.1.4 creates a database backup in `~/.cc-switch-tui/backups/` (or `$CC_SWITCH_TUI_CONFIG_DIR/backups/`). Schema v28 drops the old provider rows. Startup rebuilds the pool from providers still present in live app configs and matches Sign On cards to signed-in accounts. Re-enter any providers saved only in the old database. To look them up, use a compatible older version such as v0.1.3 with a copy of the pre-upgrade `.db` backup in a separate configuration directory. Importing an old SQL dump into the current version also drops those rows.
 
 **No longer imported.** Upstream cc-switch's `ccswitch://` deep links and its SQL backups, and `config.json` files in the old v1 shape, are not imported. Use `ccswitch-tui://` links and this project's own exports.
 
