@@ -1407,30 +1407,34 @@ fn upsert_mcp_server_table(
 ///
 /// 使用 `as_table_like_mut` 同时支持普通表与合法的 inline table，避免界面
 /// 报告删除成功但 live 配置仍保留该服务器。
-fn remove_mcp_server_from_doc(doc: &mut toml_edit::DocumentMut, id: &str) {
+fn remove_mcp_server_from_doc(doc: &mut toml_edit::DocumentMut, id: &str) -> Result<(), AppError> {
+    fn remove(item: &mut toml_edit::Item, id: &str) -> Result<(), AppError> {
+        if item.is_none() {
+            return Ok(());
+        }
+        let table = item.as_table_like_mut().ok_or_else(|| {
+            AppError::McpValidation(
+                crate::t!(
+                    "MCP servers in config.toml must be a table",
+                    "config.toml 中的 MCP 服务器配置必须为表"
+                )
+                .to_string(),
+            )
+        })?;
+        table.remove(id);
+        Ok(())
+    }
     if let Some(item) = doc.get_mut("mcp_servers") {
-        let user_authored = !item.is_none();
-        match item.as_table_like_mut() {
-            Some(mcp_servers) => {
-                mcp_servers.remove(id);
-            }
-            None if user_authored => {
-                log::warn!("config.toml 的 mcp_servers 不是表，无法删除服务器 '{id}'");
-            }
-            None => {}
-        }
+        remove(item, id)?;
     }
-
-    if let Some(mcp_table) = doc.get_mut("mcp").and_then(|item| item.as_table_like_mut()) {
-        if let Some(servers) = mcp_table
-            .get_mut("servers")
-            .and_then(|item| item.as_table_like_mut())
-        {
-            if servers.remove(id).is_some() {
-                log::warn!("从错误的 MCP 格式 [mcp.servers] 中清理了服务器 '{id}'");
-            }
-        }
+    if let Some(item) = doc
+        .get_mut("mcp")
+        .and_then(|m| m.as_table_like_mut())
+        .and_then(|m| m.get_mut("servers"))
+    {
+        remove(item, id)?;
     }
+    Ok(())
 }
 
 /// 将单个 MCP 服务器同步到 Codex live 配置
@@ -1497,16 +1501,14 @@ pub fn remove_server_from_codex(id: &str) -> Result<(), AppError> {
     let content =
         std::fs::read_to_string(&config_path).map_err(|e| AppError::io(&config_path, e))?;
 
-    // 尝试解析现有配置，如果失败则直接返回（无法删除不存在的内容）
-    let mut doc = match content.parse::<toml_edit::DocumentMut>() {
-        Ok(doc) => doc,
-        Err(e) => {
-            log::warn!("解析 Codex config.toml 失败: {e}，跳过删除操作");
-            return Ok(());
-        }
-    };
+    let mut doc = content.parse::<toml_edit::DocumentMut>().map_err(|err| {
+        AppError::McpValidation(crate::t!(
+            format!("Failed to parse Codex config.toml: {err}"),
+            format!("解析 Codex config.toml 失败: {err}")
+        ))
+    })?;
 
-    remove_mcp_server_from_doc(&mut doc, id);
+    remove_mcp_server_from_doc(&mut doc, id)?;
 
     // 写回文件
     let new_text = doc.to_string();
@@ -1677,15 +1679,14 @@ pub fn remove_server_from_grokbuild(id: &str) -> Result<(), AppError> {
     }
 
     let text = read_grok_config_text()?;
-    let mut doc = match text.parse::<toml_edit::DocumentMut>() {
-        Ok(doc) => doc,
-        Err(e) => {
-            log::warn!("解析 Grok Build config.toml 失败: {e}，跳过删除操作");
-            return Ok(());
-        }
-    };
+    let mut doc = text.parse::<toml_edit::DocumentMut>().map_err(|err| {
+        AppError::McpValidation(crate::t!(
+            format!("Failed to parse Grok Build config.toml: {err}"),
+            format!("解析 Grok Build config.toml 失败: {err}")
+        ))
+    })?;
 
-    remove_mcp_server_from_doc(&mut doc, id);
+    remove_mcp_server_from_doc(&mut doc, id)?;
 
     crate::config::write_text_file(&config_path, &doc.to_string())
 }
@@ -2199,7 +2200,7 @@ mod codex_mcp_tests {
             .parse::<toml_edit::DocumentMut>()
             .expect("fixture parses");
 
-        remove_mcp_server_from_doc(&mut doc, "drop");
+        remove_mcp_server_from_doc(&mut doc, "drop").unwrap();
 
         let servers = doc
             .get("mcp_servers")
@@ -2210,12 +2211,12 @@ mod codex_mcp_tests {
     }
 
     #[test]
-    fn remove_is_a_noop_on_non_table_mcp_servers() {
+    fn removal_rejects_non_table_mcp_servers_without_changing_them() {
         let mut doc = "mcp_servers = 42\n"
             .parse::<toml_edit::DocumentMut>()
             .expect("fixture parses");
 
-        remove_mcp_server_from_doc(&mut doc, "whatever");
+        assert!(remove_mcp_server_from_doc(&mut doc, "whatever").is_err());
 
         assert_eq!(doc.to_string(), "mcp_servers = 42\n");
     }

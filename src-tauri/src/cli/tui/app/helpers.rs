@@ -1792,11 +1792,10 @@ pub(crate) fn app_type_picker_index(app_type: &AppType) -> usize {
 }
 
 pub(crate) fn mcp_app_type_for_picker_index(index: usize) -> AppType {
-    if index == 6 {
-        AppType::Agy
-    } else {
-        app_type_for_picker_index(index)
-    }
+    crate::services::McpService::APPS
+        .get(index)
+        .cloned()
+        .unwrap_or(AppType::Claude)
 }
 
 pub(crate) fn four_app_picker_index(app_type: &AppType) -> usize {

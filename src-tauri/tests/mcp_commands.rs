@@ -900,3 +900,166 @@ fn set_apps_replaces_matrix_and_syncs_opencode_live_config() {
         "disabling OpenCode should remove the live MCP config, got: {opencode_text}"
     );
 }
+
+fn sample_server(codex: bool) -> McpServer {
+    serde_json::from_value(json!({"name":"Test","id":"sample","server":{"command":"echo","type":"stdio"}, "apps":{"codex":codex}})).unwrap()
+}
+
+#[test]
+fn stale_snapshots_preserve_independent_rows_and_reject_conflicts() {
+    use cc_switch_lib::{AppState, Provider};
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let stale = AppState::try_new().unwrap();
+    let other = AppState::try_new().unwrap();
+    let provider = Provider::with_id(
+        "new".into(),
+        "New".into(),
+        json!({"env":{"ANTHROPIC_API_KEY":"fixture"}}),
+        None,
+    );
+    other.db.save_provider("claude", &provider).unwrap();
+    other.db.set_current_provider("claude", "new").unwrap();
+    McpService::upsert_server(&stale, sample_server(false)).unwrap();
+    let later = AppState::try_new().unwrap();
+    assert_eq!(
+        later.db.get_current_provider("claude").unwrap().as_deref(),
+        Some("new")
+    );
+    assert!(later
+        .db
+        .get_all_providers("claude")
+        .unwrap()
+        .contains_key("new"));
+    let mut changed = sample_server(false);
+    changed.name = "Updated".into();
+    McpService::upsert_server(&stale, changed).unwrap();
+    later
+        .config
+        .write()
+        .unwrap()
+        .get_manager_mut(&AppType::Claude)
+        .unwrap()
+        .providers["new"]
+        .name = "Edited".into();
+    later.save().unwrap();
+    assert_eq!(
+        later.db.get_all_mcp_servers().unwrap()["sample"].name,
+        "Updated"
+    );
+    let mut conflict = sample_server(false);
+    conflict.name = "Conflicting".into();
+    assert!(McpService::upsert_server(&later, conflict).is_err());
+    assert_eq!(
+        later.db.get_all_mcp_servers().unwrap()["sample"].name,
+        "Updated"
+    );
+}
+
+#[test]
+fn malformed_codex_deletion_is_retryable_after_repair() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let state = cc_switch_lib::AppState::try_new().unwrap();
+    let path = cc_switch_lib::get_codex_config_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    McpService::upsert_server(&state, sample_server(true)).unwrap();
+    let content = fs::read_to_string(&path).unwrap();
+    assert!(content.contains("mcp_servers.sample"));
+    let broken = format!("{content}\n[broken");
+    fs::write(&path, &broken).unwrap();
+    assert!(McpService::delete_server(&state, "sample").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), broken);
+    assert!(!state.db.get_all_mcp_servers().unwrap()["sample"].apps.codex);
+    fs::write(&path, format!("model = 'keep'\n{content}")).unwrap();
+    let claude = get_claude_mcp_path();
+    fs::create_dir_all(claude.parent().unwrap()).unwrap();
+    let native = r#"{"mcpServers":{"sample":{"command":"unrelated"}}}"#;
+    fs::write(&claude, native).unwrap();
+    McpService::sync_all_enabled(&state).unwrap();
+    let repaired = fs::read_to_string(&path).unwrap();
+    assert!(repaired.contains("keep"));
+    assert!(!repaired.contains("mcp_servers.sample"));
+    assert!(McpService::delete_server(&state, "sample").unwrap());
+    assert_eq!(fs::read_to_string(&claude).unwrap(), native);
+    assert!(!state
+        .db
+        .get_all_mcp_servers()
+        .unwrap()
+        .contains_key("sample"));
+}
+
+#[test]
+fn selecting_a_concurrently_deleted_provider_rolls_back_the_entire_edit() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let writer = cc_switch_lib::AppState::try_new().unwrap();
+    for id in ["a", "b"] {
+        let provider = cc_switch_lib::Provider::with_id(
+            id.into(),
+            id.into(),
+            json!({"env":{"ANTHROPIC_API_KEY":id}}),
+            None,
+        );
+        writer.db.save_provider("claude", &provider).unwrap();
+    }
+    writer.db.set_current_provider("claude", "a").unwrap();
+    let stale = cc_switch_lib::AppState::try_new().unwrap();
+    writer.db.delete_provider("claude", "b").unwrap();
+    {
+        let mut config = stale.config.write().unwrap();
+        let manager = config.get_manager_mut(&AppType::Claude).unwrap();
+        manager.current = "b".into();
+        manager.providers["a"].name = "should roll back".into();
+    }
+    assert!(stale.save().is_err());
+    assert_eq!(
+        writer.db.get_current_provider("claude").unwrap().as_deref(),
+        Some("a")
+    );
+    assert_eq!(
+        writer.db.get_all_providers("claude").unwrap()["a"].name,
+        "a"
+    );
+    assert!(!writer
+        .db
+        .get_all_providers("claude")
+        .unwrap()
+        .contains_key("b"));
+}
+
+#[test]
+fn failed_mcp_picker_removal_retries_when_the_flags_are_unchanged() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let state = cc_switch_lib::AppState::try_new().unwrap();
+    let path = cc_switch_lib::get_codex_config_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    McpService::upsert_server(&state, sample_server(true)).unwrap();
+    let content = fs::read_to_string(&path).unwrap();
+    fs::write(&path, "mcp_servers = 42").unwrap();
+    assert!(McpService::set_apps(&state, "sample", McpApps::default()).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "mcp_servers = 42");
+    fs::write(&path, content).unwrap();
+    let reopened = cc_switch_lib::AppState::try_new().unwrap();
+    McpService::set_apps(&reopened, "sample", McpApps::default()).unwrap();
+    assert!(!fs::read_to_string(&path)
+        .unwrap()
+        .contains("mcp_servers.sample"));
+}
+
+#[test]
+fn stale_projection_does_not_reenable_a_deleted_server() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let path = cc_switch_lib::get_codex_config_path();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let writer = cc_switch_lib::AppState::try_new().unwrap();
+    McpService::upsert_server(&writer, sample_server(true)).unwrap();
+    let stale = cc_switch_lib::AppState::try_new().unwrap();
+    McpService::delete_server(&writer, "sample").unwrap();
+    McpService::sync_all_enabled(&stale).unwrap();
+    assert!(!fs::read_to_string(path)
+        .unwrap()
+        .contains("mcp_servers.sample"));
+}

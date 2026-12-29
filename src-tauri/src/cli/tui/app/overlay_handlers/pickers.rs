@@ -1602,7 +1602,7 @@ impl App {
                 Action::None
             }
             KeyCode::Down => {
-                *selected = (*selected + 1).min(6);
+                *selected = (*selected + 1).min(crate::services::McpService::APPS.len() - 1);
                 Action::None
             }
             KeyCode::Char(' ') => {

@@ -4031,6 +4031,78 @@ mod tests {
     }
 
     #[test]
+    #[serial]
+    fn mcp_picker_persists_each_displayed_app() {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = TestEnvGuard::isolated(temp.path());
+        let state = crate::AppState::try_new().unwrap();
+        let server: crate::McpServer = serde_json::from_value(
+            json!({"id":"picker","name":"Picker","server":{"command":"echo"},"apps":{}}),
+        )
+        .unwrap();
+        crate::McpService::upsert_server(&state, server).unwrap();
+        let mut app = App::new(Some(AppType::Claude));
+        let mut data = UiData::load(&app.app_type).unwrap();
+        let mut expected = crate::McpApps::default();
+        for (index, target) in crate::McpService::supported_mcp_apps().enumerate() {
+            app.route = Route::Mcp;
+            app.focus = Focus::Content;
+            app.on_key(key(KeyCode::Char('m')), &data);
+            for _ in 0..index {
+                app.on_key(key(KeyCode::Down), &data);
+            }
+            app.on_key(key(KeyCode::Char(' ')), &data);
+            let action = app.on_key(key(KeyCode::Enter), &data);
+            assert!(matches!(action, Action::McpSetApps { .. }));
+            run_runtime_action(&mut app, &mut data, action).unwrap();
+            expected.set_enabled_for(&target, true);
+            let reopened = crate::AppState::try_new().unwrap();
+            assert_eq!(
+                reopened.db.get_all_mcp_servers().unwrap()["picker"].apps,
+                expected
+            );
+            if !crate::sync_policy::should_sync_live(&target) {
+                assert!(matches!(
+                    app.toast.as_ref().unwrap().kind,
+                    ToastKind::Warning
+                ));
+            }
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn mcp_picker_merges_unrelated_background_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let _env = TestEnvGuard::isolated(temp.path());
+        let state = crate::AppState::try_new().unwrap();
+        let server: crate::McpServer = serde_json::from_value(
+            json!({"id":"picker","name":"Picker","server":{"command":"echo"},"apps":{}}),
+        )
+        .unwrap();
+        crate::McpService::upsert_server(&state, server).unwrap();
+        let mut app = App::new(Some(AppType::Claude));
+        let mut data = UiData::load(&app.app_type).unwrap();
+        crate::McpService::toggle_app(&state, "picker", AppType::Codex, true).unwrap();
+        run_runtime_action(
+            &mut app,
+            &mut data,
+            Action::McpSetApps {
+                id: "picker".into(),
+                apps: crate::McpApps {
+                    grokbuild: true,
+                    ..Default::default()
+                },
+            },
+        )
+        .unwrap();
+        let apps = state.db.get_all_mcp_servers().unwrap()["picker"]
+            .apps
+            .clone();
+        assert!(apps.codex && apps.grokbuild);
+    }
+
+    #[test]
     fn mcp_apps_picker_can_select_hermes() {
         let mut app = App::new(Some(AppType::Claude));
         app.route = Route::Mcp;

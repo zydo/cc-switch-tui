@@ -338,6 +338,16 @@ pub fn read_mcp_servers_map() -> Result<std::collections::HashMap<String, Value>
     }
 
     let root = read_json_value(&path)?;
+    if !root.is_object()
+        || root
+            .get("mcpServers")
+            .is_some_and(|servers| !servers.is_object())
+    {
+        return Err(AppError::McpValidation(crate::t!(
+            format!("Expected an object for mcpServers in {}", path.display()),
+            format!("{} 中的 mcpServers 必须为对象", path.display())
+        )));
+    }
     let servers = root
         .get("mcpServers")
         .and_then(|v| v.as_object())

@@ -1,4 +1,4 @@
-use crate::app_config::{AppType, McpApps};
+use crate::app_config::McpApps;
 use crate::cli::i18n::texts;
 use crate::error::AppError;
 use crate::services::McpService;
@@ -49,29 +49,29 @@ pub(super) fn set_apps(
     };
 
     let state = load_state()?;
-    let mut skipped: Vec<&str> = Vec::new();
-    let mut changed = false;
-
-    for app_type in [
-        AppType::Claude,
-        AppType::Codex,
-        AppType::Gemini,
-        AppType::OpenCode,
-        AppType::Hermes,
-    ] {
-        let next_enabled = apps.is_enabled_for(&app_type);
-        if before.is_enabled_for(&app_type) == next_enabled {
-            continue;
-        }
-
-        changed = true;
-        McpService::toggle_app(&state, &id, app_type.clone(), next_enabled)?;
-        if !crate::sync_policy::should_sync_live(&app_type) {
-            skipped.push(app_type.as_str());
-        }
-    }
-
-    if !changed || skipped.is_empty() {
+    let Some(mut latest) = McpService::get_all_servers(&state)?
+        .remove(&id)
+        .map(|server| server.apps)
+    else {
+        ctx.app
+            .push_toast(texts::tui_toast_mcp_server_not_found(), ToastKind::Warning);
+        *ctx.data = UiData::load(&ctx.app.app_type)?;
+        return Ok(());
+    };
+    let skipped: Vec<_> = McpService::supported_mcp_apps()
+        .filter(|app| {
+            if before.is_enabled_for(app) == apps.is_enabled_for(app) {
+                return false;
+            }
+            latest.set_enabled_for(app, apps.is_enabled_for(app));
+            !crate::sync_policy::should_sync_live(app)
+        })
+        .map(|app| app.as_str())
+        .collect();
+    if !McpService::set_apps(&state, &id, latest)? {
+        ctx.app
+            .push_toast(texts::tui_toast_mcp_server_not_found(), ToastKind::Warning);
+    } else if skipped.is_empty() {
         ctx.app
             .push_toast(texts::tui_toast_mcp_updated(), ToastKind::Success);
     } else {

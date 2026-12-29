@@ -8,18 +8,26 @@ use crate::store::AppState;
 /// MCP 相关业务逻辑（v3.7.0 统一结构）
 pub struct McpService;
 
+enum Edit {
+    Upsert(Box<McpServer>),
+    Toggle(AppType, bool),
+    SetApps(McpApps),
+    Delete,
+}
+
 impl McpService {
+    pub(crate) const APPS: [AppType; 7] = [
+        AppType::Claude,
+        AppType::Codex,
+        AppType::Gemini,
+        AppType::GrokBuild,
+        AppType::OpenCode,
+        AppType::Hermes,
+        AppType::Agy,
+    ];
+
     pub fn supported_mcp_apps() -> impl Iterator<Item = AppType> {
-        [
-            AppType::Claude,
-            AppType::Codex,
-            AppType::Gemini,
-            AppType::GrokBuild,
-            AppType::Agy,
-            AppType::OpenCode,
-            AppType::Hermes,
-        ]
-        .into_iter()
+        Self::APPS.into_iter()
     }
 
     /// 获取所有 MCP 服务器（统一结构）
@@ -39,152 +47,126 @@ impl McpService {
         ))
     }
 
-    /// 添加或更新 MCP 服务器
     pub fn upsert_server(state: &AppState, server: McpServer) -> Result<(), AppError> {
-        let (server_id, apps_to_remove) = {
-            let mut cfg = state.config.write()?;
-
-            let servers = cfg.mcp.servers.get_or_insert_with(HashMap::new);
-            let server_id = server.id.clone();
-
-            let apps_to_remove = servers
-                .get(&server_id)
-                .map(|existing| {
-                    existing
-                        .apps
-                        .enabled_apps()
-                        .into_iter()
-                        .filter(|app| !server.apps.is_enabled_for(app))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-
-            // 插入或更新
-            servers.insert(server_id.clone(), server.clone());
-
-            (server_id, apps_to_remove)
-        };
-
-        state.save()?;
-
-        // 如果是更新：对“由启用变为禁用”的应用，清理对应 live 配置
-        for app in apps_to_remove {
-            Self::remove_server_from_app(state, &server_id, &app)?;
-        }
-
-        // 同步到各个启用的应用
-        Self::sync_server_to_apps(state, &server)?;
-
-        Ok(())
+        let id = server.id.clone();
+        Self::edit(state, &id, Edit::Upsert(Box::new(server))).map(|_| ())
     }
 
-    /// 删除 MCP 服务器
+    fn pending_removal(state: &AppState, id: &str) -> Result<Option<Vec<AppType>>, AppError> {
+        state
+            .db
+            .get_setting(&crate::Database::mcp_removal_key(id))?
+            .map(|value| {
+                serde_json::from_str::<Vec<AppType>>(&value)
+                    .map_err(|e| AppError::Database(e.to_string()))
+            })
+            .transpose()
+    }
+
     pub fn delete_server(state: &AppState, id: &str) -> Result<bool, AppError> {
-        let server = {
-            let mut cfg = state.config.write()?;
-
-            if let Some(servers) = &mut cfg.mcp.servers {
-                servers.remove(id)
-            } else {
-                None
-            }
-        };
-
-        if let Some(server) = server {
-            state.save()?;
-
-            // 从所有应用的 live 配置中移除
-            Self::remove_server_from_all_apps(state, id, &server)?;
-            Ok(true)
-        } else {
-            Ok(false)
-        }
+        Self::edit(state, id, Edit::Delete)
     }
 
-    /// 切换指定应用的启用状态
     pub fn toggle_app(
         state: &AppState,
-        server_id: &str,
+        id: &str,
         app: AppType,
         enabled: bool,
     ) -> Result<(), AppError> {
-        let server = {
-            let mut cfg = state.config.write()?;
+        Self::edit(state, id, Edit::Toggle(app, enabled)).map(|_| ())
+    }
 
-            if let Some(servers) = &mut cfg.mcp.servers {
-                if let Some(server) = servers.get_mut(server_id) {
-                    server.apps.set_enabled_for(&app, enabled);
-                    Some(server.clone())
-                } else {
-                    None
+    pub fn set_apps(state: &AppState, id: &str, apps: McpApps) -> Result<bool, AppError> {
+        Self::edit(state, id, Edit::SetApps(apps))
+    }
+
+    /// Commit the desired state and cleanup targets together. A retry can
+    /// finish a failed removal even when the desired flag is already off.
+    fn edit(state: &AppState, id: &str, edit: Edit) -> Result<bool, AppError> {
+        let mut cfg = state.config.write()?;
+        let existing = cfg.mcp.servers.as_ref().and_then(|servers| servers.get(id));
+        let before = existing
+            .map(|server| server.apps.clone())
+            .unwrap_or_default();
+        let delete = matches!(edit, Edit::Delete);
+        let mut refresh = Vec::new();
+        let mut pending = Self::pending_removal(state, id)?.unwrap_or_default();
+        let server = match edit {
+            Edit::Upsert(server) => {
+                refresh = server.apps.enabled_apps();
+                *server
+            }
+            _ => {
+                let Some(mut server) = existing.cloned() else {
+                    return Ok(false);
+                };
+                match edit {
+                    Edit::Delete => server.apps = McpApps::default(),
+                    Edit::SetApps(apps) => server.apps = apps,
+                    Edit::Toggle(app, enabled) => {
+                        server.apps.set_enabled_for(&app, enabled);
+                        if enabled {
+                            refresh.push(app);
+                        } else if !pending.contains(&app) {
+                            pending.push(app);
+                        }
+                    }
+                    Edit::Upsert(_) => unreachable!(),
                 }
-            } else {
-                None
+                server
             }
         };
-
-        if let Some(server) = server {
-            state.save()?;
-
-            // 同步到对应应用
-            if enabled {
-                Self::sync_server_to_app(state, &server, &app)?;
-            } else {
-                Self::remove_server_from_app(state, server_id, &app)?;
+        pending.retain(|app| !server.apps.is_enabled_for(app));
+        for app in Self::supported_mcp_apps() {
+            if before.is_enabled_for(&app)
+                && !server.apps.is_enabled_for(&app)
+                && !pending.contains(&app)
+            {
+                pending.push(app);
+            } else if !before.is_enabled_for(&app)
+                && server.apps.is_enabled_for(&app)
+                && !refresh.contains(&app)
+            {
+                refresh.push(app);
             }
         }
-
-        Ok(())
-    }
-
-    /// Replace the full supported-app matrix for one MCP server.
-    pub fn set_apps(state: &AppState, server_id: &str, apps: McpApps) -> Result<bool, AppError> {
-        let (server, changes) = {
-            let mut cfg = state.config.write()?;
-
-            let Some(servers) = &mut cfg.mcp.servers else {
-                return Ok(false);
-            };
-            let Some(server) = servers.get_mut(server_id) else {
-                return Ok(false);
-            };
-
-            let before = server.apps.clone();
-            server.apps = apps;
-            let server = server.clone();
-            let changes = Self::supported_mcp_apps()
-                .filter_map(|app| {
-                    let before_enabled = before.is_enabled_for(&app);
-                    let after_enabled = server.apps.is_enabled_for(&app);
-                    (before_enabled != after_enabled).then_some((app, after_enabled))
-                })
-                .collect::<Vec<_>>();
-
-            (server, changes)
-        };
-
-        state.save()?;
-
-        for (app, enabled) in changes {
-            if enabled {
-                Self::sync_server_to_app(state, &server, &app)?;
-            } else {
-                Self::remove_server_from_app(state, server_id, &app)?;
+        state
+            .db
+            .commit_mcp_edit(&mut cfg, id, Some(server.clone()), &pending)?;
+        let mut failures = Vec::new();
+        let mut failed_removals = Vec::new();
+        for app in &pending {
+            if let Err(err) = Self::remove_server_from_app(state, id, app) {
+                failures.push(format!("{app}: {err}"));
+                failed_removals.push(app.clone());
             }
         }
-
-        Ok(true)
-    }
-
-    /// 将 MCP 服务器同步到所有启用的应用
-    fn sync_server_to_apps(state: &AppState, server: &McpServer) -> Result<(), AppError> {
-        let cfg = state.config.read()?;
-
-        for app in server.apps.enabled_apps() {
-            Self::sync_server_to_app_internal(&cfg, server, &app)?;
+        for app in refresh {
+            if let Err(err) = Self::sync_server_to_app_internal(&cfg, &server, &app) {
+                failures.push(format!("{app}: {err}"));
+            }
         }
-
-        Ok(())
+        if delete && failures.is_empty() {
+            state.db.commit_mcp_edit(&mut cfg, id, None, &[])?;
+        } else if failed_removals.len() != pending.len() {
+            state
+                .db
+                .commit_mcp_edit(&mut cfg, id, Some(server), &failed_removals)?;
+        }
+        if failures.is_empty() {
+            Ok(true)
+        } else {
+            Err(AppError::Message(crate::t!(
+                format!(
+                    "MCP settings saved. Repair the live configuration and retry sync. {}",
+                    failures.join(", ")
+                ),
+                format!(
+                    "MCP 设置已保存。请修复实时配置后重试同步。{}",
+                    failures.join(", ")
+                )
+            )))
+        }
     }
 
     /// 将 MCP 服务器同步到指定应用
@@ -228,19 +210,6 @@ impl McpService {
         Ok(())
     }
 
-    /// 从所有曾启用过该服务器的应用中移除
-    fn remove_server_from_all_apps(
-        state: &AppState,
-        id: &str,
-        server: &McpServer,
-    ) -> Result<(), AppError> {
-        // 从所有曾启用的应用中移除
-        for app in server.apps.enabled_apps() {
-            Self::remove_server_from_app(state, id, &app)?;
-        }
-        Ok(())
-    }
-
     fn remove_server_from_app(_state: &AppState, id: &str, app: &AppType) -> Result<(), AppError> {
         match app {
             AppType::Claude => mcp::remove_server_from_claude(id)?,
@@ -262,7 +231,7 @@ impl McpService {
     /// 一处损坏没有理由让其它应用的 MCP 状态保持陈旧。全部执行完后聚合错误，
     /// 保留调用方对部分失败的可见性。
     pub fn sync_all_enabled(state: &AppState) -> Result<(), AppError> {
-        let servers = Self::get_all_servers(state)?;
+        let servers = state.db.get_all_mcp_servers()?;
 
         let mut failures = Vec::new();
         for app in Self::supported_mcp_apps() {
@@ -288,19 +257,21 @@ impl McpService {
     /// 只把启用状态投影到单个应用。某个应用的 live 被整体重写后用它做
     /// 定向重投影，避免把无关应用的失败面牵连进目标应用的关键路径。
     pub fn sync_enabled_for_app(state: &AppState, app: &AppType) -> Result<(), AppError> {
-        let servers = Self::get_all_servers(state)?;
+        let servers = state.db.get_all_mcp_servers()?;
         Self::project_servers_to_app(state, &servers, app)
     }
 
     fn project_servers_to_app(
         state: &AppState,
-        servers: &HashMap<String, McpServer>,
+        servers: &indexmap::IndexMap<String, McpServer>,
         app: &AppType,
     ) -> Result<(), AppError> {
         for server in servers.values() {
             if server.apps.is_enabled_for(app) {
                 Self::sync_server_to_app(state, server, app)?;
-            } else {
+            } else if Self::pending_removal(state, &server.id)?
+                .is_none_or(|apps| apps.contains(app))
+            {
                 Self::remove_server_from_app(state, &server.id, app)?;
             }
         }
@@ -345,7 +316,7 @@ impl McpService {
     /// [已废弃] 同步启用的 MCP 到指定应用（兼容旧 API）
     #[deprecated(since = "3.7.0", note = "Use sync_all_enabled instead")]
     pub fn sync_enabled(state: &AppState, app: AppType) -> Result<(), AppError> {
-        let servers = Self::get_all_servers(state)?;
+        let servers = state.db.get_all_mcp_servers()?;
 
         for server in servers.values() {
             if server.apps.is_enabled_for(&app) {
