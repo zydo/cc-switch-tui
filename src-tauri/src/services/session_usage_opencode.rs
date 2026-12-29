@@ -231,7 +231,9 @@ pub fn sync_opencode_usage(db: &Database) -> Result<SessionSyncResult, AppError>
     }
     let _done_on_exit = ProgressDoneGuard;
 
-    let db_path_str = db_path.to_string_lossy().to_string();
+    // Invalidate progress from the old importer once, even for an unchanged
+    // database it marked complete while skipping legacy-only sessions.
+    let db_path_str = format!("{}#mixed-v1", db_path.to_string_lossy());
 
     // 检查文件修改时间。
     // opencode 的数据库运行在 WAL 模式：新提交先落在 -wal 文件里，
@@ -321,8 +323,7 @@ fn sync_opencode_sessions_from_conn(
     let mut has_sync_errors = false;
 
     // 查询所有会话
-    let schema = detect_schema(opencode_conn)?;
-    let sessions = query_sessions(opencode_conn, schema)?;
+    let sessions = session_sources(opencode_conn)?;
 
     let mut batch: Vec<PendingOpenCodeItem> = Vec::new();
     let mut batch_messages: usize = 0;
@@ -338,15 +339,15 @@ fn sync_opencode_sessions_from_conn(
     // state 跳过，重扫成本主要是 query_sessions 的 watermark 查询，可接受）。
     let mut saw_incomplete = false;
 
-    for (session_id, time_updated) in &sessions {
+    for (session_id, time_updated, schema) in &sessions {
         // 检查会话是否需要重新同步（从预载快照读取）
-        let sync_key = format!("{db_path_str}:{session_id}");
+        let sync_key = format!("{db_path_str}:{schema:?}:{session_id}");
         let (sess_last_modified, _) = sync_states.get(&sync_key).copied().unwrap_or((0, 0));
         if *time_updated <= sess_last_modified {
             continue; // 会话未更新，跳过
         }
 
-        match query_assistant_messages(opencode_conn, schema, session_id) {
+        match query_assistant_messages(opencode_conn, *schema, session_id) {
             Ok(query_result) => {
                 saw_incomplete |= query_result.has_incomplete_usage;
                 let advance_state = !query_result.has_incomplete_usage;
@@ -434,6 +435,29 @@ fn sync_opencode_sessions_from_conn(
     Ok(result)
 }
 
+/// During migration each layout can hold unique completed messages for
+/// the same session. Track both watermarks and prefer V2 on message-id ties.
+fn session_sources(
+    conn: &rusqlite::Connection,
+) -> Result<Vec<(String, i64, OpenCodeSchema)>, AppError> {
+    let schema = detect_schema(conn)?;
+    let mut sessions: Vec<_> = query_sessions(conn, schema)?
+        .into_iter()
+        .map(|(id, time)| (id, time, schema))
+        .collect();
+    if schema == OpenCodeSchema::V2
+        && sqlite_table_exists(conn, "session")?
+        && sqlite_table_exists(conn, "message")?
+    {
+        sessions.extend(
+            query_sessions(conn, OpenCodeSchema::V1)?
+                .into_iter()
+                .map(|(id, time)| (id, time, OpenCodeSchema::V1)),
+        );
+    }
+    Ok(sessions)
+}
+
 /// 查询所有会话的 (id, sync_watermark)
 fn query_sessions(
     conn: &rusqlite::Connection,
@@ -447,11 +471,17 @@ fn query_sessions(
         OpenCodeSchema::V1 => "message",
         OpenCodeSchema::V2 => "session_message",
     };
+    let filter = if schema == OpenCodeSchema::V1 && detect_schema(conn)? == OpenCodeSchema::V2 {
+        crate::session_manager::providers::opencode::legacy_session_filter(conn)
+    } else {
+        String::new()
+    };
     let sql = format!(
         "SELECT s.id,
                 MAX(s.time_updated, COALESCE(MAX(m.time_updated), s.time_updated)) AS sync_watermark
          FROM {sessions_table} s
          LEFT JOIN {messages_table} m ON m.session_id = s.id
+         WHERE 1=1{filter}
          GROUP BY s.id
          ORDER BY sync_watermark"
     );
@@ -496,6 +526,11 @@ fn query_assistant_messages(
     // type='compaction' 行（V1 中压缩摘要是 assistant 消息，无需特判）；
     // V1 需要按 data.role 过滤。
     let sql = match schema {
+        OpenCodeSchema::V1 if detect_schema(conn)?==OpenCodeSchema::V2 => {
+            "SELECT id, data, NULL FROM message WHERE session_id=?1
+             AND id NOT IN (SELECT id FROM session_message WHERE session_id=?1 AND id IS NOT NULL AND type IN ('assistant','compaction'))
+             ORDER BY time_created"
+        }
         OpenCodeSchema::V1 => {
             "SELECT id, data, NULL FROM message WHERE session_id = ?1 ORDER BY time_created"
         }
@@ -1078,7 +1113,7 @@ mod tests {
         // 会话级与文件级同步状态均已推进
         let states = get_all_sync_states(&db)?;
         assert_eq!(
-            states.get(&format!("{db_path_str}:s1")).copied(),
+            states.get(&format!("{db_path_str}:V1:s1")).copied(),
             Some((100, 0)),
             "会话级 state 推进到 watermark=100"
         );
@@ -1156,7 +1191,7 @@ mod tests {
 
         let states = get_all_sync_states(&db)?;
         assert_eq!(
-            states.get(&format!("{db_path_str}:s1")).copied(),
+            states.get(&format!("{db_path_str}:V1:s1")).copied(),
             None,
             "incomplete 会话级 state 不推进（advance_state=false）"
         );
@@ -1431,6 +1466,59 @@ mod tests {
             |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?,r.get(5)?))
         ).unwrap();
         assert_eq!(usage, ("v2-model".into(), 30, 9, 4, 3, "0.5".into()));
+        Ok(())
+    }
+    #[test]
+    fn mixed_layout_imports_legacy_only_sessions_until_migration_completes() -> Result<(), AppError>
+    {
+        let db = Database::memory()?;
+        let src = rusqlite::Connection::open_in_memory().unwrap();
+        src.execute_batch("CREATE TABLE session (id TEXT, time_updated INTEGER);
+             CREATE TABLE message (id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+             CREATE TABLE session_v2 (id TEXT, time_updated INTEGER);
+             CREATE TABLE session_message (id TEXT, session_id TEXT, type TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);
+             CREATE TABLE kv (key TEXT,value TEXT,time_created INTEGER,time_updated INTEGER);
+             INSERT INTO session VALUES ('old',100),('both',100);
+             INSERT INTO session_v2 VALUES ('both',100);").unwrap();
+        let data=serde_json::json!({"role":"assistant","tokens":{"input":10,"output":5},"modelID":"m","time":{"created":1000,"completed":2000}}).to_string();
+        src.execute(
+            "INSERT INTO message SELECT id,id,1,100,?1 FROM session",
+            [&data],
+        )
+        .unwrap();
+        src.execute_batch("INSERT INTO session_message SELECT id,session_id,'assistant',time_created,time_updated,data FROM message WHERE id='both'").unwrap();
+        let sync = |time| {
+            sync_opencode_sessions_from_conn(
+                &db,
+                &src,
+                "mixed",
+                time,
+                &get_all_sync_states(&db)?,
+                &mut PricingCache::new(),
+            )
+        };
+        src.execute(
+            "INSERT INTO message VALUES ('partial','both',1,99,?1)",
+            [&data],
+        )
+        .unwrap();
+        let first = sync(100)?;
+        assert_eq!((first.imported, first.skipped), (3, 0));
+        assert_eq!(sync(101)?.imported, 0);
+        src.execute_batch(
+            r#"INSERT INTO kv VALUES ('migration.v1-v2','{"phase":"completed"}',1,200);
+            INSERT INTO session VALUES('stale',150),('fresh',250);
+            INSERT INTO message SELECT 'later',id,250,250,data FROM message WHERE id='old';"#,
+        )
+        .unwrap();
+        src.execute("INSERT INTO message SELECT id,id,1,time_updated,?1 FROM session WHERE id IN ('stale','fresh')",[&data]).unwrap();
+        src.execute(
+            "INSERT INTO session_message VALUES('new','both','assistant',1,250,?1)",
+            [&data],
+        )
+        .unwrap();
+        assert_eq!(sync(250)?.imported, 2);
+        assert_eq!(sync(251)?.imported, 0);
         Ok(())
     }
 }

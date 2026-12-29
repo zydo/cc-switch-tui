@@ -75,7 +75,7 @@ fn sqlite_table_exists(conn: &Connection, table: &str) -> bool {
 
 // Only a completed migration makes older V1-only rows stale. An interrupted
 // migration can leave the only copy of a conversation in the legacy tables.
-fn legacy_session_filter(conn: &Connection) -> String {
+pub(crate) fn legacy_session_filter(conn: &Connection) -> String {
     let marker = conn.query_row(
         "SELECT value, MAX(COALESCE(time_created,0), COALESCE(time_updated,0))
          FROM kv WHERE key = 'migration.v1-v2'",
