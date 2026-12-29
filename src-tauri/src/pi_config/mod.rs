@@ -405,6 +405,12 @@ fn write_models_document(
     let mut bytes =
         serde_json::to_vec_pretty(document).map_err(|source| AppError::JsonSerialize { source })?;
     bytes.push(b'\n');
+    if bytes.len() as u64 > MAX_PI_FILE_BYTES {
+        return Err(AppError::InvalidInput(format!(
+            "Pi models file exceeds the 1 MiB limit: {}",
+            path.display()
+        )));
+    }
     ensure_private_models_parent(path)?;
     ensure_models_revision(path, expected_revision)?;
     atomic_write_private(path, &bytes)

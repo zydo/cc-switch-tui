@@ -1726,3 +1726,28 @@ fn health_failed_refresh_does_not_prune_prior_backups() {
         assert!(dir.join(format!("prior_{i}.sql")).is_file());
     }
 }
+
+#[test]
+fn pi_rejects_an_unreadable_size_before_publication() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let path = ensure_test_home().join(".pi/agent/models.json");
+    let state = cc_switch_lib::AppState::try_new().unwrap();
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let data = json!({"providers":{},"note":"s".repeat(1024*1024-66)}).to_string();
+    fs::write(&path, &data).unwrap();
+    let p = Provider::with_id(
+        "sample".to_string(),
+        "Sample".to_string(),
+        json!({"baseUrl":"https://example.org/v1","apiKey":"fake","api":"openai-completions","models":[{"id":"sample","name":"Sample"}]}),
+        None,
+    );
+    let err = ProviderService::add(&state, AppType::Pi, p).unwrap_err();
+    assert!(err.to_string().contains("1 MiB"), "{err}");
+    assert_eq!(data, fs::read_to_string(&path).unwrap());
+    assert!(state
+        .db
+        .get_provider_by_id("sample", "pi")
+        .unwrap()
+        .is_none());
+}

@@ -338,82 +338,13 @@ fn atomic_write_with_privacy(
         fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
     }
 
-    let parent = write_path
-        .parent()
-        .ok_or_else(|| AppError::Config("无效的路径".to_string()))?;
-    let mut tmp = parent.to_path_buf();
-    let file_name = write_path
-        .file_name()
-        .ok_or_else(|| AppError::Config("无效的文件名".to_string()))?
-        .to_string_lossy()
-        .to_string();
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    tmp.push(format!("{file_name}.tmp.{ts}"));
-
-    {
-        #[cfg(unix)]
-        let mut f = if should_restrict_file {
-            use std::os::unix::fs::OpenOptionsExt;
-            fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&tmp)
-                .map_err(|e| AppError::io(&tmp, e))?
-        } else {
-            fs::File::create(&tmp).map_err(|e| AppError::io(&tmp, e))?
-        };
-
-        #[cfg(not(unix))]
-        let mut f = fs::File::create(&tmp).map_err(|e| AppError::io(&tmp, e))?;
-
-        f.write_all(data).map_err(|e| AppError::io(&tmp, e))?;
-        f.flush().map_err(|e| AppError::io(&tmp, e))?;
-    }
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if should_restrict_file {
-            restrict_file_permissions(&tmp).map_err(|e| AppError::io(&tmp, e))?;
-        } else if let Ok(meta) = fs::metadata(&write_path) {
-            let perm = meta.permissions().mode();
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(perm));
-        }
-    }
-
-    #[cfg(unix)]
-    crate::services::proxy::record_activation_write(path, Some(&tmp))?;
-    #[cfg(windows)]
-    {
-        // Windows 上 rename 目标存在会失败，先移除再重命名（尽量接近原子性）
-        if write_path.exists() {
-            let _ = fs::remove_file(&write_path);
-        }
-        fs::rename(&tmp, &write_path).map_err(|e| AppError::IoContext {
-            context: format!(
-                "原子替换失败: {} -> {}",
-                tmp.display(),
-                write_path.display()
-            ),
-            source: e,
-        })?;
-    }
-
-    #[cfg(not(windows))]
-    {
-        fs::rename(&tmp, &write_path).map_err(|e| AppError::IoContext {
-            context: format!(
-                "原子替换失败: {} -> {}",
-                tmp.display(),
-                write_path.display()
-            ),
-            source: e,
-        })?;
-    }
+    stage_write(
+        &write_path,
+        data,
+        should_restrict_file.then_some(0o600),
+        false,
+    )?
+    .commit()?;
     if should_restrict_file {
         restrict_file_permissions(&write_path).map_err(|e| AppError::io(&write_path, e))?;
     }
@@ -745,6 +676,37 @@ mod tests {
     use super::*;
     use crate::test_support::{lock_test_home_and_settings, set_test_home_override};
     use std::ffi::OsString;
+
+    #[test]
+    fn one_shot_publication_failure_cleans_up_the_staged_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("target");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("old"), b"keep").unwrap();
+        assert!(atomic_write_private(&path, b"replacement").is_err());
+        assert_eq!(fs::read(path.join("old")).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locked_windows_destination_keeps_original_bytes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("settings.json");
+        fs::write(&path, b"old").unwrap();
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&path)
+            .unwrap();
+        assert!(atomic_write_private(&path, b"new").is_err());
+        drop(handle);
+        assert_eq!(fs::read(&path).unwrap(), b"old");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+        atomic_write_private(&path, b"new").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"new");
+    }
 
     struct ConfigDirEnvGuard {
         key: String,
