@@ -814,28 +814,30 @@ impl AppSettings {
     }
 
     pub fn load() -> Self {
-        let path = Self::settings_path();
-        if let Ok(content) = fs::read_to_string(&path) {
-            match serde_json::from_str::<AppSettings>(&content) {
-                Ok(mut settings) => {
-                    settings.normalize_loaded();
-                    settings
-                }
-                Err(err) => {
-                    log::warn!(
-                        "解析设置文件失败，将使用默认设置。路径: {}, 错误: {}",
-                        path.display(),
-                        err
-                    );
-                    Self::default()
-                }
-            }
-        } else {
+        Self::try_load().unwrap_or_else(|err| {
+            log::warn!("Failed to load settings: {err}");
             Self::default()
-        }
+        })
+    }
+
+    pub(crate) fn try_load() -> Result<Self, AppError> {
+        let path = Self::settings_path();
+        let content = match fs::read_to_string(&path) {
+            Ok(content) => content,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound && !path.is_symlink() => {
+                return Ok(Self::default())
+            }
+            Err(err) => return Err(AppError::io(path, err)),
+        };
+        let mut settings: Self = serde_json::from_str(&content)
+            .map_err(|err| AppError::Config(format!("{}: {err}", path.display())))?;
+        settings.normalize_loaded();
+        Ok(settings)
     }
 
     pub fn save(&self) -> Result<(), AppError> {
+        // A default used for display must never replace unreadable settings.
+        Self::try_load()?;
         let mut normalized = self.clone();
         normalized.normalize_common();
         normalized.validate()?;
@@ -852,7 +854,7 @@ fn settings_store() -> &'static RwLock<AppSettings> {
 }
 
 pub fn reload_settings() -> Result<(), AppError> {
-    let fresh_settings = AppSettings::load();
+    let fresh_settings = AppSettings::try_load()?;
     let mut guard = settings_store().write().expect("写入设置锁失败");
     let language = fresh_settings.language.clone();
     *guard = fresh_settings;

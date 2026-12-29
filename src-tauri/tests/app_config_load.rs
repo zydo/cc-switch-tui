@@ -189,3 +189,24 @@ fn update_settings_uses_cc_switch_config_dir_override_for_settings_path() {
         "override path should differ from default path"
     );
 }
+
+#[test]
+fn unreadable_settings_block_startup_and_default_writes() {
+    let _guard = lock_test_mutex();
+    reset_test_fs();
+    let path = get_app_config_dir().join("settings.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let invalid = br#"{"preferredEditor":"vim",}"#;
+    fs::write(&path, invalid).unwrap();
+    let error = cc_switch_lib::AppState::try_new()
+        .err()
+        .expect("invalid settings");
+    assert!(error.to_string().contains("settings.json"));
+    assert!(AppSettings::default().save().is_err());
+    assert_eq!(fs::read(&path).unwrap(), invalid);
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    assert!(AppSettings::default().save().is_err());
+    fs::remove_dir(&path).unwrap();
+    AppSettings::default().save().expect("first run");
+}

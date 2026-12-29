@@ -24,6 +24,7 @@ impl AppState {
 
     /// 创建新的应用状态
     pub fn try_new() -> Result<Self, AppError> {
+        crate::settings::AppSettings::try_load()?;
         let app_config_dir = crate::config::get_app_config_dir();
         let db_path = app_config_dir.join("cc-switch-tui.db");
         let config_path = app_config_dir.join("config.json");
