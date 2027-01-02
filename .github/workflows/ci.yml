@@ -2,9 +2,10 @@ name: CI
 on:
   push:
     branches: [main]
-    # A documentation-only push creates no run, so it cannot replace a pending
-    # run for an earlier code commit. Keep in sync with DOC_PREFIXES below.
-    paths-ignore: ['**.md', 'docs/**', 'assets/**']
+    # A documentation-only or license-only push creates no run, so it cannot
+    # replace a pending run for an earlier code commit. Keep in sync with
+    # DOC_PREFIXES and license_path() below.
+    paths-ignore: ['**.md', 'docs/**', 'assets/**', 'LICENSE', '**/LICENSE', 'LICENSE.*', '**/LICENSE.*', 'LICENSE-*', '**/LICENSE-*', 'LICENSES/**', '**/LICENSES/**']
   pull_request:
   workflow_dispatch:
   workflow_call:
@@ -22,13 +23,15 @@ jobs:
       code: ${{ steps.diff.outputs.code }}
     steps:
       - id: diff
-        name: Skip Rust and tooling checks for documentation-only pull requests
+        name: Skip Rust and tooling checks for documentation or license-only changes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
@@ -36,16 +39,29 @@ jobs:
           DOC_PREFIXES = ('docs/', 'assets/')
           def documentation_only(path):
               return path.endswith(DOC_SUFFIX) or path.startswith(DOC_PREFIXES)
+          def license_path(path):
+              name = path.rsplit('/', 1)[-1]
+              if name == 'LICENSE' or name.startswith('LICENSE.') or name.startswith('LICENSE-'):
+                  return True
+              return path.startswith('LICENSES/') or '/LICENSES/' in path
+          def non_code(path):
+              return documentation_only(path) or license_path(path)
           def decide():
-              if os.environ['EVENT'] != 'pull_request':
-                  return 'true', 'Not a pull request: run every check.'
-              base, head = os.environ.get('BASE', ''), os.environ.get('HEAD', '')
-              if not (re.fullmatch('[0-9a-f]{40}', base) and re.fullmatch('[0-9a-f]{40}', head)):
-                  return 'true', 'Pull request commits unknown: run every check.'
+              event = os.environ['EVENT']
+              if event == 'pull_request':
+                  base, head = os.environ.get('BASE', ''), os.environ.get('HEAD', '')
+              elif event == 'push':
+                  base, head = os.environ.get('BEFORE', ''), os.environ.get('SHA', '')
+                  if base == '0' * 40:
+                      return 'true', 'New branch: run every check.'
+              else:
+                  return 'true', 'Manual or called workflow: run every check.'
+              if not (re.fullmatch('[0-9a-f]{40}', base or '') and re.fullmatch('[0-9a-f]{40}', head or '')):
+                  return 'true', 'Commits unknown: run every check.'
               try:
                   compare = json.loads(subprocess.check_output(
                       ['gh', 'api', f"repos/{os.environ['GH_REPO']}/compare/{base}...{head}"]))
-                  files = compare['files']
+                  files = compare.get('files')
               except (subprocess.CalledProcessError, ValueError, KeyError, TypeError):
                   return 'true', 'Comparison unavailable: run every check.'
               # The compare API lists at most 300 files.
@@ -53,10 +69,10 @@ jobs:
                   return 'true', 'Changed files unknown or truncated: run every check.'
               paths = [path for entry in files
                        for path in (entry.get('filename'), entry.get('previous_filename')) if path]
-              code = [path for path in paths if not documentation_only(path)]
+              code = [path for path in paths if not non_code(path)]
               if code:
                   return 'true', f'{len(code)} code path(s) changed: run every check.'
-              return 'false', 'Documentation-only pull request: skip Rust and tooling checks.'
+              return 'false', 'Documentation or license-only change: skip Rust and tooling checks.'
           code, reason = decide()
           print(reason)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -118,12 +134,12 @@ jobs:
           results = json.loads(os.environ['RESULTS'])
           def result(name):
               return (results.get(name) or {}).get('result')
-          documentation_only = (result('changes') == 'success'
-                                and (results['changes'].get('outputs') or {}).get('code') == 'false')
+          non_code = (result('changes') == 'success'
+                      and (results['changes'].get('outputs') or {}).get('code') == 'false')
           for name in ['changes', 'metadata']:
               if result(name) != 'success':
                   raise SystemExit(str(results))
           for name in ['rust', 'tooling']:
-              if result(name) != 'success' and not (documentation_only and result(name) == 'skipped'):
+              if result(name) != 'success' and not (non_code and result(name) == 'skipped'):
                   raise SystemExit(str(results))
           PY

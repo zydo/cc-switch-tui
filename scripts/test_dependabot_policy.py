@@ -242,23 +242,32 @@ class CiEfficiencyTests(unittest.TestCase):
             with self.subTest(dependency=dependency, result=result), self.assertRaises(SystemExit):
                 self.run_gate('ci.yml', step, values)
 
-    def detect_changes(self, files=None, event='pull_request', error=False, base='b' * 40, head='c' * 40):
+    def detect_changes(self, files=None, event='pull_request', error=False, base='b' * 40, head='c' * 40, before=None, sha=None):
         import subprocess, tempfile
-        code = self.embedded_python('ci.yml', 'Skip Rust and tooling checks for documentation-only pull requests')
+        if before is None:
+            before = base
+        if sha is None:
+            sha = head
+        code = self.embedded_python('ci.yml', 'Skip Rust and tooling checks for documentation or license-only changes')
         def compare(args):
             if error: raise subprocess.CalledProcessError(1, args)
-            self.assertEqual(args[-1], f'repos/zydo/cc-switch-tui/compare/{base}...{head}')
+            pair = f'{before}...{sha}' if event == 'push' else f'{base}...{head}'
+            self.assertEqual(args[-1], f'repos/zydo/cc-switch-tui/compare/{pair}')
             return json.dumps({'files': files}).encode()
         with tempfile.NamedTemporaryFile('r+') as output, patch.dict(os.environ, {
                 'GITHUB_OUTPUT': output.name, 'GH_REPO': 'zydo/cc-switch-tui', 'EVENT': event,
-                'BASE': base, 'HEAD': head}), patch('subprocess.check_output', side_effect=compare), redirect_stdout(io.StringIO()):
+                'BASE': base, 'HEAD': head, 'BEFORE': before, 'SHA': sha}), patch('subprocess.check_output', side_effect=compare), redirect_stdout(io.StringIO()):
             exec(compile(code, 'ci.yml', 'exec'), {})
             return output.read().strip()
 
     def test_only_documentation_only_pull_requests_skip_code_checks(self):
         docs = [{'filename': 'README.md'}, {'filename': 'docs/ja/cli.md'}, {'filename': 'assets/agents/pi-dark.svg'}]
+        licenses = [{'filename': 'LICENSE'}, {'filename': 'LICENSES/LicenseRef-MITNC-1.0.txt'}, {'filename': 'packaging/LICENSE-MIT'}]
         self.assertEqual(self.detect_changes(docs), 'code=false')
+        self.assertEqual(self.detect_changes(licenses), 'code=false')
+        self.assertEqual(self.detect_changes(docs + licenses), 'code=false')
         for files in [docs + [{'filename': 'src-tauri/src/lib.rs'}],
+                      licenses + [{'filename': 'src-tauri/src/lib.rs'}],
                       [{'filename': 'docs/notes.md', 'previous_filename': 'src-tauri/src/notes.rs'}],
                       [{'filename': '.github/workflows/ci.yml'}],
                       [{'filename': 'README.md'}] * 300, [], None]:
@@ -266,15 +275,19 @@ class CiEfficiencyTests(unittest.TestCase):
                 self.assertEqual(self.detect_changes(files), 'code=true')
         self.assertEqual(self.detect_changes(docs, error=True), 'code=true')
         self.assertEqual(self.detect_changes(docs, base=''), 'code=true')
-        for event in ['push', 'workflow_dispatch', 'workflow_call']:
+        self.assertEqual(self.detect_changes(docs, event='push'), 'code=false')
+        self.assertEqual(self.detect_changes(licenses, event='push'), 'code=false')
+        self.assertEqual(self.detect_changes(docs, event='push', before='0' * 40), 'code=true')
+        for event in ['workflow_dispatch', 'workflow_call']:
             with self.subTest(event=event):
                 self.assertEqual(self.detect_changes(docs, event=event), 'code=true')
 
     def test_push_path_filter_matches_pull_request_classifier(self):
         ci = self.workflow('ci.yml')
-        self.assertIn("paths-ignore: ['**.md', 'docs/**', 'assets/**']", ci)
+        self.assertIn("paths-ignore: ['**.md', 'docs/**', 'assets/**', 'LICENSE', '**/LICENSE', 'LICENSE.*', '**/LICENSE.*', 'LICENSE-*', '**/LICENSE-*', 'LICENSES/**', '**/LICENSES/**']", ci)
         self.assertIn("DOC_SUFFIX = '.md'", ci)
         self.assertIn("DOC_PREFIXES = ('docs/', 'assets/')", ci)
+        self.assertIn('def license_path(path):', ci)
         for job in ['rust', 'tooling']:
             self.assertIn(f"  {job}:\n    needs: changes\n    if: needs.changes.outputs.code == 'true'\n", ci)
 
